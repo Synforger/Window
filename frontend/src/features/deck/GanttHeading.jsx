@@ -1,0 +1,44 @@
+// A line of the gantt that is not a row: the heading the face stacks (the table's heading, with its fold and how many rows it holds, and over the days a thin bar of its level's colour that sums
+// up the rows under it), the folded line of the requests of a task ("Requests ▸ N", with how many wait for the operator) and the name of a machine over its rows. Each is one row high,
+// as a row is, with the lines of the levels above it at the left (ganttGuides.js).
+
+import LevelTag from './LevelTag.jsx'
+import GanttBar from './GanttBar.jsx'
+import MachineHeading from './MachineHeading.jsx'
+import { guideStyle } from './ganttGuides.js'
+import TableHeading from './table/TableHeading.jsx'
+import { useTableBook } from './table/TableContext.js'
+
+/** The folded line of the requests of a task: the fold, how many there are and how many wait for the operator. */
+function RequestsLine({ line }) {
+  const { t, toggle } = useTableBook()
+  const title = line.item.title
+  return (
+    <>
+      <span className="deck-list-fold deck-list-fold-none" aria-hidden="true" />
+      <LevelTag level="subtask" />
+      <button type="button" className="deck-list-fold deck-gantt-fold" onClick={toggle} aria-expanded={line.open} aria-label={t(line.open ? 'deck.fold' : 'deck.unfold', { title })} data-testid="deck-gantt-fold">
+        {line.open ? '▾' : '▸'} <span data-testid="deck-gantt-count">{t('deck.list_subs_count', { count: line.count })}</span>
+      </button>
+      {line.asked > 0 && <span className="deck-you" data-testid="deck-gantt-your-turn">{t('deck.list_your_turn', { count: line.asked })}</span>}
+    </>
+  )
+}
+
+/** @param {{ line: import('./ganttLines.js').GanttLine, t: Function }} props a heading, the folded line of requests or a machine's name */
+export default function GanttHeading({ line, t }) {
+  const { type, node } = line
+  const own = type === 'heading' ? line.guide : type === 'requests' ? 'subtask' : null
+  return (
+    <div className={`deck-gantt-row deck-gantt-row-${type}${type === 'heading' ? ` deck-gantt-row-heading-${node.group}` : ''}`} data-testid={`deck-gantt-${type}`} data-group={type === 'heading' ? node.id : undefined}>
+      <div className="deck-gantt-title" style={guideStyle(line.guides, own)}>
+        {type === 'heading' && <TableHeading node={node} open={line.open} />}
+        {type === 'requests' && <RequestsLine line={line} />}
+        {type === 'machine' && <MachineHeading machine={line.machine} t={t} />}
+      </div>
+      <div className="deck-gantt-track">
+        {line.bar && <GanttBar line={line} />}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,54 @@
+# audit-w2-residue.py allowlist (= 既知の偽陽性を suppress)。
+#
+# Format: 1 行 1 entry、 `<audit>:<file>:<line>:<name>` で完全一致 (= line は任意で 0 = file 全体)。
+#   - audit は A / B / C
+#   - 行頭 `#` はコメント、 空行は無視
+#
+# 追加判断:
+#   - A: 名前衝突だが概念違い
+#   - B: setter export だが意図的に外部公開 (= 将来配線予定、 reset 系)
+#   - C: heuristic が拾った position:absolute だが親 wrapper の relative を別 css file 経由で
+#        正しく持っているもの。 個別確認済の case は理由を comment で残す
+
+# === A: 状態二重管理 偽陽性 ===
+# (現状なし)
+
+# === B: 意図的に残してる setter export ===
+# (現状なし、 audit B = 0 達成済)
+
+# === C: 個別検証済の position:absolute (= 親 relative wrapper を別 css で持つもの) ===
+
+# 個別検証時点 (= 2026-06-29) で audit C 11 件全件 safe を確認、 ただし detector の同 css 内
+# heuristic で LOW として fire し続ける。 個別 case の理由は audit-w2-residue.md 参照。
+C:frontend/src/layout/App.css:225:.action-menu
+C:frontend/src/layout/App.css:547:.topbar-plan-dot
+# Deck の釦の数の印も同じ形: 同じ file の .deck-topbar-btn (= position: relative) に重ねる。
+C:frontend/src/features/deck/DeckButton.css:3:.deck-topbar-count
+# ガントの依存の線の層も同じ形: 同じ Gantt.css の .deck-gantt-body (= position: relative) に重ねる。
+C:frontend/src/features/deck/Gantt.css:90:.deck-gantt-links
+C:frontend/src/layout/App.css:649:.attach-remove
+C:frontend/src/features/chat/MessageItem.css:23:.scroll-btn
+C:frontend/src/features/chat/MessageItem.css:41:.scroll-dot
+C:frontend/src/features/chat/MessageRenderer.css:64:.md-code-copy
+C:frontend/src/features/session-drawer/SessionDrawer.css:80:.drawer-global-popup
+C:frontend/src/features/tasks/ActivityBar.css:80:.ab-todos-bar-fill
+# ⋯ メニューの dropdown popup: 親 .more-menu-root が position:relative の anchor、
+# 意図した absolute positioning (= 2026-09-23 に上部バーからステータスバーへ移設)。
+C:frontend/src/features/status-bar/StatusBar.css:102:.more-menu-popup
+# 拡張の枠の ⛶ ボタン: 直接の親 .extension-band が position:relative (= 全画面時は fixed) の anchor の、
+# 意図した absolute positioning。
+C:frontend/src/features/extensions/ExtensionHost.css:45:.extension-ctrl-btn
+# 拡張の一覧の dropdown popup: 親 .ext-menu-root が position:relative の anchor、 意図した absolute positioning。
+C:frontend/src/features/extensions/ExtensionMenu.css:9:.ext-menu-popup
+# 拡張の帯の下端の取っ手: 親 .extension-band が position:relative の anchor、 意図した absolute positioning。
+C:frontend/src/features/extensions/ExtensionHost.css:72:.extension-resize
+# 声のボタンの上に出る「失敗の理由」: 親 .voice-buttons が position:relative の anchor、 意図した absolute positioning
+C:frontend/src/features/voice/VoiceButtons.css:81:.voice-error
+# 🔊 の長押しで出る声の大きさのつまみ: 親 .voice-buttons が position:relative の anchor、 意図した absolute positioning
+C:frontend/src/features/voice/VoiceButtons.css:99:.voice-volume
+# 入力欄の上端の開閉の印: 直接の親 .inputarea が position:relative の anchor、 縁に重ねて行を取らないための
+# 意図した absolute positioning。
+C:frontend/src/layout/App.css:111:.inputarea-edge
+# グラフの横棒と 0 の線: 直接の親 .fig-bar-track が position:relative の anchor、 値の位置と長さを割合で置く意図した absolute positioning。
+C:frontend/src/features/chat/figure/figure.css:59:.fig-bar
+C:frontend/src/features/chat/figure/figure.css:67:.fig-bar-zero

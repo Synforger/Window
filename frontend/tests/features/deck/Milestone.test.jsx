@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+//
+// The milestone: a day by which something is to be done. The table lists it as a row or a heading (table/); the gantt draws it as a row (a dot on its day, in its own colour) or a heading, as the table lists it; the tree of goals
+// has no root for it; the bar of tiers, done rows and provisional rows cut it as they cut the rest.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, cleanup, fireEvent, screen, act, within } from '@testing-library/react'
+
+const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn() }))
+vi.mock('../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
+
+import GanttView from '../../../src/features/deck/GanttView.jsx'
+import { resetBoard } from '../../../src/features/deck/boardState.js'
+import { resetDeck } from '../../../src/features/deck/deckState.js'
+import { closePage, getSnapshot as getPage } from '../../../src/features/deck/pages/pageState.js'
+import { closeSheet } from '../../../src/features/deck/sheetState.js'
+import { listTree } from '../../../src/features/deck/listTree.js'
+import { milestoneLeftText, milestoneLines, milestoneRows, milestoneTagText } from '../../../src/features/deck/milestoneData.js'
+import { resetSeats } from '../../../src/features/deck/seatState.js'
+import { resetSplit } from '../../../src/features/deck/splitState.js'
+import { readTableView } from '../../../src/features/deck/table/viewShape.js'
+import { setSessions } from '../../../src/state/sessions.js'
+import { OUTLOOK_RESPONSE, TIER_CLIENT, TIER_DECK, TODAY, row } from './sampleBoard.js'
+
+const ITEMS = [
+  row(1, 'goal', null, 1, 'Ship', { deadline: '2026-12-31', due: '2026-12-28' }),
+  row(2, 'project', 1, 1, 'Core', { owner: TIER_DECK }),
+  row(3, 'project', 1, 2, 'Deploy', { owner: TIER_CLIENT }),
+  row(4, 'task', 2, 1, 'Write', { assignee: TIER_DECK, start_planned: '2026-12-08', due: '2026-12-14' }),
+  row(30, 'milestone', null, 5, 'Release day', { owner: TIER_DECK, due: '2026-12-24', done_condition: 'the release is out' }),
+  row(31, 'milestone', null, 6, 'Old event', { owner: TIER_CLIENT, due: '2026-12-01', state: 'done', done_condition: 'held' }),
+]
+const LINKS = [
+  { id: 1, kind: 'milestone', item_id: 2, other_id: 30, external_db: null },
+  { id: 2, kind: 'milestone', item_id: 3, other_id: 30, external_db: null },
+  { id: 3, kind: 'milestone', item_id: 3, other_id: 31, external_db: null },
+  { id: 4, kind: 'depends', item_id: 3, other_id: 2, external_db: null },
+]
+const BOOK = { name: 'personal', items: ITEMS, links: LINKS, health_advice: {} }
+
+const respondWith = (items = ITEMS, links = LINKS) => api.fetchItems.mockResolvedValue({ ok: true, today: TODAY, books: [{ name: 'personal', items, links, health_advice: {} }] })
+
+beforeEach(() => {
+  respondWith()
+  api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
+})
+
+afterEach(() => {
+  cleanup()
+  act(() => { closeSheet(); closePage() })
+  act(() => { resetBoard(); resetDeck(); resetSeats(); resetSplit(); setSessions([]) })
+  vi.resetAllMocks()
+})
+
+describe('the lines and rows of the milestones', () => {
+  it('reads the projects tied to each milestone and the milestones each project works toward, in the order of the days', () => {
+    const { projectsOf, milestonesOf } = milestoneLines(BOOK)
+    expect(projectsOf.get(30).map((item) => item.title)).toEqual(['Core', 'Deploy'])
+    // the done milestone holds its project, but the project no longer works toward it
+    expect(projectsOf.get(31).map((item) => item.title)).toEqual(['Deploy'])
+    expect(milestonesOf.get(3).map((item) => item.title)).toEqual(['Release day'])
+    expect(milestonesOf.get(2).map((item) => item.title)).toEqual(['Release day'])
+    expect(projectsOf.has(99)).toBe(false)
+  })
+
+  it('reads a project under a milestone (its parent) as tied to it, first, and once when a line says the same', () => {
+    const held = row(5, 'project', 30, 1, 'Held by the day', { owner: TIER_DECK })
+    const book = { ...BOOK, items: [...ITEMS, held], links: [...BOOK.links, { id: 20, kind: 'milestone', item_id: 5, other_id: 30, external_db: null }, { id: 21, kind: 'milestone', item_id: 5, other_id: 31, external_db: null }] }
+    const { projectsOf, milestonesOf } = milestoneLines(book)
+    expect(projectsOf.get(30).map((item) => item.title)).toEqual(['Core', 'Held by the day', 'Deploy'])
+    expect(milestonesOf.get(5).map((item) => item.title)).toEqual(['Release day'])
+  })
+
+  it('leaves a milestone line that does not join a project to a milestone out', () => {
+    const odd = { ...BOOK, links: [{ id: 9, kind: 'milestone', item_id: 4, other_id: 30, external_db: null }, { id: 10, kind: 'milestone', item_id: 2, other_id: 2, external_db: null }] }
+    expect(milestoneLines(odd).projectsOf.size).toBe(0)
+  })
+
+  it('shows the open milestones with their projects, a done one only when done rows are asked for', () => {
+    expect(milestoneRows(BOOK, { scope: null, showDone: false, showCancelled: false }).map(({ item, projects }) => [item.title, projects.map((project) => project.title)])).toEqual([['Release day', ['Core', 'Deploy']]])
+    expect(milestoneRows(BOOK, { scope: null, showDone: true, showCancelled: false }).map(({ item }) => item.title)).toEqual(['Old event', 'Release day'])
+  })
+
+  it('shows a cancelled milestone only when cancelled rows are asked for, and a done one only when done rows are, each without the other', () => {
+    const book = { ...BOOK, items: [...ITEMS, row(32, 'milestone', null, 7, 'Called off', { owner: TIER_DECK, due: '2026-12-02', state: 'cancelled', done_condition: 'held' })] }
+    const titles = (view) => milestoneRows(book, { scope: null, ...view }).map(({ item }) => item.title)
+    expect(titles({ showDone: false, showCancelled: false })).toEqual(['Release day'])
+    expect(titles({ showDone: true, showCancelled: false })).toEqual(['Old event', 'Release day'])
+    expect(titles({ showDone: false, showCancelled: true })).toEqual(['Called off', 'Release day'])
+    expect(titles({ showDone: true, showCancelled: true })).toEqual(['Old event', 'Called off', 'Release day'])
+  })
+
+  it('narrows to a tier: the milestone it holds and the milestone a project of it works toward, each with that tier\'s projects', () => {
+    const scope = { id: TIER_CLIENT, agent: 'agent_a', names: ['AP', 'Client'], only: false }
+    const rows = milestoneRows(BOOK, { scope, showDone: false, showCancelled: false })
+    expect(rows.map(({ item, projects, isWay }) => [item.title, projects.map((project) => project.title), isWay])).toEqual([['Release day', ['Deploy'], true]])
+  })
+
+  it('is no root of the tree of goals', () => {
+    expect(listTree(ITEMS, { scope: null, showClosed: true, pressed: new Map() }).map((node) => node.item.title)).toEqual(['Ship'])
+  })
+})
+
+describe('the words of a milestone', () => {
+  const t = (key, values = {}) => ({ 'deck.milestone_left': `${values.days} days left`, 'deck.milestone_late': `${values.days} days late`, 'deck.milestone_left_today': 'Today', 'deck.milestone_to_day': `→ ${values.day}`, 'deck.milestone_to': `→ ${values.title}` })[key]
+
+  it('say how far off the day is, in days left, today and days late, and nothing for a closed milestone or one with no day', () => {
+    expect(milestoneLeftText({ due: '2026-12-24', state: 'todo' }, t, '2026-12-21')).toBe('3 days left')
+    expect(milestoneLeftText({ due: '2026-12-21', state: 'todo' }, t, '2026-12-21')).toBe('Today')
+    expect(milestoneLeftText({ due: '2026-12-19', state: 'todo' }, t, '2026-12-21')).toBe('2 days late')
+    expect(milestoneLeftText({ due: '2026-12-24', state: 'done' }, t, '2026-12-21')).toBe('')
+    expect(milestoneLeftText({ due: null, state: 'todo' }, t, '2026-12-21')).toBe('')
+    expect(milestoneLeftText({ due: '2026-12-24', state: 'todo' }, t, null)).toBe('')
+  })
+
+  it('give the short tag of a milestone with a day, and its title when it has none', () => {
+    expect(milestoneTagText({ due: '2026-12-24', title: 'Release day' }, t, '2026-12-21')).toBe('→ 12/24')
+    expect(milestoneTagText({ due: '2027-01-05', title: 'Release day' }, t, '2026-12-21')).toBe('→ 2027/1/5')
+    expect(milestoneTagText({ due: null, title: 'Release day' }, t, '2026-12-21')).toBe('→ Release day')
+  })
+})
+
+describe('the gantt', () => {
+  const titleOf = (node) => node.querySelector('[data-testid="deck-gantt-title"] .deck-table-title-button')?.textContent
+  const view = (extra = {}) => readTableView({ tableSort: [{ column: 'hand', direction: 'asc' }], ...extra })
+  const draw = async (extra) => {
+    render(<GanttView view={view(extra)} />)
+    return screen.findAllByTestId('deck-gantt-row')
+  }
+
+  it('draws the milestones as rows when the face lists them: a dot on its day in its own colour, with the table\'s title parts', async () => {
+    const rows = await draw({ rowKind: 'milestone' })
+    expect(rows.map((node) => node.dataset.kind)).toEqual(['milestone'])
+    expect(titleOf(rows[0])).toBe('Release day')
+    const bar = within(rows[0]).getByTestId('deck-gantt-bar')
+    expect(bar.dataset.shape).toBe('due')
+    expect(bar.className).toContain('deck-gantt-level-milestone')
+  })
+
+  it('heads the PJs by the milestone they work toward when the face says so, the heading in the order of the days', async () => {
+    await draw({ rowKind: 'project', tableGroup: ['milestone'] })
+    expect(screen.getAllByTestId('deck-gantt-heading').map((node) => node.querySelector('.deck-table-group-title').textContent.replace('◆', ''))).toEqual(['MilestoneOld event', 'MilestoneRelease day'])
+  })
+
+  it('shows a done milestone when done rows are asked for, in the table\'s order', async () => {
+    const rows = await draw({ rowKind: 'milestone', closedMode: 'flow', showCancelled: true })
+    expect(rows.map(titleOf)).toEqual(['Release day', 'Old event'])
+  })
+
+  it('shows a done milestone without a cancelled one when only done rows are asked for, and the other way round', async () => {
+    respondWith([...ITEMS, row(32, 'milestone', null, 7, 'Called off', { owner: TIER_DECK, due: '2026-12-02', state: 'cancelled', done_condition: 'held' })])
+    const milestonesShown = async (extra) => {
+      const rows = await draw({ rowKind: 'milestone', ...extra })
+      return rows.map(titleOf).sort()
+    }
+    expect(await milestonesShown({ closedMode: 'flow', showCancelled: false })).toEqual(['Old event', 'Release day'])
+    cleanup()
+    expect(await milestonesShown({ closedMode: 'hide', showCancelled: true })).toEqual(['Called off', 'Release day'])
+  })
+
+  it('goes to the page of the milestone from its title', async () => {
+    const rows = await draw({ rowKind: 'milestone' })
+    fireEvent.click(within(rows[0]).getByTestId('deck-table-open'))
+    expect(getPage().page).toEqual({ kind: 'milestone', book: 'personal', id: 30 })
+    expect(screen.queryByTestId('deck-gantt-picked')).toBeNull()
+  })
+})

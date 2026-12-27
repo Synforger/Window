@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The commit hook. Refuses a commit on main or develop, a secret in what is staged, a hand edit of a template file
+# and a red first step of `task ci`, then runs the repository's own hook, .githooks/pre-commit.repo. A step whose
+# file the repository does not have is left out.
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# 1. main and develop take changes through a pull request. A detached HEAD is on no branch.
+if ref="$(git symbolic-ref --quiet HEAD)"; then
+    case "${ref##*/}" in
+        main | develop)
+            echo "pre-commit: Can't commit on branch ${ref#refs/heads/}; make a branch and open a pull request." >&2
+            exit 1
+            ;;
+    esac
+fi
+
+# 2. Secrets in what is staged. A machine without the scanner commits, and is told so.
+if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks git --pre-commit --staged --redact --no-banner
+else
+    echo "pre-commit: gitleaks is not installed, secrets were not scanned (brew install gitleaks)" >&2
+fi
+
+# 3. Template files edited by hand. The lock alone is enough to ask, so that removing the check does not pass.
+if [ -f .tooling/template/check_drift.py ] || [ -f .tooling/repo/template-lock.txt ]; then
+    python3 .tooling/template/check_drift.py
+fi
+
+# 4. The first, light steps of `task ci`.
+if [ -f .tooling/local-ci/commit_gate_checks.py ]; then
+    python3 .tooling/local-ci/commit_gate_checks.py
+fi
+
+# 5. The repository's own steps.
+if [ -f .githooks/pre-commit.repo ]; then
+    exec bash .githooks/pre-commit.repo
+fi

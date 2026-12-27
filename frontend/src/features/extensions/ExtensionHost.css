@@ -1,0 +1,125 @@
+/* ============================================================
+ * 拡張の枠 (= 別 repo のアプリを iframe で嵌める帯)
+ *
+ * 配置: topbar 直下の flex item。 高さは画面に対する % で、 下端の取っ手をドラッグして変える
+ * (= 既定 30%、 範囲と保存は bandHeight.js。 ここの 30dvh は JS が高さを渡す前の初期値)。
+ * status bar / topbar / チャット入力欄は隠さない。 畳んだ時は高さ 0 にするだけで iframe は残す (= 音や接続を切らない)。
+ * ============================================================ */
+
+.extension-band {
+  position: relative;
+  width: 100%;
+  height: 30dvh;
+  background: #000;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.extension-band.collapsed {
+  height: 0;
+  overflow: hidden;
+}
+
+/* 頁として開く拡張 (= 宣言の view: 'page')。 上のバーと入力欄の間の残り全部を使う。 その間
+ * メッセージの一覧と端末は表示を譲るので (= ChatPanel / TerminalPane)、 伸びる相手はこの枠だけになる。 */
+.extension-band.page {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+.extension-band.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100vh;
+}
+
+.extension-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+/* An extension this screen cannot open: the band says so where the frame would be. */
+.extension-unopenable {
+  margin: 0;
+  padding: 16px;
+  color: #ddd;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 開いていない拡張も動かし続けるため display: none は使わない (= 大きさだけ 0 にして隠す)。 */
+.extension-iframe.inactive,
+.extension-band.collapsed .extension-iframe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+}
+
+.extension-ctrl-btn {
+  position: absolute;
+  top: 4px;
+  z-index: 6;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 右上に ⛶ (= 全画面)。 畳むのは 🧩 をもう一度押す。 */
+.extension-ctrl-full {
+  right: 6px;
+}
+
+/* 全画面では端末の上の帯 (= 時刻・電池) と横向きの右の帯を避ける (= 帯に入ると全画面を抜けるボタンが押せない) */
+.extension-band.fullscreen .extension-ctrl-btn {
+  top: calc(4px + env(safe-area-inset-top, 0px));
+}
+.extension-band.fullscreen .extension-ctrl-full {
+  right: calc(6px + env(safe-area-inset-right, 0px));
+}
+
+.extension-ctrl-btn:active {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+/* 帯の下端の取っ手。 指で掴みやすいよう高さを取り、 見た目は中央の短い棒だけにする。 */
+.extension-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.extension-resize-grip {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+/* ドラッグ中は iframe に pointer を渡さない (= capture が外れた時の保険)。 */
+.extension-band.resizing .extension-iframe {
+  pointer-events: none;
+}

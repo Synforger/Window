@@ -1,0 +1,99 @@
+/* The kanban: heads of five columns over bands. A goal's band (yellow line) holds its projects' bands (blue line), and each project's band is
+   five cells, one for each state, aligned under the heads. In a narrow view (the list's own width, as for the columns of a row) the board is
+   one row of columns swiped sideways, each column nearly as wide as the view so the next shows at its edge. The colours of the levels are
+   those of `.deck-list` (Board.css), which the view takes as its own class; a state is told by a sign, never a colour. */
+.deck-kanban { position: relative; }
+.deck-kanban-scroll { min-width: 0; }
+.deck-kanban-board { display: flex; flex-direction: column; gap: 8px; min-width: 0; zoom: var(--deck-zoom, 1); }
+.deck-kanban-bar { display: flex; justify-content: flex-end; }
+.deck-kanban-book { display: flex; flex-direction: column; gap: 8px; }
+
+/* The heads and the cells share one grid, and the heads are inset by what the bands round the cells take (a line and a padding for the
+   goal, the same for the project), so a head stands over its cells. */
+.deck-kanban { --deck-kanban-inset-left: 20px; --deck-kanban-inset-right: 18px; --deck-kanban-gap: 10px; }
+.deck-kanban-heads, .deck-kanban-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--deck-kanban-gap); }
+.deck-kanban-heads { padding: 8px var(--deck-kanban-inset-right) 8px var(--deck-kanban-inset-left); }
+.deck-kanban-column-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--deck-tag-gap); min-width: 0; padding: 6px 10px; background: var(--bg3, #26282d); border-radius: 8px; font-size: 13px; font-weight: 700; }
+.deck-kanban-column-count, .deck-kanban-count {
+  min-width: 18px; padding: 0 6px; box-sizing: border-box; border-radius: 9px; background: #3a3e48; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
+}
+.deck-kanban-column-note { flex: 1 0 100%; font-size: 11px; font-weight: 400; color: var(--dim, #8a8f98); }
+.deck-kanban-lane .deck-project-head .deck-kanban-count { margin-left: 4px; }
+
+.deck-kanban-goal .deck-goal-body { padding: 8px 8px 2px 8px; }
+.deck-kanban-lane { margin-left: 0; padding: 6px 8px 8px 4px; }
+.deck-kanban-loose { display: flex; flex-direction: column; gap: 8px; }
+.deck-kanban-cells { margin-top: 6px; align-items: start; }
+/* the cells of the tasks of no project: no band round them, so they take the padding a project's band gives its cells */
+.deck-kanban-loose-cells { padding: 0 8px 8px 4px; }
+.deck-kanban-cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 28px; border-radius: 8px; }
+
+/* A project's band cut by label (`KanbanLane.jsx`): a section for each label, its name and count over its five cells, the label of the tasks with none last. */
+.deck-kanban-section { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border, #333); }
+.deck-kanban-section:first-of-type { margin-top: 4px; }
+.deck-kanban-section-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.deck-kanban-section-name { font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.deck-kanban-section-name.dim { color: var(--dim, #8a8f98); font-weight: 400; }
+.deck-kanban-section .deck-kanban-cells { margin-top: 4px; }
+
+.deck-kanban-card {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px;
+  background: var(--surface, #202024); border: 1px solid var(--border, #333); border-left: 3px solid var(--deck-level-task); border-radius: 8px;
+}
+.deck-kanban-card-provisional { border-style: dashed; border-left-style: dashed; }
+.deck-kanban-card-provisional .deck-level-task { background: transparent; color: var(--deck-level-task); border: 1px dashed var(--deck-level-task); }
+.deck-kanban-cell-done .deck-kanban-card { opacity: .7; }
+/* A subtask's card: the left edge in the subtask's grey-purple, the title of its task small above it. */
+.deck-kanban-card-sub { border-left: 3px solid var(--deck-level-subtask); }
+.deck-kanban-parent { overflow: hidden; font-size: 11px; color: var(--text-dim, #8a8f98); text-overflow: ellipsis; white-space: nowrap; }
+/* A done card keeps the colour of its level and tag, and only its title goes grey, so that a task and a project are still told apart. */
+.deck-kanban-card-done .deck-kanban-title { color: #7a7d84; }
+.deck-kanban-more { padding: 2px; border: 0; background: none; font: inherit; font-size: 11px; color: var(--link, #6aa9ff); text-align: left; cursor: pointer; }
+.deck-kanban-band-title { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.deck-kanban-band-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.deck-kanban-note { margin: 0 0 6px; font-size: 12px; }
+/* The line that says the columns go on sideways stands only where the board is swiped (a narrow view). */
+.deck-kanban-swipe { display: none; margin: 0 0 6px; font-size: 12px; }
+.deck-kanban-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--deck-tag-gap); }
+.deck-kanban-head .deck-tag { margin-left: auto; }
+.deck-kanban-label { font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
+.deck-kanban-provisional { font-size: 11px; color: var(--accent); }
+.deck-kanban-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.deck-kanban-facts, .deck-kanban-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--deck-tag-gap); font-size: 12px; color: var(--dim, #8a8f98); }
+/* The subtasks of a card are one line one level inside the card: the grey-violet line of their level at its left, a dashed outline round the rest. */
+.deck-kanban-subs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--deck-tag-gap); margin-top: 2px; padding: 3px 8px; font-size: 12px; color: #9aa0a8;
+  border: 1px dashed var(--deck-level-subtask); border-left: 3px solid var(--deck-level-subtask); border-radius: 0 6px 6px 0;
+}
+
+/* A narrow view (the list's own width) shows the board as one row of columns moved sideways inside `.deck-kanban-scroll`, and nothing else moves: the
+   seat, the bars over the board and the heads of the bands stay where they are. A column nearly as wide as the view stops at the edge of the view one
+   at a time, and the head of each column is inside the board, so it goes with its cells. The head of a goal's band and of a project's band is
+   held at the left edge of the board, as wide as the view, so its title is in view wherever the columns are. */
+@container (max-width: 680px) {
+  .deck-kanban-swipe { display: block; }
+  /* A head stands `--deck-kanban-inset-left` inside the board (what the bands round the cells take), so a head that snaps to the edge of the view leaves that much of the board
+     at the left of the first stop, out of reach. The padding of the snap is that inset as drawn (the board is zoomed, the view is not), so the first head stops where the board starts. */
+  .deck-kanban-scroll { overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline-start: calc(var(--deck-kanban-inset-left) * var(--deck-zoom, 1)); overscroll-behavior-x: contain; }
+  .deck-kanban-board { width: max(100%, calc(410% * var(--deck-zoom, 1))); }
+  .deck-kanban-column-head { scroll-snap-align: start; }
+}
+
+/* The zoom (`useZoom.js` writes `--deck-zoom` and `data-zoom-detail` on the view): the board is drawn with CSS `zoom`, so what is seen is the board of zoom 1 as large as the number says, and its words run on over the width that
+   leaves them (as the text zoom of the notes does). In a narrow view the board is as wide as the zoom needs (four views at 1, one view from about a quarter), so that the columns are the same
+   ones at every zoom. A card whose words are too small for the eye keeps its colour and its title (cut to one line where it does not fit); the small facts are left out, and a press on it opens its sheet as ever. */
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-parent,
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-label,
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-marks,
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-subs,
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-column-note,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-parent,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-label,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-marks,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-subs,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-facts,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-head > *,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-column-note,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban[data-zoom-detail="compact"] .deck-kanban-title,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-card { min-height: 10px; padding-top: 4px; padding-bottom: 4px; }

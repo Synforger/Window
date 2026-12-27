@@ -1,0 +1,227 @@
+/* ファイルツリーパネル */
+.tree-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  /* ChatInput (z=60) より下、 ファイルプレビュー (z=50) と同等。
+     ツリーを開いたまま下のメッセージ欄でテキスト打てるようにする。 */
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+}
+
+.tree-panel {
+  width: 80vw;
+  max-width: 320px;
+  background: var(--bg2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* 画面の上の端から始まるので、 端末の上の帯 (= 時刻・電池) の下まで下げる (= 横向きは左の帯も) */
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px calc(16px + env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.tree-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.tree-back {
+  background: var(--bg3);
+  color: var(--text);
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.tree-path {
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-body {
+  flex: 1;
+  overflow-y: auto;
+  /* ChatInput (= z=60) の裏に最下部が隠れてスクロールも届かない症状の根治 (= 2026-06-24)。
+     ChatInput が ResizeObserver で `--chat-input-h` を export しているので、 scroll 領域の
+     下端を ChatInput の上端で止める。 fallback 120px は textarea 標準高 + padding +
+     safe-area 実測値 (= FilePreviewModal と同じ参考実装)。 本 css は
+     FavoritesQuickPicker からも再利用されているので 2 panel が同時に治る。 */
+  padding-bottom: calc(var(--chat-input-h, 120px) + 8px);
+}
+
+.tree-loading {
+  display: block;
+  padding: 16px;
+}
+
+.tree-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+
+.tree-entry:hover {
+  background: var(--bg3);
+}
+
+.tree-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.tree-name {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+/* お気に入りトグル (= ヘッダの現在地用) */
+.tree-fav-toggle {
+  background: transparent;
+  color: var(--text-dim);
+  border: none;
+  font-size: 18px;
+  padding: 4px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tree-fav-toggle.on {
+  color: #f5c451;
+}
+
+/* お気に入り行内トグル (= 各エントリ右側、 file / dir 両方に出す) */
+.tree-fav-row {
+  background: transparent;
+  color: var(--text-dim);
+  border: none;
+  font-size: 18px;
+  padding: 4px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tree-fav-row.on {
+  color: #f5c451;
+}
+
+/* お気に入りセクション (= 折りたたみ可) */
+.tree-favs {
+  flex-shrink: 0;
+  border-bottom: 2px solid var(--border);
+  background: var(--bg1, var(--bg2));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tree-favs.open {
+  max-height: 40vh;
+}
+
+.tree-favs-list {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tree-favs-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 8px 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tree-favs-chev {
+  font-size: 9px;
+  width: 10px;
+  display: inline-block;
+}
+
+.tree-favs-count {
+  margin-left: auto;
+  background: var(--bg3);
+  color: var(--text-dim);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+
+.tree-fav-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tree-fav-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.tree-fav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.tree-fav-name {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-fav-path {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-fav-remove {
+  background: transparent;
+  color: var(--text-dim);
+  border: none;
+  font-size: 14px;
+  padding: 4px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}

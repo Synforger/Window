@@ -1,0 +1,34 @@
+config.json
+backend/config.json
+backend/session_meta.json
+backend/vapid.json
+backend/subscriptions.json
+backend/sessions.json
+backend/sessions.json.*
+backend/data/
+backend/secrets/
+/.env
+frontend/public/manifest.json
+frontend/public/local-icons/
+frontend/.env.local
+__pycache__/
+*.pyc
+node_modules/
+engines/apple-speech/.build/
+.DS_Store
+logs/
+.worktrees/
+
+# scripts/ 配下は環境依存ヘルパ (= sunshine セットアップ等)、 公開リポでは管理しない。
+# 例外: 公開リポ運用に直接使うツール (= 例 ws-pty-smoketest.py) は明示 unignore。
+scripts/*
+!scripts/ws-pty-smoketest.py
+!scripts/healthcheck.sh
+!scripts/calendar_write_check.py
+!scripts/deck_ref_repos.py
+# CI の試験の段 (= 差分から試験を選び、 shard に割って流す)。 `task ci` が呼ぶので追う。
+!scripts/ci/
+.tooling/local-ci/anon-words.txt
+
+# Task keeps the checksums of a task's sources here (task build skips an unchanged build)
+.task/

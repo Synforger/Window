@@ -1,0 +1,645 @@
+/* メッセージ */
+.messages-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 通常 column: 古い→新しい が上→下。 JS で scrollTop を scrollHeight へ送って底辺維持。
+ * 旧 column-reverse トリックは iOS Safari WebKit の scrollTop 挙動 bug
+ * (= 視覚は反転、 数値は通常 column 仕様) で「↓ボタン位置反転」「details 上に展開」 を
+ * 起こしていたため撤廃 (2026-05-19、 WebKit #225278 系列)。 */
+.messages {
+  height: 100%;
+  overflow-y: auto;
+  /* Chrome's scroll anchoring moves scrollTop when the oldest message leaves the top of the full list; the
+     stick-to-bottom check (stickToBottom.js) reads that move as the user scrolling up and freezes the window. */
+  overflow-anchor: none;
+  padding: 12px 6px;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ↓ スクロールボタン */
+.scroll-btn {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  z-index: 10;
+}
+
+.scroll-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* content-visibility: auto は付けない (= 2026-09-23 撤去)。 画面外のメッセージの高さが 0 扱いに
+   なり、 画面に入った瞬間に本来の高さへ伸びるので、 最下端へ送るたびに途中が伸び縮みして
+   開いた時や ↓ ボタンで最下端まで届かなかった (= e2e stick-to-bottom で実測、 contain-intrinsic-size
+   を足しても chromium では直らない)。 DOM に載せる件数は ChatPanel の DISPLAY_LIMIT が抑えている。 */
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+/* フォーク (= 会話分岐) ボタン。 agent 回答のメタ行 (= モデル名の横) に同居。 */
+.bubble-fork {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 1;
+}
+/* メタ行に同居する fork はモデル名と縦位置を揃える */
+.bubble-meta .bubble-fork {
+  vertical-align: middle;
+}
+
+.message.user { justify-content: flex-end; }
+.message.agent,
+.message.system,
+.message.error { justify-content: flex-start; }
+
+.bubble {
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.bubble > *:first-child { margin-top: 0; }
+.bubble > *:last-child { margin-bottom: 0; }
+
+.message.user .bubble {
+  background: var(--accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+/* 別のタブの claude から届いた連絡: 入力の側 (= 右) に置き、 人の発話と色で分ける */
+.relayed-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 80%;
+}
+.relayed-block .bubble { max-width: 100%; }
+.relayed-line-link {
+  align-self: flex-end;
+  padding: 8px 12px;
+  background: var(--bg3);
+  color: var(--accent);
+  border: 1px solid var(--border, #333);
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.relayed-from {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+/* 別のタブからの伝言の畳んだ 1 行: 見た目は連絡の 1 行 (.relayed-line-link) のまま、 本文の頭 + 開閉の印を 1 行に並べ、
+   収まらない分は ellipsis で切る */
+.relayed-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.relayed-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.relayed-mark { flex: none; }
+.relayed-toggle[aria-expanded="true"] { margin-bottom: 4px; }
+.message.user.relayed .bubble {
+  background: var(--bg3);
+  color: var(--text);
+  border: 1px solid var(--accent);
+}
+/* 送り主のタブで人が打った発話: 連絡の本文の上に、 引用として置く */
+.relayed-operator {
+  margin: 0 0 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--accent);
+  white-space: pre-wrap;
+}
+.relayed-operator-label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.message.agent .bubble {
+  background: var(--bg3);
+  color: var(--text);
+  border-bottom-left-radius: 4px;
+}
+
+.message.system .bubble {
+  color: var(--text-dim);
+  font-size: 12px;
+  background: none;
+}
+
+.message.error .bubble {
+  color: var(--red);
+  background: none;
+}
+
+/* 会話圧縮バナー: 左右に罫線を伸ばしたターミナル風の区切り */
+.message.compact-banner {
+  justify-content: center;
+  margin: 12px 0;
+}
+.compact-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.compact-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.compact-label {
+  white-space: nowrap;
+}
+
+/* API エラーカード (= 529 overloaded / network down 等)。 ブラックボックス化させない */
+.message.api-error-card {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 8px 0;
+  background: rgba(220, 60, 60, 0.08);
+  border: 1px solid rgba(220, 60, 60, 0.4);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+}
+.api-error-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #e57373;
+}
+.api-error-icon { font-size: 14px; }
+.api-error-title { flex: 1; }
+.api-error-body {
+  font-size: 13px;
+  margin-top: 4px;
+  word-break: break-word;
+  font-family: Menlo, monospace;
+}
+.api-error-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.api-error-req {
+  font-family: Menlo, monospace;
+  opacity: 0.7;
+}
+
+/* attachment 折りたたみカード (= queued_command / task_reminder / skill_listing) */
+.message.attachment-card {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 4px 0;
+}
+.message.attachment-card details {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.message.attachment-card summary {
+  cursor: pointer;
+  user-select: none;
+}
+.attachment-body {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  background: var(--bg1, var(--bg3));
+  border-radius: 4px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+}
+
+/* hook / system_note 系は tool ログと同じ視覚言語 (= monospace + 緑 / 白 / 黄)。
+   bash 操作と並んでも違和感が出ないよう、 装飾は最小限に保つ。 */
+.message.hook-error-card,
+.message.system-note-card,
+.message.attachment-card {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 2px 0;
+  padding: 0 2px;
+}
+
+.message.attachment-card details > summary,
+.message.system-note-card details > summary,
+.message.hook-error-card details > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+/* Safari / iOS は list-style では三角を消せないので ::-webkit-details-marker も明示 */
+.message.attachment-card details > summary::-webkit-details-marker,
+.message.system-note-card details > summary::-webkit-details-marker,
+.message.hook-error-card details > summary::-webkit-details-marker {
+  display: none;
+}
+.message.attachment-card .tool-attach { color: #d8d8d8; opacity: 0.85; }
+.message.system-note-card .tool-system-note { color: #d8d8d8; opacity: 0.85; }
+.message.hook-error-card .tool-hook-error {
+  color: #e6b43c;
+}
+.hook-error-block {
+  margin: 4px 0;
+  padding: 4px 6px;
+  background: var(--bg1, var(--bg3));
+  border-radius: 4px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ツール実行ログ */
+.tool-log {
+  font-family: 'Menlo', 'Monaco', monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.6;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 「これ何？」 を解消するための小見出し (= 普通文字、 セクションの意図を明示)。 */
+
+.tool-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+  /* tool 行のベース color。 --text #e5e5e5 と #fff の中間で、 opacity 0.7 が掛かって
+     実体は ~#a8a8a8 になる (= 元の grey より少し明るい、 純白起点より少し暗い 中間)。 */
+  color: #d8d8d8;
+}
+
+.tool-pending { opacity: 0.4; }
+
+/* tool 実行（全体折りたたみ、デフォルト閉じ） */
+.tool-block {
+  display: block;
+}
+
+.tool-block > summary {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  padding: 1px 0;
+  opacity: 0.7;
+}
+
+.tool-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-block > summary:hover {
+  opacity: 1;
+}
+
+.tool-marker {
+  display: inline-block;
+  width: 10px;
+  opacity: 0.6;
+  margin-right: 2px;
+}
+
+.tool-block[open] > summary .tool-marker::before {
+  content: '▾';
+}
+
+.tool-block[open] > summary .tool-marker {
+  /* Hide the static ▸ when open (::before replaces it) */
+  font-size: 0;
+}
+
+.tool-block[open] > summary .tool-marker::before {
+  font-size: 11px;
+}
+
+.tool-meta {
+  opacity: 0.55;
+}
+
+.tool-err-mark {
+  color: #ff5f57;
+}
+
+.tool-block.is-error > summary {
+  color: #ff5f57;
+  opacity: 0.9;
+}
+
+.tool-body {
+  margin: 2px 0 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-input-full {
+  margin: 0;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 2px solid var(--border);
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.5;
+  font-family: 'Menlo', 'Monaco', monospace;
+}
+
+.diff-view {
+  margin: 0;
+  border-left: 2px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 11px;
+  line-height: 1.5;
+  font-family: 'Menlo', 'Monaco', monospace;
+}
+.diff-path {
+  padding: 4px 8px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+  opacity: 0.8;
+}
+.diff-body {
+  margin: 0;
+  padding: 4px 0;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre;
+}
+.diff-line {
+  display: flex;
+  padding: 0 8px;
+  white-space: pre;
+}
+.diff-line.add { background: rgba(80, 200, 120, 0.12); color: #8ae6a8; }
+.diff-line.del { background: rgba(255, 95, 87, 0.12); color: #ff9b94; }
+.diff-line.ctx { color: var(--text-dim); }
+.diff-line.gap { color: var(--text-dim); opacity: 0.5; font-style: italic; }
+.diff-lineno {
+  width: 3em;
+  flex: 0 0 auto;
+  text-align: right;
+  padding-right: 4px;
+  opacity: 0.35;
+  user-select: none;
+  color: var(--text-dim);
+}
+.diff-lineno-new {
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  margin-right: 6px;
+}
+.diff-path-note { opacity: 0.6; font-size: 10px; margin-left: 6px; }
+.diff-marker {
+  width: 1em;
+  flex: 0 0 auto;
+  opacity: 0.7;
+  user-select: none;
+}
+.diff-text {
+  flex: 1 1 auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.tool-result-text {
+  margin: 0;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--border);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.tool-result-text.is-error {
+  background: rgba(255, 95, 87, 0.08);
+  border-left-color: #ff5f57;
+  color: #ffb3ad;
+}
+
+/* 停止理由チップ（max_tokens / refusal / pause_turn 等） */
+.stop-chip {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  margin-top: 4px;
+  align-self: flex-start;
+  font-family: 'Menlo', 'Monaco', monospace;
+}
+
+.stop-chip.warn {
+  background: rgba(255, 200, 0, 0.1);
+  border: 1px solid rgba(255, 200, 0, 0.5);
+  color: #ffcc55;
+}
+
+.stop-chip.danger {
+  background: rgba(255, 95, 87, 0.1);
+  border: 1px solid rgba(255, 95, 87, 0.5);
+  color: #ff8a82;
+}
+
+.stop-chip.info {
+  background: rgba(120, 170, 255, 0.1);
+  border: 1px solid rgba(120, 170, 255, 0.5);
+  color: #9ab8ff;
+}
+
+/* バブル末尾のメタ情報（cost / turns / duration / model） */
+.bubble-meta {
+  margin-top: 2px;
+}
+/* turn の秒 (= bubble-meta) と、 道具の行の秒 (= tool-seconds) は同じ字・同じ色にそろえる */
+.bubble-meta,
+.tool-seconds {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-family: 'Menlo', 'Monaco', monospace;
+  letter-spacing: 0.02em;
+}
+/* メタ本文だけを淡く (= 隣の fork ボタンを親 opacity で暗くしないため) */
+.bubble-meta-parts,
+.tool-seconds {
+  opacity: 0.55;
+}
+
+/* thinking ブロック。 既定で開き、 本文は返答と同じ色で読ませる。 返答 (= 14px) より
+   一段小さい字と枠で見分ける。 内側のスクロールは置かない (= 入れ子のスクロールは
+   携帯で読みにくい、 畳みたければ summary で閉じる) */
+.thinking-block {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.thinking-block summary {
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 2px 0;
+}
+
+.thinking-block summary:hover {
+  color: var(--text);
+}
+
+.thinking-text {
+  font-family: inherit;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  background: var(--bg3);
+  border-radius: 6px;
+  border-left: 2px solid var(--border);
+}
+
+/* ユーザーメッセージ内の添付 */
+.user-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 80%;
+}
+
+.attach-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.msg-image {
+  width: 180px;
+  height: 180px;
+  border-radius: 8px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+
+.attach-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.file-chip {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* 停止ボタン */
+.stop {
+  background: #3a1a1a;
+  color: #ff5f57;
+  border: 1px solid #ff5f57;
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+.stop:hover:not(:disabled) {
+  background: #ff5f57;
+  color: #fff;
+}
+
+.stop:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+/* エージェント応答ブロック（ツールログ + バブル） */
+.agent-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 95%;
+}
+/* The bubble of an agent's reply takes the width of the reply's block and stands its lines further apart; the other
+   bubbles keep the 80% and the line height of `.bubble`. */
+.agent-block > .bubble { max-width: 100%; line-height: 1.7; }
+
+.held-by-window-note { opacity: 0.7; font-size: 0.85em; margin-top: 4px; }

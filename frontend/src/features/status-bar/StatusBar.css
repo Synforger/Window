@@ -1,0 +1,128 @@
+/* ステータスバー */
+.statusbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: nowrap;
+  /* iPhone Safari の PWA standalone で notch / Dynamic Island ぶん上にずらす。 通常 web は 0。 */
+  padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left));
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+/* モデル名は長い (= "Opus 4.8 1M" 等の context 表記付き) と折り返すので、 1 行省略 (…) に
+   する。 min-width:0 で flex の縮小を許可し、 余白が足りない時だけ ellipsis が出る。 */
+.model {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* 使用率はモデル名より優先で表示しきる (= 縮まない・折り返さない)。 */
+.pct {
+  font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.pct.green { color: var(--green); }
+.pct.yellow { color: var(--yellow); }
+.pct.red { color: var(--red); }
+
+/* mode のチップ (= Fable 5 jsonl の session-level メタ可視化) */
+.mode-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  background: rgba(120, 160, 220, 0.18);
+  color: #88b4f0;
+}
+.budget-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: rgba(100, 180, 130, 0.18);
+  color: #7fcf99;
+}
+
+.dim { color: var(--text-dim); }
+
+/* ⚠ オフライン chip。 全 SSE / WS が落ちている時のみ出す (= F-45)。 1 本でも生きてれば
+   表示しない。 右端の塊 (= .statusbar-end) の先頭に並ぶ。 */
+.offline-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: rgba(220, 80, 80, 0.20);
+  color: #f08080;
+}
+
+/* 右端の塊 (= オフライン表示 + ⋯ メニュー)。 左の表示が伸びても押し出されない。 */
+.statusbar-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.more-menu-root {
+  position: relative;
+  flex-shrink: 0;
+}
+.more-menu-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  padding: 1px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.more-menu-btn:hover {
+  background: var(--bg3);
+}
+/* 上部バーと拡張の帯 (= z-index 5) より上に開く。 */
+.more-menu-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 200px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  z-index: 20;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.more-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.more-menu-item:hover {
+  background: var(--bg3);
+}

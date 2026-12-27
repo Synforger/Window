@@ -1,0 +1,123 @@
+/* AskUserQuestion 選択肢UI */
+.ask-question {
+  margin: 4px 0;
+  padding: 12px;
+  background: rgba(120, 170, 255, 0.06);
+  border: 1px solid rgba(120, 170, 255, 0.25);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 回答済: details で折りたたみ。 default 閉、 summary をタップで展開 */
+details.ask-question.answered {
+  padding: 6px 10px;
+  background: rgba(120, 170, 255, 0.03);
+  border-color: rgba(120, 170, 255, 0.15);
+  opacity: 0.75;
+  display: block;        /* flex を解除して summary が自然に並ぶ */
+}
+
+.ask-summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-dim);
+  list-style: none;
+  user-select: none;
+  padding: 2px 0;
+}
+.ask-summary::-webkit-details-marker { display: none; }
+.ask-summary::before {
+  content: '▶';
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 9px;
+  transition: transform 0.15s;
+  opacity: 0.7;
+}
+details.ask-question.answered[open] > .ask-summary::before {
+  transform: rotate(90deg);
+}
+
+.ask-answered-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ask-answered-detail {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.ask-header {
+  font-size: 11px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.ask-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.ask-option {
+  text-align: left;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.ask-option:hover:not(:disabled) {
+  background: rgba(120, 170, 255, 0.12);
+  border-color: rgba(120, 170, 255, 0.5);
+}
+
+.ask-option.selected {
+  background: rgba(120, 170, 255, 0.18);
+  border-color: rgba(120, 170, 255, 0.7);
+}
+
+.ask-option:disabled {
+  cursor: default;
+}
+
+.ask-option-label {
+  font-weight: 500;
+}
+
+.ask-option-desc {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+/* 2026-07-06 統合: 非対話ログ化に伴う追加 style。 未回答 summary は待ち色 (= banner と
+   同系のアンバー) で「まだ生きてる質問」 と分かるように。 選択肢は読み物としての list。 */
+.ask-question.waiting > .ask-summary {
+  color: #e8b34b;
+}
+.ask-option-log {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: none;
+}
+.ask-option-log-item {
+  margin: 2px 0;
+  font-size: 13px;
+}

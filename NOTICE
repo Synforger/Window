@@ -1,0 +1,28 @@
+Claude PWA Client
+Copyright 2026 synforger
+
+Originally developed at:
+https://github.com/synforger/claude-pwa-client
+
+This product includes software developed by the contributors listed in
+the project's git history. Derivative works are required by the Apache
+License 2.0 to preserve this NOTICE file.
+
+----
+
+Third-party dependency licenses (= bundled at runtime via pip / npm install):
+
+Full per-package listing + license summary table is in THIRD_PARTY_NOTICES.md
+at the repository root. License audit conclusion (2026-06-29): all backend
+Python deps and all frontend npm production deps are permissive (MIT / BSD /
+Apache-2.0 / ISC / MPL-2.0 weak copyleft / PSF / CC0-1.0). Zero strong
+copyleft (GPL / AGPL / LGPL / SSPL). No license incompatibility with the
+project's own Apache License 2.0.
+
+----
+
+External services / processes used at runtime (not bundled — invoked via
+separate processes / HTTP):
+
+- Claude Code CLI / claude-agent-sdk    MIT          (Anthropic)
+- Tailscale (client)                    BSD-3-Clause (Tailscale Inc.)

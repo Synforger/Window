@@ -1,0 +1,584 @@
+/* サイドドロワー。 入力欄 (= z-index 60) より上に開く (= 一覧を開いている間は文を打たないので、 下の方のタブの
+   ⋯ の小窓が入力欄の後ろに潜らないようにする)。 一覧から開く窓 (= 100 / 200) はこの上を通る。 */
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 70;
+  animation: drawer-fade 0.18s ease-out;
+}
+@keyframes drawer-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(78vw, 400px);
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  z-index: 71;
+  transform: translateX(-100%);
+  transition: transform 0.22s ease-out;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* native では notch / Dynamic Island、 ホームインジケータ分の safe area を確保 */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+.drawer.open {
+  transform: translateX(0);
+}
+/* On a phone the list fills the width, so the tabs of the deeper tiers keep room for their names; it is shut by its ✕. */
+@media (max-width: 600px) {
+  .drawer {
+    width: 100vw;
+  }
+}
+/* The form kept on the left of a wide screen (Layout gives the bar height --app-bar-h and the width --docked-drawer-w).
+   It runs from under the status bar to the bottom, and Layout pushes the body right by the same width, so it covers
+   nothing. The full-screen curtains (file tree 40, preview 50, modal 100) pass over it, as over the overlay form. */
+.drawer.docked {
+  top: var(--app-bar-h);
+  width: var(--docked-drawer-w);
+  z-index: 30;
+  transform: none;
+  transition: none;
+  padding-top: 0;
+}
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+.drawer-close {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+.drawer-close:hover {
+  color: var(--text);
+}
+.drawer-global-menu {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.drawer-global-menu:hover {
+  color: var(--text);
+}
+/* the button that moves the iPhone app to another backend: the look and the height of the settings button */
+.drawer-server {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.drawer-server:hover {
+  color: var(--text);
+}
+.drawer-server:disabled {
+  opacity: 0.5;
+}
+/* the line of a failed move, on the panel of the settings menu */
+.drawer-server-failed {
+  min-width: 0;
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.drawer-global-popup {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  z-index: 100;
+  min-width: 220px;
+  padding: 4px;
+}
+.drawer-global-popup button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.drawer-global-popup button:hover {
+  background: var(--bg3);
+}
+.drawer-global-popup button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.drawer-global-popup button:disabled:hover {
+  background: none;
+}
+/* 文字の大きさ: 名前と − / % / ＋ を 1 行に並べる */
+.drawer-global-size-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.drawer-global-size-label {
+  flex: 1;
+  padding: 0 12px;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.drawer-global-popup .drawer-global-size-row button {
+  width: auto;
+  min-width: 36px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.drawer-global-popup .drawer-global-size-row .drawer-global-size-value {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+/* 言語切替 (= 日本語 / English) 2 button 排他トグル。 通常のメニュー行と別に横並べにする。 */
+.drawer-global-lang-row {
+  display: flex;
+  gap: 4px;
+  padding: 2px 0 0;
+}
+.drawer-global-lang-row button {
+  flex: 1;
+  text-align: center;
+}
+.drawer-global-popup .drawer-global-lang-active {
+  color: var(--accent);
+  background: var(--bg3);
+}
+.drawer-create {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer-new {
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.agent-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-picker-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+.agent-picker-item {
+  background: var(--bg3);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.agent-picker-item:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 同じ口座でログインしている別の口座がある時の ⚠ (= 設定の画面の settings-note.warn と同じ色) */
+.agent-picker-warn {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--yellow);
+}
+/* /accounts fetch 失敗時 (= F-40): 取得失敗の文言 + 再試行ボタンを picker 内に挟む */
+.agent-picker-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(220, 80, 80, 0.10);
+  border: 1px solid rgba(220, 80, 80, 0.30);
+  border-radius: 4px;
+  color: #f08080;
+  font-size: 12px;
+}
+.agent-picker-retry {
+  background: var(--bg3);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.agent-picker-retry:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.agent-picker-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.agent-picker-cancel {
+  background: none;
+  color: var(--text-dim);
+  border: none;
+  padding: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  align-self: flex-end;
+}
+.drawer-list {
+  flex: 1;
+  overflow-y: auto;
+  /* ChatInput (= z=60) の裏に最下部が隠れる症状の根治 (= 2026-06-24)。
+     詳細は FileTreePanel.css `.tree-body` の同種コメント参照。 */
+  padding: 6px 0 calc(var(--chat-input-h, 120px) + 8px);
+}
+.drawer-empty {
+  padding: 20px 16px;
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+.drawer-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 0;
+  border-radius: 6px;
+  margin: 2px 6px;
+}
+.drawer-item.active {
+  background: var(--bg3);
+}
+/* The mark of a pinned row: a thin line at its left edge, apart from the account's 📌 */
+.drawer-item.pinned-top::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.drawer-item-main {
+  flex: 1 1 0;
+  min-width: 0; /* flex 子の text-overflow を効かせるため */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  padding: 10px 8px 10px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.drawer-item-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* フォークタブの系譜マーカー (= 親の下にインデント表示される子の目印)。 */
+.drawer-item-fork-mark {
+  /* 幅を揃えて、 フォーク (= ⑂) と子のタブ (= ↳) の題の始まりを同じ位置にする */
+  flex: 0 0 14px;
+  text-align: center;
+  color: var(--text-dim, #8a8f98);
+  font-size: 12px;
+  opacity: 0.8;
+}
+/* 子を持つタブの畳む / 開く印 (= ▸ / ▾)。 子を持たない行は同じ幅を空けて題の位置を揃える。 */
+.drawer-item-fold {
+  flex: 0 0 32px;
+  align-self: stretch;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-dim, #8a8f98);
+  font-size: 15px;
+  cursor: pointer;
+}
+span.drawer-item-fold {
+  cursor: default;
+}
+/* 畳んだ親の下に隠れているタブの数。 */
+.drawer-item-hidden {
+  flex: 0 0 auto;
+  color: var(--text-dim, #8a8f98);
+  font-size: 11px;
+}
+/* The folds of a tier tab's own forks (= ⑂N) and child tabs (= ↳N), right after the name: the colour and size of the
+   count a folded parent shows */
+/* Kept narrow (no padding, a small gap), so that on a deep row with its account and badges the name keeps its width */
+.drawer-item-folds {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 3px;
+  margin-left: -4px;
+  margin-right: auto;
+}
+.drawer-item-forks {
+  padding: 0;
+  color: var(--text-dim, #8a8f98);
+  font-size: 10px;
+  cursor: pointer;
+}
+/* With the marks the name takes only its own width, so they sit right after it and the space goes after them */
+.drawer-item-title:has(+ .drawer-item-folds) {
+  flex: 0 1 auto;
+}
+.drawer-item-forks[aria-expanded="true"] {
+  color: var(--text, inherit);
+}
+/* A tab whose claude is asleep (backend/sleep/): it wakes, in the same conversation, when something is put into it or sent to it. */
+.drawer-item-asleep {
+  flex: none;
+  margin-left: 4px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+/* The words shown in place of the sleep mark while the tab is being woken, in the form of the account label */
+.drawer-item-waking {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  color: var(--text-dim, #8a8f98);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.drawer-item-permission {
+  flex: none;
+  margin-left: 4px;
+  font-size: 12px;
+}
+/* どのアカウントで動いている会話かの札。 アカウントを 2 つ以上設定している時だけ出す。 */
+.drawer-item-pin {
+  flex: 0 0 auto;
+  font-size: 11px;
+}
+
+.drawer-item-account {
+  flex: 0 0 auto;
+  color: var(--text-dim, #8a8f98);
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 10px;
+  white-space: nowrap;
+}
+/* How much of the context an API tab's conversation holds (backend/api_tabs/), at the end of its name. */
+.drawer-item-context {
+  flex: 0 0 auto;
+  color: var(--text-dim, #8a8f98);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The folder of a tier (or of an agent): the whole row folds and unfolds what is below it. Its marker
+   sits in the same column as the fold marker of a tab, so names line up. */
+.drawer-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 12px);
+  margin: 6px 6px 0;
+  padding: 6px 12px 6px 0;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-dim, #8a8f98);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.drawer-folder .drawer-item-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.drawer-folder-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drawer-item-menu {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+.drawer-item-menu:hover {
+  color: var(--text);
+  background: var(--bg3);
+}
+.drawer-item-popup {
+  position: absolute;
+  top: 100%;
+  right: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  z-index: 5;
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drawer-item-popup.flip-up {
+  top: auto;
+  bottom: 100%;
+  margin-bottom: 4px;
+}
+.drawer-item-popup button {
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.drawer-item-popup button:hover {
+  background: var(--bg3);
+}
+.drawer-item-popup button.danger {
+  color: #e74c3c;
+}
+.drawer-popup-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+.drawer-popup-label {
+  padding: 4px 14px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.drawer-item-popup button.drawer-popup-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+.drawer-popup-check {
+  display: inline-block;
+  width: 12px;
+  color: var(--accent);
+}
+.drawer-item-popup button.drawer-popup-radio.on {
+  color: var(--accent);
+}
+.drawer-item-popup button:disabled {
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+.drawer-item-popup button:disabled:hover {
+  background: none;
+}
+.drawer-rename-input {
+  flex: 1;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 14px;
+  padding: 8px 10px;
+  margin: 4px;
+  outline: none;
+}
+
+.tab-badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+  vertical-align: middle;
+  text-align: center;
+}
+.tab-badge.pending {
+  background: #f0c040;
+  color: #1a1a1a;
+}
+.tab-badge.processing {
+  background: #4a8cff;
+  color: #fff;
+  animation: tab-badge-pulse 1.4s ease-in-out infinite;
+}
+.tab-badge.new {
+  background: #e74c3c;
+  color: #fff;
+}
+@keyframes tab-badge-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

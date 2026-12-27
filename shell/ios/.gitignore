@@ -1,0 +1,20 @@
+# Written by `cap sync ios` (`pnpm run sync` in shell/) from capacitor.config.js and www/; the next sync writes them again.
+# capacitor.config.json holds the address of your own backend, so keep it out of commits.
+App/App/capacitor.config.json
+App/App/config.xml
+App/App/public/
+capacitor-cordova-ios-plugins/
+
+# What a build of the app leaves behind.
+DerivedData/
+
+# The windows and breakpoints Xcode keeps for each person.
+xcuserdata/
+
+# Apple's signing files (a certificate with its key, a profile, an App Store Connect key). They belong in the keychain, not here.
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
