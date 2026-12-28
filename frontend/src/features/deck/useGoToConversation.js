@@ -106,7 +106,8 @@ export function useGoToConversation(counterpart, row = null, proposal = null, pr
             : await postOpenRowConversation({ book, id: rowId })
           if (opened.url) {
             setOpening(false)
-            openPreferringApp(opened.url)
+            // the press is over once the door has answered, and iOS blocks a new window then
+            openPreferringApp(opened.url, window, { outsidePress: true })
             return
           }
           target = opened.tab

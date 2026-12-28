@@ -177,7 +177,7 @@ describe('"Talk ›" when the tab of the row runs on the other machine', () => {
     api.fetchRowTalks.mockResolvedValue({ talks: [line(1, { state: 'elsewhere', reply: null })] })
     await open()
     await act(async () => fireEvent.click(screen.getByTestId('deck-talk-go')))
-    expect(api.openPreferringApp).toHaveBeenCalledWith(THERE.url)
+    expect(api.openPreferringApp).toHaveBeenCalledWith(THERE.url, window, { outsidePress: true })
     expect(getSessions().activeId ?? null).toBeNull()
     expect(Object.keys(getPrefills())).toEqual([])
     expect(screen.getByTestId('deck-sheet-talk-go').disabled).toBe(false)
