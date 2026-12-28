@@ -1,4 +1,5 @@
-"""The requests to Google, over the standard library. Used by `access_tokens.py` and `calendar_reader.py`.
+"""The requests to Google, over the standard library. Used by `access_tokens.py`, `calendar_reader.py`, `change_reader.py`
+and `event_writer.py`.
 
 A failure comes back as a `CalendarFailure` that names its kind only, with the original error cut off: the message of an
 error of `urllib` can hold the URL, and the URL of a calendar's events holds the calendar's address.
@@ -37,9 +38,26 @@ def get_json(path: str, query: dict[str, str], access_token: str) -> dict:
     return _ask(urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"}), "api")
 
 
+def send_json(method: str, path: str, query: dict[str, str], access_token: str, *, body: dict | None = None,
+              if_match: str | None = None) -> dict:
+    """Send `method` to `path` of the calendar API with `query` and, when given, `body` as JSON; `if_match` makes Google
+    refuse the request (412) when the resource has another version by now. An answer with no content is an empty object."""
+    url = f"{API_URL}{path}?{urllib.parse.urlencode(query)}"
+    headers = {"Authorization": f"Bearer {access_token}"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    if if_match is not None:
+        headers["If-Match"] = if_match
+    return _ask(urllib.request.Request(url, data=data, headers=headers, method=method), "api")
+
+
 def _ask(request: urllib.request.Request, step: str) -> dict:
     try:
-        answer = json.loads(send(request, TIMEOUT_SEC))
+        raw = send(request, TIMEOUT_SEC)
+        # a deletion is answered with no content
+        answer = json.loads(raw) if raw or request.get_method() != "DELETE" else {}
     except urllib.error.HTTPError as error:
         raise CalendarFailure(f"{step}_http_{error.code}", error.code) from None
     except TimeoutError:
