@@ -465,6 +465,25 @@ A row that cannot be used is left out, so its tabs take the tier above or `defau
 repeating a key that is not a mark. The key files are read at each request, and the setting when the backend starts.
 Details: [`calendar.md`](calendar.md)
 
+### `deck_calendars` (optional)
+
+The Google calendars that Deck keeps in its books, one row for each book. Without a row a book has no Google calendar.
+
+```json
+"deck_calendars": {
+  "company": {
+    "credentials_file": "~/secrets/google/work-calendar.json",
+    "write_credentials_file": "~/secrets/google/work-calendar-write.json"
+  }
+}
+```
+
+- `credentials_file`: the key file that reads the calendars of the book (scope `calendar.readonly`), in the form of [`calendar`](#calendar-optional)
+- `write_credentials_file` (optional): the key file that writes the primary calendar of the same login (scope `calendar.events`).
+  Without it the screen only reads the book's events
+
+Details: [the calendar of Deck](deck.md#予定)
+
 ## VAPID 鍵 (`backend/secrets/vapid.json`)
 
 Web Push 通知用の鍵ペア。 1 度だけ生成する:
