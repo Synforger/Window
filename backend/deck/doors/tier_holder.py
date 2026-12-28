@@ -5,7 +5,8 @@ agent's `normal` (a tier whose agent is not started here, or whose folder lost t
 the book stands for (the deepest tier of an agent whose folder is the place or a folder above it, which is how a book with a boundary is found when
 no tier it names is here); then the `normal` of the agents that can write the book (the agents whose own book it is, and all agents for a book with no
 boundary). A tier that cannot read the book (`assignee_book.tier_reads_book`: its own book, or a boundary the guard says its folder reaches) is never a step, as a tab of it could not open the row it is given.
-The one place that finds and places it, for a question of the operator's (`row_conversation.py`).
+The one place that finds and places it, for a question of the operator's (`row_conversation.py`) and the words written in the sheet of a row
+(`talk_delivery.py`).
 """
 from __future__ import annotations
 
@@ -41,6 +42,20 @@ async def holder_tab(tier_ids: list[str], declaration: BookDeclaration, **about:
             if (placed := _place_for(tier_id)) is not None:
                 return placed
     raise_error(409, "deck_no_conversation", "この帳面を書けるタブも、 タブを開けるエージェントも、 この機械にありません", book=declaration.name, **about)
+
+
+async def named_tab(tier_ids: list[str], declaration: BookDeclaration, *, may_place: bool) -> str | None:
+    """The tab of one of the tiers `tier_ids` themselves that can read the book, no tier above and no `normal` in its stead: one that is there, else,
+    with `may_place`, one placed for a tier whose agent and folder are here. None when this machine has neither."""
+    named = [tier_id for tier_id in dict.fromkeys(tier_ids) if split_tier_id(tier_id) is not None]
+    readers = [tier_id for tier_id in named if await tier_reads_book(tier_id, declaration)]
+    for tier_id in readers:
+        if (tab := notice_sender.tab_for(tier_id)) is not None:
+            return tab
+    for tier_id in readers if may_place else []:
+        if (placed := _place_for(tier_id)) is not None:
+            return placed
+    return None
 
 
 def _tier_of_place(declaration: BookDeclaration) -> list[str]:

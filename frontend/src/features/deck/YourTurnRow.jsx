@@ -22,7 +22,7 @@ import { useGoToConversation } from './useGoToConversation.js'
 import { counterpartOf, rowOf } from './yourTurnRow.js'
 
 // The words of a failure for the screen. The backend's own sentence names the tab that is gone, and a tab's id is not for the operator's eyes.
-const SCREEN_WORDS = { deck_tab_gone: 'deck.error_tab_gone', deck_peer_version_old: 'deck.error_peer_version_old' }
+const SCREEN_WORDS = { deck_tab_gone: 'deck.error_tab_gone', deck_tab_unreachable: 'deck.sheet_talk_refusal_deck_tab_unreachable', deck_peer_version_old: 'deck.error_peer_version_old' }
 
 /** A failure in the operator's words. `titleOf(item, entry)` (when the screen can give the title of a row) turns a refusal of a decision into one line for each
  *  row it is about, never the commands the backend's own sentence tells a tab. */

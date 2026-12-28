@@ -1,9 +1,10 @@
 """What the operator last said, read from the lines of a record: a line is theirs when a human wrote it or a tab wrote it on their words, its words are the
-words a tab carried, else the sentence written with a decision, else their answer; a line with no words is no touch, and the newest of the records given wins."""
+words a tab carried, else the sentence written with a decision, else their answer; a line with no words is no touch, and the newest of the records given wins. The touch of a row's card is read from the row's own record only, from the lines written after the row was made, and
+not from the words that put rows back to provisional together."""
 from __future__ import annotations
 
 from backend.deck.event import Event
-from backend.deck.rules.last_touch import last_touch
+from backend.deck.rules.last_touch import last_touch, row_touch
 from backend.deck.vocabulary import EventKind, WriterKind
 
 
@@ -36,3 +37,13 @@ def test_the_newest_line_of_all_the_records_wins_and_an_empty_sentence_is_no_tou
     mine = [line("10T09:00", EventKind.ANSWERED, WriterKind.HUMAN, answer={"to": "old"}), line("13T09:00", EventKind.NOTED, WriterKind.HUMAN, note="  ")]
     above = [line("11T09:00", EventKind.ANSWERED, WriterKind.HUMAN, answer={"to": "newer"})]
     assert last_touch(mine, above)["words"] == "newer"
+
+
+def test_a_rows_touch_is_of_the_lines_written_after_it_was_made_and_not_of_the_words_that_put_rows_back() -> None:
+    made = "2026-12-11T09:00:00+09:00"
+    before = line("10T09:00", EventKind.NOTED, WriterKind.HUMAN, note="before the row was there")
+    creation = line("11T09:00", EventKind.CREATED, WriterKind.TAB, title="x", operator_said="make me a task")
+    put_back = line("13T09:00", EventKind.STATE_CHANGED, WriterKind.TAB, back_to_provisional=True, operator_said="put them all back", to="provisional")
+    assert row_touch([before, creation, put_back], made) is None
+    noted = line("12T09:00", EventKind.NOTED, WriterKind.HUMAN, note="about this one")
+    assert row_touch([before, creation, noted, put_back], made) == {"at": "2026-12-12T09:00:00+09:00", "words": "about this one"}

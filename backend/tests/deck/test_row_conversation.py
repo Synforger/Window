@@ -12,7 +12,7 @@ import asyncio
 import pytest
 
 from backend._common.state import SessionDef
-from backend.deck.doors import notice_sender, row_conversation, tab_opener, tier_holder
+from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_holder
 from backend.terminal import tab_waking
 from backend.tests.deck.builders import asked_form
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_tree, wait_for  # noqa: F401
@@ -253,7 +253,7 @@ def test_a_task_whose_question_is_answered_is_opened_but_not_handed_over(deck_en
 @pytest.fixture
 def delivered(deck_env, monkeypatch) -> None:
     """The delivery of the door of the words is the one `deck_env` writes down (`typed`)."""
-    monkeypatch.setattr(row_conversation, "deliver_or_keep", notice_sender.deliver_or_keep)
+    monkeypatch.setattr(talk_delivery, "deliver_or_keep", notice_sender.deliver_or_keep)
 
 
 def _send(deck_env, row: int, text: str, book: str = "personal"):

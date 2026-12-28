@@ -12,7 +12,7 @@ from backend.deck.merge.duplicate_candidates import find_duplicates
 from backend.deck.merge.merge_request import MergeRefused, MergeRequest
 from backend.deck.merge.plan_items import plan_items
 from backend.deck.merge.plan_other import (plan_item_labels, plan_labels, plan_links, plan_notices, plan_proposal_entries, plan_proposals, plan_push_marks,
-                                           plan_questions, plan_views)
+                                           plan_questions, plan_talks, plan_views)
 from backend.deck.merge.plan_record import plan_record
 from backend.deck.merge.book_export import CARRIED_TABLES
 
@@ -54,6 +54,7 @@ def build_plan(request: MergeRequest, export: Mapping[str, Any], snapshot: Desti
         "proposals": proposals,
         "proposal_entries": plan_proposal_entries(tables["proposal_entries"], request, items.row_map, proposal_map),
         "questions": plan_questions(tables["questions"], request, items.row_map),
+        "talks": plan_talks(tables["talks"], request, items.row_map),
         "views": plan_views(tables["views"], request, items.row_map),
         "push_marks": plan_push_marks(tables["push_marks"], request, items.row_map, proposal_map),
         "calendar_entries": [dict(row) for row in tables["calendar_entries"]],

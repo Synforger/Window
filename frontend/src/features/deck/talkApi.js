@@ -1,0 +1,39 @@
+// The doors of the talk of a row: what the operator asked about the row and the answers of the tabs (`GET /deck/operator/items/{book}/{item}/talks`), and the words sent from a
+// chat field, which are only kept there and sent nowhere (`POST` on the same path). A failure is thrown as `DeckApiError`. Used by `useRowTalks.js` and `recordChatTalk.js`.
+
+import { call, postJson } from './deckApi.js'
+
+/**
+ * One line of the talk of a row: what the operator asked and the answer to it.
+ * @typedef {object} RowTalk
+ * @property {number} id
+ * @property {string} words
+ * @property {string} sent_at
+ * @property {'sheet' | 'chat'} via
+ * @property {string} tab
+ * @property {string | null} tab_name
+ * @property {'waiting' | 'answered' | 'elsewhere'} state `elsewhere`: the answer is not copied here, it is in the conversation of the tab
+ * @property {string | null} reply
+ * @property {string | null} replied_at
+ */
+
+const talksPath = (book, id) => `/deck/operator/items/${encodeURIComponent(book)}/${encodeURIComponent(id)}/talks`
+
+/**
+ * The talk of a row, oldest first.
+ * @param {{ book: string, id: number }} row
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{ talks: RowTalk[] }>}
+ */
+export function fetchRowTalks({ book, id }, signal) {
+  return call(talksPath(book, id), { signal, cache: 'no-store' })
+}
+
+/**
+ * Keep words the operator sent about a row from the field of the conversation of `tab`.
+ * @param {{ book: string, id: number, text: string, tab: string }} asked
+ * @returns {Promise<{ talk: number }>}
+ */
+export function postChatTalk({ book, id, text, tab }) {
+  return call(talksPath(book, id), postJson({ text, tab }))
+}

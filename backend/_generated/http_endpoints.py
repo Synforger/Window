@@ -1966,11 +1966,13 @@ class PostDeckOperatorItemsBookItemConversationResponse(BaseModel):
     """POST /deck/operator/items/{book}/{item}/conversation response"""
     model_config = ConfigDict(extra="forbid")
     ok: bool
-    tab: str  # the tab the screen moves to
-    title: str
-    was: Literal["asleep", "running"]  # asleep = the tab was asleep or had no claude running (it starts the same way), running = it was open already
-    opened: bool  # true when a claude was started for the tab by this call
-    taken_over: bool  # true when the row is open, its own tab was gone or there was none, and the tab that holds the row took the row over (it is the row's counterpart tab from now on); false for an answered or cancelled row, which is handed to no one
+    tab: Optional[str] = None  # the tab the screen moves to
+    title: Optional[str] = None
+    was: Optional[Literal["asleep", "running"]] = None  # asleep = the tab was asleep or had no claude running (it starts the same way), running = it was open already
+    opened: Optional[bool] = None  # true when a claude was started for the tab by this call
+    taken_over: Optional[bool] = None  # true when the row is open, its own tab was gone or there was none, and the tab that holds the row took the row over (it is the row's counterpart tab from now on); false for an answered or cancelled row, which is handed to no one
+    machine: Optional[str] = None  # only for a tab of another machine, instead of `tab`, `title`, `was`, `opened` and `taken_over`: the machine, as this machine's configuration names it
+    url: Optional[str] = None  # with `machine`: the page of the row's conversation in that machine's client (`?deck=talk&book=&id=`)
 
 
 class PostDeckOperatorItemsBookItemMessageRequest(BaseModel):
@@ -1983,8 +1985,65 @@ class PostDeckOperatorItemsBookItemMessageResponse(BaseModel):
     """POST /deck/operator/items/{book}/{item}/message response"""
     model_config = ConfigDict(extra="forbid")
     ok: bool
-    tab: str  # the tab the words were sent to
+    tab: str  # the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>`
     kept: bool  # true when the tab was stopped by the account hold and the message waits for it; false when it was delivered
+    talk: Optional[int] = None  # the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one
+    tab_name: str  # the name of that tab
+
+
+class GetDeckOperatorItemsBookItemTalksResponse(BaseModel):
+    """GET /deck/operator/items/{book}/{item}/talks response"""
+    model_config = ConfigDict(extra="forbid")
+    talks: list[dict[str, Any]]
+
+
+class PostDeckOperatorItemsBookItemTalksRequest(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks request body"""
+    model_config = ConfigDict(extra="forbid")
+    text: str  # the words as they were typed
+    tab: str  # the tab whose chat they were typed in: its id for a tab of the screen's machine, else `<machine>:<id>`
+
+
+class PostDeckOperatorItemsBookItemTalksResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    talk: int
+
+
+class PostDeckOperatorItemsBookItemTalksDeliverRequest(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/deliver request body"""
+    model_config = ConfigDict(extra="forbid")
+    tab: Optional[str] = None  # a tab of this machine the row names
+    tiers: list[str]  # the tiers that hold the row
+    title: str  # the row's title
+    words: Optional[str] = None  # null: only say whether there is such a tab
+    talk: Optional[int] = None
+    place: bool  # a tab may be opened for a tier that has none
+    fallback: bool  # take whichever tab a row of this machine would get
+    send: bool  # type the words; false: they were typed in the chat of the tab already
+
+
+class PostDeckOperatorItemsBookItemTalksDeliverResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/deliver response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    tab: str
+    tab_name: str
+    kept: bool
+
+
+class PostDeckOperatorItemsBookItemTalksTalkReplyRequest(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/{talk}/reply request body"""
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["answered", "elsewhere"]
+    reply: Optional[str] = None
+
+
+class PostDeckOperatorItemsBookItemTalksTalkReplyResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/{talk}/reply response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
 
 
 class PostDeckOperatorProposalsBookProposalConversationResponse(BaseModel):
@@ -2676,6 +2735,10 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/deck/operator/tabs/{tab}/open"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/conversation"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/message"): "operator",
+    ("main", "GET", "/deck/operator/items/{book}/{item}/talks"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/deliver"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/reply"): "operator",
     ("main", "POST", "/deck/operator/proposals/{book}/{proposal}/conversation"): "operator",
     ("main", "POST", "/deck/operator/proposals/{book}/{proposal}/withdraw"): "operator",
     ("main", "POST", "/deck/operator/confirm"): "operator",

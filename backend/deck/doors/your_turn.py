@@ -18,7 +18,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.rules.answered_window import is_shown
 from backend.deck.rules.dates import parse_time
-from backend.deck.rules.last_touch import last_touch
+from backend.deck.rules.last_touch import last_touch, row_touch
 from backend.deck.rules.operator_do import holds_question_words, is_open_do, is_operator_request
 from backend.deck.rules.priority_order import order_heads, priority_order
 from backend.deck.rules.question_rules import answer_is_shown, is_open_question
@@ -157,7 +157,7 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
                 asked["waiting_since"] = waiting_since(records.get(item.id or 0, ()), asked["item"]["created_at"])
                 asked["milestones"] = _milestones_of(asked["path"], by_id, toward)
                 asked["recheck"] = recheck_is_open(item, records.get(item.id or 0, ()))
-                asked["last_touch"] = last_touch(records.get(item.id or 0, ()), records.get(item.parent_id or 0, ()))
+                asked["last_touch"] = row_touch(records.get(item.id or 0, ()), asked["item"]["created_at"])
                 open_rows.append(asked)
             elif item.id in answered_ids and (now is None or _answer_is_shown(item, records.get(item.id or 0, ()), now)):
                 answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos_under.get(item.id or 0, [])})

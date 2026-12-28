@@ -1,9 +1,11 @@
-"""The conversation a row or a proposal of a book kept on the other machine is talked about in, found and opened on this machine: the screen is on this machine, so it can only move to a tab of this machine.
+"""The conversation a row or a proposal of a book kept on the other machine is talked about in, found from this machine: the screen is on this machine.
 
-The three doors that go to a tab (`routes/deck_operator.py`: "to the conversation" of a row and of a proposal, and the words written in the open sheet of a row) are not carried to the machine that keeps the
-book. They read the row (or the proposal) there, through the doors of the screen that read (`relay_send.py`), and choose the tab as `doors/row_conversation.py` and `doors/proposal_conversation.py` do:
-the tab the row names when it is a tab of this machine (a tab that asked from here is written `<this machine's name>:<its id>` in a book of the other machine, `relayed_caller.py`), else the tab
-of the tier that holds the row, found and placed here (`doors/tier_holder.py`). The row is not taken over (nothing is written in the book). Used by `routes/deck_operator.py`.
+The doors that go to a tab (`routes/deck_operator.py`: "to the conversation" of a row and of a proposal) are not carried to the machine that keeps the
+book. They read the row (or the proposal) there, through the doors of the screen that read (`relay_send.py`). A tab of this machine that the row names (a tab that asked from here is
+written `<this machine's name>:<its id>` in a book of the other machine, `relayed_caller.py`) is opened here; a tab of another machine is answered as the page of its
+conversation there, once that machine says it is there; else the tab of the tier that holds the row is found and placed here (`doors/tier_holder.py`). A proposal keeps to
+this machine: its tab when it is here, else the tab of its tier. Nothing is taken over (nothing is written in the book). The words written in the sheet of a row are
+carried to the keeper (`doors/talk_sending.py`), which is told them, so they are judged here first. Used by `routes/deck_operator.py`.
 """
 from __future__ import annotations
 
@@ -15,16 +17,16 @@ from backend._common import config as _config
 from backend._common.errors import raise_error
 from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import tab_opener
-from backend.deck.doors.row_conversation import SENDER_SESSION, SENDER_TITLE
+from backend.deck.doors import peer_books, tab_opener, talk_delivery
 from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.doors.tier_holder import holder_tab
 from backend.deck.doors.tier_id import split_tier_id
+from backend.deck.doors.write_check import check_write
+from backend.deck.relay import talk_carry
 from backend.deck.relay.relay_call import BOOK, RelayCall
 from backend.deck.relay.relay_send import carry
 from backend.deck.relay.relayed_caller import TAB_SEPARATOR
-from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, agent_envelope
-from backend.routes.agent_messages import deliver_or_keep
+from backend.deck.rules.talk_party import machine_and_tab
 
 ITEMS_PATH = "/deck/operator/items"
 YOUR_TURN_PATH = "/deck/operator/your-turn"
@@ -58,37 +60,64 @@ def _tab_of_this_machine(name: object) -> str | None:
 
 
 def _tiers_holding(row: dict[str, Any], rows: dict[int, dict[str, Any]]) -> list[str]:
-    """The tiers that hold the row, the one that holds the task it is under first (the task itself, for a task that asks): as `row_conversation._tiers_holding`."""
+    """The tiers that hold the row, the one that holds the task it is under first (the task itself, for a task that asks): as `row_places.tiers_holding`."""
     task = row if row.get("level") == "task" else rows.get(row.get("parent_id")) if row.get("parent_id") is not None else None
     named = [task.get("assignee"), task.get("owner")] if task is not None else []
     return [tier_id for tier_id in dict.fromkeys([*named, row.get("owner")]) if isinstance(tier_id, str) and split_tier_id(tier_id) is not None]
 
 
-async def _row_tab(remote: RemoteBook, item_id: int) -> tuple[str, dict[str, Any]]:
+def _page(machine: str, remote: RemoteBook, item_id: int, title: object) -> dict[str, Any]:
+    return {"ok": True, "machine": machine, "url": peer_books.talk_url(machine, remote.name, item_id, title if isinstance(title, str) else None)}
+
+
+async def open_row_conversation(remote: RemoteBook, item_id: int) -> dict[str, Any]:
+    """Open the conversation of the row `item_id` of the book `remote`. → `tab_opener.open_tab`'s answer for a tab of this machine (the row is not
+    taken over), `{ok, machine, url}` for a tab of another machine that is there."""
     rows = await _rows(remote)
     row = rows.get(item_id)
     if row is None:
         raise_error(404, "deck_row_gone", "その行はもうありません", item=item_id)
-    tab = _tab_of_this_machine(row.get("counterpart_tab"))
-    return (tab if tab is not None else await holder_tab(_tiers_holding(row, rows), _stand_in(remote), item=item_id)), row
-
-
-async def open_row_conversation(remote: RemoteBook, item_id: int) -> dict[str, Any]:
-    """Open the conversation of the row `item_id` of the book `remote`. → `tab_opener.open_tab`'s answer (the row is not taken over)."""
-    tab, _ = await _row_tab(remote, item_id)
+    if isinstance(written := row.get("counterpart_tab"), str) and written:
+        here = _config.MACHINE_NAME
+        machine, tab = machine_and_tab(written, keeper=remote.machine, machines=[here, *_config.AGENT_MESSAGE_PEERS])
+        if machine != here:
+            if await talk_carry.has_tab(RemoteBook(remote.name, machine, remote.place), item_id, tab):
+                return _page(machine, remote, item_id, row.get("title"))
+        elif tab in sessions_meta:
+            return {**await tab_opener.open_tab(tab), "taken_over": False}
+    tab = await holder_tab(_tiers_holding(row, rows), _stand_in(remote), item=item_id)
     return {**await tab_opener.open_tab(tab), "taken_over": False}
 
 
-async def send_row_message(remote: RemoteBook, item_id: int, text: str) -> dict[str, Any]:
-    """Send the words the operator wrote in the sheet of the row `item_id` to the tab that holds it, as the operator's words (as `row_conversation.send_row_message`). → `{ok, tab, kept}`."""
+async def send_words_that_stay(remote: RemoteBook, item_id: int, text: str) -> dict[str, Any] | None:
+    """Judge the words of the sheet before they go to the machine that keeps `remote`, which is told them whichever tab gets them. → None when they may
+    go (blank words go too: the keeper refuses them). When the guard refuses them they still reach a tab of this machine, with no talk kept in the book
+    of the other one: → `{ok, tab, kept, talk: None, tab_name}`. A row whose tab is on another machine gets the guard's refusal."""
     words = text.strip()
     if not words:
-        raise_error(400, "deck_message_empty", "送る文が空です")
-    tab, row = await _row_tab(remote, item_id)
-    about = (f"Deck の行 {row['id']}『{row.get('title')}』(帳面 {remote.name}) の 1 枚から、 操作者が書いて送りました。 操作者の言葉は <operator-said> の中です。 "
-             f"行の中身は `tabs deck show {row['id']} --book {remote.name}` で読めます")
-    answer = await deliver_or_keep(tab, agent_envelope(AGENT_MESSAGE_OPENING, SENDER_TITLE, SENDER_SESSION, about, operator_said=words))
-    return {"ok": True, "tab": tab, "kept": bool(answer.get("kept"))}
+        return None
+    try:
+        await check_write(remote.place, words)
+        return None
+    except HTTPException as refusal:
+        rows = await _rows(remote)
+        row = rows.get(item_id)
+        if row is None:
+            raise_error(404, "deck_row_gone", "その行はもうありません", item=item_id)
+        here = _config.MACHINE_NAME
+        written = row.get("counterpart_tab")
+        tab = None
+        if isinstance(written, str) and written:
+            machine, tab = machine_and_tab(written, keeper=remote.machine, machines=[here, *_config.AGENT_MESSAGE_PEERS])
+            if machine != here:
+                raise refusal
+        place = _stand_in(remote)
+        chosen = await talk_delivery.choose(place, item_id, tab, _tiers_holding(row, rows), may_place=True, fallback=False)
+        if chosen is None:
+            raise refusal
+        answer = await talk_delivery.give(place, chosen, item_id=item_id, title=str(row.get("title") or ""), words=words, talk=None, keeper=remote.machine,
+                                          send=True)
+        return {"ok": True, **answer, "talk": None}
 
 
 async def open_proposal_conversation(remote: RemoteBook, proposal_id: int) -> dict[str, Any]:

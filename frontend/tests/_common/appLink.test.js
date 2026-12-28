@@ -120,6 +120,42 @@ describe('openPreferringApp', () => {
   })
 })
 
+describe('openPreferringApp called outside the press (after something was waited for)', () => {
+  const later = { outsidePress: true }
+
+  it('moves the same page on iOS where the app is remembered not to be, and for a page the app cannot open, since a new window would be blocked', async () => {
+    for (const [url, win] of [[DECK_URL, fakeWindow({ saved: 'no' })], ['https://home.example.ts.net/?ses=ses_a', fakeWindow()]]) {
+      expect(await openPreferringApp(url, win, later)).toBe('browser')
+      expect(win.location.href).toBe(url)
+      expect(win.open).not.toHaveBeenCalled()
+    }
+  })
+
+  it('tries the app on iOS with nothing remembered, and moves the same page when it does not come forward', async () => {
+    const win = fakeWindow()
+    const result = openPreferringApp(DECK_URL, win, later)
+    expect(win.location.href).toBe(APP_URL)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(await result).toBe('browser')
+    expect(win.location.href).toBe(DECK_URL)
+    expect(win.open).not.toHaveBeenCalled()
+  })
+
+  it('goes to the app at once on iOS where it is remembered', async () => {
+    const win = fakeWindow({ saved: 'yes' })
+    expect(await openPreferringApp(DECK_URL, win, later)).toBe('app')
+    expect(win.location.href).toBe(APP_URL)
+    expect(win.open).not.toHaveBeenCalled()
+  })
+
+  it('still opens a new window on a Mac', async () => {
+    const win = fakeWindow({ userAgent: MAC, maxTouchPoints: 0 })
+    expect(await openPreferringApp(DECK_URL, win, later)).toBe('browser')
+    expect(win.open).toHaveBeenCalledWith(DECK_URL, '_blank', 'noopener,noreferrer')
+    expect(win.location.href).toBe('https://home.example.ts.net/')
+  })
+})
+
 describe('forgetAppLinkResult', () => {
   it('clears what was remembered so the next press tries the app again', async () => {
     const win = fakeWindow({ saved: 'no' })

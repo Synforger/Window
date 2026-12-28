@@ -28,6 +28,7 @@ from fastapi.responses import PlainTextResponse
 
 from backend._common.local_door import from_this_machine
 from backend.ask import turn_waiters
+from backend.deck.doors import talk_replies
 from backend.speech.speech import ALOUD_CONTEXT, has_input_mark
 from backend.push.push import broadcast_push, notification_title_for
 import backend.jsonl.jsonl_watcher as jsonl_watcher  # backend-F-40: 旧版は関数内 import で循環回避
@@ -380,6 +381,8 @@ async def _handle_stop(ctx: HookContext) -> dict:
         return {"ok": True, "pushed": None, "held": "cache_warm"}
     if foreign_prose(body_raw, session_language(ctx.pwa_session_id)):
         return {"ok": True, "pushed": None, "held": "foreign_prose"}
+    # A Deck row whose words this turn read keeps the answer (a warm's turn and a dropped answer never reach here). It returns at once and raises nothing.
+    talk_replies.turn_ended(ctx.pwa_session_id, body_raw)
     # fire-and-forget: webpush 送信は数百 ms かかる場合があるので hook の curl を待たせない。
     asyncio.create_task(broadcast_push(body, ctx.title, ctx.pwa_session_id))
     return {"ok": True, "pushed": "Stop"}
