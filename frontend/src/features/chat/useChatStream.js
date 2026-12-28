@@ -26,6 +26,7 @@ import {
 } from '../../state/ephemeral.js'
 import { tRaw } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
+import { recordChatTalk } from '../deck/recordChatTalk.js'
 
 // session_id → JSONL byte offset は transport (= transport/unified.ts, sse.ts) が持ち、 タブ切替 /
 // リロードを跨いで「ここまで読んだ」 を保持して接続時に `?from=<sid>:<offset>,...` で渡す
@@ -535,6 +536,8 @@ export function useChatStream({
             )
           } else if (body?.held) {
             holdBubble()
+          } else {
+            recordChatTalk(to, text)
           }
         }
       } catch (e) {
@@ -582,6 +585,8 @@ export function useChatStream({
         failBubble(true, { path: 'text', status, error, reason: result.reason || null, tries })
       } else if (result.held) {
         holdBubble()
+      } else {
+        recordChatTalk(to, text)
       }
     }
     } finally {

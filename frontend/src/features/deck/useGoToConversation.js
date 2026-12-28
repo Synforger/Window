@@ -5,11 +5,13 @@
 // show the button only while that tab is alive (the backend's `tab_alive` and `writer_alive`), so a gone tab is never gone to. Each door answers with the tab at once, and the screen moves to it without waiting for its claude, which starts in
 // the background (the tab says `waking` in the overview, and `TabWakingNote` says so in the conversation). The sentence for the field of the conversation
 // (`talkPrefill.js`) is written before the screen moves. A failure (no tab holds the row, or it cannot be reached) keeps the screen where it is and gives the
-// sentence for the row.
+// sentence for the row. When the tab of a row runs on the other machine, the door opens no tab and answers `{machine, url}`: that page is opened instead, as "Talk ›" of a row of
+// that machine is, and the screen stays.
 // Used by the rows of the screen.
 
 import { useCallback, useState } from 'react'
 import { tRaw } from '../../i18n/t.js'
+import { openPreferringApp } from '../../_common/appLink.js'
 import { setPrefill } from '../../state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, selectTab } from '../../state/sessions.js'
 import { refetchFromBackend } from '../session-drawer/useSessions.js'
@@ -36,8 +38,13 @@ export function moveToConversation(sid) {
 export async function openRowTalk({ book, id, title = '' }) {
   try {
     const opened = await postOpenRowConversation({ book, id })
+    // no press stands behind this page's load, so a new window would be blocked: the page itself moves
+    if (opened.url) {
+      window.location.assign(opened.url)
+      return null
+    }
     if (!listHas(opened.tab)) await refetchFromBackend()
-    setPrefill(opened.tab, title ? tRaw('deck.talk_prefill_question', { title }) : '')
+    setPrefill(opened.tab, title ? tRaw('deck.talk_prefill_question', { title }) : '', { book, id })
     moveToConversation(opened.tab)
     return null
   } catch (caught) {
@@ -53,6 +60,10 @@ export async function openRowTalk({ book, id, title = '' }) {
 export async function openProposalTalk({ book, proposal, summary = '' }) {
   try {
     const opened = await postOpenProposalConversation({ book, proposal })
+    if (opened.url) {
+      window.location.assign(opened.url)
+      return null
+    }
     if (!listHas(opened.tab)) await refetchFromBackend()
     setPrefill(opened.tab, summary ? tRaw('deck.talk_prefill_proposal', { text: summary }) : '')
     moveToConversation(opened.tab)
@@ -68,9 +79,10 @@ export async function openProposalTalk({ book, proposal, summary = '' }) {
  * @param {{ book: string, id: number } | null} [proposal] the proposal, for a card of one: its way to a conversation is the proposal's door
  * @param {string} [prefill] the sentence written in the input field of the conversation the screen moves to (`talkPrefill.js`), which the operator sends;
  *   `About the question '<title>': ` for a question, as for an answered row
+ * @param {{ keptInTalk?: boolean }} [options] `keptInTalk` false for a sentence that names no one row (the changes of a card), so what is sent with it is not kept in a talk
  * @returns {{ go: (() => Promise<void>) | null, opening: boolean, error: Error | null }} `go` is null for a card with no tab to go to
  */
-export function useGoToConversation(counterpart, row = null, proposal = null, prefill = '') {
+export function useGoToConversation(counterpart, row = null, proposal = null, prefill = '', { keptInTalk = true } = {}) {
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState(null)
   const id = counterpart?.id
@@ -92,6 +104,11 @@ export function useGoToConversation(counterpart, row = null, proposal = null, pr
           const opened = viaProposal
             ? await postOpenProposalConversation({ book: proposalBook, proposal: proposalId })
             : await postOpenRowConversation({ book, id: rowId })
+          if (opened.url) {
+            setOpening(false)
+            openPreferringApp(opened.url)
+            return
+          }
           target = opened.tab
         } else {
           await postOpenTab(id)
@@ -106,9 +123,9 @@ export function useGoToConversation(counterpart, row = null, proposal = null, pr
       setOpening(false)
     }
     // written before the screen moves, so that the field of the conversation has it when it appears
-    setPrefill(target, prefill)
+    setPrefill(target, prefill, viaRow && keptInTalk ? { book, id: rowId } : null)
     moveToConversation(target)
-  }, [id, opens, viaRow, book, rowId, viaProposal, proposalBook, proposalId, prefill])
+  }, [id, opens, viaRow, book, rowId, viaProposal, proposalBook, proposalId, prefill, keptInTalk])
 
   return { go: id || viaRow || viaProposal ? go : null, opening, error }
 }
