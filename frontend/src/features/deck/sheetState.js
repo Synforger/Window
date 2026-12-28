@@ -1,4 +1,4 @@
-// What the sheet over the Deck screen holds: the row or the event that was pressed, or nothing while it is shut. A row is named by its book and id (the
+// What the sheet over the Deck screen holds: the row or the event that was pressed, the form of a new event, or nothing while it is shut. A row is named by its book and id (the
 // sheet reads it from the board, so a change the channel brings shows in the open sheet); an event of a calendar is held whole, as the calendar read gave it.
 // Called by the rows, cards, bars and events that open it, and by `DeckSheet.jsx`.
 
@@ -24,7 +24,14 @@ export function openRow(row) {
   else openRowSheet(row.book, row.id)
 }
 
-/** Open the sheet of an event of a calendar (`{ id, book, title, start, end, all_day, color }`, as `GET /deck/operator/calendar` gives it). */
-export const openEventSheet = (event) => store.setState({ target: { kind: 'event', event } })
+/**
+ * Open the sheet of an event of a calendar (`{ id, book, title, start, end, all_day, color }`, as `GET /deck/operator/calendar` gives it).
+ * @param {object} event
+ * @param {import('./calendarApi.js').CalendarEvent | null} [fresh] the event as a write just answered it
+ */
+export const openEventSheet = (event, fresh = null) => store.setState({ target: { kind: 'event', event, fresh } })
+
+/** Open the sheet that makes a new event. */
+export const openNewEventSheet = () => store.setState({ target: { kind: 'new-event' } })
 
 export const closeSheet = () => store.setState({ target: null })

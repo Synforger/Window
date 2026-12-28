@@ -1,7 +1,9 @@
 // The events of the calendars of every book: read when the week opens and on `reload`, held by the component only (never in a store of the screen
-// or in the browser's storage). The screen reads all the books whichever tab is open; a book that cannot be read leaves the others be.
+// or in the browser's storage). The screen reads all the books whichever tab is open; a book that cannot be read leaves the others be. Read again after a write into a
+// calendar, and tells which books can be written (`calendarWriteState.js`).
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { getSnapshot, setWritableBooks, subscribe } from './calendarWriteState.js'
 import { fetchCalendar } from './deckApi.js'
 
 const NOTHING_READ = { events: [], unreadCount: 0, books: [], unreachable: [] }
@@ -27,19 +29,22 @@ function readOf(body) {
 export function useWeekEvents(range) {
   const [turn, setTurn] = useState(0)
   const [answer, setAnswer] = useState(null)
+  const { revision } = useSyncExternalStore(subscribe, getSnapshot)
 
   useEffect(() => {
     const abort = new AbortController()
     fetchCalendar(range, abort.signal).then(
       (body) => {
-        if (!abort.signal.aborted) setAnswer({ code: null, ...readOf(body) })
+        if (abort.signal.aborted) return
+        setWritableBooks(body.books.filter((line) => line.can_write).map((line) => line.book))
+        setAnswer({ code: null, ...readOf(body) })
       },
       (error) => {
         if (!abort.signal.aborted) setAnswer({ status: 'failed', code: error?.code || NO_CODE, read: NOTHING_READ })
       },
     )
     return () => abort.abort()
-  }, [range, turn])
+  }, [range, turn, revision])
 
   const reload = useCallback(() => setTurn((was) => was + 1), [])
   return { status: answer?.status ?? 'loading', code: answer?.code ?? null, ...(answer?.read ?? NOTHING_READ), reload }

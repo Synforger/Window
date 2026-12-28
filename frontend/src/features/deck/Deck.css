@@ -69,6 +69,9 @@
 .deck-task-bar-two .deck-task-bar-second { flex-wrap: wrap; } /* the face of "Order ▾" has the whole row (width 100%), so it goes under the buttons and not beside them */
 .deck-task-bar-two .deck-help-button { margin-left: auto; }
 .deck-task-views { display: flex; gap: 4px; }
+/* The button of a new event of the calendar's bar stands beside "Display ▾", as large as it. */
+.deck-event-new { flex: 0 0 auto; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.deck-task-bar:not(.deck-task-bar-two) .deck-event-new { order: 3; }
 .deck-task-view { padding: 4px 12px; font-size: 13px; }
 .deck-task-view[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* A tier's name in the choices can be longer than the bar, and a select is as wide as its longest choice: it shrinks to the room it has and cuts the name with an ellipsis. */

@@ -218,7 +218,7 @@ export function fetchOutlook(signal) {
  * the code (`calendar_not_configured` for a book with no calendar, `calendar_unreachable` for one that was never read).
  * @param {{ start: Date, end: Date }} range
  * @param {AbortSignal} [signal]
- * @returns {Promise<{ events: Array<{ id: string, book: string, color: string | null, title: string, start: string, end: string, all_day: boolean }>, unread_calendars: number, books: Array<{ book: string, unread_calendars: number, error: string | null }> }>}
+ * @returns {Promise<{ events: Array<{ id: string, book: string, color: string | null, title: string, start: string, end: string, all_day: boolean }>, unread_calendars: number, books: Array<{ book: string, unread_calendars: number, error: string | null, can_write?: boolean }> }>}
  */
 export function fetchCalendar({ start, end }, signal) {
   const query = new URLSearchParams({ from: start.toISOString(), to: end.toISOString() })

@@ -1,7 +1,8 @@
 // The fields of the sheet of an event of a calendar: everything `GET /deck/operator/calendar` gives of it (title, when, whole day or not, the place, the description,
 // the address that joins its meeting, the guests, the organizer, the attachments, the calendar it is in, the address of its page in the calendar, the book it is of and its
-// colour, its id), what a person reads above what is for the machine. A field the calendar gave nothing for is an empty one, which the sheet says "none" for. No screen, no
-// request. Used by `EventSheet.jsx`.
+// colour, its id), what a person reads above what is for the machine. A field the calendar gave nothing for is an empty one, which the sheet says "none" for. An event that was
+// read from Google as it is now (of a calendar that can be written) is shown with what that read says, and with its meeting rooms and how each answered. No screen, no
+// request. Used by `EventSheet.jsx`, `EventNewSheet.jsx` and `EventConflict.jsx`.
 
 const DAY_MS = 86_400_000
 const pad = (value) => String(value).padStart(2, '0')
@@ -48,20 +49,39 @@ export function guestLine({ name, email, response }, t) {
 const linkLines = (address, text) => (address && WEB_ADDRESS.test(address) ? [{ text, href: address }] : [])
 
 /**
+ * The event of the list with what a read of it from Google (`live`, null while there is none) says in its place.
+ * @param {object} event as the list gave it
+ * @param {import('./calendarApi.js').CalendarEvent | null} live
+ */
+export function shownEvent(event, live) {
+  if (!live) return event
+  const { title, start, end, all_day, location, description, meeting } = live
+  return { ...event, title, start, end, all_day, location, description, html_link: live.html_link || event.html_link, meeting_url: meeting.url }
+}
+
+/** The line where the address of a meeting stands: the link, or how the meeting that is being made stands. */
+function meetingLines(address, live, t) {
+  const state = live?.meeting.state
+  if (state === 'making' || state === 'failed') return [t(`deck.event_meet_${state}`)]
+  return linkLines(address, t('deck.sheet_event_join'))
+}
+
+/**
  * @param {{ id: string, book?: string, color: string | null, title: string, start: string, end: string, all_day: boolean,
  *   location?: string | null, description?: string | null, guests?: { name: string | null, email: string | null, response: string | null }[],
  *   calendar_name?: string | null, html_link?: string | null, organizer?: { name: string | null, email: string | null } | null, meeting_url?: string | null,
  *   attachments?: { title: string, url: string }[] }} event
- * @param {{ t: Function, bookName: (book: string) => string }} words
+ * @param {{ t: Function, bookName: (book: string) => string, live?: import('./calendarApi.js').CalendarEvent | null }} words
  * @returns {import('./sheetFields.js').SheetField[]}
  */
-export function eventFields(event, { t, bookName }) {
+export function eventFields(event, { t, bookName, live = null }) {
   return [
     { key: 'event_title', lines: event.title ? [event.title] : [] },
     { key: 'event_when', lines: [whenText(event)] },
     { key: 'event_all_day', lines: [t(event.all_day ? 'deck.sheet_yes' : 'deck.sheet_no')] },
     { key: 'event_location', lines: event.location ? [event.location] : [] },
-    { key: 'event_meeting', lines: linkLines(event.meeting_url, t('deck.sheet_event_join')) },
+    ...(live ? [{ key: 'event_rooms', lines: live.rooms.map((room) => `${room.name || room.email} — ${t(`deck.event_room_${room.state}`)}`) }] : []),
+    { key: 'event_meeting', lines: meetingLines(event.meeting_url, live, t) },
     { key: 'event_description', lines: event.description ? event.description.split('\n') : [], scroll: true },
     { key: 'event_guests', lines: (event.guests ?? []).map((guest) => guestLine(guest, t)).filter(Boolean), scroll: true },
     { key: 'event_organizer', lines: event.organizer && (event.organizer.name || event.organizer.email) ? [event.organizer.name || event.organizer.email] : [] },
