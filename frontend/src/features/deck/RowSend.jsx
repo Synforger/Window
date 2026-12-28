@@ -7,8 +7,32 @@ import { labelOr } from './labelOr.js'
 import { postRowMessage } from './sheetSend.js'
 import './Sheet.css'
 
-/** @param {{ item: { book: string, id: number }, t: Function, testId: string }} props `testId` is the head of the names the parts take for the tests (`<testId>-input`, `-send`, `-sent`, `-failed`) */
-export default function RowSend({ item, t, testId }) {
+// Why a send failed: the screen's own words for a code it knows, else what the backend says (what the guard objects to, with the places it found), else only that it failed.
+function failedWords(outcome, t) {
+  const why = outcome.reason ? t('deck.sheet_talk_failed_why', { why: outcome.reason }) : t('deck.sheet_talk_failed')
+  return labelOr(t, `deck.sheet_talk_refusal_${outcome.code}`, why)
+}
+
+// A call that left before the machine of the tab fell silent may have given it the words, which the screen says apart from words that went nowhere.
+const codeOf = (refusal) => (refusal.code === 'deck_tab_unreachable' && refusal.params.sent ? 'deck_tab_unreachable_sent' : refusal.code)
+
+const reasonOf = (refusal) => {
+  if (refusal.params.reason) return [refusal.params.reason, ...(refusal.params.hits ?? [])].join('\n')
+  // a failure with no sentence of its own carries its code as the message
+  return refusal.message === refusal.code ? '' : refusal.message
+}
+
+// What is said under the line after a send: the name of the tab the words went to, when the backend gives one.
+function sentWords(outcome, t) {
+  if (outcome.tabName) return t(outcome.kept ? 'deck.sheet_talk_kept_to' : 'deck.sheet_talk_sent_to', { name: outcome.tabName })
+  return t(outcome.kept ? 'deck.sheet_talk_kept' : 'deck.sheet_talk_sent')
+}
+
+/**
+ * @param {{ item: { book: string, id: number }, t: Function, testId: string, onSent?: (answer: object, words: string) => void }} props `testId` is the head of the names the parts take
+ *   for the tests (`<testId>-input`, `-send`, `-sent`, `-failed`); `onSent` is told the answer of the door and the words that went
+ */
+export default function RowSend({ item, t, testId, onSent }) {
   const [text, setText] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [outcome, setOutcome] = useState(null)
@@ -20,9 +44,11 @@ export default function RowSend({ item, t, testId }) {
     try {
       const sent = await postRowMessage({ book: item.book, id: item.id, text })
       setText('')
-      setOutcome({ ok: true, kept: sent.kept })
+      setOutcome({ ok: true, kept: sent.kept, tabName: sent.tab_name })
+      onSent?.(sent, text)
     } catch (caught) {
-      setOutcome({ ok: false, code: caught instanceof DeckApiError ? caught.code : 'network' })
+      const refusal = caught instanceof DeckApiError ? caught : new DeckApiError('network', '', 0)
+      setOutcome({ ok: false, code: codeOf(refusal), reason: reasonOf(refusal) })
     } finally {
       setIsSending(false)
     }
@@ -34,8 +60,8 @@ export default function RowSend({ item, t, testId }) {
         <input type="text" value={text} onChange={(event) => setText(event.target.value)} placeholder={t('deck.sheet_talk_placeholder')} aria-label={t('deck.sheet_talk_placeholder')} data-testid={`${testId}-input`} />
         <button type="submit" className="deck-choice deck-row-submit" disabled={isSending || !text.trim()} data-testid={`${testId}-send`}>{t('deck.sheet_talk_send')}</button>
       </form>
-      {outcome?.ok && <p className="dim deck-row-send-note" role="status" data-testid={`${testId}-sent`}>{t(outcome.kept ? 'deck.sheet_talk_kept' : 'deck.sheet_talk_sent')}</p>}
-      {outcome && !outcome.ok && <p className="deck-sheet-failed deck-row-send-note" role="alert" data-testid={`${testId}-failed`}>{labelOr(t, `deck.sheet_talk_refusal_${outcome.code}`, t('deck.sheet_talk_failed'))}</p>}
+      {outcome?.ok && <p className="dim deck-row-send-note" role="status" data-testid={`${testId}-sent`}>{sentWords(outcome, t)}</p>}
+      {outcome && !outcome.ok && <p className="deck-sheet-failed deck-row-send-note" role="alert" data-testid={`${testId}-failed`}>{failedWords(outcome, t)}</p>}
     </>
   )
 }

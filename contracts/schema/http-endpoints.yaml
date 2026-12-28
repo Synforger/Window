@@ -4467,7 +4467,7 @@ endpoints:
 
   - method: POST
     path: /deck/operator/items/{book}/{item}/conversation
-    description: "the screen opens the conversation a row of the operator's is talked about in, before it moves there (the one door of \"to the conversation\"): the tab that asked the question when it is there, opened as `/deck/operator/tabs/{tab}/open` opens it; a row whose tab is gone or that has none goes to the tab of the tier that holds the row (a tier tab is placed when it was closed), which takes an open row over and is told which row the operator comes about. No fork is made"
+    description: "the screen opens the conversation a row of the operator's is talked about in, before it moves there (the one door of \"to the conversation\"): the tab that asked the question when it is there, opened as `/deck/operator/tabs/{tab}/open` opens it; a row whose tab is gone or that has none goes to the tab of the tier that holds the row (a tier tab is placed when it was closed), which takes an open row over and is told which row the operator comes about. No fork is made. A row whose tab is one of another machine is answered as the page of its conversation there (`machine`, `url`), which the screen opens"
     response:
       type: object
       properties:
@@ -4477,7 +4477,9 @@ endpoints:
         was:        { type: string, enum: [asleep, running], description: "asleep = the tab was asleep or had no claude running (it starts the same way), running = it was open already" }
         opened:     { type: boolean, description: "true when a claude was started for the tab by this call" }
         taken_over: { type: boolean, description: "true when the row is open, its own tab was gone or there was none, and the tab that holds the row took the row over (it is the row's counterpart tab from now on); false for an answered or cancelled row, which is handed to no one" }
-      required: [ok, tab, title, was, opened, taken_over]
+        machine:    { type: string, description: "only for a tab of another machine, instead of `tab`, `title`, `was`, `opened` and `taken_over`: the machine, as this machine's configuration names it" }
+        url:        { type: string, description: "with `machine`: the page of the row's conversation in that machine's client (`?deck=talk&book=&id=`)" }
+      required: [ok]
     response_kind: json
     auth: tailnet
     caller: operator
@@ -4485,12 +4487,13 @@ endpoints:
       - "under /deck/operator/, closed to the tabs by the guard"
       - "a row that is not in the book is 404 deck_row_gone; a row whose own tab is gone or that has none (open, done or cancelled) goes to the tab of the tier that holds it, else of a tier above it, else of the `normal` of an agent of the book, and is 409 deck_no_conversation only when this machine has none of them"
       - "the tab that takes an open row over becomes the row's counterpart tab (no message is sent: the sentence the screen writes in the operator's input field names the row); an answered or cancelled row is handed to no one and nobody is told"
+      - "a row whose tab is one of another machine is neither opened nor handed over here while that machine says the tab is there; a tab that is gone there is treated as any gone tab; a machine that does not answer is 503 deck_tab_unreachable and no tab of this machine takes the row"
       - "no fork is made, whatever the tab is doing and however long it stood still. Words the operator types in the chat of a tab are never forked: they go to the tab"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
     path: /deck/operator/items/{book}/{item}/message
-    description: "the operator writes in the open sheet of a row and sends: the words go to the tab that holds the row (the tab `/deck/operator/items/{book}/{item}/conversation` moves to) as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`"
+    description: "the operator writes in the open sheet of a row and sends: the words go to the tab of the row, wherever it is, as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`, and a task or a request keeps them as a talk that waits for the tab's answer"
     request_body:
       type: object
       properties:
@@ -4499,17 +4502,128 @@ endpoints:
     response:
       type: object
       properties:
-        ok:   { type: boolean }
-        tab:  { type: string, description: "the tab the words were sent to" }
-        kept: { type: boolean, description: "true when the tab was stopped by the account hold and the message waits for it; false when it was delivered" }
-      required: [ok, tab, kept]
+        ok:       { type: boolean }
+        tab:      { type: string, description: "the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>`" }
+        kept:     { type: boolean, description: "true when the tab was stopped by the account hold and the message waits for it; false when it was delivered" }
+        talk:     { type: integer, nullable: true, description: "the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one" }
+        tab_name: { type: string, description: "the name of that tab" }
+      required: [ok, tab, kept, talk, tab_name]
     response_kind: json
     auth: tailnet
     caller: operator
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard: no tab can send words as the operator's"
-      - "a row that is not in the book is 404 deck_row_gone; 409 deck_no_conversation only when this machine has no tab, no tier above and no agent of the book to hold the row"
-      - "the tab is the row's own tab when it is there, else the tab of the tier that holds the row, the same choice as `/conversation`; nothing is taken over and nothing is written in the book"
+      - "a row that is not in the book is 404 deck_row_gone; 409 deck_no_conversation only when no machine has a tab or a tier for the row and the screen's machine has nothing to give it"
+      - "the row's own tab first, on whichever machine it is, else a tab of a tier the row names (one that is there before one that is placed, the screen's machine first); nothing is taken over in the book"
+      - "a machine that may hold the row and does not answer is 503 deck_tab_unreachable and no other tab takes the words; a book inside a boundary never leaves its machine"
+      - "words handed to another machine are judged by the guard by the machine that hands them over, and a refusal sends nothing there"
+    implementation: backend/routes/deck_operator.py
+
+  - method: GET
+    path: /deck/operator/items/{book}/{item}/talks
+    description: "the talks of a row, the oldest first: each sentence of the operator's given to a tab, and the tab's last answer of the turn that read it"
+    response:
+      type: object
+      properties:
+        talks:
+          type: array
+          items:
+            type: object
+            properties:
+              id:         { type: integer }
+              words:      { type: string }
+              sent_at:    { type: string }
+              via:        { type: string, enum: [sheet, chat] }
+              tab:        { type: string, description: "as `tab` of `/message`" }
+              tab_name:   { type: string }
+              state:      { type: string, enum: [waiting, answered, elsewhere], description: "elsewhere: the answer is in the tab's conversation and is not copied here" }
+              reply:      { type: string, nullable: true }
+              replied_at: { type: string, nullable: true }
+            required: [id, words, sent_at, via, tab, tab_name, state, reply, replied_at]
+      required: [talks]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard: no door of the tabs shows a talk"
+      - "a row that is not in the book is 404 deck_not_found; a row that is no task or request has an empty list"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/items/{book}/{item}/talks
+    description: "the screen keeps words the operator typed in the chat of a tab as a talk of the row; nothing is sent"
+    request_body:
+      type: object
+      properties:
+        text: { type: string, description: "the words as they were typed" }
+        tab:  { type: string, description: "the tab whose chat they were typed in: its id for a tab of the screen's machine, else `<machine>:<id>`" }
+      required: [text, tab]
+    response:
+      type: object
+      properties:
+        ok:   { type: boolean }
+        talk: { type: integer }
+      required: [ok, talk]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard"
+      - "blank words are 400 deck_message_empty, a row that is not there 404 deck_row_gone, a row that is no task or request 409 deck_no_talks, a tab that is not there 404 deck_tab_gone; words the guard refuses are refused and no talk is kept"
+      - "a keeping that comes after the turn that read the words is over takes that turn's answer from the tab's record"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/items/{book}/{item}/talks/deliver
+    description: "carried from the other machine only: give the operator's words to a tab of this machine and wait there for its answer, or only say whether this machine has the tab"
+    request_body:
+      type: object
+      properties:
+        tab:      { type: string, nullable: true, description: "a tab of this machine the row names" }
+        tiers:    { type: array, items: { type: string }, description: "the tiers that hold the row" }
+        title:    { type: string, description: "the row's title" }
+        words:    { type: string, nullable: true, description: "null: only say whether there is such a tab" }
+        talk:     { type: integer, nullable: true }
+        place:    { type: boolean, description: "a tab may be opened for a tier that has none" }
+        fallback: { type: boolean, description: "take whichever tab a row of this machine would get" }
+        send:     { type: boolean, description: "type the words; false: they were typed in the chat of the tab already" }
+      required: [tiers, title, place, fallback, send]
+    response:
+      type: object
+      properties:
+        ok:       { type: boolean }
+        tab:      { type: string }
+        tab_name: { type: string }
+        kept:     { type: boolean }
+      required: [ok, tab, tab_name, kept]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard; a call the other machine did not carry is 403 deck_relay_only"
+      - "taken for a book kept here, or for a book the calling machine keeps; 409 deck_no_conversation when this machine has no tab of those named"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/items/{book}/{item}/talks/{talk}/reply
+    description: "carried from the other machine only: the outcome of a talk whose tab is on that machine"
+    request_body:
+      type: object
+      properties:
+        state: { type: string, enum: [answered, elsewhere] }
+        reply: { type: string, nullable: true }
+      required: [state]
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+      required: [ok]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard; a call the other machine did not carry, or from a machine the talk's tab is not on, is 403 deck_relay_only"
+      - "the answer is judged by the guard here as well, and one it does not pass is dropped"
     implementation: backend/routes/deck_operator.py
 
   - method: POST

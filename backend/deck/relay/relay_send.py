@@ -30,6 +30,9 @@ RELAY_PATH = "/agent-messages/deck/relay"
 RELAYED_PATH = "/agent-messages/deck/relayed"
 #: How long to wait for the other machine's door (a write is made, and the operator's words asked back, before it answers).
 RELAY_TIMEOUT_SEC = 30.0
+#: How long to wait for a call that may give words to a tab before it answers (a tab that sleeps is woken first).
+DELIVERY_TIMEOUT_SEC = 180.0
+DELIVERY_PATH_ENDINGS = ("/message", "/talks", "/talks/deliver")
 #: The key a door's answer that is not an object (a list) is wrapped in on the way, since the machines' calls carry objects.
 WRAPPED_VALUE = "relayed_value"
 
@@ -77,7 +80,8 @@ async def carry(remote: RemoteBook, call: RelayCall, caller: dict[str, Any], wor
             relay_store.keep(relay_id, peer=remote.machine, call=payload)
         except OSError:
             raise_error(500, "deck_relay_not_kept", "渡す物を書き留められませんでした。 向こうの機械へは送っていません", machine=remote.machine, book=remote.name)
-    reply = await call_peer(remote.machine, peer, RELAY_PATH, payload, timeout=RELAY_TIMEOUT_SEC)
+    delivers = writes and call.path.endswith(DELIVERY_PATH_ENDINGS)
+    reply = await call_peer(remote.machine, peer, RELAY_PATH, payload, timeout=DELIVERY_TIMEOUT_SEC if delivers else RELAY_TIMEOUT_SEC)
     if reply.status is None:
         why = down_of(await peer_health.record_reply(remote.machine, peer, reply))
         if writes and not reply.connected:

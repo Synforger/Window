@@ -3,7 +3,7 @@ them. That is the day's copy of each book file (`store/daily_backup.py`), checke
 yet, and the patrol that sends again the notices still owed to tabs (`doors/notice_sender.py`), once soon after the start and
 then every few minutes, the reading of the calendars of each book that has a key file (`calendar_loop.py`) and the writing of Deck's own
 events to the CalDAV calendar of each book that has a CalDAV key file (`caldav_loop.py`) and the push to the operator's device of what is new
-in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about), and the one look after the start that tells the tabs what a deploy changed (`after_deploy`). The backend
+in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about), the look over the answers the talks of rows still wait for (`doors/talk_replies.py`), and the one look after the start that tells the tabs what a deploy changed (`after_deploy`). The backend
 calls `start_loops()` once at start (`main.py` holds that one line). No new resident is added: the tasks run in the backend's
 own loop.
 """
@@ -17,6 +17,7 @@ from typing import Awaitable, Callable
 
 from backend.deck import caldav_loop, calendar_loop, check_loop, push_loop
 from backend.deck.book_declaration import BookDeclaration
+from backend.deck.doors import talk_replies
 from backend.deck.doors.yardstick import Yardstick
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.daily_backup import ensure_daily_copy
@@ -154,4 +155,4 @@ def start_loops(book_files: BookFiles = declared_book_files, resend: ResendNotic
             asyncio.create_task(calendar_loop.calendar_loop(calendar_books, open_book=_open_with_yardstick)),
             asyncio.create_task(caldav_loop.caldav_loop(caldav_books, open_book=_open_with_yardstick)),
             asyncio.create_task(push_loop.push_loop(push_look)), asyncio.create_task(check_loop.check_loop(check)),
-            asyncio.create_task(deploy_pass(follow))]
+            asyncio.create_task(deploy_pass(follow)), asyncio.create_task(talk_replies.sweep_loop())]

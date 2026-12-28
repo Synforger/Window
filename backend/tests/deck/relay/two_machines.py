@@ -1,7 +1,8 @@
 """Two machines in one process, for the tests of a book kept on the other machine: `company` declares `personal peer:home <place> -` (and its own `company` book), `home` keeps the
 `personal` book in a file. The app is the same for both: a call from one to the other (`peers/peer_call.py`, replaced here) switches the configuration to the machine it goes to,
 runs the call from the sender's address, and switches back, so each machine reads its own declarations and writes its own file. `machines` starts as the company
-(`deck_env`'s clients are the company's tabs and screen); `machines.machines.use("home")` makes the same clients the home machine's.
+(`deck_env`'s clients are the company's tabs and screen); `machines.machines.use("home")` makes the same clients the home machine's. The two share their tabs and their
+data folder until a test gives each its own (`split`). What was typed into a tab, and on which machine, is `delivered`.
 """
 from __future__ import annotations
 
@@ -11,9 +12,10 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
-from backend.deck.doors import notice_sender, tab_opener, tier_folders, tier_holder
-from backend.deck.relay import remote_conversation
-from backend.peers import peer_call, peer_health
+from backend._common import paths
+from backend._common.state import SessionDef
+from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_folders, tier_holder
+from backend.peers import peer_call, peer_health, peer_health_store
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, deck_env  # noqa: F401
 from backend.routes import agent_messages
 
@@ -38,6 +40,9 @@ class Machines:
         self.old: set[str] = set()
         self.last_seen: dict[str, dict] = {}
         self.peer_options: dict[str, dict] = {"company": {}, "home": {}}
+        #: The tabs of each machine once they are apart (`split`), and `(machine, tab, text)` of everything typed.
+        self.tabs: dict[str, dict[str, SessionDef]] | None = None
+        self.delivered: list[tuple[str, str, str]] = []
         declared = {"company": {"personal": f"personal peer:home {env.root / 'state'} -\n", "company": f"company {env.root / 'firm' / 'company.sqlite'} {env.root / 'firm'} company\n"},
                     "home": {"personal": f"personal {env.root / 'home' / 'personal.sqlite'} {env.root / 'home'} -\n"}}
         for name, books in declared.items():
@@ -47,9 +52,23 @@ class Machines:
                 (folder / f"{book}.txt").write_text(line)
         self.use("company")
 
+    def split(self, *, company: dict[str, str], home: dict[str, str]) -> None:
+        """Give each machine its own tabs (`{tab id: tier}`, each tab named by its id) and its own data folder."""
+        self.tabs = {name: {tab: SessionDef(id=tab, agent_id=AGENT, title=tab, created_at=0, tier=tier) for tab, tier in found.items()}
+                     for name, found in (("company", company), ("home", home))}
+        self._take_tabs(self.now)
+
+    def _take_tabs(self, name: str) -> None:
+        self.env.tabs.clear()
+        self.env.tabs.update(self.tabs[name])
+        self.monkeypatch.setattr(paths, "DATA_DIR", self.env.root / f"data-{name}")
+
     def use(self, name: str) -> None:
         """Make this process `name`: its name, its declarations, the other machine it knows."""
         other = OTHER[name]
+        if self.tabs is not None and name != self.now:
+            self.tabs[self.now] = dict(self.env.tabs)
+            self._take_tabs(name)
         self.now = name
         agents = {AGENT: {"cwd": str(self.agent_folders[name])}}
         self.monkeypatch.setattr(tier_folders, "tier_agents", lambda: agents)
@@ -79,6 +98,11 @@ class Machines:
             self.use(sender)
         return answer.status_code, answer.json() if answer.content else {}
 
+    def forget_health(self) -> None:
+        """Forget which machines did not answer, as the watch does when one is back."""
+        for name in URLS:
+            peer_health_store.update(name, lambda record: {})
+
     def calls_to(self, path: str) -> list[tuple[str, str, str]]:
         return [call for call in self.calls if call[2].startswith(path)]
 
@@ -98,7 +122,12 @@ def machines(deck_env, monkeypatch):
     monkeypatch.setattr(agent_messages, "_wake", wake)
     monkeypatch.setattr(tab_opener, "tab_needs_wake", lambda tab_id: True)
     made.woken = woken
-    monkeypatch.setattr(remote_conversation, "deliver_or_keep", notice_sender.deliver_or_keep)
+    async def typing(tab_id: str, text: str) -> dict:
+        answer = await notice_sender.deliver_or_keep(tab_id, text)
+        made.delivered.append((made.now, tab_id, text))
+        return answer
+
+    monkeypatch.setattr(talk_delivery, "deliver_or_keep", typing)
     monkeypatch.setattr("backend.deck.relay.said_words.operator_words_of", lambda tab_id: "go ahead")
     monkeypatch.setattr("backend.deck.relay.said_words.operator_quote_is_said", lambda tab_id, quote: quote.strip() == "put it in")
     deck_env.machines = made

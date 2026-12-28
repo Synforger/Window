@@ -2,7 +2,8 @@
 
 The call is taken only when every one of these holds, in this order: it comes from a configured machine (`routes/deck_peer.py`) that this machine trusts with the operator's word
 (the setting `operator_said` of the machine in `agent_message_peers`), the body is well formed and names a door of the tabs (`/deck/...`) or of the screen (`/deck/operator/...`) by
-the caller it carries, the book is one this machine declares with no boundary (a book inside a boundary never leaves the machine) and the call names that book and no other, and, for a write of the operator's screen or a call that
+the caller it carries, the book is one this machine declares with no boundary (a book inside a boundary never leaves the machine; the one other book taken is one that the
+calling machine keeps, for the call that gives words to a tab here, `talk_carry.py`) and the call names that book and no other, and, for a write of the operator's screen or a call that
 carries the operator's words (a read is not written down, so not asked), the machine says it carried exactly this call (it is asked back at `GET /agent-messages/deck/relayed/<relay id>`, `relay_store.py`): then the words are
 the operator's, as the machine read them. The door that runs is the one a tab or the screen of this machine would have used, with the carried caller in place of the tab
 (`relayed_caller.py`); its writer is recorded as `<machine>:<tab>` or `operator@<machine>`. What the door refuses is answered as it refused. What the door would write in a folder (a row's `work` folder and `log.md`) is not written here but answered as `folder_ops` for the machine
@@ -19,7 +20,7 @@ from fastapi.responses import JSONResponse
 
 from backend._common.errors import raise_error
 from backend.deck.book_declaration import BookDeclarations
-from backend.deck.relay import relay_store
+from backend.deck.relay import relay_store, talk_carry
 from backend.deck.relay.relay_door import run_door
 from backend.deck.relay.book_names import names_of
 from backend.deck.relay.folder_ops import ANSWER_KEY, recording
@@ -91,7 +92,10 @@ async def take(app: FastAPI, machine: str, peer: dict, body: dict) -> JSONRespon
     call, caller = _shape(machine, body)
     declared = read_declarations()
     declaration = declared.find(call["book"])
-    if declaration is None or declaration.boundary is not None:
+    # words for a tab here are the one call taken for a book this machine does not keep, and only from the machine that keeps it
+    remote = declared.find_remote(call["book"])
+    delivered_by_keeper = remote is not None and remote.machine == machine and caller.from_screen and talk_carry.is_delivery(call)
+    if not delivered_by_keeper and (declaration is None or declaration.boundary is not None):
         raise_error(403, "deck_peer_book_not_given", "その帳面は機械を越えません (境界の中の帳面か、 この機械に無い帳面です)", book=call["book"])
     if not _names_only(call, declared):
         _bad()

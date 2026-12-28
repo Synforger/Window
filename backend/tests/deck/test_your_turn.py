@@ -14,7 +14,8 @@ from backend.deck.service import item_service, link_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import LinkKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, operator_subtask, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_subtask, tab, task
+from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "tab-alpha")
 ALPHA_SAID = ALPHA.with_operator_said("put the deadline on it")
@@ -172,3 +173,14 @@ def test_the_way_of_a_question_names_the_standing_rows_by_their_key_and_no_other
     ways = {entry["item"]["title"]: [step["permanent_key"] for step in entry["path"]] for entry in read_your_turn([("personal", database)])["open"]}
     assert ways["under real rows"] == [None, None, None]
     assert ways["Spend?"] == ["goal:daily", "project:daily:deck", "task:waiting:deck"]
+
+
+def test_the_card_of_a_row_says_what_the_operator_said_about_that_row_and_not_about_the_row_above_it(deck_env) -> None:
+    ids = make_tree(deck_env)
+    said_above = deck_env.client.patch(f"/deck/items/personal/{ids['project']}", json={"tab": "ses_deck", "operator_said": True, "changes": {"description": "about the project"}})
+    assert said_above.status_code == 200, said_above.text
+    asked = deck_env.client.post(f"/deck/items/personal/{ids['task']}/ask", json={
+        "tab": "ses_deck", "question": "Which one?", "recommendation": "a", "candidates": ["a", "b"], "due": "2099-12-01", **asked_form(["a", "b"])})
+    assert asked.status_code == 200, asked.text
+    [entry] = deck_env.screen.get("/deck/operator/your-turn").json()["open"]
+    assert entry["item"]["id"] == ids["task"] and entry["last_touch"] is None

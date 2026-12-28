@@ -1,5 +1,5 @@
 """The rows of the other tables as they are written in the book moved into: the lines between rows, the labels, the questions and the notices owed, the
-bundles of proposals and their entries, the saved pages of rows, the marks of what the push told and the entries only Deck has of a calendar. Each follows
+bundles of proposals and their entries, the talks, the saved pages of rows, the marks of what the push told and the entries only Deck has of a calendar. Each follows
 the new numbers of the rows (and of the bundles); the ids of the agents are written as they are now. Pure. Used by `merge_plan.py`.
 """
 from __future__ import annotations
@@ -11,6 +11,7 @@ from backend.deck.merge.destination_snapshot import DestinationSnapshot
 from backend.deck.merge.merge_request import MergeRefused, MergeRequest
 from backend.deck.merge.party_words import mark_tab, rewrite_party
 from backend.deck.merge.row_references import rewrite_changes_rows, rewrite_push_key, rewrite_view_key
+from backend.deck.talk import TalkState
 
 Rows = Sequence[Mapping[str, Any]]
 
@@ -45,6 +46,14 @@ def plan_questions(rows: Rows, request: MergeRequest, row_map: Mapping[int, int]
     """Every question put on a moved row, with its answer, in the order they were put; who asked and who answered are written as they are now."""
     return [{**{name: value for name, value in row.items() if name != "id"}, "item_id": _new_row(row, "item_id", row_map, "questions"),
              "asked_by": _party(row.get("asked_by"), request), "answered_by": _party(row.get("answered_by"), request)}
+            for row in sorted(rows, key=lambda row: row["id"])]
+
+
+def plan_talks(rows: Rows, request: MergeRequest, row_map: Mapping[int, int]) -> list[dict[str, Any]]:
+    """The talks of the moved rows, in the order they were kept. A talk that still waits is told as answered in its tab's conversation: the machine
+    that was to hand its answer over wrote to the book moved from."""
+    return [{**{name: value for name, value in row.items() if name != "id"}, "item_id": _new_row(row, "item_id", row_map, "talks"),
+             "tab": _party(row.get("tab"), request) or "", "state": TalkState.ELSEWHERE.value if row["state"] == TalkState.WAITING else row["state"]}
             for row in sorted(rows, key=lambda row: row["id"])]
 
 

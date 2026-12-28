@@ -34,7 +34,7 @@ export default function ChangedCard({ turn, places, columns, t }) {
   // A tab that is gone has no conversation: the door of the first row names the tab of the tier that holds it
   const first = card.entries[0]
   const viaRow = counterpart?.kind === 'gone' && first ? { book: first.book, id: first.itemId } : null
-  const { go, opening, error: openError } = useGoToConversation(counterpart, viaRow, null, changedPrefill(label, t))
+  const { go, opening, error: openError } = useGoToConversation(counterpart, viaRow, null, changedPrefill(label, t), { keptInTalk: false })
   const anyBack = card.entries.some(canRevert)
 
   const seen = async () => {

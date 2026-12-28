@@ -1,22 +1,27 @@
 """The names a tab writes for who holds a row, turned into what Deck keeps. `me` is the asking tab's tier (for an owner or an
 assignee) or the asking tab (for a counterpart_tab); `operator` stays; the id of a tab, or a tab's name that only one tab has, is the
-tier that tab works in (or, for a counterpart_tab, that tab); a tier id stays; a tier written without its agent (`normal`,
+tier that tab works in (or, for a counterpart_tab, that tab; a counterpart_tab may also be `<machine>:<tab id>` of a configured other machine); a tier id stays; a tier written without its agent (`normal`,
 `tiers/...`) gets the agent of the asking tab. A write that names anyone else is refused (`unknown_assignee:<field>`): a row held by
 a name no tab answers to is one nobody can close. A read leaves such a name as it was written (it matches no row).
 Used by `routes/deck.py` on the fields of a write and on the filter of a read.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping
 
+from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend.deck.doors.caller import Caller, tier_id_of_tab
 from backend.deck.doors.tier_id import make_tier_id, split_tier_id
 from backend.deck.refused import Refused
+from backend.deck.rules.talk_party import SEPARATOR
 from backend.deck.vocabulary import OPERATOR
 from backend.terminal.tier import DEFAULT_TIER, TIERS_FOLDER, parse_tier
 
 ME = "me"
+#: What a tab id is written with.
+TAB_ID = re.compile(r"[A-Za-z0-9_-]+")
 TIER_FIELDS = ("owner", "assignee", "reviewer")
 TAB_FIELDS = ("counterpart_tab",)
 
@@ -79,7 +84,18 @@ def _with_agent_of(text: str, caller: Caller) -> str | None:
 def _tab_of(text: str, caller: Caller) -> str | None:
     if text == ME:
         return caller.tab_id
-    return _tab_named(text)
+    return _tab_named(text) or _tab_written_with_a_machine(text)
+
+
+def _tab_written_with_a_machine(text: str) -> str | None:
+    """The tab `text` names as `<machine>:<tab id>`: as written for a configured other machine (whether it is there is that machine's to say), the
+    id alone for a tab of this machine that is there."""
+    machine, separator, tab = text.partition(SEPARATOR)
+    if not separator or not TAB_ID.fullmatch(tab):
+        return None
+    if machine == _config.MACHINE_NAME:
+        return tab if tab in sessions_meta else None
+    return text if machine in _config.AGENT_MESSAGE_PEERS else None
 
 
 def _tab_named(text: str) -> str | None:

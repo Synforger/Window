@@ -7255,14 +7255,18 @@ export interface PostDeckOperatorTabsTabOpenResponse {
 export interface PostDeckOperatorItemsBookItemConversationResponse {
   ok: boolean
   /** the tab the screen moves to */
-  tab: string
-  title: string
+  tab?: string
+  title?: string
   /** asleep = the tab was asleep or had no claude running (it starts the same way), running = it was open already */
-  was: "asleep" | "running"
+  was?: "asleep" | "running"
   /** true when a claude was started for the tab by this call */
-  opened: boolean
+  opened?: boolean
   /** true when the row is open, its own tab was gone or there was none, and the tab that holds the row took the row over (it is the row's counterpart tab from now on); false for an answered or cancelled row, which is handed to no one */
-  taken_over: boolean
+  taken_over?: boolean
+  /** only for a tab of another machine, instead of `tab`, `title`, `was`, `opened` and `taken_over`: the machine, as this machine's configuration names it */
+  machine?: string
+  /** with `machine`: the page of the row's conversation in that machine's client (`?deck=talk&book=&id=`) */
+  url?: string
 }
 
 /** POST /deck/operator/items/{book}/{item}/message request body */
@@ -7274,10 +7278,83 @@ export interface PostDeckOperatorItemsBookItemMessageRequest {
 /** POST /deck/operator/items/{book}/{item}/message response */
 export interface PostDeckOperatorItemsBookItemMessageResponse {
   ok: boolean
-  /** the tab the words were sent to */
+  /** the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>` */
   tab: string
   /** true when the tab was stopped by the account hold and the message waits for it; false when it was delivered */
   kept: boolean
+  /** the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one */
+  talk?: number | null
+  /** the name of that tab */
+  tab_name: string
+}
+
+/** GET /deck/operator/items/{book}/{item}/talks response */
+export interface GetDeckOperatorItemsBookItemTalksResponse {
+  talks: ({
+      id: number
+      words: string
+      sent_at: string
+      via: "sheet" | "chat"
+      /** as `tab` of `/message` */
+      tab: string
+      tab_name: string
+      /** elsewhere: the answer is in the tab's conversation and is not copied here */
+      state: "waiting" | "answered" | "elsewhere"
+      reply?: string | null
+      replied_at?: string | null
+    })[]
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks request body */
+export interface PostDeckOperatorItemsBookItemTalksRequest {
+  /** the words as they were typed */
+  text: string
+  /** the tab whose chat they were typed in: its id for a tab of the screen's machine, else `<machine>:<id>` */
+  tab: string
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks response */
+export interface PostDeckOperatorItemsBookItemTalksResponse {
+  ok: boolean
+  talk: number
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks/deliver request body */
+export interface PostDeckOperatorItemsBookItemTalksDeliverRequest {
+  /** a tab of this machine the row names */
+  tab?: string | null
+  /** the tiers that hold the row */
+  tiers: string[]
+  /** the row's title */
+  title: string
+  /** null: only say whether there is such a tab */
+  words?: string | null
+  talk?: number | null
+  /** a tab may be opened for a tier that has none */
+  place: boolean
+  /** take whichever tab a row of this machine would get */
+  fallback: boolean
+  /** type the words; false: they were typed in the chat of the tab already */
+  send: boolean
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks/deliver response */
+export interface PostDeckOperatorItemsBookItemTalksDeliverResponse {
+  ok: boolean
+  tab: string
+  tab_name: string
+  kept: boolean
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks/{talk}/reply request body */
+export interface PostDeckOperatorItemsBookItemTalksTalkReplyRequest {
+  state: "answered" | "elsewhere"
+  reply?: string | null
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks/{talk}/reply response */
+export interface PostDeckOperatorItemsBookItemTalksTalkReplyResponse {
+  ok: boolean
 }
 
 /** POST /deck/operator/proposals/{book}/{proposal}/conversation response */

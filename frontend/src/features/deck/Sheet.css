@@ -87,6 +87,30 @@
 }
 .deck-sheet-talk-form input:focus { border-color: var(--accent); outline: none; }
 .deck-sheet-talk p { margin: 0; font-size: 12px; }
+/* A refusal of the guard names each place it found on a line of its own. */
+.deck-sheet-failed.deck-row-send-note { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* The talk of a row (SheetTalkList.jsx), right above the field: as tall as what it holds. A long one stops where the body is held (useKeptBody.js) and only the talk slides. */
+.deck-sheet-talk[data-talks] { flex: 0 1 auto; min-height: 0; }
+.deck-sheet-talk[data-talks] > :not(.deck-talk-list) { flex: none; }
+.deck-talk-list { flex: 0 1 auto; min-height: 96px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--border, #333); }
+/* The talk names the tab each line went to, so the note of where a send goes gives its height to the talk. */
+.deck-sheet-talk[data-talks] .deck-sheet-talk-head > span { display: none; }
+/* Only the list of the talk itself: a list inside an answer keeps its own marks. */
+.deck-talk-list > ol { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 8px 0 2px; list-style: none; }
+.deck-talk-list > ol > li { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.deck-talk-mine, .deck-talk-theirs { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.deck-talk-mine { align-items: flex-end; }
+.deck-talk-theirs { align-items: flex-start; }
+.deck-talk-meta { font-size: 11px; color: var(--dim, #8a8f98); font-variant-numeric: tabular-nums; }
+.deck-sheet-talk .deck-talk-words { max-width: 85%; padding: 6px 10px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: #fff; background: var(--accent); border-radius: 12px 12px 4px 12px; }
+/* The answer is drawn as the chat draws a reply (the `bubble` class carries its Markdown styles). */
+.deck-talk-reply.bubble { max-width: 100%; box-sizing: border-box; min-width: 0; padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; background: var(--bg, #17181b); border: 1px solid var(--border, #333); border-radius: 12px 12px 12px 4px; }
+.deck-talk-reply.bubble ul, .deck-talk-reply.bubble ol { margin: 6px 0; padding-left: 20px; }
+.deck-talk-reply.bubble p { font-size: 13px; margin: 6px 0; }
+.deck-talk-reply.bubble > :first-child { margin-top: 0; }
+.deck-talk-reply.bubble > :last-child { margin-bottom: 0; }
+.deck-sheet-talk .deck-talk-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--dim, #8a8f98); }
 
 /* Two controls that go together stand on one line; the other fields are folded. */
 .deck-sheet-edit-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

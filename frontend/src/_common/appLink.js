@@ -5,6 +5,8 @@
 // ホーム画面の PWA は `claudepwa://` へ遷移して試し、 app が前に出たか (= この頁が hidden になったか) を見て、 結果をこの入れ物の
 // localStorage に覚える。 覚えは期限を持たない (= app の無い端末の警告は最初の 1 回だけ)。 後から app を入れた端末は
 // `forgetAppLinkResult` で覚えを消す。 iPhone の app の中と、 iOS 以外 (Mac・PC・Android) は今まで通りブラウザの新しい窓。
+// 口の答えを待った後のように、 押した操作の外から呼ぶ時 (`outsidePress`) は、 iOS の Safari と PWA が新しい窓を黙って塞ぐので
+// (noopener の窓は塞がれなくても null が返り、 戻り値では見分けられない)、 app で開けない時は同じ画面をその URL へ移す。
 
 const APP_SCHEME_URL = 'claudepwa://open'
 const LS_APP_LINK = 'cpc_app_link'
@@ -61,12 +63,15 @@ function becomesHidden(win) {
  * 押した操作の中で同期に遷移か窓を始める (= timer からの新しい窓は Safari が塞ぐため、 試しが外れた時の戻りは同じタブ)。
  * @param {string} url 開く https の URL
  * @param {Window} [win]
+ * @param {{ outsidePress?: boolean }} [options] `outsidePress` は、 押した操作の外 (何かを待った後) から呼ぶ時
  * @returns {Promise<'app' | 'browser'>}
  */
-export async function openPreferringApp(url, win = window) {
-  const appUrl = win.Capacitor?.isNativePlatform?.() || !isIos(win) ? null : appLinkUrl(url)
+export async function openPreferringApp(url, win = window, { outsidePress = false } = {}) {
+  const native = !!win.Capacitor?.isNativePlatform?.()
+  const appUrl = native || !isIos(win) ? null : appLinkUrl(url)
   const openInBrowser = () => {
-    win.open(url, '_blank', 'noopener,noreferrer')
+    if (outsidePress && !native && isIos(win)) win.location.href = url
+    else win.open(url, '_blank', 'noopener,noreferrer')
     return 'browser'
   }
   const saved = appUrl ? remembered(win) : null

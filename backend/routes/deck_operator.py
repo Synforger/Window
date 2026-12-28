@@ -1,7 +1,7 @@
 """The doors of Deck for the operator's screen (`docs/reference/deck.md`): every book is read (the list, today and week, your turn,
 the outlook, the calendar), and the operator writes as a human: answers a row that waits for them, confirms a provisional row,
 makes, changes, moves and orders rows. The guard closes this whole prefix (`/deck/operator`) to the tabs, so nothing here
-asks which tab is calling, and nothing the operator writes is judged. The screen reaches them through `tailscale serve`,
+asks which tab is calling, and nothing the operator writes into a book of this machine is judged (the words of a talk that cross to another machine or are kept from the chat are). The screen reaches them through `tailscale serve`,
 so they answer this machine and the tailnet's devices. The doors of the tabs are `routes/deck.py`.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from backend._common.local_door import LOCAL_ONLY_MESSAGE, from_this_machine_or_
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors.agent_names import agent_names, machine_display_name
-from backend.deck.doors import actual_fill, answer_door, book_reader, deck_wake, decision_door, notice_sender, peer_books, peer_carry, proposal_conversation, question_history, row_conversation, tab_opener
+from backend.deck.doors import actual_fill, answer_door, book_reader, deck_wake, decision_door, notice_sender, peer_books, peer_carry, proposal_conversation, question_history, row_conversation, tab_opener, talk_delivery, talk_replies, talk_sending
 from backend.deck.doors.changes_view import read_changes
 from backend.deck.doors.caller import OPERATOR_WRITER
 from backend.deck.writer import Writer
@@ -37,6 +37,7 @@ from backend.deck.rules.due_follows import with_operator_follow
 from backend.deck.rules.required_fields import with_operator_owner
 from backend.deck.doors.row_view import event_json, link_json, log_entry_json, note_json
 from backend.deck.doors.your_turn import read_your_turn
+from backend.deck.doors.write_check import check_write
 from backend.deck.refused import Refused
 from backend.deck.rules.milestone_question import is_open_milestone_question
 from backend.deck.rules.question_rules import waits_on_operator
@@ -46,13 +47,15 @@ from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.view_presets import ViewPresets, default_file
+from backend.deck.talk import TalkState
 from backend.deck.vocabulary import OPERATOR, State
 from backend._generated.http_endpoints import (
     PatchDeckOperatorItemsBookItemRequest, PostDeckOperatorAnswerRequest, PostDeckOperatorItemsBookItemMessageRequest, PostDeckOperatorPeersMachineDecideRequest, PostDeckOperatorChangesSeenRequest, PostDeckOperatorConfirmRequest,
     PostDeckOperatorItemsBookItemStateRequest, PostDeckOperatorLinksRequest, PostDeckOperatorItemsBookReorderRequest, PostDeckOperatorItemsRequest,
     PostDeckOperatorProposalsBookProposalDecideRequest, PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest,
     PostDeckOperatorProposalsBookProposalWithdrawRequest, PutDeckOperatorViewPresetsRequest,
-    PostDeckOperatorItemsBookItemReviewRequest)
+    PostDeckOperatorItemsBookItemReviewRequest,
+    PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
 
 router = APIRouter(route_class=RelayRoute)
 Result = TypeVar("Result")
@@ -76,6 +79,21 @@ def _writer(request: Request) -> Writer:
     """Who writes what the screen asks: the operator, or the operator at the other machine's screen when the call was carried here (`operator@<machine>`)."""
     carried = relayed_caller_of(request)
     return carried.writer if carried is not None else OPERATOR_WRITER
+
+
+def _screen_of(request: Request) -> str:
+    """The machine whose screen asks: this one, or the one that carried the call here."""
+    carried = relayed_caller_of(request)
+    return carried.machine if carried is not None else _config.MACHINE_NAME
+
+
+def _carried_from(request: Request) -> str:
+    """The machine that carried the call here, for the doors only the other machine calls (403 `deck_relay_only` for any other caller)."""
+    _from_the_operators_screen(request)
+    carried = relayed_caller_of(request)
+    if carried is None or not carried.from_screen:
+        raise_error(403, "deck_relay_only", "この口は、 もう 1 台が運んだ呼びだけを受けます")
+    return carried.machine
 
 
 def _remote_books(names: str | None) -> list[RemoteBook]:
@@ -241,7 +259,8 @@ async def post_open_tab(request: Request, tab: str) -> dict:
 async def post_open_row_conversation(request: Request, book: str, item: int) -> dict:
     """Open the conversation a row is talked about in, so that the screen moves to it: the row's own tab as the door of a
     tab opens it, and for a row whose tab is gone or that has none, the tab of the tier that holds the row, which takes the row
-    over (`taken_over`). `deck_no_conversation` (409) only when this machine has no tab, no tier above and no agent of the book to hold it."""
+    over (`taken_over`). `deck_no_conversation` (409) only when this machine has no tab, no tier above and no agent of the book to hold it. A row whose tab is on
+    another machine is answered as `{ok, machine, url}`, the page of its conversation there."""
     _from_the_operators_screen(request)
     if (remote := read_declarations().find_remote(book)) is not None:
         return await remote_conversation.open_row_conversation(remote, item)
@@ -256,13 +275,54 @@ async def post_open_row_conversation(request: Request, book: str, item: int) -> 
 
 @router.post("/deck/operator/items/{book}/{item}/message")
 async def post_row_message(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemMessageRequest) -> dict:
-    """Send what the operator wrote in the open sheet of a row to the tab that holds it, as the operator's words (`row_conversation.send_row_message`). The guard closes this
-    prefix to the tabs, so no tab can send words as the operator's. `deck_message_empty` (400), `deck_row_gone` (404), `deck_no_conversation` (409)."""
+    """Send what the operator wrote in the open sheet of a row to the tab of the row, as the operator's words (`talk_sending.send`; the machine that
+    keeps the book chooses the tab). The guard closes this prefix to the tabs, so no tab can send words as the operator's. `deck_message_empty` (400),
+    `deck_row_gone` (404), `deck_no_conversation` (409), `deck_tab_unreachable` (503), the guard's refusal of words that would cross (403)."""
     _from_the_operators_screen(request)
     if (remote := read_declarations().find_remote(book)) is not None:
-        return await remote_conversation.send_row_message(remote, item, body.text)
+        if (kept_here := await remote_conversation.send_words_that_stay(remote, item, body.text)) is not None:
+            return kept_here
+        raise RelayRequired(remote)
     declaration, database = await asyncio.to_thread(_written_book, book)
-    return await row_conversation.send_row_message(declaration, database, item, body.text)
+    return await talk_sending.send(declaration, database, item, body.text, _screen_of(request))
+
+
+@router.get("/deck/operator/items/{book}/{item}/talks")
+async def get_talks(request: Request, book: str, item: int) -> dict:
+    """The talks of a row, the oldest first."""
+    _from_the_operators_screen(request)
+    if (remote := read_declarations().find_remote(book)) is not None:
+        await talk_replies.sweep(book=book, item=item)     # what this machine still waits for on its own tabs is told to the keeper before it is read
+        raise RelayRequired(remote)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    return await talk_sending.list_talks(declaration, database, item, _screen_of(request))
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks")
+async def post_talk(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemTalksRequest) -> dict:
+    """Keep words the operator typed in the chat of a tab as a talk of the row; nothing is sent (`talk_sending.record_chat`)."""
+    _from_the_operators_screen(request)
+    if (remote := read_declarations().find_remote(book)) is not None:
+        if body.text.strip():
+            await check_write(remote.place, body.text.strip())
+        raise RelayRequired(remote)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    return await talk_sending.record_chat(declaration, database, item, body.text, body.tab, _screen_of(request))
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/deliver")
+async def post_talk_delivery(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemTalksDeliverRequest) -> dict:
+    """The other machine gives the operator's words to a tab of this one, or asks whether this one has the tab (`talk_delivery.receive`)."""
+    machine = _carried_from(request)
+    return await talk_delivery.receive(book, item, machine, body.model_dump())
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/{talk}/reply")
+async def post_talk_reply(request: Request, book: str, item: int, talk: int, body: PostDeckOperatorItemsBookItemTalksTalkReplyRequest) -> dict:
+    """The machine of a talk's tab hands over the talk's outcome (`talk_sending.take_reply`)."""
+    machine = _carried_from(request)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    return await talk_sending.take_reply(declaration, database, item, talk, TalkState(body.state), body.reply, machine)
 
 
 @router.post("/deck/operator/proposals/{book}/{proposal}/conversation")
