@@ -5,6 +5,7 @@ import { it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 import FilePreviewModal from '../../../src/features/file-preview/FilePreviewModal.jsx'
 import { setOverlay } from '../../../src/state/ui.js'
+import en from '../../../src/i18n/en.json'
 
 const DECK = '/home/me/渡す物/deck.pptx'
 const BUTTON = 'file-preview-download'
@@ -44,10 +45,11 @@ it('saves the original of a file the host hands out', async () => {
   expect(opened.searchParams.get('path')).toBe(DECK)
 })
 
-it('offers a file the preview itself cannot show', async () => {
+it('offers a file the preview itself cannot show, and says so instead of why it is not shown', async () => {
   checks['/home/me/渡す物/a.zip'] = () => json({ savable: true })
-  const { findByTestId } = preview('/home/me/渡す物/a.zip')
+  const { findByTestId, container } = preview('/home/me/渡す物/a.zip')
   expect(await findByTestId(BUTTON)).toBeTruthy()
+  await waitFor(() => expect([...container.querySelectorAll('.error')].map((node) => node.textContent)).toEqual([en['file_preview.save_instead']]))
 })
 
 it('has no button for a file the host does not hand out', async () => {
@@ -79,9 +81,10 @@ it('does not ask about a file outside a handover folder', async () => {
 })
 
 it('says why a file is too large in place of the button', async () => {
-  checks[DECK] = () => json({ detail: { code: 'file_too_large', message: 'x', params: { limit: '500MB' } } }, 413)
-  const { findByText, queryByTestId } = preview(DECK)
+  checks['/home/me/渡す物/a.zip'] = () => json({ detail: { code: 'file_too_large', message: 'x', params: { limit: '500MB' } } }, 413)
+  const { findByText, queryByTestId, container } = preview('/home/me/渡す物/a.zip')
   expect(await findByText(/500MB/)).toBeTruthy()
+  expect(container.querySelectorAll('.error')).toHaveLength(1)
   expect(queryByTestId(BUTTON)).toBeNull()
 })
 

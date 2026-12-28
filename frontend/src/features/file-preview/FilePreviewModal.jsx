@@ -394,7 +394,8 @@ function FilePreviewModalBody({ path, onClose }) {
         </div>
         <div className={isImage ? 'modal-body modal-body-image' : isPage ? 'modal-body modal-body-page' : 'modal-body'} ref={bodyRef}>
           {(loading || (isImage && !imageLoaded && !imageFailed)) && <span className="dim">{t('file_preview.loading')}</span>}
-          {error && <span className="error">{error}</span>}
+          {/* A file the preview cannot show says one thing: that it can be saved, or why not. */}
+          {error && !downloadRefusal && <span className="error">{savable ? t('file_preview.save_instead') : error}</span>}
           {imageFailed && <span className="error">{t('file_preview.image_error')}</span>}
           {downloadRefusal && <span className="error">{t('file_preview.download_refused', { detail: downloadRefusal })}</span>}
           {saveError && <span className="error">{t('file_preview.save_error', { detail: saveError })}</span>}
