@@ -320,6 +320,12 @@ class PostFileOsOpenResponse(BaseModel):
     opened: bool  # OS に渡したか。 Markdown・HTML・無い path・Mac でない時は false で、 画面は今までどおり開く
 
 
+class GetFileDownloadCheckResponse(BaseModel):
+    """GET /file/download/check response"""
+    model_config = ConfigDict(extra="forbid")
+    savable: bool  # 「渡す物」 という名前の folder の中の file で、 保存できるか
+
+
 class GetFileResolveResponse(BaseModel):
     """GET /file/resolve response"""
     model_config = ConfigDict(extra="forbid")
@@ -2531,6 +2537,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/file"): "operator",
     ("main", "GET", "/file/raw"): "operator",
     ("main", "POST", "/file/os-open"): "operator",
+    ("main", "GET", "/file/download/check"): "operator",
+    ("main", "GET", "/file/download"): "operator",
     ("main", "GET", "/file/resolve"): "operator",
     ("main", "PUT", "/file"): "operator",
     ("main", "GET", "/task-output"): "operator",

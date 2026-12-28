@@ -1,5 +1,6 @@
 // 外の物 (= HTML のページ・web のリンク・外の画像) を、 client の外のブラウザで開く。 呼び手は path の開き先
-// (= features/file-preview/openPath.js) とチャットのリンク (= features/chat/MessageRenderer.jsx)。
+// (= features/file-preview/openPath.js) とチャットのリンク (= features/chat/MessageRenderer.jsx)、 プレビューの保存
+// (= features/file-preview/useFileDownload.js)。
 //
 // Mac・PC のブラウザは新しいタブ。 iPhone の app は新しい窓を PageSheetPlugin が受けて OS の既定のブラウザへ渡す。
 // iPhone / iPad のホーム画面の PWA だけは、 新しいタブで開くと PWA の中の閲覧の画面になり (= client の中のまま)、
@@ -27,4 +28,15 @@ export function openInBrowser(url, win = window) {
     return
   }
   win.open(absolute, '_blank', 'noreferrer')
+}
+
+// Have the browser outside the client download `url`. Neither the home screen web app nor the web view of the iPhone app
+// keeps a downloaded file, so on both the address goes to Safari, which puts it into the Files app. The iPhone app loads a
+// move of its own page to its backend's host inside itself, whatever the scheme, and hands only a new window to the OS.
+export function downloadInBrowser(url, win = window) {
+  const absolute = new URL(url, win.location.href).href
+  const isApp = win.Capacitor?.isNativePlatform?.() === true
+  const safari = isApp || isHomeScreenWebApp(win) ? safariUrl(absolute) : null
+  if (safari && !isApp) win.location.href = safari
+  else win.open(safari ?? absolute, '_blank', 'noreferrer')
 }

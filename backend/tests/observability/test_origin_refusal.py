@@ -55,6 +55,8 @@ main /extensions
 main /favorites
 main /file
 main /file/raw
+main /file/download
+main /file/download/check
 main /file/resolve
 main /file/open
 main /file/view/{path:path}

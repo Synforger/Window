@@ -772,6 +772,39 @@ endpoints:
     implementation: backend/routes/files.py
 
   - method: GET
+    path: /file/download/check
+    description: "プレビューの「保存」 の釦を出すか (= /file/download がその path を渡すか)"
+    request_query:
+      path: { type: string, description: "絶対 path か ~/..." }
+    response:
+      type: object
+      properties:
+        savable: { type: boolean, description: "「渡す物」 という名前の folder の中の file で、 保存できるか" }
+      required: [savable]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "path は実物へ解いてから判定する (= symlink と .. で folder の外へ出る物は false)"
+      - "渡せる file が上限 (500MB) を超える時だけ 413 file_too_large"
+    implementation: backend/routes/file_download.py
+
+  - method: GET
+    path: /file/download
+    description: "「渡す物」 という名前の folder の中の file を、 中身を変えずにダウンロードさせる"
+    request_query:
+      path: { type: string, description: "絶対 path か ~/..." }
+    response_kind: raw
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "/file/download/check が savable と答えない path は 403"
+      - "HOME 配下外 / deny list 該当は 403 (= /file と同じ境界)"
+      - "500MB 超は 413"
+      - "Content-Disposition: attachment と元の file 名、 X-Content-Type-Options: nosniff"
+    implementation: backend/routes/file_download.py
+
+  - method: GET
     path: /file/resolve
     description: "返事の中で始まりを省いて書かれた path (= tiers/AP/plans/x.md、 ./x.md) を、 そのタブの段の folder から HOME へ遡って探し、 実物の絶対 path にする"
     request_query:
