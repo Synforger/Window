@@ -15,7 +15,7 @@ PEER_EXPORT_PATH = "/agent-messages/deck/export"
 #: The tables carried, in the order they are read; the value is the condition a row of it must meet to be carried
 CARRIED_TABLES = {
     "items": "1", "links": "1", "labels": "1", "item_labels": "1", "events": "1", "pending_notices": "1", "proposals": "1", "proposal_entries": "1",
-    "questions": "1", "views": "1", "push_marks": "1",
+    "questions": "1", "talks": "1", "views": "1", "push_marks": "1",
     # The entries a calendar gives are read again from the calendar by the machine that keeps the book; the ones only Deck has exist nowhere else
     "calendar_entries": "deck_only = 1",
 }
