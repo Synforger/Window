@@ -1,4 +1,4 @@
-"""The changes of Deck that every tab is told once: the declaration file is read, a running tab is sent the note (and a sleeping tab is not woken), a tab that was asleep reads it
+"""The changes of Deck that every tab is told once: the declaration file is read, a running tab is sent the note (and a sleeping tab is not woken, nor a tab a program talks to sent any), a tab that was asleep reads it
 once when it starts (`tabs deck mine`), the other machine is told through its door and told once, what the other machine tells is kept and told to this machine's running tabs, and what was
 told is kept in a file of the state so that a restart does not say it again."""
 from __future__ import annotations
@@ -19,9 +19,10 @@ NOTE = {"id": "2026-01-01-one", "title": "one thing", "what": "it changed", "do"
 
 @pytest.fixture
 def world(isolated_state, tmp_path, monkeypatch):
-    """Two tabs (`a` runs, `b` sleeps) and a child, a declaration with one note, and a state file in a temporary folder."""
-    for tab_id, parent, child in (("a", None, False), ("b", None, False), ("c", "a", True)):
-        isolated_state.sessions_meta[tab_id] = SessionDef(id=tab_id, agent_id="x", title=tab_id, created_at=0, parent_id=parent, child=child)
+    """Two tabs that work in a tier (`a` runs, `b` sleeps), a child, and a running tab a program opened (`p`, started in no tier), a declaration with one note, and a state file in a
+    temporary folder."""
+    for tab_id, parent, child, tier in (("a", None, False, "normal"), ("b", None, False, "tiers/B"), ("c", "a", True, "normal"), ("p", None, False, None)):
+        isolated_state.sessions_meta[tab_id] = SessionDef(id=tab_id, agent_id="x", title=tab_id, created_at=0, parent_id=parent, child=child, tier=tier)
     declaration = tmp_path / "deck_changes.json"
     declaration.write_text(json.dumps({"changes": [NOTE]}), encoding="utf-8")
     monkeypatch.setattr(change_notice, "DECLARATION_PATH", declaration)
@@ -38,7 +39,7 @@ def world(isolated_state, tmp_path, monkeypatch):
         calls.append((name, path, payload))
         return SimpleNamespace(answered=True, status=200)
 
-    return SimpleNamespace(sent=sent, calls=calls, deliver=deliver, call=call, running=lambda tab_id: tab_id == "a", declaration=declaration)
+    return SimpleNamespace(sent=sent, calls=calls, deliver=deliver, call=call, running=lambda tab_id: tab_id in ("a", "p"), declaration=declaration)
 
 
 def _announce(world, peers=None) -> int:
@@ -62,6 +63,18 @@ def test_a_running_tab_is_sent_the_note_once_and_a_sleeping_tab_or_a_child_is_no
     assert [tab_id for tab_id, _ in world.sent] == ["a"]
     assert "Deck が変わりました: one thing" in world.sent[0][1] and "何が変わったか: it changed" in world.sent[0][1] and "あなたがする事: do this" in world.sent[0][1]
     assert _announce(world) == 0 and len(world.sent) == 1
+
+
+def test_a_running_tab_a_program_opened_is_sent_nothing_by_either_way_and_reads_the_note_only_when_it_asks(world) -> None:
+    _announce(world)
+    assert asyncio.run(change_notice.receive({**NOTE, "id": "from-the-other"}, running=world.running, deliver=world.deliver)) == 1
+    assert [tab_id for tab_id, _ in world.sent] == ["a", "a"]
+    assert [note.id for note in change_notice.unread_for("p")] == [NOTE["id"], "from-the-other"]
+
+
+def test_a_tab_placed_for_a_tier_is_sent_the_note_before_its_claude_named_the_tier(world, isolated_state) -> None:
+    isolated_state.sessions_meta["p"].tier_tab = "tiers/P"
+    assert _announce(world) == 2 and [tab_id for tab_id, _ in world.sent] == ["a", "p"]
 
 
 def test_a_tab_that_slept_reads_the_note_once_when_it_starts_and_a_child_reads_none(world) -> None:

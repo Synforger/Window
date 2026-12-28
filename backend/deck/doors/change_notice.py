@@ -1,6 +1,7 @@
 """Telling every tab of a change of Deck, once: the changes the repo declares (`backend/deck/changes/deck_changes.json`, read by `rules/change_notes.py`) that this machine has
-not told yet go to the tabs of this machine whose claude is running (a message that does not wake a sleeping tab), and to the other machine through its door (`PEER_PATH`),
-which tells its own tabs. A tab that was asleep is told when it starts: `tabs deck mine` carries the notes it has not read (`unread_for`), once. What was told, to which tab and
+not told yet go to the tabs of this machine that work in a tier and whose claude is running (a message that does not wake a sleeping tab), and to the other machine through its door (`PEER_PATH`),
+which tells its own tabs. A tab that was asleep is told when it starts: `tabs deck mine` carries the notes it has not read (`unread_for`), once. A tab started in no tier (one a program opens
+and talks to, which would answer the note in place of the program) is sent nothing; if it does use Deck, `mine` says the notes to it as to any tab. What was told, to which tab and
 to which machine, is kept in a file of the backend's state, so that a note is not said twice, also after a restart. The file is written at each tab, and a tab a note is on its way to is
 held in `_claimed`: both machines take a deploy at the same time, so the other machine's note arrives while this one is still telling its own tabs or waits for that machine's answer. Called by `loops.py` (once after the start of the backend),
 `routes/deck.py` (`mine`) and `routes/deck_peer.py` (the other machine's note).
@@ -83,8 +84,8 @@ def _known(state: dict) -> list[ChangeNote]:
 
 
 def tier_tabs() -> list[str]:
-    """The tabs a change is told to: each tab that is not a child (a child is opened for one piece of work and reads its parent's message)."""
-    return [tab_id for tab_id, meta in sessions_meta.items() if not meta.child and meta.parent_id is None]
+    """The tabs a change is sent to: each tab that works in a tier and is not a child (a child is opened for one piece of work and reads its parent's message)."""
+    return [tab_id for tab_id, meta in sessions_meta.items() if not meta.child and meta.parent_id is None and meta.working_tier() is not None]
 
 
 def _sent(state: dict, note_id: str, key: str) -> list[str]:
