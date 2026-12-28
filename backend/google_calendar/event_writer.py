@@ -1,7 +1,7 @@
 """One event of the primary calendar of a key's owner: read it, add it, change it, delete it. Used by
 `backend/deck/service/calendar_write_service.py`.
 
-Every write is sent with `conferenceDataVersion=1` and `supportsAttachments=true`, without which Google drops the video
+An insert and a change are sent with `conferenceDataVersion=1` and `supportsAttachments=true`, without which Google drops the video
 meeting or the attachments the event already has. A change is a PATCH (only the fields sent are changed, an array is
 replaced whole, a field sent as null is cleared). A change and a deletion carry `If-Match`, so that Google refuses them
 (412) when the event has another version by now. An insert takes no such condition; it carries the event's own id, so
@@ -23,7 +23,7 @@ from backend.google_calendar.calendar_change import CANCELLED_STATUS
 from backend.google_calendar.calendar_failure import CalendarFailure
 
 EVENTS_PATH = "/calendars/primary/events"
-#: What every write asks Google to keep of an event.
+#: What an insert and a change ask Google to keep of an event (a deletion takes neither).
 WRITE_QUERY = {"conferenceDataVersion": "1", "supportsAttachments": "true"}
 #: Google's answer for an event the calendar never had, and for one it had and deleted.
 NEVER_THERE_STATUS = 404
@@ -64,8 +64,7 @@ class EventWriter:
 
     def remove(self, credentials_file: Path, event_id: str, *, etag: str, send_updates: str) -> None:
         """Delete the event whose version is `etag`. Raises `CalendarFailure`, as `change` does."""
-        self._send(credentials_file, "DELETE", _event_path(event_id), {**WRITE_QUERY, "sendUpdates": send_updates},
-                   if_match=etag)
+        self._send(credentials_file, "DELETE", _event_path(event_id), {"sendUpdates": send_updates}, if_match=etag)
 
     def _send(self, credentials_file: Path, method: str, path: str, query: dict[str, str], *, body: dict | None = None,
               if_match: str | None = None) -> dict:

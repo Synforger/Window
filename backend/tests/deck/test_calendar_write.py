@@ -256,7 +256,7 @@ def test_a_deleted_event_leaves_the_book_and_one_that_is_gone_already_is_deleted
     shown(env)
     made = add(env)
     assert delete(env, made["etag"]).json() == {"ok": True}
-    assert env.google.writes[-1][4] == made["etag"] and env.google.writes[-1][2]["sendUpdates"] == "none"
+    assert env.google.writes[-1][4] == made["etag"] and env.google.writes[-1][2] == {"sendUpdates": "none"}
     assert shown(env) == []
     assert delete(env, made["etag"]).json() == {"ok": True}
     assert delete(env, "any", "never-there").json() == {"ok": True}

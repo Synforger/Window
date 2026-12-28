@@ -34,7 +34,8 @@ WATCHED_DOORS = {
     ("main", "POST", "/pty/{}/send-raw-key"), ("main", "POST", "/pty/{}/permission/answer"), ("main", "WS", "/ws/pty/{}"),
     ("main", "POST", "/tickets/{}/answer"), ("main", "POST", "/tickets/{}/overturn"),
     ("main", "POST", "/deck/operator/answer"), ("main", "POST", "/deck/operator/proposals/{}/{}/decide"),
-    ("main", "POST", "/deck/operator/peers/{}/decide"),
+    ("main", "POST", "/deck/operator/peers/{}/decide"), ("main", "POST", "/deck/operator/calendar/events"),
+    ("main", "PATCH", "/deck/operator/calendar/events/{}/{}"), ("main", "DELETE", "/deck/operator/calendar/events/{}/{}"),
 }
 
 

@@ -342,8 +342,9 @@ operator door without credential: method=POST path=/pty/{session_id}/send ua=<å…
 
 Some operator doors send text or answers for the operator: the terminal and chat sends (`/pty/{sid}/send`,
 `/pty/{sid}/send-with-files`, `/pty/{sid}/send-raw-key`, `/pty/{sid}/permission/answer`, `WS /ws/pty/{sid}`), a ticket's answer and overturn
-(`/tickets/{ticket}/answer`, `/overturn`), and Deck's answer and decisions (`/deck/operator/answer`,
-`/deck/operator/proposals/{book}/{proposal}/decide`, `/deck/operator/peers/{machine}/decide`). A program on this machine
+(`/tickets/{ticket}/answer`, `/overturn`), Deck's answer and decisions (`/deck/operator/answer`,
+`/deck/operator/proposals/{book}/{proposal}/decide`, `/deck/operator/peers/{machine}/decide`), and the writes of a company
+calendar, which can reach its guests (`POST`, `PATCH` and `DELETE` of `/deck/operator/calendar/events`). A program on this machine
 can call them as if it were the operator, so the ledger marks them `alert_from_program: true`, and a call to one of them
 **from a program on this machine** is told to the operator. Nothing is refused: the call goes on as before.
 

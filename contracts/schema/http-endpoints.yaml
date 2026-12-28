@@ -4459,6 +4459,7 @@ endpoints:
     response_kind: json
     auth: tailnet
     caller: operator
+    alert_from_program: true
     invariants:
       - "an id already taken is written over with what was sent, so a send repeated after a lost answer makes no second event"
       - "a field that is wrong is 400 calendar_bad_event with params.field (id, title, start, end, all_day, location, description, room or meet); an address that is not a meeting room is wrong, so no person is invited"
@@ -4489,6 +4490,7 @@ endpoints:
     response_kind: json
     auth: tailnet
     caller: operator
+    alert_from_program: true
     invariants:
       - "an event of another organizer, a repeating one or one of another kind than an ordinary event is 403 calendar_event_read_only with params.why_not"
       - "a version that has passed is 409 calendar_event_changed with params.event, the event as it is now, and nothing is written"
@@ -4509,6 +4511,7 @@ endpoints:
     response_kind: json
     auth: tailnet
     caller: operator
+    alert_from_program: true
     invariants:
       - "an event that is gone already is ok; the refusals are those of PATCH"
     implementation: backend/routes/deck_operator_calendar.py
