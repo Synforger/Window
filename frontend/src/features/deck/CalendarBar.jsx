@@ -1,16 +1,18 @@
 // The bar at the top of the calendar seat, set up as the task seat's bar is: the switch of the view (month, week, today), the "Display ▾" button (its face has the check of
-// provisional rows alone), the "?" that opens the help of the screen, and under them the three choices every screen is split by (SplitBar.jsx). A narrow bar (an iPhone)
-// is two lines (the view; "Display ▾" and the "?"), then the split. The view is kept in seatState.js, the check in displayState.js, the split in splitState.js, and the
+// provisional rows alone), the button that makes a new event (only when a calendar can be written), the "?" that opens the help of the screen, and under them the three choices every screen is split by (SplitBar.jsx). A narrow bar (an iPhone)
+// is two lines (the view; "Display ▾", the new event and the "?"), then the split. The view is kept in seatState.js, the check in displayState.js, the split in splitState.js, and the
 // three views read them.
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useIsWide } from '../../_common/useIsWide.js'
+import { getSnapshot, subscribe } from './calendarWriteState.js'
 import DisplayButton from './DisplayButton.jsx'
 import DisplayFace from './DisplayFace.jsx'
 import HelpButton from './HelpButton.jsx'
 import HelpPanel from './HelpPanel.jsx'
 import { helpRows } from './helpRows.js'
 import { MONTH, TODAY, WEEK, useSeats } from './seatState.js'
+import { openNewEventSheet } from './sheetState.js'
 import SplitBar from './SplitBar.jsx'
 import { useDisplayMenu } from './useDisplayMenu.js'
 
@@ -26,6 +28,7 @@ export default function CalendarBar({ t }) {
   const [helpOpen, setHelpOpen] = useState(false)
   const menu = useDisplayMenu()
   const { calendarView, choose } = useSeats()
+  const canWrite = useSyncExternalStore(subscribe, getSnapshot).writable.length > 0
 
   return (
     <div className="deck-cal-top">
@@ -41,6 +44,7 @@ export default function CalendarBar({ t }) {
         </div>
         <div className="deck-task-bar-line deck-task-bar-second">
           <DisplayButton t={t} open={menu.open} onToggle={menu.toggle} buttonRef={menu.buttonRef} testId="deck-calendar-display" />
+          {canWrite && <button type="button" className="deck-choice deck-event-new" onClick={openNewEventSheet} data-testid="deck-calendar-new-event">{t('deck.event_new')}</button>}
           <HelpButton t={t} open={helpOpen} onToggle={() => setHelpOpen((was) => !was)} testId="deck-calendar-help" />
         </div>
         <SplitBar t={t} testId="deck-calendar-split" />

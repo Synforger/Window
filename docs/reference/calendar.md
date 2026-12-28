@@ -58,7 +58,8 @@ not send) and the colour id of an event (the sheet shows the colour of the calen
 
 ## Deck's own events in a CalDAV calendar
 
-The direction depends on the calendar. Google's calendars are only read into Deck and are never written. Apple's calendars (iCloud's
+The direction depends on the calendar. An event of a Google calendar is changed only by the operator from Deck's screen
+([below](#writing-an-event-from-decks-screen)); Deck's own events are never sent to Google. Apple's calendars (iCloud's
 CalDAV) and other CalDAV calendars are written: **Deck is the truth**, and the events that only Deck has (the ones added with
 `tabs deck calendar add`) are written into one calendar of the account named `Deck`, which is made when it is not there. The
 account's other calendars and events are neither read nor changed: every request after the calendar is found is for that calendar or an
@@ -88,6 +89,19 @@ next good look clears: `caldav_refused` (the server said no: a wrong or withdraw
 it is failing. The log has one line for each look, `deck caldav: put=1 deleted=0 kept=3 ms=420` or `deck caldav: failed reason=caldav_unreachable
 detail=put_timeout`, and never the password, the address, the user name or the words of an event.
 
+## Writing an event from Deck's screen
+
+A book of Deck that declares `write_credentials_file` ([`deck_calendars`](config.md#deck_calendars-optional)) lets the operator add, change and delete
+events of the primary calendar of that Google login from the screen: the doors, what they refuse and what they keep are in
+[the calendar of Deck](deck.md#会社の-google-の暦へ書く). The key file has the same form as a reading one, with a refresh token of the scope
+`https://www.googleapis.com/auth/calendar.events`, of the same login as the book's reading key. The `calendar` setting of this
+page is never written with.
+
+The requests are the standard ones of the Calendar API (`events.get`, `insert`, `patch`, `delete`); a change and a deletion carry
+`If-Match` ([versioned resources](https://developers.google.com/workspace/calendar/api/guides/version-resources),
+[PATCH](https://developers.google.com/workspace/calendar/api/guides/performance)). The log has one line for each request, with its kind
+and time (`deck calendar write: kind=change failed reason=api_http_403 ms=210`) and nothing an event says.
+
 ## The endpoint
 
 `GET /calendar/events?session=<tab id>&from=<ISO>&to=<ISO>` answers this machine and the devices of your tailnet.
@@ -113,7 +127,7 @@ and `title` is empty for an event that has none.
 
 ## Trying the writing scope
 
-Before Deck writes to a Google calendar, two things are measured with `scripts/calendar_write_check.py` (the standard library and
+Before a book is given a key to write with, two things are measured with `scripts/calendar_write_check.py` (the standard library and
 this repository only; nothing is added to the backend). It is run by hand, from the repository's root, with `uv run python`.
 
 1. Whether the administrator of a Google Workspace stops the consent for the scope `https://www.googleapis.com/auth/calendar.events`.

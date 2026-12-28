@@ -1,10 +1,11 @@
 """Reading a book's calendars from Google and keeping them in the book: for each calendar of the key, the changes since the
 last read (a full read when there is no token, when Google refuses it, or when the last full read is old), written in one
-transaction together with the new token. An entry only Deck has is never touched. A calendar that cannot be read is left as
+transaction together with the new token. What the operator writes from the screen is put into the book the same way
+(`keep_written`), after a read of the same book that is running. An entry only Deck has is never touched. A calendar that cannot be read is left as
 it was and noted, so that one broken subscription hides none of the others; the read as a whole fails when the key cannot be
 used, when the list of calendars cannot be read, or when not one calendar can. One read of a book at a time. Each read leaves
-one log line, with counts and the kinds of failure, and nothing an event or a calendar says. Used by `calendar_loop.py` and
-`calendar_door.py`.
+one log line, with counts and the kinds of failure, and nothing an event or a calendar says. Used by `calendar_loop.py`,
+`calendar_door.py` and `calendar_write_service.py`.
 """
 from __future__ import annotations
 
@@ -27,6 +28,9 @@ from backend.google_calendar.calendar_reader import API_REASON_PREFIX
 from backend.google_calendar.change_reader import CalendarSource, ChangeRead, ChangeReader
 
 logger = logging.getLogger(__name__)
+
+#: How long what was written waits for a read of the same book to end before it is put into the book anyway.
+READ_END_WAIT_SEC = 30
 
 
 class ChangeSource(Protocol):
@@ -65,8 +69,7 @@ def shared_reader() -> ChangeReader:
 def sync_book(database: DeckDatabase, credentials_file: Path, reader: ChangeSource) -> SyncReport | None:
     """Read the calendars of the key in `credentials_file` into the book. → what was done; None when another read of the
     same book is running. Raises `CalendarFailure`."""
-    with _running_guard:
-        running = _running.setdefault(database.path, threading.Lock())
+    running = _lock_of(database)
     if not running.acquire(blocking=False):
         return None
     started = time.monotonic()
@@ -88,6 +91,32 @@ def sync_book(database: DeckDatabase, credentials_file: Path, reader: ChangeSour
                "deck calendar: calendars=%d unread=%d full=%d changes=%d ms=%d", report.calendar_count, report.unread_count,
                report.full_count, report.change_count, round((time.monotonic() - started) * 1000))
     return report
+
+
+def keep_written(database: DeckDatabase, change: CalendarChange, calendar_id: str | None) -> None:
+    """Put into the book what an event is after it was written or read by itself (`change.deleted`: it is gone), so that the
+    book says it before the next read does. It is put over every entry of the book with its id, and under `calendar_id` (the
+    calendar it was written to, when known) as well, the one the next read of that calendar puts it under. A read of the
+    book that is running may still hold what was there before, so this waits for it to end."""
+    running = _lock_of(database)
+    held = running.acquire(timeout=READ_END_WAIT_SEC)
+    try:
+        at = database.now()
+        with database.transaction() as connection:
+            calendar_ids = set(calendar_rows.calendar_ids_of_entry(connection, change.id))
+            if calendar_id and not change.deleted:
+                calendar_ids.add(calendar_id)
+            for one in calendar_ids:
+                _keep(connection, CalendarSource(one, None), change, at)
+    finally:
+        if held:
+            running.release()
+
+
+def _lock_of(database: DeckDatabase) -> threading.Lock:
+    """The lock that one read of the book holds."""
+    with _running_guard:
+        return _running.setdefault(database.path, threading.Lock())
 
 
 def _read_all(database: DeckDatabase, credentials_file: Path, reader: ChangeSource) -> SyncReport:

@@ -221,6 +221,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   `deadline_with_required`), and putting, moving or removing one is on the operator's words (line 3 above). A due day you may move.
 - **Name a holder a tab answers to.** An `--assignee`, `--owner` or counterpart that is none of `me`, `operator`, a tier id, or a tab's id or
   name is refused (`unknown_assignee:<field>`); a tier written without its agent (`tiers/...`) gets your agent's name put in front of it.
+  The counterpart (`--counterpart-tab`) may also be a tab of the other machine, written `<machine>:<tab id>` as `tabs list` prints it: "to the conversation" then opens that machine's page at that tab.
 - **A row under a theme holds a due day.** Only a theme holds none, so a project, task or request with a theme above it (its parent, up to the top) needs `--due` (`missing_field:due`); a start is asked only when a row above holds a date, as the next line says (a milestone a project sits under is no span above it).
 - **A row under a dated row holds a start and a due day that fit.** When any row above it (its parent, up to the theme) has a start, a due day or a deadline, a
   project, task or request you make (or whose start, due day or deadline you write) needs `--start-planned` and `--due` (`missing_field:start_planned`, `missing_field:due`; a request held by the operator needs no start),
@@ -262,7 +263,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **"Put it in the calendar"** is `tabs deck calendar add <title> <start> <end>`: times carry their offset
   (`2026-12-15T15:00:00+09:00`); a whole-day event is `--all-day` with dates (`2026-12-20 2026-12-23`, the end is the day after the
   last one). It is kept in the book's own calendar, shows on the operator's calendar screen and in `tabs deck calendar`, and is
-  never written to Google; in a book that has a CalDAV key file (Apple's calendar and the like) it is written to that book's CalDAV
+  never written to Google (only the operator writes a Google calendar, on their calendar screen); in a book that has a CalDAV key file (Apple's calendar and the like) it is written to that book's CalDAV
   calendar `Deck` too, at once and by the patrol every ten minutes. The title is judged by the guard as a row's words are. Read it back with
   `tabs deck calendar <from> <to>` (with the same `--book`) before saying it is in.
 - **The operator may write to the tab that holds a row from the row's sheet.** The words arrive as a message from `Deck` whose first lines name the row and its book, and whose `<operator-said>` block holds what the operator wrote: read that block as the operator's own words, read the row (`tabs deck show <id> --book <book>`), then answer in this conversation. Nothing is written to the row by the sending.

@@ -342,8 +342,9 @@ operator door without credential: method=POST path=/pty/{session_id}/send ua=<�
 
 Some operator doors send text or answers for the operator: the terminal and chat sends (`/pty/{sid}/send`,
 `/pty/{sid}/send-with-files`, `/pty/{sid}/send-raw-key`, `/pty/{sid}/permission/answer`, `WS /ws/pty/{sid}`), a ticket's answer and overturn
-(`/tickets/{ticket}/answer`, `/overturn`), and Deck's answer and decisions (`/deck/operator/answer`,
-`/deck/operator/proposals/{book}/{proposal}/decide`, `/deck/operator/peers/{machine}/decide`). A program on this machine
+(`/tickets/{ticket}/answer`, `/overturn`), Deck's answer and decisions (`/deck/operator/answer`,
+`/deck/operator/proposals/{book}/{proposal}/decide`, `/deck/operator/peers/{machine}/decide`), and the writes of a company
+calendar, which can reach its guests (`POST`, `PATCH` and `DELETE` of `/deck/operator/calendar/events`). A program on this machine
 can call them as if it were the operator, so the ledger marks them `alert_from_program: true`, and a call to one of them
 **from a program on this machine** is told to the operator. Nothing is refused: the call goes on as before.
 
@@ -464,6 +465,25 @@ that none is connected.
 A row that cannot be used is left out, so its tabs take the tier above or `default`; the startup log says why, without
 repeating a key that is not a mark. The key files are read at each request, and the setting when the backend starts.
 Details: [`calendar.md`](calendar.md)
+
+### `deck_calendars` (optional)
+
+The Google calendars that Deck keeps in its books, one row for each book. Without a row a book has no Google calendar.
+
+```json
+"deck_calendars": {
+  "company": {
+    "credentials_file": "~/secrets/google/work-calendar.json",
+    "write_credentials_file": "~/secrets/google/work-calendar-write.json"
+  }
+}
+```
+
+- `credentials_file`: the key file that reads the calendars of the book (scope `calendar.readonly`), in the form of [`calendar`](#calendar-optional)
+- `write_credentials_file` (optional): the key file that writes the primary calendar of the same login (scope `calendar.events`).
+  Without it the screen only reads the book's events
+
+Details: [the calendar of Deck](deck.md#予定)
 
 ## VAPID 鍵 (`backend/secrets/vapid.json`)
 

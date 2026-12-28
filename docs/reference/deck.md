@@ -577,7 +577,11 @@ Deck のどの画面も、拡大と縮小ができます。予定 (今日・週�
 - **行の会話** (タスクと依頼の 1 枚。 会話が 1 つ以上ある時だけ、 送信欄のすぐ上。 短い会話は中身の高さだけで、 長い会話は「次の 1 手」の欄の下まで (最大で 1 枚の 45%) を中身の側に残した所で止まり、 会話の中で送ります): 操作者が訊いた文を右、 タブの最後の返事を左 (タブの名前と時刻つき、 Markdown はチャットと同じ形) に古い順に並べ、 開いた時はいちばん新しい所が見えます。 返事の前は「返事を待っています」、 返事を写せない時は「返事はタブの会話に在ります」と「会話へ ›」を出します。 並ぶのは、 1 枚の送信欄から送った文と、 行の「会話へ ›」で移った入力欄の頭の 1 文 (「問い『<題>』について: 」の類) を残したまま送った文です (提案と「変えた」の頭の文は数えません)。 返事を待つ行がある間だけ、 1 枚は 4 秒ごとに読み直します (`GET .../talks`、 `useRowTalks.js`)。 チャットから送った文は `POST .../talks` で控えるだけで、 控えに失敗しても送信は失敗になりません。 会話の無い行は、 送信欄だけです。
 - **成果物のリンク**: 済の証拠・作業の記録・頭の欄の文は、 PR・commit・path・命令・別の行の番号を押せる形で出します (上の「成果物のリンク」)。
 - **経緯**: 1 枚の下に、 その行の記録 (`events`) と、 行の置き場の `log.md` の件 (下の「行の置き場と経緯」) を、 時刻の古い順の 1 連で出します。 記録の行は、 時刻・誰が (操作者は「あなた」、 タブは段の名)・何をしたか (作った・状態の移り・欄の変更 `欄: 前 → 後` ・答え・着手・並びの移し・つながりとラベルの足し外し・先に要った行が済んだ) の 1 行ずつで出します。 `GET /deck/operator/items/{book}/{item}/record` が読む口で、 タブの `GET /deck/items/{book}/{item}/record` と同じ中身 (行が無ければ 404 `deck_not_found`)。 行が変わるたびに読み直します。 操作者が見たかの印 (`reviewed`) の行は出しません。 `log.md` の件は、 左に線を引き、 「log.md」の印を付けて、 「起きた事」・「決め」・「次の 1 手」を行ごとに見せます (時刻の無い件、 見出しの前の本文は先頭に出します)。 `GET .../record` は記録の `events` と並べて、 `log.md` の件を `work_log` で返します (置き場の無い行は空)
-- **予定の 1 枚**: `GET /deck/operator/calendar` が返す欄の全部を、 人が読む物を上に、 次の順で文字で出します: 題・いつ・終日か・場所・会議・説明・参加者・主催者・添付・暦の名・暦のページ・帳面・暦の色・暦の中の id。 説明は改行を保ち、 参加者は名前 (名前が無ければメール) の一覧で、 参加・辞退・仮の返事があれば名前の後ろに付けます。 説明・参加者・添付が長い時は、 その欄の中で縦に送れます (1 枚の下の欄は押し出されません)。 「会議に入る」 (ビデオ会議の URL)・「暦で開く」 (予定の暦のページ)・添付 (題が link) は、 `https://` で始まる URL だけを別の窓で開きます。 暦が何も返さなかった欄と、 Deck で足した予定の欄は「なし」です。 予定は読むだけで、 編集の釦はありません
+- **予定の 1 枚**: `GET /deck/operator/calendar` が返す欄の全部を、 人が読む物を上に、 次の順で文字で出します: 題・いつ・終日か・場所・会議・説明・参加者・主催者・添付・暦の名・暦のページ・帳面・暦の色・暦の中の id。 説明は改行を保ち、 参加者は名前 (名前が無ければメール) の一覧で、 参加・辞退・仮の返事があれば名前の後ろに付けます。 説明・参加者・添付が長い時は、 その欄の中で縦に送れます (1 枚の下の欄は押し出されません)。 「会議に入る」 (ビデオ会議の URL)・「暦で開く」 (予定の暦のページ)・添付 (題が link) は、 `https://` で始まる URL だけを別の窓で開きます。 暦が何も返さなかった欄と、 Deck で足した予定の欄は「なし」です。 画面の読み (`GET /deck/operator/calendar`) で `can_write` が偽の帳面の予定は読むだけで、 釦はありません
+- **会社の暦へ書く (画面)**: `can_write` が真の帳面がある時だけ、 予定の座席の上の帯に「＋ 予定」が出ます (升目を押して作る形はありません)。 作る 1 枚と直す 1 枚の欄は、 題・終日・始まりと終わり・場所・説明・会議室・Google Meet で、 書ける帳面が 2 つ以上なら作る 1 枚で帳面を選びます。 作る時の始まりは次の 30 分の区切り、 長さは 1 時間で、 始まりを動かすと長さを保って終わりも動きます。 題が空か、 終わりが始まりより前なら送れません。 終日の終わりは最後の日を見せ、 送る時はその翌日にします。 時刻はこの端末の時間帯の offset 付きで送ります。 新しい予定の id は 1 枚を開いた時に決め、 打ち直しでも同じ物を送り、 送っている間は釦を押せません。 会議室は、 その帳面で使った部屋から選ぶか、 宛先を打ちます (「なし」で外せます)。 作った後は、 その予定の 1 枚に替わります
+- **書ける帳面の予定の 1 枚**: 開くと、 今の中身を見せたまま Google の今の 1 件を読み、 会議室 (依頼中・確定・断られた) を足し、 作っている間の Meet は「作成中」と出します。 直せる予定 (`editable`) にだけ「直す」と「消す」が下の帯に出ます。 読めなかった時は 1 枚はそのままで、 予定が書く暦に無い時のほかは、 読めなかった事を 1 行で言います。 会議室が依頼中か Meet が作成中の間だけ 3 秒おきに読み直し、 60 秒で止め、 閉じたら止めます。 「直す」は変えた欄だけを、 読んだ版 (`etag`) と一緒に送ります。 書式の在る説明を直すと「書式が消えます」と出ます。 招待者の居る予定は、 押す前に「招待者 N 人に知らせが届きます」と出ます。 「消す」は招待者が居なくても 1 回確かめます。 書けた後は予定の一覧を読み直します
+- **Google の側が先に変わっていた時**: 書かずに、 Google の新しい中身と自分が打った中身を欄ごとに並べ、 「新しい方にする」か「自分の中身で書く」(打った欄だけを新しい `etag` で送り直す。 打っていない欄は Google の中身が残ります) を選びます。 「消す」の時は消さずに新しい中身を見せ、 もう一度押すと新しい版を消します
+- **試験**: `frontend/tests/features/deck/EventWrite.test.jsx`
 
 ### あなたの番
 
@@ -1227,21 +1231,25 @@ backend は起動した時と、設定が変わった時 (60 秒ごとの見回�
 ## 予定
 
 Deck は、 暦の予定を段ごとの帳面 (SQLite の file) に持ち、 `/deck/calendar` (タブ用) と `/deck/operator/calendar` (画面用) はそこから答えます。
-Google の暦は読むだけで、 書きません。 Deck で作った予定は Deck の帳面が真値で、 CalDAV (Apple の暦ほか) の鍵がある帳面では、 その暦の 1 つへも書きます ([下](#caldav-の暦へ書く))。
+Google の暦へ書くのは、 操作者が画面で作る・直す・消す予定だけです ([下](#会社の-google-の暦へ書く))。 Deck だけの予定は Deck の帳面が真値で、 CalDAV (Apple の暦ほか) の鍵がある帳面では、 その暦の 1 つへも書きます ([下](#caldav-の暦へ書く))。
 
 ### 設定
 
-帳面ごとの暦の鍵の file を `config.json` に書きます。 行の形は [`calendar`](calendar.md) の `default` と同じです (Google の OAuth の形、
-scope は `calendar.readonly`)。
+帳面ごとの暦の鍵の file を `config.json` に書きます。 鍵の file は [`calendar`](calendar.md) の `default` と同じ Google の OAuth の形です。
+`credentials_file` は読む鍵 (scope は `calendar.readonly`)、 `write_credentials_file` は書く鍵 (scope は `calendar.events`。 読む鍵と同じ
+Google のログインの物) で、 書く鍵を書かない帳面の暦へは書けません。
 
 ```json
 "deck_calendars": {
   "personal": { "credentials_file": "~/secrets/google/own-calendar.json" },
-  "company": { "credentials_file": "~/secrets/google/work-calendar.json" }
+  "company": {
+    "credentials_file": "~/secrets/google/work-calendar.json",
+    "write_credentials_file": "~/secrets/google/work-calendar-write.json"
+  }
 }
 ```
 
-行の無い帳面は飛ばします。 Google には何も尋ねず、 飛ばした帳面の数だけを log に出します (`deck calendar: books without a key file=N`。
+読む鍵の無い帳面は飛ばします。 Google には何も尋ねず、 飛ばした帳面の数だけを log に出します (`deck calendar: books without a key file=N`。
 数が変わった時だけ)。 使えない行は無いものとして扱います。 設定は見回りのたびに、 鍵の file は読みのたびに読み直します。
 
 ### いつ読むか
@@ -1282,7 +1290,7 @@ log に書かず、 読みは件数の 1 行 (`deck calendar: calendars=2 unread
 ### Deck だけの予定
 
 どの暦にも無い予定 (定例の会議など) は `calendar_service.add_deck_entry` で足します。 題と、 始まりと終わり (offset 付きの時刻、 終日なら日付で、
-終わりは最後の日の翌日) を渡します。 Deck だけの予定として印を付け、 Google の読みは上書きも削除もしません。 Google へは書きません (CalDAV の暦へは [下](#caldav-の暦へ書く))。 暦の名前は `deck` です。
+終わりは最後の日の翌日) を渡します。 Deck だけの予定として印を付け、 Google の読みは上書きも削除もしません。 Deck だけの予定は Google へ書きません (CalDAV の暦へは [下](#caldav-の暦へ書く))。 暦の名前は `deck` です。
 
 タブは `tabs deck calendar add <題> <開始> <終わり> [--all-day] [--book <帳面>]` で足します。 開始と終わりは offset 付きの ISO 8601 の時刻で、
 `--all-day` の時は `YYYY-MM-DD` (終わりは最後の日の翌日) です。 `--book` を省くと、 呼んだタブの段の既定の帳面に入ります。
@@ -1308,7 +1316,8 @@ Deck だけの予定は Deck が真値で、 帳面ごとに `deck-caldav-<帳�
 `GET /deck/operator/calendar?from=<ISO>&to=<ISO>[&book=<帳面>,<帳面>]` は画面の口で、 開いているタブを問わず、 宣言のある帳面を全部 (`book` を省いた時)
 読んで合流します。 境界のある帳面も読みます (画面の口は操作者の口で、 表・あなたの番・見通しと同じく帳面の境界で絞りません)。 答えは
 `{events, unread_calendars, books}` で、 `events` の各予定は上と同じ id・形に `book` (その予定の帳面) を足した物、 `unread_calendars` は帳面ぜんぶの合計、
-`books` は読んだ帳面ごとの `{book, unread_calendars, error}` です。 読めなかった帳面は、 ほかの帳面を巻き込まずに `error` に下の code を入れます (読めた帳面は null)。
+`books` は読んだ帳面ごとの `{book, unread_calendars, error, can_write}` です。 `can_write` は、 この機械が持つ帳面に書く鍵の宣言がある時だけ真です
+(もう 1 台の帳面は、 向こうの宣言に関わらず偽)。 読めなかった帳面は、 ほかの帳面を巻き込まずに `error` に下の code を入れます (読めた帳面は null)。
 `calendar_bad_range` と `deck_unknown_book` だけは全体の失敗 (400 / 404) で答えます。
 
 | 状態と code | |
@@ -1327,6 +1336,49 @@ Deck だけの予定は Deck が真値で、 帳面ごとに `deck-caldav-<帳�
 題は行の書きと同じく番人が帳面の置き場への文として照らし、 断られたら 403 `deck_refused` (理由と当たった行つき)、 照らしが走らなかった時は 503
 `deck_check_failed` です。 題が空・時刻の形が違う (offset の無い時刻も)・終わりが始まりより前の時は 400 `deck_refused` で、 `params.codes` に `missing_field:title`・
 `invalid_time:starts_at`・`invalid_time:ends_at`・`end_before_start` を返し、 何も残しません。 Google の暦へは書きません。 CalDAV の鍵がある帳面では、 足したらすぐ CalDAV の暦へも書きます (見回りに頼みます。 失敗しても予定は残ります)。
+
+### 会社の Google の暦へ書く
+
+書く鍵 (`write_credentials_file`) のある帳面では、 操作者の画面が、 その Google のログインの主暦 (`primary`) の予定を 1 件ずつ読み、 作り、 直し、
+消します。 口は全部 `/deck/operator/` の下で、 タブからは打てません。 この機械が持つ帳面だけを書きます。
+
+| 口 | 渡す物 | 答え |
+|---|---|---|
+| `GET /deck/operator/calendar/events/{book}/{event}` | — | `{event}`。 Google の今の 1 件 |
+| `POST /deck/operator/calendar/events` | `{book, id, title, start, end, all_day, location?, description?, room?, meet?}` | `{event}` |
+| `PATCH /deck/operator/calendar/events/{book}/{event}` | `{etag, …変えた欄だけ}` (欄は POST と同じ) | `{event}` |
+| `DELETE /deck/operator/calendar/events/{book}/{event}?etag=` | — | `{ok}`。 もう無い予定も `ok` |
+| `GET /deck/operator/calendar/rooms?book=` | — | `{rooms: [{email, name}]}`。 帳面が持つ予定の招待者のうち会議室 (`@resource.calendar.google.com`)、 最後に変わった予定の順。 Google には尋ねません |
+
+`event` は `{id, etag, book, title, start, end, all_day, location, description, description_has_format, editable, why_not, guest_count,
+rooms: [{email, name, state}], meeting: {state, url}, html_link}` です。 `rooms[].state` は `asked`・`accepted`・`declined`、 `meeting.state` は
+`none`・`making`・`ready`・`failed`、 `guest_count` は自分と会議室を除いた人の数、 `description` は平文です (`description_has_format` が真の説明を
+直すと、 改行より上の書式は消えます)。
+
+- **読むだけの予定**: 書く前に今の 1 件を読み、 自分が主催でない物 (`why_not: not_organizer`)・繰り返しの物 (`recurring`)・不在や集中などの
+  普通でない種類の物 (`kind`) は書きません
+- **版**: 画面が読んだ `etag` と今の版が違えば書かず、 今の中身を返します。 直すと消すには `If-Match` を付けるので、 読んだ直後に変わった時も同じです
+- **二重に作らない**: 新しい予定の `id` は画面が決める 32 桁の 16 進です。 答えが来ずに打ち直して Google が「もう在る」と答えたら、 同じ予定に
+  送った中身を書いて答えます。 その後に消された予定の `id` は `calendar_event_gone` で、 戻しません
+- **送る欄**: 直す時は変えた欄だけを PATCH で送ります。 `location`・`description`・`room` は null で消し、 終日と時刻つきを行き来する時は
+  `start` と `end` の両方を渡します
+- **招待者**: 人の行は Google が持つままを送り返し、 会議室の行だけを替えます。 招待者を足す・外す事はできません (`room` は会議室の宛先だけを
+  受けます)。 自分のほかに人が居る予定を直す・消す時は全員に知らせが届き (`sendUpdates=all`)、 居なければ送りません
+- **後から決まる物**: 会議室の返事と Meet の URL は Google が後で決めます。 画面は `asked` か `making` の間、 1 件の口を読み直します
+- **帳面への写し**: 書いた中身 (と読み直した自分の予定) はすぐ帳面に写すので、 次の見回りを待たずに予定の口に出ます。 写せなくても、 Google への
+  書きは成功として答えます
+- **log**: `deck calendar write: kind=add done ms=420` のように種類と時間だけを出します
+
+| 状態と code | |
+|---|---|
+| 409 `calendar_not_writable` | 帳面に書く鍵が無い、 またはもう 1 台が持つ帳面 |
+| 404 `deck_unknown_book` | 宣言の無い帳面 |
+| 404 `calendar_event_gone` | 主暦にその予定が無い |
+| 403 `calendar_event_read_only` | 読むだけの予定 (`params.why_not`) |
+| 409 `calendar_event_changed` | 版が違う (`params.event` に今の中身) |
+| 400 `calendar_bad_event` | 欄が正しくない (`params.field`) |
+| 502 `calendar_write_refused` | Google が断った |
+| 502 `calendar_unreachable` | Google に届かない・答えが読めない・鍵の file が使えない |
 
 ### 表
 

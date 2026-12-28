@@ -7062,12 +7062,83 @@ export interface GetDeckOperatorCalendarResponse {
   events: (Record<string, unknown>)[]
   /** the calendars that could not be read, over the books */
   unread_calendars: number
-  /** one line for each book read: how many of its calendars could not be read, and the code its read failed with (null when it was read) */
+  /** one line for each book read: how many of its calendars could not be read, the code its read failed with (null when it was read) and whether its calendar can be written from here */
   books: ({
       book: string
       unread_calendars: number
       /** calendar_not_configured or calendar_unreachable */
       error?: string | null
+      /** true only for a book this machine keeps that declares a key to write with */
+      can_write: boolean
+    })[]
+}
+
+/** GET /deck/operator/calendar/events/{book}/{event} response */
+export interface GetDeckOperatorCalendarEventsBookEventResponse {
+  /** id, etag, book, title, start, end, all_day, location (text or null), description (plain text or null), description_has_format (true when writing the description loses markup), editable, why_not (not_organizer, recurring, kind or null), guest_count (people besides the operator; rooms not counted), rooms ([{email, name, state: asked | accepted | declined}]), meeting ({state: none | making | ready | failed, url}) and html_link */
+  event: Record<string, unknown>
+}
+
+/** POST /deck/operator/calendar/events request body */
+export interface PostDeckOperatorCalendarEventsRequest {
+  book: string
+  /** 32 hexadecimal digits the screen chose; the same one sent again writes the same event */
+  id: string
+  title: string
+  /** a time with its offset, or a date for an event of whole days */
+  start: string
+  /** the same form; for whole days the day after the last one */
+  end: string
+  all_day: boolean
+  location?: string | null
+  /** plain text */
+  description?: string | null
+  /** the address of one meeting room */
+  room?: string | null
+  /** true asks Google for a video meeting */
+  meet?: boolean | null
+}
+
+/** POST /deck/operator/calendar/events response */
+export interface PostDeckOperatorCalendarEventsResponse {
+  /** as in GET /deck/operator/calendar/events/{book}/{event} */
+  event: Record<string, unknown>
+}
+
+/** PATCH /deck/operator/calendar/events/{book}/{event} request body */
+export interface PatchDeckOperatorCalendarEventsBookEventRequest {
+  etag: string
+  title?: string | null
+  start?: string | null
+  end?: string | null
+  /** a change from whole days to times or back needs start and end */
+  all_day?: boolean | null
+  /** null clears it */
+  location?: string | null
+  /** null clears it */
+  description?: string | null
+  /** the address of one meeting room; null takes the rooms out */
+  room?: string | null
+  meet?: boolean | null
+}
+
+/** PATCH /deck/operator/calendar/events/{book}/{event} response */
+export interface PatchDeckOperatorCalendarEventsBookEventResponse {
+  /** as in GET /deck/operator/calendar/events/{book}/{event} */
+  event: Record<string, unknown>
+}
+
+/** DELETE /deck/operator/calendar/events/{book}/{event} response */
+export interface DeleteDeckOperatorCalendarEventsBookEventResponse {
+  ok: boolean
+}
+
+/** GET /deck/operator/calendar/rooms response */
+export interface GetDeckOperatorCalendarRoomsResponse {
+  rooms: ({
+      email: string
+      /** the name Google shows for the room, else its address */
+      name: string
     })[]
 }
 

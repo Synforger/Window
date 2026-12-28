@@ -1,2 +1,2 @@
-"""The events of the operator's Google calendars, for the calendar beside the ticket list. They are read when the screen
-asks and handed straight to it: nothing of an event is written to a file or a log."""
+"""The requests to the operator's Google calendars: the reads of the calendar beside the ticket list and of Deck's books, and
+the writing of one event of the primary calendar. Nothing an event says is written to a log."""
