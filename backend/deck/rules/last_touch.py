@@ -1,6 +1,8 @@
 """When and in what words the operator last touched a matter, read from the record of the rows it is about. A line of the record is the operator's own
 when they wrote it (a human writer) or when a tab wrote it on their words (`operator_said`); the words of it are what they said: the words a tab carried with
 `--operator-said`, else the sentence they wrote with a decision (`note`), else their answer. A line with none of these says nothing the operator said, and is not a touch.
+The card of a row is told of less (`row_touch`): the row's own record, the lines written after the row was made, and no words that put rows back to
+provisional together, which speak of all of them.
 Pure over the lines of the record. Used by `doors/your_turn.py`, which tells the screen of each row and each proposal what the operator said last.
 """
 from __future__ import annotations
@@ -40,3 +42,16 @@ def last_touch(*records: Sequence[Event]) -> dict[str, Any] | None:
         return None
     _, at, words = max(found, key=lambda one: one[0])
     return {"at": at, "words": words}
+
+
+def row_touch(record: Sequence[Event], made_at: str) -> dict[str, Any] | None:
+    """`last_touch` of what the operator said about one row itself since it was made at `made_at`, from the row's own `record`."""
+    made = parse_time(made_at)
+
+    def is_about_the_row(event: Event) -> bool:
+        if event.kind is EventKind.CREATED or event.payload.get("back_to_provisional"):
+            return False
+        stamp = parse_time(event.at)
+        return made is None or stamp is None or stamp >= made
+
+    return last_touch([event for event in record if is_about_the_row(event)])

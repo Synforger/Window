@@ -89,7 +89,7 @@ def said_project(database: DeckDatabase, ids: dict) -> int:
     return item_service.create_item(database, ALPHA, task(parent_id=said, title="map task", **ESTIMATES)).id or 0
 
 
-def test_each_row_says_what_the_operator_last_said_of_it_or_of_the_row_above_it(database: DeckDatabase) -> None:
+def test_each_row_says_what_the_operator_last_said_of_that_row_and_not_of_the_row_above_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
     ask(database, ids["task"])
     (entry,) = read_your_turn([("personal", database)])["open"]
@@ -97,7 +97,7 @@ def test_each_row_says_what_the_operator_last_said_of_it_or_of_the_row_above_it(
     under_said = said_project(database, ids)
     ask(database, under_said)
     (_, entry) = sorted(read_your_turn([("personal", database)])["open"], key=lambda one: one["item"]["id"])
-    assert entry["last_touch"]["words"] == "start the map project"
+    assert entry["last_touch"] is None
     question_service.answer_question(database, HUMAN, under_said, "A, please")
     ask(database, under_said, since_last="You chose A on Monday.")
     (_, entry) = sorted(read_your_turn([("personal", database)])["open"], key=lambda one: one["item"]["id"])
