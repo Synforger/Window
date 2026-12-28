@@ -2,7 +2,7 @@
 //
 // The Deck screen: the seats in a column beside the view on a wide screen, as a band at the foot on a narrow one; each seat opens its
 // own view (your turn, the tasks, the calendar; the table, the kanban and the gantt are views of the task seat, the week and the month of the calendar seat). It stands where an extension's page stands, and gives way to an extension when one opens.
-// The page of a goal, a project or a milestone stands where the seat's view stands while it is open; a seat or the way at the head of the page goes back to a seat.
+// The page of a goal, a project or a milestone stands where the seat's view stands while it is open; a seat or the way at the head of the page goes back to a seat. A page that is opened begins at its top, one that is gone back to where it was left.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, renderHook, cleanup, screen, act, fireEvent } from '@testing-library/react'
 
@@ -123,6 +123,91 @@ describe('a page of a row', () => {
     render(<DeckScreen />)
     expect((await screen.findByTestId('deck-page')).dataset.kind).toBe('project')
     window.history.replaceState(null, '', '#')
+  })
+})
+
+describe('where a page stands when it is come to', () => {
+  const PAGE_GOAL = { kind: 'goal', book: 'personal', id: 1 }
+  const PAGE_PROJECT = { kind: 'project', book: 'personal', id: 2 }
+  const view = () => screen.getByTestId('deck-screen').querySelector('.deck-view')
+  const scrollTo = (top) => { view().scrollTop = top; fireEvent.scroll(view()) }
+  const start = async () => {
+    render(<DeckScreen />)
+    await act(async () => applyBoardRead({ items: ITEMS_RESPONSE, outlook: OUTLOOK_RESPONSE }))
+    fireEvent.click(screen.getByTestId('deck-nav-tasks'))
+  }
+
+  it('begins at the top on a page that is opened, and where it was left on a page that is gone back to', async () => {
+    await start()
+    scrollTo(700)
+    act(() => openPage(PAGE_GOAL))
+    expect(view().scrollTop).toBe(0)
+    scrollTo(450)
+    act(() => openPage(PAGE_PROJECT))
+    expect(view().scrollTop).toBe(0)
+    scrollTo(900)
+    act(() => openPage(PAGE_GOAL))
+    expect(view().scrollTop).toBe(450)
+    fireEvent.click(screen.getByTestId('deck-nav-tasks'))
+    expect(view().scrollTop).toBe(700)
+    // gone back from, the page is a new one again
+    act(() => openPage(PAGE_GOAL))
+    expect(view().scrollTop).toBe(0)
+  })
+
+  describe('while what the page shows is still being read', () => {
+    let grow
+    // The number stops at the end of what there is to scroll, as in a browser (jsdom keeps any number).
+    const boundBy = (room) => {
+      let top = view().scrollTop
+      Object.defineProperty(view(), 'scrollTop', { configurable: true, get: () => top, set: (next) => { top = Math.min(next, room.px) } })
+    }
+    beforeEach(() => vi.stubGlobal('ResizeObserver', class { constructor(told) { grow = told } observe() {} disconnect() { grow = () => {} } }))
+    afterEach(() => vi.unstubAllGlobals())
+
+    const goBackTooShort = async () => {
+      await start()
+      act(() => openPage(PAGE_GOAL))
+      scrollTo(450)
+      act(() => openPage(PAGE_PROJECT))
+      const room = { px: 200 }
+      boundBy(room)
+      act(() => openPage(PAGE_GOAL))
+      expect(view().scrollTop).toBe(200)
+      fireEvent.scroll(view())
+      return room
+    }
+
+    it('comes to where the page was left once it is long enough', async () => {
+      const room = await goBackTooShort()
+      room.px = 1000
+      act(() => grow())
+      expect(view().scrollTop).toBe(450)
+    })
+
+    it('stays where the operator moved it meanwhile', async () => {
+      const room = await goBackTooShort()
+      fireEvent.touchStart(view())
+      scrollTo(120)
+      room.px = 1000
+      act(() => grow())
+      expect(view().scrollTop).toBe(120)
+    })
+  })
+
+  it('begins at the top on another seat', async () => {
+    await start()
+    scrollTo(700)
+    fireEvent.click(screen.getByTestId('deck-nav-your_turn'))
+    expect(view().scrollTop).toBe(0)
+  })
+
+  it('stays where it is when what the page shows is read again', async () => {
+    await start()
+    act(() => openPage(PAGE_PROJECT))
+    scrollTo(300)
+    await act(async () => applyBoardRead({ items: structuredClone(ITEMS_RESPONSE), outlook: OUTLOOK_RESPONSE }))
+    expect(view().scrollTop).toBe(300)
   })
 })
 
