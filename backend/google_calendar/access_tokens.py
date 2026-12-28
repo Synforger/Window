@@ -1,6 +1,8 @@
-"""The access tokens that read the calendars, bought with the refresh token of a key file. Used by `calendar_reader.py`.
+"""The access tokens that read and write the calendars, bought with the refresh token of a key file. Used by
+`calendar_reader.py`, `change_reader.py` and `event_writer.py`.
 
-A key file is Google's OAuth form: `client_id`, `client_secret` and `refresh_token` (scope `calendar.readonly`). Each
+A key file is Google's OAuth form: `client_id`, `client_secret` and `refresh_token` (scope `calendar.readonly` to read,
+`calendar.events` to write). Each
 file has a token of its own, kept in memory until shortly before it ends and never written anywhere. The file is read
 each time, so a new key in it is taken up without a restart.
 """

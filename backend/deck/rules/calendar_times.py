@@ -1,5 +1,6 @@
-"""Which entries of a calendar fall in a range of time, and the range a request may ask for. Pure. Used by
-`store/calendar_rows.py`, `service/calendar_service.py` and `calendar_door.py`.
+"""Which entries of a calendar fall in a range of time, the range a request may ask for, and what the start and the end of
+an event may be. Pure. Used by `store/calendar_rows.py`, `service/calendar_service.py`, `rules/calendar_write_fields.py`
+and `calendar_door.py`.
 
 An entry is kept with two whole numbers (`span`), the seconds of its start and end, so that the store can narrow a read with
 an index whatever offsets the entries were written with. An entry of whole days has dates and no offset: its span is from the
@@ -37,6 +38,18 @@ def span_of(starts_at: str, ends_at: str, all_day: bool) -> tuple[int, int] | No
     return int(start.timestamp()), int(end.timestamp())
 
 
+def time_faults(starts_at: str, ends_at: str, all_day: bool) -> list[str]:
+    """What is wrong with the start and the end of an event to be written (none when they are right): a timed one needs
+    times with an offset, one of whole days dates where the end is the day after the last one. → `invalid_time:starts_at`,
+    `invalid_time:ends_at`, `end_before_start`."""
+    parse = parse_date if all_day else _parse_time_with_offset
+    start, end = parse(starts_at), parse(ends_at)
+    faults = [f"invalid_time:{name}" for name, value in (("starts_at", start), ("ends_at", end)) if value is None]
+    if start is not None and end is not None and (end <= start if all_day else end < start):
+        faults.append("end_before_start")
+    return faults
+
+
 def overlaps(starts_at: str, ends_at: str, all_day: bool, window_start: datetime, window_end: datetime) -> bool:
     """Whether an entry reaches into the window. An entry of whole days counts by the dates the window touches, in the
     offsets the window is given in; any other by the moments."""
@@ -47,6 +60,12 @@ def overlaps(starts_at: str, ends_at: str, all_day: bool, window_start: datetime
         return first < _day_after_window(window_end) and after_last > window_start.date()
     start, end = parse_time(starts_at), parse_time(ends_at)
     return start is not None and end is not None and start < window_end and end > window_start
+
+
+def _parse_time_with_offset(text: str) -> datetime | None:
+    """The moment of ISO 8601 text that names its offset; None for one with no offset (`parse_time` would read it as UTC)."""
+    moment = parse_time(text)
+    return moment if moment is not None and datetime.fromisoformat(text).tzinfo is not None else None
 
 
 def _day_start(text: str) -> datetime | None:

@@ -1932,7 +1932,66 @@ class GetDeckOperatorCalendarResponse(BaseModel):
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
     events: list[dict[str, Any]]  # id, color, title, start, end, all_day, the book each is of and what the calendar holds of it: location, description, guests, calendar_name, html_link, organizer, meeting_url, attachments (as in GET /deck/calendar)
     unread_calendars: int  # the calendars that could not be read, over the books
-    books: list[dict[str, Any]]  # one line for each book read: how many of its calendars could not be read, and the code its read failed with (null when it was read)
+    books: list[dict[str, Any]]  # one line for each book read: how many of its calendars could not be read, the code its read failed with (null when it was read) and whether its calendar can be written from here
+
+
+class GetDeckOperatorCalendarEventsBookEventResponse(BaseModel):
+    """GET /deck/operator/calendar/events/{book}/{event} response"""
+    model_config = ConfigDict(extra="forbid")
+    event: dict[str, Any]  # id, etag, book, title, start, end, all_day, location (text or null), description (plain text or null), description_has_format (true when writing the description loses markup), editable, why_not (not_organizer, recurring, kind or null), guest_count (people besides the operator; rooms not counted), rooms ([{email, name, state: asked | accepted | declined}]), meeting ({state: none | making | ready | failed, url}) and html_link
+
+
+class PostDeckOperatorCalendarEventsRequest(BaseModel):
+    """POST /deck/operator/calendar/events request body"""
+    model_config = ConfigDict(extra="forbid")
+    book: str
+    id: str  # 32 hexadecimal digits the screen chose; the same one sent again writes the same event
+    title: str
+    start: str  # a time with its offset, or a date for an event of whole days
+    end: str  # the same form; for whole days the day after the last one
+    all_day: bool
+    location: Optional[str] = None
+    description: Optional[str] = None  # plain text
+    room: Optional[str] = None  # the address of one meeting room
+    meet: Optional[bool] = None  # true asks Google for a video meeting
+
+
+class PostDeckOperatorCalendarEventsResponse(BaseModel):
+    """POST /deck/operator/calendar/events response"""
+    model_config = ConfigDict(extra="forbid")
+    event: dict[str, Any]  # as in GET /deck/operator/calendar/events/{book}/{event}
+
+
+class PatchDeckOperatorCalendarEventsBookEventRequest(BaseModel):
+    """PATCH /deck/operator/calendar/events/{book}/{event} request body"""
+    model_config = ConfigDict(extra="forbid")
+    etag: str
+    title: Optional[str] = None
+    start: Optional[str] = None
+    end: Optional[str] = None
+    all_day: Optional[bool] = None  # a change from whole days to times or back needs start and end
+    location: Optional[str] = None  # null clears it
+    description: Optional[str] = None  # null clears it
+    room: Optional[str] = None  # the address of one meeting room; null takes the rooms out
+    meet: Optional[bool] = None
+
+
+class PatchDeckOperatorCalendarEventsBookEventResponse(BaseModel):
+    """PATCH /deck/operator/calendar/events/{book}/{event} response"""
+    model_config = ConfigDict(extra="forbid")
+    event: dict[str, Any]  # as in GET /deck/operator/calendar/events/{book}/{event}
+
+
+class DeleteDeckOperatorCalendarEventsBookEventResponse(BaseModel):
+    """DELETE /deck/operator/calendar/events/{book}/{event} response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+
+
+class GetDeckOperatorCalendarRoomsResponse(BaseModel):
+    """GET /deck/operator/calendar/rooms response"""
+    model_config = ConfigDict(extra="forbid")
+    rooms: list[dict[str, Any]]
 
 
 class PostDeckOperatorAnswerRequest(BaseModel):
@@ -2731,6 +2790,11 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/deck/operator/view-presets"): "operator",
     ("main", "PUT", "/deck/operator/view-presets"): "operator",
     ("main", "GET", "/deck/operator/calendar"): "operator",
+    ("main", "GET", "/deck/operator/calendar/events/{book}/{event}"): "operator",
+    ("main", "POST", "/deck/operator/calendar/events"): "operator",
+    ("main", "PATCH", "/deck/operator/calendar/events/{book}/{event}"): "operator",
+    ("main", "DELETE", "/deck/operator/calendar/events/{book}/{event}"): "operator",
+    ("main", "GET", "/deck/operator/calendar/rooms"): "operator",
     ("main", "POST", "/deck/operator/answer"): "operator",
     ("main", "POST", "/deck/operator/tabs/{tab}/open"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/conversation"): "operator",

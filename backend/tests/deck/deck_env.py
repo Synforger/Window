@@ -22,6 +22,7 @@ from backend.deck.doors import change_notice, deck_wake, notice_sender, open_boo
 from backend.routes import deck as deck_routes
 from backend.terminal import tab_waking
 from backend.routes import deck_operator as deck_operator_routes
+from backend.routes import deck_operator_calendar as deck_operator_calendar_routes
 from backend.routes import deck_peer as deck_peer_routes
 from backend.tests.deck.builders import ACTUALS, ESTIMATES
 
@@ -121,6 +122,7 @@ def deck_env(isolated_state, tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(deck_routes.router)
     app.include_router(deck_operator_routes.router)
+    app.include_router(deck_operator_calendar_routes.router)
     app.include_router(deck_peer_routes.router)
     # `with`: the loop of a client lives as long as the test, so the sends the doors start in the background can finish
     with TestClient(app) as client, TestClient(app, client=TAILNET_CLIENT) as screen, TestClient(app, client=PUBLIC_CLIENT) as public:
