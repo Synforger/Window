@@ -26,6 +26,7 @@ import { splitFrontMatter } from './frontMatter.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
 import ZoomableImage from './ZoomableImage.jsx'
 import { isPagePath } from './openPath.js'
+import { useFileDownload } from './useFileDownload.js'
 import {
   subscribe as subscribeUi,
   getSnapshot as getUiSnapshot,
@@ -267,6 +268,8 @@ function FilePreviewModalBody({ path, onClose }) {
   // F-49: lang ハイライタが register 済になったかの flag。 lazy 言語は async load 後に true。
   const [langReady, setLangReady] = useState(() => false)
 
+  const { savable, refusal: downloadRefusal, download } = useFileDownload(path)
+
   const [favored, setFavored] = useState(() => isFav(path))
   useEffect(() => {
     setFavored(isFav(path))
@@ -370,6 +373,11 @@ function FilePreviewModalBody({ path, onClose }) {
                 aria-label="favorite"
               >{favored ? '★' : '☆'}</button>
             )}
+            {!editMode && savable && (
+              <button className="modal-edit-btn" onClick={download} title={t('file_preview.download_title')} data-testid="file-preview-download">
+                {t('file_preview.download')}
+              </button>
+            )}
             {!editMode && isEditable && content !== null && (
               <button className="modal-edit-btn" onClick={handleEdit}>{t('file_preview.edit')}</button>
             )}
@@ -388,6 +396,7 @@ function FilePreviewModalBody({ path, onClose }) {
           {(loading || (isImage && !imageLoaded && !imageFailed)) && <span className="dim">{t('file_preview.loading')}</span>}
           {error && <span className="error">{error}</span>}
           {imageFailed && <span className="error">{t('file_preview.image_error')}</span>}
+          {downloadRefusal && <span className="error">{t('file_preview.download_refused', { detail: downloadRefusal })}</span>}
           {saveError && <span className="error">{t('file_preview.save_error', { detail: saveError })}</span>}
           {isImage && !imageFailed && (
             // key = src: 別の画像へ切り替えたら作り直す (= 拡大の状態が合わせへ戻る)

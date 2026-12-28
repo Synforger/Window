@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { isHomeScreenWebApp, openInBrowser, safariUrl } from '../../src/_common/externalBrowser.js'
+import { downloadInBrowser, isHomeScreenWebApp, openInBrowser, safariUrl } from '../../src/_common/externalBrowser.js'
 
 // window の代わり: 開いた窓と書き換えた行き先を覚える
 function fakeWindow({ standalone = false, native = false } = {}) {
@@ -45,5 +45,30 @@ describe('openInBrowser', () => {
       expect(win.open).toHaveBeenCalledWith('https://host.example.ts.net/file/open?path=%7E%2Fa.html', '_blank', 'noreferrer')
       expect(win.location.href).toBe('https://host.example.ts.net/?ses=ses_a')
     }
+  })
+})
+
+describe('downloadInBrowser', () => {
+  const ASKED = '/file/download?path=%7E%2Fa.zip'
+  const IN_SAFARI = 'x-safari-https://host.example.ts.net/file/download?path=%7E%2Fa.zip'
+
+  it('hands the file to Safari from the home-screen web app, and leaves the app where it was', () => {
+    const win = fakeWindow({ standalone: true })
+    downloadInBrowser(ASKED, win)
+    expect(win.location.href).toBe(IN_SAFARI)
+    expect(win.open).not.toHaveBeenCalled()
+  })
+
+  it('hands the file to Safari from the iPhone app as a new window, since the app loads its own host inside itself', () => {
+    const win = fakeWindow({ native: true })
+    downloadInBrowser(ASKED, win)
+    expect(win.open).toHaveBeenCalledWith(IN_SAFARI, '_blank', 'noreferrer')
+    expect(win.location.href).toBe('https://host.example.ts.net/?ses=ses_a')
+  })
+
+  it('downloads in the browser that shows the client elsewhere', () => {
+    const win = fakeWindow()
+    downloadInBrowser(ASKED, win)
+    expect(win.open).toHaveBeenCalledWith('https://host.example.ts.net/file/download?path=%7E%2Fa.zip', '_blank', 'noreferrer')
   })
 })

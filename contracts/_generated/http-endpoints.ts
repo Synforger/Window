@@ -474,6 +474,12 @@ export interface PostFileOsOpenResponse {
   opened: boolean
 }
 
+/** GET /file/download/check response */
+export interface GetFileDownloadCheckResponse {
+  /** 「渡す物」 という名前の folder の中の file で、 保存できるか */
+  savable: boolean
+}
+
 /** GET /file/resolve response */
 export interface GetFileResolveResponse {
   /** 実物の絶対 path。 どの folder にも無ければ null で、 画面は書かれた文字のままにする */
