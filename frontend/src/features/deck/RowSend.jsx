@@ -13,6 +13,9 @@ function failedWords(outcome, t) {
   return labelOr(t, `deck.sheet_talk_refusal_${outcome.code}`, why)
 }
 
+// A call that left before the machine of the tab fell silent may have given it the words, which the screen says apart from words that went nowhere.
+const codeOf = (refusal) => (refusal.code === 'deck_tab_unreachable' && refusal.params.sent ? 'deck_tab_unreachable_sent' : refusal.code)
+
 const reasonOf = (refusal) => {
   if (refusal.params.reason) return [refusal.params.reason, ...(refusal.params.hits ?? [])].join('\n')
   // a failure with no sentence of its own carries its code as the message
@@ -45,7 +48,7 @@ export default function RowSend({ item, t, testId, onSent }) {
       onSent?.(sent, text)
     } catch (caught) {
       const refusal = caught instanceof DeckApiError ? caught : new DeckApiError('network', '', 0)
-      setOutcome({ ok: false, code: refusal.code, reason: reasonOf(refusal) })
+      setOutcome({ ok: false, code: codeOf(refusal), reason: reasonOf(refusal) })
     } finally {
       setIsSending(false)
     }

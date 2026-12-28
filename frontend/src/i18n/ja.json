@@ -1188,6 +1188,8 @@
   "deck.sheet_talk_failed_why": "送れませんでした: {why}",
   "deck.sheet_talk_refusal_deck_peer_no_answer": "もう 1 台の機械が答えません",
   "deck.sheet_talk_refusal_deck_peer_version_old": "もう 1 台の機械の版が古いので、届けられません。向こうの更新が済んでから、もう一度してください",
+  "deck.sheet_talk_refusal_deck_tab_unreachable": "相手のタブが居る機械に届きません。しばらくしてから、もう一度してください",
+  "deck.sheet_talk_refusal_deck_tab_unreachable_sent": "相手のタブが居る機械から答えがありません。文は届いた可能性があります。会話を見てから、送り直してください",
   "deck.sheet_talk_refusal_deck_tab_gone": "相手のタブはもう閉じています",
   "deck.talk_tab": "タブ",
   "deck.talk_waiting": "返事を待っています",

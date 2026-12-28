@@ -1188,6 +1188,8 @@
   "deck.sheet_talk_failed_why": "Could not send: {why}",
   "deck.sheet_talk_refusal_deck_peer_no_answer": "The other machine does not answer",
   "deck.sheet_talk_refusal_deck_peer_version_old": "The other machine's version is too old to take this. Try again once it is updated",
+  "deck.sheet_talk_refusal_deck_tab_unreachable": "The machine of the tab cannot be reached. Try again in a while",
+  "deck.sheet_talk_refusal_deck_tab_unreachable_sent": "The machine of the tab did not answer. The words may have arrived: look at the conversation before you send them again",
   "deck.sheet_talk_refusal_deck_tab_gone": "The tab is closed now",
   "deck.talk_tab": "Tab",
   "deck.talk_waiting": "Waiting for the answer",

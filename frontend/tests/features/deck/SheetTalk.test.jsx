@@ -158,6 +158,8 @@ describe('the talk of an open sheet', () => {
   it.each([
     ['what the guard objects to, with the places it found', new DeckApiError('deck_refused', 'Deck に書けませんでした: a kept word', 403, [], {}, { reason: 'a kept word', hits: ['line 1'] }), 'Could not send: a kept word\nline 1'],
     ['that the other machine does not answer', new DeckApiError('deck_peer_no_answer', 'no answer', 502), 'The other machine does not answer'],
+    ['that the machine of the tab cannot be reached', new DeckApiError('deck_tab_unreachable', 'x', 503, [], {}, { machine: 'other', sent: false }), 'The machine of the tab cannot be reached. Try again in a while'],
+    ['that the words may have arrived when that machine fell silent after the call left', new DeckApiError('deck_tab_unreachable', 'x', 503, [], {}, { machine: 'other', sent: true }), 'The machine of the tab did not answer. The words may have arrived: look at the conversation before you send them again'],
     ['the sentence of a refusal the screen has no words for', new DeckApiError('deck_something', 'The book is shut', 409), 'Could not send: The book is shut'],
   ])('keeps the words in the field and says %s', async (_name, refusal, words) => {
     api.postRowMessage.mockRejectedValue(refusal)
