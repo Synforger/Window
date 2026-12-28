@@ -55,6 +55,14 @@ async def read_calendars(response: Response, books: list[tuple[BookDeclaration, 
                       for (book, _), (_, unread, error) in zip(books, answers)]}
 
 
+def with_can_write(answer: dict, local_books: list[str]) -> dict:
+    """`answer` of the screen's read with `can_write` on each line of `books`: true for a book of this machine (`local_books`)
+    that has a key to write with. A book the other machine keeps is not written from here, whatever that machine says of it."""
+    books = [{**line, "can_write": line["book"] in local_books and calendar_keys.write_key_file_of(line["book"]) is not None}
+             for line in answer["books"]]
+    return {**answer, "books": books}
+
+
 def _window_of(time_from: str, time_to: str) -> tuple[datetime, datetime]:
     window = calendar_times.parse_range(time_from, time_to)
     if window is None:

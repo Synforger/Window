@@ -72,6 +72,19 @@ def entry_title_of(connection: sqlite3.Connection, entry_id: str) -> str | None:
     return row[0] if row is not None else None
 
 
+def calendar_ids_of_entry(connection: sqlite3.Connection, entry_id: str) -> list[str]:
+    """The calendars of the book that hold the event with this id (entries only Deck has aside)."""
+    rows = connection.execute("SELECT calendar_id FROM calendar_entries WHERE entry_id = ? AND deck_only = 0", (entry_id,))
+    return [row[0] for row in rows]
+
+
+def guest_lists(connection: sqlite3.Connection) -> list[tuple[CalendarGuest, ...]]:
+    """The guests of each event of the calendars that has any, the event changed last first."""
+    rows = connection.execute("SELECT guests FROM calendar_entries WHERE deck_only = 0 AND guests IS NOT NULL "
+                              "ORDER BY external_updated_at DESC, span_start DESC, entry_id")
+    return [_list_of(row[0], CalendarGuest) for row in rows]
+
+
 def has_entries(connection: sqlite3.Connection) -> bool:
     return connection.execute("SELECT 1 FROM calendar_entries LIMIT 1").fetchone() is not None
 

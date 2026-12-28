@@ -98,6 +98,8 @@ main /deck/operator/items/{book}/{item}/timeline
 main /deck/operator/view-presets
 main /deck/operator/outlook
 main /deck/operator/calendar
+main /deck/operator/calendar/events/{book}/{event}
+main /deck/operator/calendar/rooms
 main /deck/operator/labels
 main /tickets
 main /tickets/held

@@ -12,7 +12,6 @@ from backend.deck import caldav_wake
 from backend.deck.calendar_entry import DECK_CALENDAR_ID, CalendarBookState, CalendarEntry
 from backend.deck.refused import Refused
 from backend.deck.rules import calendar_times
-from backend.deck.rules.dates import parse_date, parse_time
 from backend.deck.store import calendar_rows
 from backend.deck.store.deck_database import DeckDatabase
 
@@ -69,15 +68,4 @@ def book_state(database: DeckDatabase) -> CalendarBookState:
 
 def _faults(title: str, starts_at: str, ends_at: str, all_day: bool) -> list[str]:
     codes = [] if title.strip() else ["missing_field:title"]
-    parse = parse_date if all_day else _parse_time_with_offset
-    start, end = parse(starts_at), parse(ends_at)
-    codes += [f"invalid_time:{name}" for name, value in (("starts_at", start), ("ends_at", end)) if value is None]
-    if start is not None and end is not None and (end <= start if all_day else end < start):
-        codes.append("end_before_start")
-    return codes
-
-
-def _parse_time_with_offset(text: str) -> datetime | None:
-    """The moment of ISO 8601 text that names its offset; None for one with no offset (`parse_time` would read it as UTC)."""
-    moment = parse_time(text)
-    return moment if moment is not None and datetime.fromisoformat(text).tzinfo is not None else None
+    return codes + calendar_times.time_faults(starts_at, ends_at, all_day)

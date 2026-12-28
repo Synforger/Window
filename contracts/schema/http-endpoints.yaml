@@ -4401,14 +4401,15 @@ endpoints:
         unread_calendars: { type: integer, description: "the calendars that could not be read, over the books" }
         books:
           type: array
-          description: "one line for each book read: how many of its calendars could not be read, and the code its read failed with (null when it was read)"
+          description: "one line for each book read: how many of its calendars could not be read, the code its read failed with (null when it was read) and whether its calendar can be written from here"
           items:
             type: object
             properties:
               book:             { type: string }
               unread_calendars: { type: integer }
               error:            { type: string, nullable: true, description: "calendar_not_configured or calendar_unreachable" }
-            required: [book, unread_calendars, error]
+              can_write:        { type: boolean, description: "true only for a book this machine keeps that declares a key to write with" }
+            required: [book, unread_calendars, error, can_write]
       required: [events, unread_calendars, books]
     response_kind: json
     auth: tailnet
@@ -4416,6 +4417,125 @@ endpoints:
     invariants:
       - "the answer is `no-store`; a book that cannot be read leaves the others be; `calendar_bad_range` (400) and `deck_unknown_book` (404) are those of the whole read"
     implementation: backend/routes/deck_operator.py
+
+  - method: GET
+    path: /deck/operator/calendar/events/{book}/{event}
+    description: "one event as Google holds it now, read from the primary calendar of the book's login"
+    response:
+      type: object
+      properties:
+        event: { type: object, description: "id, etag, book, title, start, end, all_day, location (text or null), description (plain text or null), description_has_format (true when writing the description loses markup), editable, why_not (not_organizer, recurring, kind or null), guest_count (people besides the operator; rooms not counted), rooms ([{email, name, state: asked | accepted | declined}]), meeting ({state: none | making | ready | failed, url}) and html_link" }
+      required: [event]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard; a book with no key to write with, or kept by the other machine, is 409 calendar_not_writable"
+      - "an event the primary calendar does not hold is 404 calendar_event_gone; a calendar that cannot be reached is 502 calendar_unreachable, one Google refuses 502 calendar_write_refused"
+    implementation: backend/routes/deck_operator_calendar.py
+
+  - method: POST
+    path: /deck/operator/calendar/events
+    description: "the operator adds an event to the primary calendar of the book's login"
+    request_body:
+      type: object
+      properties:
+        book:        { type: string }
+        id:          { type: string, description: "32 hexadecimal digits the screen chose; the same one sent again writes the same event" }
+        title:       { type: string }
+        start:       { type: string, description: "a time with its offset, or a date for an event of whole days" }
+        end:         { type: string, description: "the same form; for whole days the day after the last one" }
+        all_day:     { type: boolean }
+        location:    { type: string, nullable: true }
+        description: { type: string, nullable: true, description: "plain text" }
+        room:        { type: string, nullable: true, description: "the address of one meeting room" }
+        meet:        { type: boolean, nullable: true, description: "true asks Google for a video meeting" }
+      required: [book, id, title, start, end, all_day]
+    response:
+      type: object
+      properties:
+        event: { type: object, description: "as in GET /deck/operator/calendar/events/{book}/{event}" }
+      required: [event]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "an id already taken is written over with what was sent, so a send repeated after a lost answer makes no second event"
+      - "a field that is wrong is 400 calendar_bad_event with params.field (id, title, start, end, all_day, location, description, room or meet); an address that is not a meeting room is wrong, so no person is invited"
+      - "no one is told of a new event (it has no guest but the room)"
+    implementation: backend/routes/deck_operator_calendar.py
+
+  - method: PATCH
+    path: /deck/operator/calendar/events/{book}/{event}
+    description: "the operator changes an event they organize, sending only the fields that changed beside the version the screen read"
+    request_body:
+      type: object
+      properties:
+        etag:        { type: string }
+        title:       { type: string, nullable: true }
+        start:       { type: string, nullable: true }
+        end:         { type: string, nullable: true }
+        all_day:     { type: boolean, nullable: true, description: "a change from whole days to times or back needs start and end" }
+        location:    { type: string, nullable: true, description: "null clears it" }
+        description: { type: string, nullable: true, description: "null clears it" }
+        room:        { type: string, nullable: true, description: "the address of one meeting room; null takes the rooms out" }
+        meet:        { type: boolean, nullable: true }
+      required: [etag]
+    response:
+      type: object
+      properties:
+        event: { type: object, description: "as in GET /deck/operator/calendar/events/{book}/{event}" }
+      required: [event]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "an event of another organizer, a repeating one or one of another kind than an ordinary event is 403 calendar_event_read_only with params.why_not"
+      - "a version that has passed is 409 calendar_event_changed with params.event, the event as it is now, and nothing is written"
+      - "the rows of the people among the guests are sent back as Google gave them; only the room's row changes"
+      - "every guest is told of the change when a person besides the operator is among them, else no one"
+    implementation: backend/routes/deck_operator_calendar.py
+
+  - method: DELETE
+    path: /deck/operator/calendar/events/{book}/{event}
+    description: "the operator deletes an event they organize"
+    request_query:
+      etag: { type: string, description: "the version the screen read" }
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+      required: [ok]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "an event that is gone already is ok; the refusals are those of PATCH"
+    implementation: backend/routes/deck_operator_calendar.py
+
+  - method: GET
+    path: /deck/operator/calendar/rooms
+    description: "the meeting rooms the events of the book have had among their guests, the latest first; Google is not asked"
+    request_query:
+      book: { type: string }
+    response:
+      type: object
+      properties:
+        rooms:
+          type: array
+          items:
+            type: object
+            properties:
+              email: { type: string }
+              name:  { type: string, description: "the name Google shows for the room, else its address" }
+            required: [email, name]
+      required: [rooms]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "rooms come from the guests the book keeps, so a room no event has had is typed by its address; a book kept by the other machine is 409 calendar_not_writable"
+    implementation: backend/routes/deck_operator_calendar.py
 
   - method: POST
     path: /deck/operator/answer

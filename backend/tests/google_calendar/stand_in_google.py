@@ -1,13 +1,17 @@
 """A Google that stands in on this machine: the token's door and the calendar API's list of calendars and their events, and
 the writing of one event into the primary calendar (insert, read, delete) with a room that answers as a script says.
-Used by the tests of the calendar; nothing is asked outside.
+`StandInPrimaryCalendar` keeps the events of the primary calendar as Google does (ids, versions, `If-Match`, PATCH, the
+room and the meeting that are settled later), for the tests of what Deck writes. Used by the tests of the calendar; nothing
+is asked outside.
 
 Every word a test must never find in a log or a file holds `MARK`.
 """
 from __future__ import annotations
 
+import copy
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -141,12 +145,158 @@ class StandInGoogle:
         guests = [{**guest, "responseStatus": answer} for guest in self.inserted[-1].get("attendees", [])]
         return 200, json.dumps({**self.inserted[-1], "id": event_id, "attendees": guests})
 
-    def delete_event(self, path: str, query: dict[str, str]) -> tuple[int, str]:
+    def delete_event(self, path: str, query: dict[str, str], if_match: str | None = None) -> tuple[int, str]:
         self.event_requests.append(("DELETE", path, query))
         if self.refuse_delete:
             return self.refuse_delete, "{}"
         self.deleted.add(path.removeprefix(f"{EVENTS_PATH}/"))
         return 204, ""
+
+
+class StandInPrimaryCalendar(StandInGoogle):
+    """The primary calendar of one login (its id is `WORK`): the events it is given and writes, listed by the read of the
+    calendars too. A test changes what Google would decide later with `answer_room`, `finish_meeting` and `edit`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calendar_pages = [[{"id": WORK, "backgroundColor": "#9fe1e7", "summary": "Work"}]]
+        self.events: dict[str, dict] = {}
+        self.room_names: dict[str, str] = {}
+        #: (method, event id or None, query, body or None, If-Match or None) of every write
+        self.writes: list[tuple[str, str | None, dict[str, str], dict | None, str | None]] = []
+        #: The status every write is refused with instead (None: they work).
+        self.refuse_write: int | None = None
+        #: Seconds the answer of the next write waits, after the write is made.
+        self.delay_next_answer = 0.0
+        #: Run once, right before the next change or deletion is judged (someone else was quicker).
+        self.before_next_write = None
+        self._version = 0
+
+    def put(self, event_id: str, **fields: object) -> dict:
+        """Keep an event of the operator's own, as if it were made in Google's screen."""
+        event = {"id": event_id, "status": "confirmed", "eventType": "default", "organizer": {"email": WORK, "self": True},
+                 "htmlLink": f"https://www.google.com/calendar/event?eid={event_id}", "summary": f"{MARK} {event_id}",
+                 "start": {"dateTime": "2027-01-05T10:00:00+09:00"}, "end": {"dateTime": "2027-01-05T11:00:00+09:00"},
+                 **fields}
+        self.events[event_id] = event
+        return self._bump(event)
+
+    def edit(self, event_id: str, **fields: object) -> dict:
+        self.events[event_id].update(fields)
+        return self._bump(self.events[event_id])
+
+    def answer_room(self, event_id: str, answer: str) -> None:
+        for row in self.events[event_id]["attendees"]:
+            if row.get("resource"):
+                row["responseStatus"] = answer
+        self._bump(self.events[event_id])
+
+    def finish_meeting(self, event_id: str, *, ok: bool = True) -> None:
+        conference = self.events[event_id]["conferenceData"]
+        conference["createRequest"]["status"] = {"statusCode": "success" if ok else "failure"}
+        if ok:
+            conference["entryPoints"] = [{"entryPointType": "video", "uri": f"https://meet.google.com/{event_id[:10]}"}]
+        self._bump(self.events[event_id])
+
+    def answer(self, path: str, query: dict[str, str], token: str) -> tuple[int, str]:
+        if token not in self.tokens_given or token in self.refused_tokens:
+            return super().answer(path, query, token)
+        if path.startswith(f"{EVENTS_PATH}/"):
+            event = self.events.get(unquote(path.removeprefix(f"{EVENTS_PATH}/")))
+            return (404, "{}") if event is None else (200, json.dumps(event))
+        if path.endswith("/events"):
+            self.asked.append((path, query))
+            items = [event if event["status"] != "cancelled" else {"id": event["id"], "status": "cancelled"}
+                     for event in self.events.values()]
+            return 200, json.dumps({"items": items, "nextSyncToken": f"sync-{self._version}"})
+        return super().answer(path, query, token)
+
+    def insert_event(self, query: dict[str, str], event: dict) -> tuple[int, str]:
+        self.writes.append(("POST", event.get("id"), query, copy.deepcopy(event), None))
+        if self.refuse_write:
+            return self.refuse_write, "{}"
+        if event["id"] in self.events:
+            return 409, "{}"
+        kept = {"status": "confirmed", "eventType": "default", "organizer": {"email": WORK, "self": True},
+                "htmlLink": f"https://www.google.com/calendar/event?eid={event['id']}", **event}
+        if "attendees" in kept:
+            kept["attendees"] = self._answered(kept["attendees"])
+        if "conferenceData" in kept:
+            kept["conferenceData"] = self._asked_meeting(kept["conferenceData"])
+        self.events[kept["id"]] = kept
+        return self._written(kept)
+
+    def patch_event(self, path: str, query: dict[str, str], body: dict, if_match: str | None) -> tuple[int, str]:
+        event_id = unquote(path.removeprefix(f"{EVENTS_PATH}/"))
+        self.writes.append(("PATCH", event_id, query, copy.deepcopy(body), if_match))
+        refused = self._refusal(event_id, if_match)
+        if refused:
+            return refused, "{}"
+        event = copy.deepcopy(self.events[event_id])
+        for name, value in body.items():
+            if value is None:
+                event.pop(name, None)
+            elif name in ("start", "end"):
+                merged = {**event[name], **value}
+                event[name] = {key: part for key, part in merged.items() if part is not None}
+                if "date" in event[name] and "dateTime" in event[name]:
+                    return 400, "{}"
+            elif name == "attendees":
+                event[name] = self._answered(value)
+            elif name == "conferenceData":
+                event[name] = self._asked_meeting(value)
+            else:
+                event[name] = value
+        self.events[event_id] = event
+        return self._written(event)
+
+    def delete_event(self, path: str, query: dict[str, str], if_match: str | None = None) -> tuple[int, str]:
+        event_id = unquote(path.removeprefix(f"{EVENTS_PATH}/"))
+        self.writes.append(("DELETE", event_id, query, None, if_match))
+        refused = self._refusal(event_id, if_match)
+        if refused:
+            return refused, "{}"
+        self.events[event_id]["status"] = "cancelled"
+        self._bump(self.events[event_id])
+        self._wait()
+        return 204, ""
+
+    def _refusal(self, event_id: str, if_match: str | None) -> int | None:
+        if self.before_next_write is not None:
+            run, self.before_next_write = self.before_next_write, None
+            run()
+        if self.refuse_write:
+            return self.refuse_write
+        if event_id not in self.events:
+            return 404
+        if self.events[event_id]["status"] == "cancelled":
+            return 410
+        return 412 if if_match is not None and if_match != self.events[event_id]["etag"] else None
+
+    def _answered(self, rows: list[dict]) -> list[dict]:
+        kept = []
+        for row in rows:
+            named = {"displayName": self.room_names[row["email"]]} if row["email"] in self.room_names else {}
+            kept.append({"responseStatus": "needsAction", **named, **row})
+        return kept
+
+    def _asked_meeting(self, conference: dict) -> dict:
+        return {"createRequest": {**conference["createRequest"], "status": {"statusCode": "pending"}}}
+
+    def _written(self, event: dict) -> tuple[int, str]:
+        answer = json.dumps(self._bump(event))
+        self._wait()
+        return 200, answer
+
+    def _bump(self, event: dict) -> dict:
+        self._version += 1
+        event["etag"] = f'"{self._version}"'
+        event["updated"] = f"2026-12-29T00:{self._version // 60:02d}:{self._version % 60:02d}.000Z"
+        return event
+
+    def _wait(self) -> None:
+        seconds, self.delay_next_answer = self.delay_next_answer, 0.0
+        time.sleep(seconds)
 
 
 def _handler(google: StandInGoogle) -> type[BaseHTTPRequestHandler]:
@@ -166,18 +316,28 @@ def _handler(google: StandInGoogle) -> type[BaseHTTPRequestHandler]:
                 return
             self._reply(*google.give_token({name: values[0] for name, values in parse_qs(body).items()}))
 
+        def do_PATCH(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            asked = urlsplit(self.path)
+            query = {name: values[0] for name, values in parse_qs(asked.query).items()}
+            self._reply(*google.patch_event(asked.path, query, body, self.headers.get("If-Match")))
+
         def do_DELETE(self) -> None:
             asked = urlsplit(self.path)
-            self._reply(*google.delete_event(asked.path, {name: values[0] for name, values in parse_qs(asked.query).items()}))
+            query = {name: values[0] for name, values in parse_qs(asked.query).items()}
+            self._reply(*google.delete_event(asked.path, query, self.headers.get("If-Match")))
 
         def _reply(self, status: int, body: str) -> None:
             data = body.encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            if status != 204:
-                self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if status != 204:
+                    self.wfile.write(data)
+            except ConnectionError:
+                pass  # the caller gave up waiting
 
         def log_message(self, *args: object) -> None:
             """The stand-in writes no log of its own."""
@@ -185,12 +345,24 @@ def _handler(google: StandInGoogle) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-@pytest.fixture
-def google(monkeypatch):
-    stand_in = StandInGoogle()
+def _stand_in_at_google(stand_in: StandInGoogle, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(google_transport, "TOKEN_URL", f"{stand_in.url}/token")
     monkeypatch.setattr(google_transport, "API_URL", f"{stand_in.url}/calendar/v3")
     monkeypatch.setenv("no_proxy", "127.0.0.1")
+
+
+@pytest.fixture
+def google(monkeypatch):
+    stand_in = StandInGoogle()
+    _stand_in_at_google(stand_in, monkeypatch)
+    yield stand_in
+    stand_in.close()
+
+
+@pytest.fixture
+def primary(monkeypatch):
+    stand_in = StandInPrimaryCalendar()
+    _stand_in_at_google(stand_in, monkeypatch)
     yield stand_in
     stand_in.close()
 

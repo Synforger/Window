@@ -330,12 +330,14 @@ async def put_view_presets(request: Request, body: PutDeckOperatorViewPresetsReq
 async def get_calendar(request: Request, response: Response, time_from: str = Query(..., alias="from"),
                        time_to: str = Query(..., alias="to"), book: str | None = None) -> dict:
     """The events of the calendars of every book (or the named ones) between two times, merged, each event with its `book`; a book
-    that cannot be read says why on its own line and leaves the others be (`calendar_door.read_calendars`)."""
+    that cannot be read says why on its own line and leaves the others be (`calendar_door.read_calendars`), and each line says
+    whether the book's calendar can be written from here."""
     _from_the_operators_screen(request)
     declared = _declared(book)
     books = [(declaration, await asyncio.to_thread(database_of, declaration)) for declaration in declared]
     local = await calendar_door.read_calendars(response, books, time_from, time_to)
-    return await joined(request, None, local, _remote_books(book), relay_merge.merge_calendars)
+    merged = await joined(request, None, local, _remote_books(book), relay_merge.merge_calendars)
+    return calendar_door.with_can_write(merged, [declaration.name for declaration in declared])
 
 
 # --- writing, as the operator ---
