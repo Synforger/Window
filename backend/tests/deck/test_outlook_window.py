@@ -65,10 +65,10 @@ def test_a_leaf_of_a_tier_with_no_account_or_with_no_holder_counts_in_no_window(
 
 def test_the_outlook_gives_each_accounts_window_what_is_left_and_whether_the_plan_is_over_it(monkeypatch) -> None:
     from backend.accounts.tier_account_settings import TierAccounts, TierTable
-    from backend.deck.doors import outlook
+    from backend.deck.doors import holder_accounts, outlook
     from backend.deck.sample.sample_deck import open_sample
 
-    monkeypatch.setattr(outlook, "read_table", lambda: TierTable(TierAccounts("personal", "personal")))
+    monkeypatch.setattr(holder_accounts, "read_table", lambda: TierTable(TierAccounts("personal", "personal")))
     end = 1_797_000_000
     monkeypatch.setattr(outlook, "read_all_rate_limits_tail", lambda: [
         {"account_id": "personal", "seven_day_pct": 60, "seven_day_resets_at": end}])
@@ -85,17 +85,27 @@ def test_the_outlook_gives_each_accounts_window_what_is_left_and_whether_the_pla
     assert rows.goal
 
 
-def test_the_outlook_names_the_accounts_the_table_gives_with_only_applied_and_not_the_values_it_hides(monkeypatch) -> None:
+def test_the_outlook_names_the_accounts_the_table_gives_with_only_applied_and_not_the_values_it_hides() -> None:
     from backend.accounts.tier_account_settings import OnlyAccounts, TierAccounts, TierTable
-    from backend.deck.doors import outlook
+    from backend.deck.doors.holder_accounts import HolderAccounts
 
     table = TierTable(TierAccounts("personal", "personal"),
                       {"a" * 12: TierAccounts("work", "personal", "L", only=OnlyAccounts(parent="personal", child="work"))})
-    assert outlook._accounts_of(table) == ["personal", "work"]
+    assert HolderAccounts(table, None).names() == ["personal", "work"]
     only_work = TierTable(TierAccounts("personal", "personal"),
                           {"a" * 12: TierAccounts("personal", "personal", "L", only=OnlyAccounts("work", "work"))})
-    assert outlook._accounts_of(only_work) == ["personal", "work"]
+    assert HolderAccounts(only_work, None).names() == ["personal", "work"]
     hidden = TierTable(TierAccounts("work", "work", only=OnlyAccounts("personal", "personal")))
-    assert outlook._accounts_of(hidden) == ["personal"]                              # work is given to no tab
-    monkeypatch.setattr(outlook, "split_tier_id", lambda tier_id: ("book", "tiers/X"))
-    assert outlook._accounts_of_tier(only_work, "x") == ("personal", "personal")
+    assert HolderAccounts(hidden, None).names() == ["personal"]                              # work is given to no tab
+    assert HolderAccounts(only_work, None).of("agent:tiers/X") == ("personal", "personal")
+
+
+def test_a_side_the_table_leaves_open_is_counted_for_the_default_account() -> None:
+    from backend.accounts.tier_account_settings import TierAccounts, TierTable
+    from backend.deck.doors.holder_accounts import HolderAccounts
+
+    accounts = HolderAccounts(TierTable(TierAccounts(None, "work")), "personal")
+    assert accounts.of("agent:tiers/X") == ("personal", "work") and accounts.names() == ["personal", "work"]
+    row = task(assignee="agent:tiers/X", due="2026-12-08", estimate_head_pct=0.3, estimate_children_pct=0.7, estimate_hours=1.0)
+    counted = figures_by_account(tree(row), {**WINDOWS, "personal": next(iter(WINDOWS.values()))}, accounts.of)
+    assert counted["personal"].planned.head_pct == 0.3 and counted["personal"].planned.hours == 1.0

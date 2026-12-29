@@ -8,8 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Sequence
 
-from backend.accounts.tier_account_settings import TierTable, read_table
-from backend.deck.doors.tier_id import split_tier_id
+from backend.deck.doors.holder_accounts import HolderAccounts
 from backend.deck.rules.outlook_window import AccountFigures, Window, figures_by_account
 from backend.deck.rules.totals import Amounts
 from backend.deck.service import read_service
@@ -21,32 +20,19 @@ WINDOW_DAYS = 7
 
 def read_outlook(books: Sequence[tuple[str, DeckDatabase]], today: date) -> dict[str, Any]:
     """The outlook over the rows of `books`: one entry for each account the table of accounts by tier names."""
-    table = read_table()
+    accounts = HolderAccounts.read()
     tail = read_all_rate_limits_tail()
-    usage = {account: latest_from_tail(tail, account_id=account) for account in _accounts_of(table)}
+    usage = {account: latest_from_tail(tail, account_id=account) for account in accounts.names()}
     ends = {account: _end_of(row.get("seven_day_resets_at")) for account, row in usage.items()}
     windows = {account: Window((end - timedelta(days=WINDOW_DAYS)).astimezone().date(), end.astimezone().date())
                for account, end in ends.items() if end is not None}
     figures = {account: AccountFigures() for account in windows}
     for _name, database in books:
-        for account, part in figures_by_account(read_service.list_items(database), windows,
-                                                lambda tier: _accounts_of_tier(table, tier)).items():
+        for account, part in figures_by_account(read_service.list_items(database), windows, accounts.of).items():
             figures[account] = figures[account].plus(part)
     return {"ok": True, "today": today.isoformat(),
             "accounts": [_entry(account, ends.get(account), usage[account], figures.get(account, AccountFigures()))
                          for account in usage]}
-
-
-def _accounts_of(table: TierTable) -> list[str]:
-    """The accounts the table gives (the default's, then each row's, `only` applied), once each, in that order."""
-    names = [name for accounts in table.resolved_accounts() for name in (accounts.parent, accounts.child)]
-    return [name for name in dict.fromkeys(names) if name]
-
-
-def _accounts_of_tier(table: TierTable, tier_id: str) -> tuple[str | None, str | None]:
-    parts = split_tier_id(tier_id)
-    row = table.for_tier(parts[1] if parts is not None else None)
-    return row.parent, row.child
 
 
 def _end_of(seconds: object) -> datetime | None:
