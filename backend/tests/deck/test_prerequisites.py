@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from backend.deck.proposal import ProposalWords
 from backend.deck.refused import Refused
 from backend.deck.rules.priority_order import order_heads
-from backend.deck.service import item_service, link_service, read_service
+from backend.deck.service import item_service, link_service, proposal_service, read_service
 from backend.deck.vocabulary import EventKind, LinkKind, NoticeKind, State
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, tab, task
 
@@ -55,3 +56,23 @@ def test_cutting_the_last_open_line_tells_the_holder_when_the_other_row_waited_f
     assert item_service.move_state(database, HUMAN, first, State.CANCELLED, reason="not needed").notices == ()
     notices = link_service.remove_link(database, ALPHA, line.id or 0)
     assert [(notice.kind, notice.item_id) for notice in notices] == [(NoticeKind.UNBLOCKED, waiting)]
+
+
+def test_a_cancel_the_operator_passes_as_a_proposal_tells_the_holder_of_the_row_that_waited(database) -> None:
+    first, waiting = _waiting_pair(database)
+    words = ProposalWords("not needed", "cancels the first row", "asked", "last", "now", "then")
+    proposal_service.propose_change(database, ALPHA, first, {"cancel": "not needed"}, proposal="tidy", words=words)
+    (bundle, _), = proposal_service.live_proposals(database)
+    notices = proposal_service.decide(database, HUMAN, bundle.id).notices
+    assert [(notice.kind, notice.to, notice.item_id) for notice in notices if notice.kind is NoticeKind.UNBLOCKED] == [
+        (NoticeKind.UNBLOCKED, "alpha", waiting)]
+
+
+def test_a_provisional_prerequisite_taken_back_tells_the_holder_of_the_row_that_waited(database) -> None:
+    ids = build_tree(database)
+    words = ProposalWords("needed first", "adds a row", "asked", "last", "now", "then")
+    first = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="first", state=State.PROVISIONAL), proposal="add", words=words).item.id
+    link_service.add_link(database, ALPHA, ids["task"], LinkKind.DEPENDS, first)
+    (bundle, _), = proposal_service.live_proposals(database)
+    notices = proposal_service.withdraw_noted(database, HUMAN, bundle.id).notices
+    assert [(notice.to, notice.item_id) for notice in notices if notice.kind is NoticeKind.UNBLOCKED] == [("alpha", ids["task"])]
