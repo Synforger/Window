@@ -1,4 +1,4 @@
-# template: 85bcc223dcccc7a3300b82d2e2ca6063fd57a368
+# template: 0acf3f078aec0f95f318e221f23ea454c934894e
 100755 487570ef6a849d02c8b97d0494933cbecb9b28c7 .githooks/pre-commit
 100644 3161141aa759d0d222905f37cd6819b1e9b5ceb2 .github/workflows/README.md
 100644 af9074b514f80b2f4533a640a702af1211347aa0 .github/workflows/ci.yml
@@ -22,13 +22,13 @@
 100644 374cd1687b7ce059bb29cf6a059c21c2b2f35ced .tooling/runners/bats_file.py
 100644 4556d5fcbb17365731d68d4e15d2046aee59bea5 .tooling/runners/change_source.py
 100644 262d91c9cdd492116c221138d1fffa4d29e70106 .tooling/runners/ci_seconds.py
-100644 f6b29c0d0b0d71b6b5574c70b278e5614e730198 .tooling/runners/heavy_admission.py
+100644 5bc8cfd7fd8b9d2d60d8053adc3c52ad9fc7be71 .tooling/runners/heavy_admission.py
 100644 db36b0bc379541906bfa5789c63a9e7e4bf70e50 .tooling/runners/heavy_claim.py
 100755 092e9a60c28588c27bed923b71c974e0d05b9064 .tooling/runners/heavy_run.py
 100644 184fd5fb084c6fec05e586b31ac9c32104f54a0a .tooling/runners/held_parallel.py
 100644 6adaa72a5328c28365a0a4ddcddbd951caee64c1 .tooling/runners/load_line.py
 100644 cc7d430c9950f5b0ce17b92ee7f41a39720cbc56 .tooling/runners/memory_reading.py
-100644 86de766849b189e1b722453276fab96141d76ba7 .tooling/runners/parallel_rules.py
+100644 96819f1a54df471674fb3c0de93b8db1a8b20058 .tooling/runners/parallel_rules.py
 100644 80cfbe8fbaa83f3a33545530948121e43af115c4 .tooling/runners/remote_run.py
 100644 8676a59811b479c0fea6bd5fc4052b077df6f1de .tooling/runners/repo_inputs.py
 100644 662656ed982b2a15948a5a81655f0f2e9c3163eb .tooling/runners/run_bats.py
@@ -45,4 +45,4 @@
 100644 da38b6c865a8d7a4931426136e2210b826fdde02 .tooling/template/manifest.py
 100644 57c006d0b3d6c93cf30230273184eb162123ece0 .tooling/template/paths.base.txt
 100644 aeff47c769a9fa1b6b199de7ac49712addca7779 .tooling/template/sync.py
-100644 8f8c914a98f2f5909a7343217b565db9dc5091c9 CONTRIBUTING.md
+100644 7cc82719eb5af94c0380a29239b257753a04a8b5 CONTRIBUTING.md
