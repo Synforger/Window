@@ -102,7 +102,7 @@ def test_a_bundle_of_another_tab_is_not_listed(env):
     assert _tell(env) is None and env.sent == []
 
 
-def test_above_the_line_a_sleeping_parent_is_not_woken_and_the_platform_tab_hears(env):
+def test_while_heavy_runs_are_stopped_a_sleeping_parent_is_not_woken_and_the_platform_tab_hears(env):
     env.awake.discard(env.parent.id)
     state = env.root / STATE_FILE
     state.parent.mkdir(parents=True)

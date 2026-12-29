@@ -1,4 +1,4 @@
-"""The endpoint the screen reads to show the machine's load band while the machine is over the load line.
+"""The endpoint the screen reads to show the machine's load band while the machine stops heavy runs.
 
 It answers what the load watch last wrote to its state file (`backend/machine_load/line_state.py`), as written, with
 `line`, the load line it is measured against (the cores times the settings' `tab_ratio`, in cores of CPU), added. A file that is missing,

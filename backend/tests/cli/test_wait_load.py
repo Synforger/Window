@@ -45,16 +45,16 @@ def test_without_a_platform_root_it_is_an_error_and_adds_nothing(tmp_path, capsy
     assert not (tmp_path / BLOCKED_FILE).exists()
 
 
-def test_under_the_line_it_says_to_run_now_and_adds_nothing(tmp_path, capsys):
-    _state(tmp_path, "under")
+@pytest.mark.parametrize("state", ["under", "narrow"])
+def test_while_heavy_runs_are_taken_it_says_to_run_now_and_adds_nothing(tmp_path, capsys, state):
+    _state(tmp_path, state)
     assert wait_load.run(["pytest -n 8"], _env(tmp_path), now=NOW) == 0
-    assert wait_load.IS_UNDER in capsys.readouterr().out
+    assert wait_load.RUN_NOW in capsys.readouterr().out
     assert _rows(tmp_path) == []
 
 
-@pytest.mark.parametrize("state", ["narrow", "stop"])
-def test_above_the_line_it_adds_a_row_of_kind_wait(tmp_path, capsys, monkeypatch, state):
-    _state(tmp_path, state)
+def test_while_heavy_runs_are_stopped_it_adds_a_row_of_kind_wait(tmp_path, capsys, monkeypatch):
+    _state(tmp_path, "stop")
     monkeypatch.chdir(tmp_path)
     assert wait_load.run(["run the e2e suite"], _env(tmp_path), now=NOW) == 0
     assert wait_load.ASKED in capsys.readouterr().out

@@ -3,9 +3,10 @@
 Each starts with the line the client's own notices begin with (`CLIENT_NOTICE_OPENING`), so a reader can tell the
 operator did not type it, followed by one block:
 
-    <heavy-bundle …>         a bundle of a tab has run for `age_minutes` or more while the machine is above its load
-                             line: the bundle, the machine's load and line, and the three answers to choose from
-    <load-line-under>        the machine is back under its line, so the calls a hook stopped in this tab may go on, and
+    <heavy-bundle …>         a bundle of a tab has run for `age_minutes` or more while the machine is so short of memory
+                             that heavy runs are stopped: the bundle, the machine's load, and the three answers to
+                             choose from
+    <load-line-under>        the machine takes heavy runs again, so the calls a hook stopped in this tab may go on, and
                              what the tab asked to be woken for (`tabs wait-load`) may be done
     <child-bundles-left …>   a child tab was closed or put to sleep and bundles it started still run
 """
@@ -33,8 +34,8 @@ CLOSED, ASLEEP = "closed", "asleep"
 
 _WHY = {
     STILL_RUNNING: "Its tab was told about it {notify:g} minutes ago and it still runs, so you are told too.",
-    OWNER_ASLEEP: ("Its tab is asleep, and no sleeping tab is woken while the machine is above the line, so you are "
-                   "told instead."),
+    OWNER_ASLEEP: ("Its tab is asleep, and no sleeping tab is woken while the machine stops heavy runs, so you "
+                   "are told instead."),
     OWNER_GONE: "Its tab no longer exists, so you are told instead.",
 }
 
@@ -64,7 +65,7 @@ def heavy_bundle_notice(entry: dict, bundle: Bundle, machine: dict, state: str, 
         f'<{HEAVY_TAG} tab="{_attr(entry["tab"] or "")}" name="{_attr(entry["name"])}" state="{state}" '
         f'notice="{count}">',
         f"A bundle of processes of {whose}, process group {bundle.group_id}, has run for {config.age_minutes:g} "
-        f"minutes or more while the machine is above its load line.",
+        f"minutes or more while the machine is short of memory and stops heavy runs.",
     ]
     if why is not None:
         lines.append(_WHY[why].format(notify=config.notify_minutes))
@@ -72,30 +73,30 @@ def heavy_bundle_notice(entry: dict, bundle: Bundle, machine: dict, state: str, 
         bundle_line(entry),
         machine_summary(machine, state, config),
         "Choose one: stop it, run it again with fewer processes in parallel, or answer with the reason it has to go "
-        f"on. While it runs above the line it is told about again every {config.notify_minutes:g} minutes.",
-        'To wait for the load to fall instead, run `tabs wait-load "<what to do then>"` and end your turn: you are woken '
-        "when the machine is back under the line.",
+        f"on. While it runs and heavy runs are stopped it is told about again every {config.notify_minutes:g} minutes.",
+        'To wait instead, run `tabs wait-load "<what to do then>"` and end your turn: you are woken when the machine '
+        "takes heavy runs again.",
         f"</{HEAVY_TAG}>",
     ]
     return "\n".join(lines)
 
 
 def wake_notice(rows: tuple[dict, ...]) -> str:
-    """The wake of a tab whose calls a hook stopped while the machine was above its line, and whose own asks to be woken
+    """The wake of a tab whose calls a hook stopped while the machine took no heavy runs, and whose own asks to be woken
     (`WAIT_KIND`) were made, both `rows` of the record C. The asks come first, each in full; the stopped commands are
     cut to `WAKE_COMMAND_COUNT`."""
     asked = [row for row in rows if row.get("kind") == WAIT_KIND]
     stopped = [row for row in rows if row.get("kind") != WAIT_KIND]
     lines = [f"{OPENING}", f"<{UNDER_TAG}>"]
     if asked:
-        lines += ["The machine is back under its load line, and you asked to be woken when it was. What you said you "
-                  "would do then:", *(f"  - {_asked_sentence(row)}" for row in asked)]
+        lines += ["The machine takes heavy runs again, and you asked to be woken when it did. What you said you would do "
+                  "then:", *(f"  - {_asked_sentence(row)}" for row in asked)]
     if stopped:
-        lines += ["The machine is back under its load line, so the commands a hook stopped in this tab above the line "
-                  "may go on now:", *(f"  - {_command_head(row)}" for row in stopped[:WAKE_COMMAND_COUNT])]
+        lines += ["The machine takes heavy runs again, so the commands a hook stopped in this tab may go on now:",
+                  *(f"  - {_command_head(row)}" for row in stopped[:WAKE_COMMAND_COUNT])]
         if len(stopped) > WAKE_COMMAND_COUNT:
             lines.append(f"  - and {len(stopped) - WAKE_COMMAND_COUNT} more")
-    lines += ["Run again what still has to run, one heavy run at a time.", f"</{UNDER_TAG}>"]
+    lines += ["Run again what still has to run.", f"</{UNDER_TAG}>"]
     return "\n".join(lines)
 
 

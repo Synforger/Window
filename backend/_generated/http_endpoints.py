@@ -176,7 +176,7 @@ class GetCapacityResponse(BaseModel):
 class GetMachineLoadResponse(BaseModel):
     """GET /machine-load response"""
     model_config = ConfigDict(extra="forbid")
-    state: str  # under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: one heavy run at a time) / stop (the tabs' own load or the memory pressure is over the line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered)
+    state: str  # under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: only so many heavy runs at a time) / stop (the memory pressure is over its line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered)
     at: Optional[str] = None  # when the watch measured (ISO 8601 with its offset)
     cores: Optional[int] = None  # the machine's cores
     line: Optional[float] = None  # the load line in cores of CPU, cores times the settings' tab_ratio. null when the file holds no core count
@@ -184,8 +184,8 @@ class GetMachineLoadResponse(BaseModel):
     load5: Optional[float] = None  # the 5-minute load average
     load15: Optional[float] = None  # the 15-minute load average
     pressure: Optional[int] = None  # the operating system's memory pressure: 1 normal, 2 warning, 4 critical, or null
-    outside_load: Optional[float] = None  # the CPU% of the bundles outside the tabs divided by 100
-    tab_load: Optional[float] = None  # the tabs' own CPU in cores: the CPU% of all processes divided by 100, minus outside_load, never under 0
+    outside_load: Optional[float] = None  # the CPU of the bundles outside the tabs in cores, never more than the machine's
+    tab_load: Optional[float] = None  # the tabs' own CPU in cores: the machine's CPU, from its own counters since the look before, minus outside_load
     tab_heavy_bundles: Optional[int] = None  # the tabs' heavy bundles that run now
     top: Optional[list[dict[str, Any]]] = None  # the heaviest bundles, by CPU% first, at most 10
 

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -83,6 +84,7 @@ def test_the_real_machine_is_measured(monkeypatch):
     sample = read_sample()
     me = next(row for row in sample.processes if row.pid == os.getpid())
     assert sample.cores >= 1 and sample.load1 >= 0 and sample.pressure in (1, 2, 4)
+    assert sample.cpu_cores is not None and 0 <= sample.cpu_cores <= sample.cores
     assert me.parent_pid == os.getppid() and me.name.lower().startswith("python")
     assert read_cwds([os.getpid()]) == {os.getpid(): os.getcwd()}
 
@@ -135,6 +137,7 @@ def mac(monkeypatch):
     class Machine:
         raw: int | None = 1
         ps: object = ""
+        busy_share: float | None = 0.25
         ran: list[list[str]] = []
     machine = Machine()
     machine.ran = []
@@ -149,7 +152,16 @@ def mac(monkeypatch):
             raise machine.ps
         return subprocess.CompletedProcess(command, 0, stdout=machine.ps, stderr="")
     monkeypatch.setattr(machine_sample.subprocess, "run", fake_run)
+    monkeypatch.setattr(machine_sample, "CpuMeter", lambda: SimpleNamespace(start=lambda: None,
+                                                                            read_busy_share=lambda: machine.busy_share))
     return machine
+
+
+@pytest.mark.parametrize(("busy_share", "cpu_cores"), [(0.5, 4.0), (None, None)])
+def test_the_cpu_is_the_machine_s_counters_and_not_the_sum_of_ps(mac, monkeypatch, busy_share, cpu_cores):
+    monkeypatch.setattr(machine_sample.os, "cpu_count", lambda: 8)
+    mac.busy_share, mac.ps = busy_share, " 7 1 7 1.0 100 00:05 python3\n"
+    assert read_sample().cpu_cores == cpu_cores
 
 
 @pytest.mark.parametrize("raw, pressure", [(1, 1), (2, 2), (4, 4), (3, None), (0, None)])

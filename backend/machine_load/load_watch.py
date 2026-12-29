@@ -8,13 +8,13 @@ so its bundles are written as a reader that has read no boundary may read them (
 bundles of the tabs inside a boundary are hidden. A machine without a settings file is written as `under`, so its
 readers do not list it as `unknown`. Then:
 
-- above the line (`narrow` or `stop`), it tells the tabs that own heavy bundles that have run `age_minutes` or more,
+- while heavy runs are stopped (`stop`), it tells the tabs that own heavy bundles that have run `age_minutes` or more,
   one message per bundle at most every `notify_minutes` (`notice_routing.py` decides which tabs; `notice_record.py`
   keeps what was told across a restart). A bundle's own tab reads it as it is; its parent and the platform's tab read it
   as `tabs list` shows its tab to them (`reader_masks.top_for_tab`)
-- under the line, it wakes one tab a hook stopped while the machine was above the line (the record C,
+- while they are not (`under` and `narrow`), it wakes one tab a hook stopped, or that asked to be woken (the record C,
   `blocked_store.py`), with all its stopped calls in one message, and takes its rows out of C. A wake that did not
-  reach the tab puts its rows back. Above the line it wakes nobody
+  reach the tab puts its rows back. At `stop` it wakes nobody
 
 A machine that cannot be measured is left as it was: nothing is written, and the state file grows stale, which its
 readers take as `unknown`.
@@ -30,8 +30,9 @@ from typing import NamedTuple
 from backend.accounts.client_message import send_to_tab
 from backend.machine_load.blocked_store import put_back_blocked, take_blocked
 from backend.machine_load.bundles import Bundle
+from backend.machine_load.cpu_meter import CpuMeter
 from backend.machine_load.line_config import LineConfig, read_line_config
-from backend.machine_load.line_judge import UNDER, is_above, next_state, reading_of
+from backend.machine_load.line_judge import next_state, reading_of, stops_heavy_runs
 from backend.machine_load.line_state import read_line_state
 from backend.machine_load.line_state_writer import save_line_state
 from backend.machine_load.load_notice import (OWNER_ASLEEP, OWNER_GONE, STILL_RUNNING, heavy_bundle_notice,
@@ -55,6 +56,8 @@ SECONDS_PER_MINUTE = 60.0
 
 #: The state of the last look; None until the first look, which takes the state file's (a restart keeps the state)
 _previous: str | None = None
+#: The watch's own meter: the CPU it writes is the mean since its last look
+_meter = CpuMeter()
 
 
 @dataclass
@@ -78,7 +81,7 @@ async def look_once(now: float | None = None) -> WatchLook | None:
     now = time.time() if now is None else now
     config, is_config_found = read_line_config()
     try:
-        machine, bundles = await asyncio.to_thread(read_machine_with_bundles, config)
+        machine, bundles = await asyncio.to_thread(read_machine_with_bundles, config, _meter)
     except SampleError as error:
         logger.warning("load watch: the machine could not be measured: %s", error)
         return None
@@ -94,9 +97,9 @@ async def look_once(now: float | None = None) -> WatchLook | None:
                     machine["cores"], machine["pressure"], "found" if is_config_found else "defaults")
     _previous = state
     look = WatchLook(state=state)
-    if is_above(state):
+    if stops_heavy_runs(state):
         look.told = await _tell_owners(machine, bundles, state, config, now)
-    elif state == UNDER:
+    else:
         look.woken = await _wake_one()
     return look
 

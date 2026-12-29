@@ -215,7 +215,7 @@ export interface GetCapacityResponse {
 
 /** GET /machine-load response */
 export interface GetMachineLoadResponse {
-  /** under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: one heavy run at a time) / stop (the tabs' own load or the memory pressure is over the line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered) */
+  /** under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: only so many heavy runs at a time) / stop (the memory pressure is over its line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered) */
   state: string
   /** when the watch measured (ISO 8601 with its offset) */
   at?: string
@@ -231,9 +231,9 @@ export interface GetMachineLoadResponse {
   load15?: number
   /** the operating system's memory pressure: 1 normal, 2 warning, 4 critical, or null */
   pressure?: number | null
-  /** the CPU% of the bundles outside the tabs divided by 100 */
+  /** the CPU of the bundles outside the tabs in cores, never more than the machine's */
   outside_load?: number
-  /** the tabs' own CPU in cores: the CPU% of all processes divided by 100, minus outside_load, never under 0 */
+  /** the tabs' own CPU in cores: the machine's CPU, from its own counters since the look before, minus outside_load */
   tab_load?: number
   /** the tabs' heavy bundles that run now */
   tab_heavy_bundles?: number

@@ -14,6 +14,10 @@ shape `ps -E` gives, and a process whose environment cannot be read (another use
 ASCII escaped (`ps` as `M-fM^W…`, `lsof` as `\xe6\x97…`), and under the operator's locale `ps` may write `99,2` for
 99.2. `lsof` still escapes a backslash and the control characters (`\\`, `\n`, `\x01`), which `lsof_name` reads back.
 
+The CPU of the whole machine is not the sum of `ps`'s CPU%, which misses the processes that came and went: it is read
+from the machine's own counters (`cpu_meter.py`), as the mean since the last look of the caller's meter. A caller
+without a meter gets the mean of about a second, which it waits for.
+
 The memory pressure level is read with one system call (`memory_level.read_level`: 1 normal, 2 warning, 4 critical,
 the level Activity Monitor shows), not a `sysctl` run, which forks and under a heavy load takes longer than any wait;
 any other answer is None. On macOS a level the system call cannot read is a `SampleError`, as a `sysctl` that could not
@@ -27,6 +31,7 @@ and for trying the load line without loading a real machine):
     {"load": [13.2, 9.8, 7.1],             the 1, 5 and 15 minute load averages
      "cores": 8,
      "pressure": 4,                          optional; anything but 1, 2 or 4 (or no key) is an unknown level
+     "cpu_cores": 7.8,                       optional: the machine's CPU in cores (the sum of `cpu_percent` without it)
      "processes": [{"pid": 501, "parent_pid": 1, "group_id": 500, "cpu_percent": 99.5, "rss_kb": 20480,
                     "elapsed_seconds": 900, "name": "python3", "command": "python3 -c ...",
                     "tab": "ses_...", "parent_tab": null}],
@@ -46,6 +51,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.machine_load.cpu_meter import CpuMeter
 from backend.machine_load.line_config import read_line_config
 from backend.machine_load.memory_level import LEVELS, read_level, read_raw
 from backend.rollover.tool_shells import seconds_of_elapsed
@@ -99,7 +105,8 @@ class ProcessFacts:
 @dataclass(frozen=True)
 class MachineSample:
     """The machine at one moment: `at` (epoch seconds), the 1, 5 and 15 minute load averages, the core count, the
-    memory pressure level (None = unknown) and every process."""
+    memory pressure level (None = unknown), every process and the CPU of the whole machine in cores (None = its counters
+    could not be read, and the sum of the processes' CPU% is all there is)."""
     at: float
     load1: float
     load5: float
@@ -107,13 +114,17 @@ class MachineSample:
     cores: int
     pressure: int | None
     processes: tuple[ProcessFacts, ...]
+    cpu_cores: float | None = None
 
 
-def read_sample() -> MachineSample:
-    """The machine now, or the sample file's values when `CPC_LOAD_SAMPLE_FILE` names one. Raises `SampleError`."""
+def read_sample(meter: CpuMeter | None = None) -> MachineSample:
+    """The machine now, or the sample file's values when `CPC_LOAD_SAMPLE_FILE` names one. `meter` is the meter of a
+    caller that looks again and again; without one the CPU is measured over about a second. Raises `SampleError`."""
     sample_file = os.environ.get(SAMPLE_FILE_ENV)
     if sample_file:
         return _sample_of(_sample_file(sample_file))
+    meter = meter if meter is not None else CpuMeter()
+    meter.start()
     load1, load5, load15 = os.getloadavg()
     pressure = _pressure()
     try:
@@ -123,8 +134,9 @@ def read_sample() -> MachineSample:
         if pressure is None or pressure < read_line_config()[0].pressure_stop:
             raise
         processes = ()
-    return MachineSample(at=time.time(), load1=load1, load5=load5, load15=load15, cores=os.cpu_count() or 1,
-                         pressure=pressure, processes=processes)
+    cores, busy_share = os.cpu_count() or 1, meter.read_busy_share()
+    return MachineSample(at=time.time(), load1=load1, load5=load5, load15=load15, cores=cores, pressure=pressure,
+                         processes=processes, cpu_cores=None if busy_share is None else busy_share * cores)
 
 
 def read_cwds(pids: list[int]) -> dict[int, str]:
@@ -272,7 +284,7 @@ def _sample_of(sample: dict) -> MachineSample:
     """The `MachineSample` a sample file describes. Raises `SampleError`."""
     try:
         load1, load5, load15 = (float(value) for value in sample["load"])
-        pressure = sample.get("pressure")
+        pressure, cpu_cores = sample.get("pressure"), sample.get("cpu_cores")
         processes = tuple(ProcessFacts(
             pid=int(row["pid"]), parent_pid=int(row["parent_pid"]), group_id=int(row["group_id"]),
             cpu_percent=float(row["cpu_percent"]), rss_kb=int(row["rss_kb"]),
@@ -281,6 +293,7 @@ def _sample_of(sample: dict) -> MachineSample:
             for row in sample["processes"])
         return MachineSample(at=time.time(), load1=load1, load5=load5, load15=load15, cores=int(sample["cores"]),
                              pressure=pressure if pressure in LEVELS and not isinstance(pressure, bool)
-                             else None, processes=processes)
+                             else None, processes=processes,
+                             cpu_cores=None if cpu_cores is None else float(cpu_cores))
     except (KeyError, TypeError, ValueError) as error:
         raise SampleError(f"the sample file does not have the shape of a sample: {error!r}") from error

@@ -40,14 +40,14 @@ def test_the_platform_tab_that_owns_the_bundle_is_told_once():
     assert notice_recipients(owner, TabPresence("x", False), AP, is_repeat=True) == (Recipient(AP, OWNER),)
 
 
-@pytest.mark.parametrize(("parent", "is_above", "expected"), [
+@pytest.mark.parametrize(("parent", "is_stopped", "expected"), [
     (AWAKE_PARENT, True, Recipient("parent", PARENT)),
-    (ASLEEP_PARENT, False, Recipient("parent", PARENT)),        # under the line a sleeping parent may be woken
+    (ASLEEP_PARENT, False, Recipient("parent", PARENT)),        # while heavy runs are taken it may be woken
     (ASLEEP_PARENT, True, Recipient(AP, PLATFORM)),
     (None, False, Recipient(AP, PLATFORM)),
 ])
-def test_the_recipient_of_the_bundles_a_child_left(parent, is_above, expected):
-    assert left_bundles_recipient(parent, AP, is_above=is_above) == expected
+def test_the_recipient_of_the_bundles_a_child_left(parent, is_stopped, expected):
+    assert left_bundles_recipient(parent, AP, is_stopped=is_stopped) == expected
 
 
 def _entry(cpu_percent: float = 90.0, age_seconds: int | None = 600, outside: bool = False) -> dict:

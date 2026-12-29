@@ -2,7 +2,9 @@
 
 1 台の Mac で多くのタブが試験や build を並べて流すと、機械が重くなりすぎて操作できなくなります。負荷の見張りは、
 機械の負荷を決まった間ごとに測り、**負荷の線**に対する機械の状態を 1 か所で決めて file に書く backend の常駐の見回りです。
-線の上では、長く走る重い流しを持つタブに知らせ、線の下に戻ると、線の上で止められたタブを 1 本ずつ起こします。
+重い実行を止めるのは、メモリが足りない時 (`stop`) だけです。その間は長く走る重い流しを持つタブに知らせ、`stop` でなくなると、
+止められたタブを 1 本ずつ起こします。CPU が埋まっているだけの時 (`narrow`) は、仕事が進んでいる普段の姿なので、同時に走る
+重い実行の数を入口が絞るだけで、誰にも知らせず、画面にも出しません。
 
 止めるのはエージェントの側の hook で、見張りは止めません。hook・入口・起動の検査は、見張りが書いた状態の file を読むだけです。
 今の値は `tabs capacity` の `load:` の行で読めます ([子のタブ](child-sessions.md#機械の負荷と重い束))。
@@ -23,8 +25,8 @@
 
 ```toml
 [line]
-tab_ratio = 0.75       # stop と narrow の入る線: CPU (コア数で数える) ≥ コア数 × tab_ratio
-tab_exit_ratio = 0.6   # stop と narrow の出る線: CPU < コア数 × tab_exit_ratio で線の下に戻る
+tab_ratio = 0.75       # narrow の入る線: 機械の CPU (コア数で数える) ≥ コア数 × tab_ratio
+tab_exit_ratio = 0.6   # narrow の出る線: 機械の CPU < コア数 × tab_exit_ratio で線の下に戻る
 pressure_stop = 4      # メモリの圧 (1 normal・2 warning・4 critical) がこの段以上で stop
 [bundles]
 cpu_percent = 50       # 重い束とみなす CPU% の合計の下限
@@ -61,14 +63,20 @@ B はどのタブの hook も読むので、`top` はどの境界も読んでい
 一時の file に書いてから置き換えるので、読み手が書きかけの file を読むことはありません。見張りが機械を測れなかった回は
 何も書かないので、file は古くなり、`stale_minutes` を過ぎると読み手には `unknown` になります。
 
-状態の決め方。`stop` と `narrow` は、同じ測り (CPU をコア数で数えた値) の 2 つの読みで決めます。`tab_load` は全部の
-process の CPU% の合計から、タブの外の束の CPU% の合計を引いて 100 で割った値で、claude と MCP の server の分も入り、
-0 を下回りません。機械の CPU は `tab_load` + `outside_load` です。1 分の load (`load1`) は見せる数で、状態は決めません:
+機械の CPU は、OS が機械全体について数えているカウンタ (macOS は `host_statistics`、Linux は `/proc/stat`) の、前の測りとの差
+から出します。間の全部の平均なので、`ps` を打つ前に終わった短い命令の分も入ります。`ps` の CPU% の合計は、起きて 1〜2 秒で終わる命令を
+大量に流している機械を、実際の半分ほどに読みます。前の測りが無い時 (backend の起動の直後と `tabs capacity`) は、1 秒の間を空けて 2 回読みます。
+カウンタの無い OS では `ps` の合計を使います。
+
+`outside_load` はタブの外の束の CPU% の合計 ÷ 100 (機械の CPU を超える分は切ります) で、`tab_load` は機械の CPU の残りです。
+だから 2 つの和はいつも機械の CPU で、`tab_load` には claude と MCP の server と、もう終わった短い命令の分も入ります。
+
+状態の決め方。1 分の load (`load1`) は見せる数で、状態は決めません:
 
 | 状態 | 入る | 出る |
 |---|---|---|
-| `stop` | メモリの圧 ≥ `pressure_stop`、か、`tab_load` ≥ コア数 × `tab_ratio` | `tab_load` < コア数 × `tab_exit_ratio` で、圧 < `pressure_stop` |
-| `narrow` | 機械の CPU ≥ コア数 × `tab_ratio` だが `stop` でない (タブの外の物が埋めている時) | 機械の CPU < コア数 × `tab_exit_ratio` |
+| `stop` | メモリの圧 ≥ `pressure_stop` | 圧 < `pressure_stop` |
+| `narrow` | 機械の CPU ≥ コア数 × `tab_ratio` だが `stop` でない | 機械の CPU < コア数 × `tab_exit_ratio` |
 | `under` | ほかの時 | |
 
 `stop` は `narrow` の上の段です。`stop` を出た時に機械の CPU がまだコア数 × `tab_exit_ratio` 以上なら `narrow` になります。
@@ -78,34 +86,34 @@ CPU で数えると線の下に収まり、`under` のままです。
 
 ### 止めた記録 C
 
-1 行が、線の上で hook が止めた呼び出し 1 つです。
+1 行が、hook が止めた呼び出し 1 つです。
 
 ```json
 {"at": "2026-12-07T19:00:00+09:00", "session_id": "<claude の会話>", "tab": "<PWA_SID か null>", "cwd": "…", "command": "<命令の頭>"}
 ```
 
-タブが自分で「線の下に戻ってから流す」と決めた時は、`tabs wait-load "<戻ったら何をするか>"` が `"kind": "wait"` の行を 1 つ足します
+タブが自分で「流せるようになってから流す」と決めた時は、`tabs wait-load "<流せるようになったら何をするか>"` が `"kind": "wait"` の行を 1 つ足します
 (`session_id` は null、`command` はその文の 300 字まで)。hook の行には `kind` がありません。この命令は backend を通らず、
-B と C を直に読み書きするので、backend が止まっている間にも打てます。足した行は、backend が戻った後の線の下で起こしになります。
+B と C を直に読み書きするので、backend が止まっている間にも打てます。足した行は、backend が戻った後、`stop` でない時に起こしになります。
 
 | 状態 | 命令の答え |
 |---|---|
 | 器の根 (`AGENT_PLATFORM_ROOT`) が無い | 誤り (見張りが記録を読まないので起こせない) |
-| B が `under` | 足さない。「今は線の下です。流してください」 |
+| B が `under` か `narrow` | 足さない。「今は重い実行を止めていません。流してください」 |
 | 同じタブの同じ文の行が在る | 足さない。「既に頼んであります」 |
-| それ以外 (`narrow`・`stop`・`unknown`・backend が止まっている) | 1 行足す。「線の下に戻ったら起こします」 |
+| それ以外 (`stop`・`unknown`・backend が止まっている) | 1 行足す。「重い実行を流せるようになったら起こします」 |
 
 hook と命令は、どちらも file そのものに `flock` を取ってから足し、見張りも同じ lock を取ったまま読み、同じ file を書き直します (別の file を
 置き換えない)。書き直しの途中で hook が足そうとした行は lock を待ち、書き直しの後に入るので消えません。
 
-## 線の上: 重い束の持ち主へ知らせる
+## `stop` の間: 重い束の持ち主へ知らせる
 
-状態が `narrow` か `stop` の間、CPU% の合計が `cpu_percent` 以上で、一番古い process が `age_minutes` 以上走っているタブの束
+状態が `stop` の間、CPU% の合計が `cpu_percent` 以上で、一番古い process が `age_minutes` 以上走っているタブの束
 (束の意味は [子のタブ](child-sessions.md#機械の負荷と重い束)) について、1 通送ります。同じ束 (process group と最初の process) へは
 `notify_minutes` に 1 回までで、送った記録は client の data の folder の `load_notices.json` に残るので、backend を起動し直しても
 間の中で 2 通目は出ません。タブの外の束 (VM など) は、知らせる相手が居ないので送りません。
 
-宛先 (線の上では、眠っているタブを起こしません。起こすと Claude が 1 本立ち、負荷が増えるためです):
+宛先 (`stop` の間は、眠っているタブを起こしません。起こすと Claude が 1 本立ち、メモリが要るためです):
 
 | 束のタブ | 1 通目 | 2 通目から (1 通目から `notify_minutes` 後もまだ走っている) |
 |---|---|---|
@@ -122,7 +130,7 @@ hook と命令は、どちらも file そのものに `flock` を取ってから
 ```text
 Sent by the client (the operator did not type this):
 <heavy-bundle tab="ses_…" name="<タブの名前>" state="stop" notice="1">
-A bundle of processes of this tab, process group 299, has run for 10 minutes or more while the machine is above its load line.
+A bundle of processes of this tab, process group 299, has run for 10 minutes or more while the machine is short of memory and stops heavy runs.
   - tab … | /srv/work/repo | python3 -c … | 1 process, 99% CPU, 12 MB | 20m00s | orphaned (no parent)
 The machine is at state stop: CPU 7.93 of 8 cores (the tabs' own 6.93, outside the tabs 1.00), line 6.0 (8 cores x 0.75); 1-minute load 14.00; …
 Choose one: stop it, run it again with fewer processes in parallel, or answer with the reason it has to go on. …
@@ -136,11 +144,11 @@ Choose one: stop it, run it again with fewer processes in parallel, or answer wi
 束の行は作業場と命令の頭の代わりに `working folder and command hidden` です。もう無いタブの束は伏せます。子が残した束の
 知らせ (`<child-bundles-left>`) も、受け手 (親か最後の受け手) に同じ形で伏せ、子の名前も伏せた名前にします。
 
-## 線の下: 止めたタブを起こす
+## `stop` でない間: 止めたタブを起こす
 
-状態が `under` の間、見張りは測るたびに C から 1 つのタブを選んで起こします。一番古い行のタブを先にし、そのタブの行は
+状態が `under` か `narrow` の間、見張りは測るたびに C から 1 つのタブを選んで起こします。一番古い行のタブを先にし、そのタブの行は
 全部を 1 通にまとめます (止めた手と `kind: "wait"` の行が混ざっていても 1 通です)。起こした行は C から消し、届かなかった時は行を C に戻して次の回に起こします。`tab` が null の行と、
-もう無いタブの行は、起こさずに消します。起こしている途中でまた線を超えたら、線の下に戻るまで起こしません。
+もう無いタブの行は、起こさずに消します。起こしている途中でまた `stop` になったら、`stop` でなくなるまで起こしません。
 待つタブが N 本なら、全員が起きるまで N 回の見回り (N 分) が掛かります。眠ったタブと claude の居ないタブも、今の起こしの道
 (`send_to_tab`) で会話を開き直して起こします。
 
@@ -150,16 +158,16 @@ Choose one: stop it, run it again with fewer processes in parallel, or answer wi
 ```text
 Sent by the client (the operator did not type this):
 <load-line-under>
-The machine is back under its load line, so the commands a hook stopped in this tab above the line may go on now:
+The machine takes heavy runs again, so the commands a hook stopped in this tab may go on now:
   - pytest -n 8 backend/tests (in /work/repo)
-Run again what still has to run, one heavy run at a time.
+Run again what still has to run.
 </load-line-under>
 ```
 
 `tabs wait-load` で頼んだ行は、止めた手の前に「頼まれていた事」として並びます。
 
 ```text
-The machine is back under its load line, and you asked to be woken when it was. What you said you would do then:
+The machine takes heavy runs again, and you asked to be woken when it did. What you said you would do then:
   - run the e2e suite
 ```
 
@@ -167,7 +175,7 @@ The machine is back under its load line, and you asked to be woken when it was. 
 
 子のタブを閉じた時 (`tabs close`) と、子を眠らせた時 (`tabs sleep` と眠りの見回り) に、その子が立てた重い束がまだ走っていれば、
 2 秒後に機械を測り、一覧を親へ 1 通送ります (`<child-bundles-left child="…" title="…" event="closed|asleep">`。
-1 行に 1 束と、その process group)。束が無ければ何も送りません。線の上で親が眠っている時と、親がもう無い時は、最後の受け手へ送ります。
+1 行に 1 束と、その process group)。束が無ければ何も送りません。`stop` の間に親が眠っている時と、親がもう無い時は、最後の受け手へ送ります。
 
 子のタブの端末には親のタブの id が `PWA_PARENT_SID` で入るので、子の shell が終わった後に残った process も、親を引けます。
 

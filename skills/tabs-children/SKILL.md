@@ -87,7 +87,7 @@ A child keeps its parent's id in `PWA_PARENT_SID`, and so does every process it 
 parent of a child's bundle after the child's shell is gone. When a child is closed or put to sleep (by `tabs sleep` or
 by the sleep patrol) and heavy bundles it started still run, the parent gets one message,
 `<child-bundles-left child="…" title="…" event="closed|asleep">`, with one line per bundle and its process group: stop
-the ones nobody needs (`kill -TERM -- -<process group>`). While the machine is above its load line, a child whose heavy
+the ones nobody needs (`kill -TERM -- -<process group>`). While the machine stops heavy runs, a child whose heavy
 bundle has run for `age_minutes` is told first (`<heavy-bundle>`, skill `tabs`); if it still runs `notify_minutes` later,
 the parent is told too, and a sleeping child is not woken: its awake parent is told instead.
 

@@ -6,8 +6,8 @@ file `$AGENT_PLATFORM_ROOT/state/platform/load-line.json` (`STATE_FILE`): what `
 (`at`, when it measured, ISO 8601 with its offset, and the load and the bundles) plus `state`:
 
     under    the machine is under the line
-    narrow   the 1-minute load is over the line, but the tabs' own load is not: one heavy run at a time
-    stop     the tabs' own load is over the line, or the memory pressure is at `pressure_stop`: no new heavy run
+    narrow   the machine's CPU is over the line: only so many heavy runs at a time
+    stop     the memory pressure is at `pressure_stop`: no new heavy run
 
 Every other reader only reads the file. A file that is missing, cannot be parsed, holds another state or is older
 than `stale_minutes` gives `unknown`: a stale file says nothing about now, and the watch is the most likely to stall

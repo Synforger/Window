@@ -1,11 +1,11 @@
-"""`tabs wait-load "<what to do when the load is back>"`: a tab that decided to run a heavy thing once the machine is back
-under its load line asks to be woken then, and ends its turn.
+"""`tabs wait-load "<what to do then>"`: a tab that wants to run a heavy thing while the machine stops heavy runs asks to be
+woken when it takes them again, and ends its turn.
 
     tabs wait-load "<sentence>"
                                 adds one row of kind `wait` to the record of stopped calls (C, `load-blocked.jsonl`);
-                                the load watch wakes the tab with the sentence once the machine is under the line
-                                (`backend/machine_load/load_watch.py`). Does nothing, and says so, when the line is
-                                already `under` (run it now) or the tab already asked for the same sentence
+                                the load watch wakes the tab with the sentence once the machine takes heavy runs again
+                                (`backend/machine_load/load_watch.py`). Does nothing, and says so, when it does so now
+                                (`under` and `narrow`: run it now) or the tab already asked for the same sentence
 
 `tabs.py` reads the command word and hands the rest here. The command does not go through the backend: it reads the load
 watch's state file (B) and the record C itself, so it works while the backend is stopped, and the row is read by the
@@ -28,18 +28,18 @@ from pathlib import Path
 from backend.machine_load.blocked_rows import WAIT_KIND
 from backend.machine_load.blocked_store import blocked_path
 from backend.machine_load.line_config import read_line_config
-from backend.machine_load.line_judge import UNDER
-from backend.machine_load.line_state import read_line_state
+from backend.machine_load.line_judge import stops_heavy_runs
+from backend.machine_load.line_state import UNKNOWN, read_line_state
 
-USAGE = 'tabs wait-load "<線の下に戻ったら何をするか>"'
+USAGE = 'tabs wait-load "<流せるようになったら何をするか>"'
 #: How much of the sentence is kept
 SENTENCE_CHARS = 300
 
 NO_ROOT = "AGENT_PLATFORM_ROOT がありません。記録を読む backend が無いので、このタブは起こせません"
 NO_TAB = "PWA_SID がありません。client のタブの中から打ってください (起こす先が無いため)"
-IS_UNDER = "今は線の下です。流してください"
+RUN_NOW = "今は重い実行を止めていません。流してください"
 ALREADY_ASKED = "既に頼んであります"
-ASKED = "線の下に戻ったら起こします"
+ASKED = "重い実行を流せるようになったら起こします"
 
 
 def run(argv: Sequence[str], env: Mapping[str, str] | None = None, *, now: float | None = None) -> int:
@@ -58,8 +58,9 @@ def run(argv: Sequence[str], env: Mapping[str, str] | None = None, *, now: float
     now = time.time() if now is None else now
     root = Path(env["AGENT_PLATFORM_ROOT"]).expanduser()
     config, _ = read_line_config(root)
-    if read_line_state(config, now=now, root=root) == UNDER:
-        print(IS_UNDER)
+    state = read_line_state(config, now=now, root=root)
+    if state != UNKNOWN and not stops_heavy_runs(state):
+        print(RUN_NOW)
         return 0
     path = blocked_path(root)
     try:

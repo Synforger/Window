@@ -160,11 +160,16 @@ def with_cwd_owners(bundles: list[Bundle], asked: tuple[Bundle, ...], cwds: dict
 
 
 def totals(bundles: list[Bundle], sample: MachineSample, config: LineConfig) -> BundleTotals:
-    """What `bundles` add up to in `sample`."""
-    outside_load = sum(bundle.cpu_percent for bundle in bundles if bundle.tab is None) / 100
-    all_load = sum(row.cpu_percent for row in sample.processes) / 100
+    """What `bundles` add up to in `sample`. The two loads always add up to the machine's CPU: what `ps` gives the bundles
+    outside the tabs is the outside's, up to all of it, and the rest is the tabs', with the processes that came and went
+    before `ps` could see them."""
+    listed_outside = sum(bundle.cpu_percent for bundle in bundles if bundle.tab is None) / 100
+    all_load = sample.cpu_cores
+    if all_load is None:
+        all_load = sum(row.cpu_percent for row in sample.processes) / 100
+    outside_load = min(listed_outside, all_load)
     return BundleTotals(
-        outside_load=outside_load, tab_load=max(all_load - outside_load, 0.0),
+        outside_load=outside_load, tab_load=all_load - outside_load,
         tab_heavy_bundles=sum(1 for bundle in bundles if bundle.tab is not None
                               and bundle.cpu_percent >= config.cpu_percent),
         top=shown(bundles, config, sample.pressure))

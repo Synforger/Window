@@ -1,8 +1,9 @@
 // What the machine's load band shows, from the answer of `GET /machine-load`. A pure function: it reads no clock,
 // no store and no network, so the band's rules are tested here and the component only draws the result.
 
-// The states the band is shown in; under the line (`under`) and without a fresh file (`unknown`) it shows nothing
-export const BAND_STATES = ['narrow', 'stop']
+// The state the band is shown in: heavy runs are stopped. A full CPU alone (`narrow`) is the machine at work, most of the
+// day, and shows nothing, as `under` and a file that says nothing about now (`unknown`) do
+const BAND_STATE = 'stop'
 // The bundles the band names at most
 export const BAND_BUNDLE_COUNT = 3
 
@@ -44,7 +45,7 @@ function bundleOf(bundle) {
  * `cpu` and `line` are written with one decimal and are null when the answer has none.
  */
 export function machineLoadBand(answer) {
-  if (!answer || !BAND_STATES.includes(answer.state)) return null
+  if (!answer || answer.state !== BAND_STATE) return null
   const top = Array.isArray(answer.top) ? answer.top : []
   return {
     state: answer.state,
