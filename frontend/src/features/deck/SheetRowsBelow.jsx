@@ -5,7 +5,7 @@ import { dayText } from './listFormat.js'
 import { openRowSheet } from './sheetState.js'
 
 /** @param {{ rows: object[], today: string | null, t: Function }} props `rows` are the rows under the row of the sheet, in the hand's order */
-export default function SheetRequests({ rows, today, t }) {
+export default function SheetRowsBelow({ rows, today, t }) {
   if (rows.length === 0) return null
   return (
     <section className="deck-sheet-requests" aria-label={t('deck.sheet_requests_title', { count: rows.length })} data-testid="deck-sheet-requests">
