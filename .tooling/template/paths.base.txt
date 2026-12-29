@@ -48,6 +48,7 @@
 .tooling/runners/select_tests.py
 .tooling/runners/shards.py
 .tooling/runners/split_rules.py
+.tooling/runners/wait_record.py
 .tooling/template/check_drift.py
 .tooling/template/ci_choices.py
 .tooling/template/manifest.py

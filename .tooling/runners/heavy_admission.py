@@ -1,15 +1,18 @@
 """Decide whether a heavy run may start now, from values already read: this file touches no file, state or command.
 
 Called by heavy_run.py. A run is let in when the memory has room (free and inactive memory of at least 3 GB and
-memory-pressure level 1), when the machine's load line (load_line.py) does not narrow it or no other heavy run is
-live, and when no other heavy run was let in a moment ago, so the one that came first has taken its memory before the
-next reads it. A line that is `narrow` or `stop` is the one parallel_rules.py narrows to one file at a time, and
-here it lets one heavy run in at a time. It also names the other machine a run may go to (`remote_machine`).
+memory-pressure level 1), when the machine's load line (load_line.py) does not hold it behind the live heavy runs, and
+when no other heavy run was let in a moment ago, so the one that came first has taken its memory before the next reads
+it. A `narrow` line holds it while the live heavy runs let in 10 minutes ago or less (one whose start cannot be read
+counts as such) number a quarter of the CPUs, at least 1, or more; older ones are not counted, however many. A `stop`
+line holds it while any heavy run is live. It also names the other machine a run may go to (`remote_machine`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
+from typing import NamedTuple
 
 import memory_reading
 import parallel_rules
@@ -20,14 +23,28 @@ MIN_FREE_GB = 3.0
 CALM_LEVEL = 1
 #: Seconds after one heavy run was let in before the next may be: a started command takes its memory in that time.
 SETTLE_SECONDS = 10.0
+#: Minutes after a heavy run was let in during which a `narrow` line counts it.
+YOUNG_RUN_MINUTES = 10
+#: CPUs for each young heavy run a `narrow` line holds a run back at (2 runs on 8 CPUs). With the CPUs full a short run
+#: takes about 1.5 times its CPU seconds both alone and 4 at once, so a queue of one only adds time; the memory
+#: conditions guard the amount of work.
+CPUS_PER_YOUNG_RUN = 4
 WAIT_MEMORY = "memory"
 WAIT_LINE = "line"
 WAIT_SETTLE = "settle"
+WAIT_REASONS = (WAIT_MEMORY, WAIT_LINE, WAIT_SETTLE)
 CI_FALSE_WORDS = frozenset({"", "0", "false", "no"})
 WHERE_LOCAL = "local"
 WHERE_AUTO = "auto"
 #: Seconds a run waits for this machine before it tries the other one, when `--where` is `auto`.
 REMOTE_AFTER_SECONDS = 60.0
+
+
+class LiveRun(NamedTuple):
+    """Another heavy run that is live: its label, and the seconds since it was let in (None when not readable)."""
+
+    label: str
+    age_seconds: float | None
 
 
 def skip_reason(platform_root: str, ci: str, is_macos: bool, has_reading_override: bool) -> str | None:
@@ -52,25 +69,38 @@ def heavy_runs(documents: list[dict[str, object]]) -> list[dict[str, object]]:
 
 def seconds_since_last_entry(documents: list[dict[str, object]], now: datetime) -> float | None:
     """Seconds since the latest heavy run was let in, or None when none is live or none has a readable time."""
-    entered: list[datetime] = []
-    for document in heavy_runs(documents):
-        try:
-            entered.append(datetime.fromisoformat(str(document["started"])))
-        except (KeyError, ValueError):
-            continue
+    times = [_entered_at(document) for document in heavy_runs(documents)]
+    entered = [time for time in times if time is not None]
     return (now - max(entered)).total_seconds() if entered else None
 
 
-def waiting_reason(reading: memory_reading.MemoryReading, line_state: str | None, live_heavy_count: int,
+def line_holders(line_state: str | None, documents: list[dict[str, object]], cores: int,
+                 now: datetime) -> list[LiveRun]:
+    """The other heavy runs the load line makes a run wait for; empty when the line does not hold it.
+
+    `line_state` is None when the machine writes no load line, and `documents` are the live claims of the others. A
+    `stop` line names every live heavy run. A `narrow` one names those let in `YOUNG_RUN_MINUTES` ago or less, once
+    they number the CPUs divided by `CPUS_PER_YOUNG_RUN` (at least 1).
+    """
+    if line_state not in (parallel_rules.NARROW, parallel_rules.STOP):
+        return []
+    runs = [_live_run(document, now) for document in heavy_runs(documents)]
+    if line_state == parallel_rules.STOP:
+        return runs
+    young = [run for run in runs if run.age_seconds is None or run.age_seconds <= YOUNG_RUN_MINUTES * 60]
+    return young if len(young) >= max(1, cores // CPUS_PER_YOUNG_RUN) else []
+
+
+def waiting_reason(reading: memory_reading.MemoryReading, holders: Sequence[LiveRun],
                    seconds_since_entry: float | None, *, settle_seconds: float = SETTLE_SECONDS) -> str | None:
     """Why a run waits (`memory`, `line` or `settle`), or None when it may start.
 
-    `line_state` is None when the machine writes no load line; `live_heavy_count` and `seconds_since_entry` are those
-    of the other heavy runs.
+    `holders` are the runs the load line waits for (`line_holders`); `seconds_since_entry` is that of the other heavy
+    runs.
     """
     if reading.free_gb < MIN_FREE_GB or reading.level != CALM_LEVEL:
         return WAIT_MEMORY
-    if line_state in parallel_rules.NARROWING_STATES and live_heavy_count > 0:
+    if holders:
         return WAIT_LINE
     if seconds_since_entry is not None and seconds_since_entry < settle_seconds:
         return WAIT_SETTLE
@@ -88,3 +118,19 @@ def remote_machine(where: str, this_machine: str | None, peers: list[str]) -> st
         others = [peer for peer in peers if peer != this_machine]
         return others[0] if len(others) == 1 else None
     return None if where == this_machine else where
+
+
+def _entered_at(document: dict[str, object]) -> datetime | None:
+    """When a claim's run was let in, or None when it holds no time with a zone."""
+    try:
+        entered = datetime.fromisoformat(str(document["started"]))
+    except (KeyError, ValueError):
+        return None
+    return entered if entered.tzinfo else None
+
+
+def _live_run(document: dict[str, object], now: datetime) -> LiveRun:
+    """A heavy run's claim as the label and age the load line's rule reads."""
+    entered = _entered_at(document)
+    age = None if entered is None else max(0.0, (now - entered).total_seconds())
+    return LiveRun(str(document["label"]), age)

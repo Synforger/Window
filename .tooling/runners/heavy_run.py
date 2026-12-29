@@ -9,12 +9,15 @@ The platform links `~/.local/bin/heavy-run` to this file (the manifest's layout)
 runners, such as an agent's, runs the same intake. That is why this one runner has a `#!` line and execute permission.
 
 Under `$AGENT_PLATFORM_ROOT` on a Mac it lets the command in when the free and inactive memory is at least 3 GB and the
-memory-pressure level is 1, one run at a time (heavy_admission.py has the rules, including the machine's load line and
-the pause after each entry). Until then it waits, and every 30 seconds (`--report-seconds`) it says on stderr
+memory-pressure level is 1, the machine's load line does not hold it behind the live heavy runs, and no other heavy run
+was let in a moment ago (heavy_admission.py has the rules). Until then it waits, and every 30 seconds
+(`--report-seconds`) it says on stderr
 
   heavy_run: waiting <label> free=<GB> level=<level>
 
-(with ` reason=line` or ` reason=settle` added when it is not the memory that holds it). The memory is read without
+(with ` reason=settle` added when it is another's entry a moment ago that holds it, and
+` reason=line behind=<label> (<n> min), ...`, the runs it waits for, when it is the load line). A run that waited a
+second or more adds one line to `state/platform/heavy-waits.jsonl` (wait_record.py). The memory is read without
 starting a process (memory_reading.py). The order is the lock of `state/platform/heavy-claims/` that run_bats.py and
 run_scripts.py take their claims under (heavy_claim.py); this run's claim there is `<pid>.json` and adds `label`,
 `sid` (the `PWA_SID` of the tab that called, empty without one) and `command_pid`, for the watcher of the machine's
@@ -44,6 +47,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from types import FrameType
@@ -57,6 +61,7 @@ import held_parallel  # noqa: E402
 import load_line  # noqa: E402
 import memory_reading  # noqa: E402
 import remote_run  # noqa: E402
+import wait_record  # noqa: E402
 
 ACTIVE_VARIABLE = "HEAVY_RUN_ACTIVE"
 SESSION_VARIABLE = "PWA_SID"
@@ -129,6 +134,14 @@ class Entry(NamedTuple):
     exit_code: int | None = None
 
 
+class Attempt(NamedTuple):
+    """One look under the claims' lock: the command it started, or why the run waits and which runs it waits for."""
+
+    reason: str | None
+    holders: Sequence[heavy_admission.LiveRun]
+    process: subprocess.Popen[bytes] | None
+
+
 def say(line: str) -> None:
     """One line of this gate on stderr."""
     print(f"heavy_run: {line}", file=sys.stderr, flush=True)
@@ -188,9 +201,10 @@ def run_planned(remote: remote_run.RemotePlan, arguments: argparse.Namespace) ->
 def wait_and_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim, platform_root: Path) -> Entry:
     """Look at the memory until the claim is let in and the command has started. With `--where auto`, once the wait
     passes `--remote-after-seconds`, the other machine is tried at each report."""
-    waited_since = time.monotonic()
+    waited_since = looked_at = time.monotonic()
     next_report = waited_since
-    has_waited = False
+    held_by: str | None = None
+    seconds_held_by = dict.fromkeys(heavy_admission.WAIT_REASONS, 0.0)
     remote_possible = arguments.where == heavy_admission.WHERE_AUTO
     remote: remote_run.RemotePlan | None = None
     while True:
@@ -198,14 +212,20 @@ def wait_and_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim,
         if reading is None:
             say(f"the memory cannot be read, so {arguments.label} runs without waiting")
             return Entry()
-        reason, process = try_to_start(arguments, claim, reading, load_line.read_line_state(platform_root))
-        if process is not None:
-            if has_waited:
-                say(f"entered {arguments.label} after {time.monotonic() - waited_since:.0f} s "
+        attempt = try_to_start(arguments, claim, reading, load_line.read_line_state(platform_root))
+        now = time.monotonic()
+        if held_by is not None:
+            seconds_held_by[held_by] += now - looked_at
+        if attempt.process is not None:
+            if held_by is not None:
+                say(f"entered {arguments.label} after {now - waited_since:.0f} s "
                     f"free={reading.free_gb:.1f} level={reading.level}")
-            return Entry(process)
+                wait_record.record_wait(platform_root, arguments.label, os.environ.get(SESSION_VARIABLE, ""),
+                                        now - waited_since, seconds_held_by)
+            return Entry(attempt.process)
+        held_by, looked_at = attempt.reason, now
         if time.monotonic() >= next_report:
-            say(waiting_line(arguments.label, reading, reason))
+            say(waiting_line(arguments.label, reading, attempt))
             next_report = time.monotonic() + arguments.report_seconds
             if remote_possible and time.monotonic() - waited_since >= arguments.remote_after_seconds:
                 remote = remote or plan_remote(arguments, platform_root, say_why_here=False)
@@ -213,25 +233,22 @@ def wait_and_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim,
                 if end.exit_code is not None:
                     return Entry(exit_code=end.exit_code)
                 remote_possible = end.not_taken_by == remote_run.NOT_STARTED_EXIT
-        has_waited = True
         time.sleep(arguments.poll_seconds)
 
 
 def try_to_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim,
-                 reading: memory_reading.MemoryReading,
-                 line_state: str | None) -> tuple[str | None, subprocess.Popen[bytes] | None]:
-    """Under the claims' lock, start the command if the reading and the other heavy runs let it in.
-
-    Returns why it waits (None when it was let in) and the started process (None when it waits).
-    """
+                 reading: memory_reading.MemoryReading, line_state: str | None) -> Attempt:
+    """Under the claims' lock, start the command if the reading and the other heavy runs let it in."""
     reason: str | None = None
+    holders: list[heavy_admission.LiveRun] = []
     started: list[subprocess.Popen[bytes]] = []
 
     def admit(documents: list[dict[str, object]]) -> bool:
-        nonlocal reason
+        nonlocal reason, holders
+        now = datetime.now().astimezone()
+        holders = heavy_admission.line_holders(line_state, documents, os.cpu_count() or 1, now)
         reason = heavy_admission.waiting_reason(
-            reading, line_state, len(heavy_admission.heavy_runs(documents)),
-            heavy_admission.seconds_since_last_entry(documents, datetime.now().astimezone()),
+            reading, holders, heavy_admission.seconds_since_last_entry(documents, now),
             settle_seconds=arguments.settle_seconds)
         return reason is None
 
@@ -241,13 +258,24 @@ def try_to_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim,
         return {"label": arguments.label, "sid": os.environ.get(SESSION_VARIABLE, ""), "command_pid": process.pid}
 
     claim.try_open(admit, start)
-    return reason, started[0] if started else None
+    return Attempt(reason, holders, started[0] if started else None)
 
 
-def waiting_line(label: str, reading: memory_reading.MemoryReading, reason: str | None) -> str:
-    """The line said every report interval while a run waits."""
+def waiting_line(label: str, reading: memory_reading.MemoryReading, attempt: Attempt) -> str:
+    """The line said every report interval while a run waits; for the load line it names the runs waited for."""
     line = f"waiting {label} free={reading.free_gb:.1f} level={reading.level}"
-    return line if reason == heavy_admission.WAIT_MEMORY else f"{line} reason={reason}"
+    if attempt.reason == heavy_admission.WAIT_MEMORY:
+        return line
+    line = f"{line} reason={attempt.reason}"
+    if attempt.reason != heavy_admission.WAIT_LINE:
+        return line
+    return f"{line} behind={', '.join(named_run(run) for run in attempt.holders)}"
+
+
+def named_run(run: heavy_admission.LiveRun) -> str:
+    """A run as the waiting line names it: its label and the minutes since it was let in (`?` when not readable)."""
+    minutes = "?" if run.age_seconds is None else f"{run.age_seconds // 60:.0f}"
+    return f"{run.label} ({minutes} min)"
 
 
 def wait_for(process: subprocess.Popen[bytes] | subprocess.Popen[str]) -> int:
