@@ -44,7 +44,7 @@ OVERDUE_FIRST_DAY = -6
 DAYS_BETWEEN_DUES = 4
 QUESTIONS_PER_TAB = 3
 STEPS_PER_TASK = 3
-# The tasks of a tab that have subtasks, that are taken up, that wait, and that carry a label (by their number among the tab's tasks).
+# The tasks of a tab that have steps (tasks tied to them as related), that are taken up, that wait, and that carry a label (by their number among the tab's tasks).
 TASKS_WITH_STEPS = (1, 3)
 TASK_TAKEN_UP = 1
 TASK_WAITING = 2
@@ -120,7 +120,7 @@ def _build(database: DeckDatabase, agent: str, tiers: tuple[tuple[str, str], ...
 
 
 def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str, task_count: int) -> int:
-    """The working tasks of a tab under its standing project, in several states, some overdue, some with subtasks. → the count so far."""
+    """The working tasks of a tab under its standing project, in several states, some overdue, some with steps. → the count so far."""
     name = short.rsplit("/", 1)[-1]
     tier = writer.tier
     for number in range(1, TASKS_PER_TAB + 1):
@@ -147,7 +147,7 @@ def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str
 
 
 def _make_questions(database: DeckDatabase, writer: Writer, agent: str, short: str) -> list[int]:
-    """The questions a tab put to the operator, under its waiting task: the first answered, the last one only a human answers."""
+    """The questions a tab put to the operator, each on a task under its project: the first answered, the last one only a human answers."""
     name = short.rsplit("/", 1)[-1]
     made: list[int] = []
     for number in range(1, QUESTIONS_PER_TAB + 1):
@@ -164,7 +164,7 @@ def _make_questions(database: DeckDatabase, writer: Writer, agent: str, short: s
 def _tie_tasks(database: DeckDatabase, writer: Writer) -> None:
     """A chain of dependencies over the first working tasks, each on the one before, across tabs."""
     ids = [item.id or 0 for item in read_service.list_items(database)
-           if item.level is Level.TASK and item.permanent_key is None and not item.waiting_on and item.answer is None]
+           if item.level is Level.TASK and item.permanent_key is None and item.start_planned is None and not item.waiting_on and item.answer is None]
     for later, earlier in zip(ids[1:CHAIN_LENGTH], ids[:CHAIN_LENGTH - 1]):
         link_service.add_link(database, writer, later, LinkKind.DEPENDS, earlier)
 
@@ -180,7 +180,7 @@ def _make_stock_taking(database: DeckDatabase, agent: str, tiers: tuple[tuple[st
     _make(database, _tab(first), level=Level.TASK, parent_id=project, title="器の README を書く", assignee=first,
           done_condition="README が在る", start_planned=_day(1), due=_day(5), estimate_hours=3.0, estimate_head_pct=0.04, estimate_children_pct=0.07)
     proposer = _tab(second)
-    provisional_goal = _make(database, proposer, level=Level.GOAL, title="Deck で目標から依頼まで 1 か所で回す", owner=second, done_condition="目標から依頼までが Deck で回っている",
+    provisional_goal = _make(database, proposer, level=Level.GOAL, title="Deck で目標からタスクまで 1 か所で回す", owner=second, done_condition="目標からタスクまでが Deck で回っている",
                              due=_day(50), state=State.PROVISIONAL)
     provisional_project = _make(database, proposer, level=Level.PROJECT, parent_id=provisional_goal, title="Deck を作る", owner=second,
                                 deliverable="Deck の画面と口", done_condition="Deck が使える", purpose="仕事の置き場を 1 か所にする", origin="https://example.test/talks/deck",

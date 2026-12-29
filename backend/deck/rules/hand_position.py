@@ -1,5 +1,5 @@
 """Where a row stands in the operator's hand order: the position of its goal among the goals, then of its
-project in the goal, then of its task in the project (then of its subtask in the task). The daily-errands goal comes last
+project in the goal, then of its task in the project. The daily-errands goal comes last
 among the goals. Pure. Used by `rules/priority_order.py`.
 """
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """What a write that changes fields (not the state) may do: only fields of `EDITABLE_FIELDS` change, a tab may not take the flag
 off a row that needs a human answer, nor write its answer without a quote of the operator, the first words of a request are not changed (`request_text_fixed`), a deadline is put with its `deadline_with` and moved only
 on the operator's word (`rules/deadline_rules.py`), what a tab may not change by itself is left to the operator's word and a due day
-stays inside every deadline (`rules/approval_line.py`), the reviewer of a row is taken off or replaced only by those `rules/submission_rules.py` names, a task or subtask under a dated row keeps a due day that fits it, and the row
+stays inside every deadline (`rules/approval_line.py`), a task under a dated row keeps a due day that fits it, and the row
 after the change must still be sound; the estimate of a row is not written by hand while rows under it hold one (`rules/estimate_rollup.py`). Pure. Used by `service/item_service.py`.
 """
 from __future__ import annotations
