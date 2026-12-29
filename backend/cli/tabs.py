@@ -49,8 +49,8 @@
                                  run a command on the other machine at a commit that is pushed, and wait; ends with its exit code, or 75 (not started), 77 (refused) or 70 (lost) (usage: `backend/cli/remote_run.py`)
     tabs    peer-update <machine>
                                  start the platform's update on the other machine now, and nothing else; ends with 0 when it was started (usage: `backend/cli/peer_update.py`)
-    tabs    wait-load "<線の下に戻ったら何をするか>"
-                                 負荷が線の下に戻ったら、 その文でこのタブを起こしてもらう (= backend が止まっていても頼める。
+    tabs    wait-load "<流せるようになったら何をするか>"
+                                 機械が重い実行をまた受けるようになったら、 その文でこのタブを起こしてもらう (= backend が止まっていても頼める。
                                  使い方: `backend/cli/wait_load.py`)
     tabs    ticket <show|mine> ...
                                  read the tickets kept before Deck took the requests over (usage: `backend/cli/ticket.py`); the words that wrote (new, add, ask, pass, withdraw, close) are refused

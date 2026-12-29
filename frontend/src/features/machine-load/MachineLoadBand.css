@@ -1,14 +1,8 @@
-/* The machine's load band: one compact line in the storage warning's colours (features/status-bar/StorageWarning.css),
-   one colour per state; the heavy bundles open under the line */
+/* The machine's load band: one compact line like the storage warning (features/status-bar/StorageWarning.css); the heavy bundles open under the line */
 .machine-load {
   flex-shrink: 0;
   font-size: 11px;
   line-height: 14px;
-}
-.machine-load-narrow {
-  background: #4a2c10;
-  color: #ffb066;
-  border-bottom: 1px solid #6b4318;
 }
 .machine-load-stop {
   background: #4a1414;

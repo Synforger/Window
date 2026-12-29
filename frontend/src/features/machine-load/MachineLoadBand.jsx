@@ -1,4 +1,4 @@
-// The machine's load band: while the machine is over the load line (`narrow` or `stop`), one line under the status bar
+// The machine's load band: while the machine stops heavy runs (`stop`), one line under the status bar
 // names the state and the load against the line; a tap opens the heaviest bundles with their owners just below it and
 // a second tap folds them (the open state is not kept). Its place and colours are those of the storage warning beside it.
 
@@ -8,7 +8,7 @@ import { machineLoadBand } from './machineLoadView.js'
 import { useMachineLoad } from './useMachineLoad.js'
 import './MachineLoadBand.css'
 
-const ICONS = { narrow: '⚠', stop: '⛔' }
+const ICON = '⛔'
 
 function ageText(t, age) {
   if (!age) return null
@@ -26,7 +26,7 @@ function bundleText(t, bundle) {
   return parts.join(' ')
 }
 
-/** The band for one answer of `GET /machine-load` (null under the line or without a fresh answer). */
+/** The band for one answer of `GET /machine-load` (null while heavy runs are not stopped or without a fresh answer). */
 export function MachineLoadBandView({ answer }) {
   const t = useT()
   const [isOpen, setIsOpen] = useState(false)
@@ -39,7 +39,7 @@ export function MachineLoadBandView({ answer }) {
   const hasBundles = band.bundles.length > 0
   const label = (
     <>
-      <span className="machine-load-icon" aria-hidden="true">{ICONS[band.state]}</span>
+      <span className="machine-load-icon" aria-hidden="true">{ICON}</span>
       <span className="machine-load-text">{t(`machine_load.${band.state}`)} {figures}</span>
     </>
   )

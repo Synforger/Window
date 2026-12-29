@@ -3,14 +3,13 @@
 // A backend of its own runs with a platform root of the run and a settings file whose times are seconds. A parent tab
 // opens a child through the real door, so the child's terminal is a real shell on the backend's tmux socket. From that
 // shell a busy loop is started by a shell that ends at once, so the loop has lost its parent. The sample file holds
-// the real processes of the run's tabs and a 1-minute load over the line (`helpers/load_sample.py`), so nothing loads
-// the machine but the one loop. The settings put the tabs' own line low (`tab_ratio`), so the one loop's CPU crosses it
-// and the tabs' CPU without the loop is under its line out. Then:
+// the real processes of the run's tabs and a memory pressure that stops heavy runs (`helpers/load_sample.py`), so nothing
+// loads the machine but the one loop. Then:
 //   - `tabs capacity --machine --json` lists the loop to the parent tab under the child's name, orphaned, with its
 //     parent, and to any other reader under the name cell of a tab it may not see
 //   - the state file goes to `stop`
 //   - the child is told once, not again within `notify_minutes`, then again with its parent
-//   - with the load back under the line, the tabs a hook stopped are woken one a look, and the record is emptied
+//   - with the pressure gone, the tabs a hook stopped are woken one a look, and the record is emptied
 // The loop is killed at the end, and by the teardown when a step failed.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -49,6 +48,9 @@ interval_minutes = 0.05
 platform_tier = "tiers/platform"
 `
 const LOOK_MS = 3_000
+// The memory pressure levels of the sample: critical stops heavy runs (`pressure_stop`), normal does not
+const CRITICAL = 4
+const NORMAL = 1
 const NOTIFY_MS = 30_000
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -73,7 +75,7 @@ test.describe('golden: load-watch', () => {
   let loopPid = null
 
   const tmux = (...args) => spawnSync('tmux', ['-L', SOCKET, ...args], { encoding: 'utf-8', timeout: 5_000 })
-  const writeSample = (load1, tabs) => execFileSync(PYTHON, [LOAD_SAMPLE, sample, String(load1), ...tabs])
+  const writeSample = (load1, pressure, tabs) => execFileSync(PYTHON, [LOAD_SAMPLE, sample, String(load1), String(pressure), ...tabs])
   const state = () => {
     try { return JSON.parse(readFileSync(resolve(root, 'state', 'platform', 'load-line.json'), 'utf-8')) } catch (_) { return null }
   }
@@ -108,7 +110,7 @@ test.describe('golden: load-watch', () => {
     mkdirSync(resolve(root, 'manifest'), { recursive: true })
     writeFileSync(resolve(root, 'manifest', 'load-line.toml'), SETTINGS)
     sample = resolve(root, 'sample.json')
-    writeSample(0.5, [])
+    writeSample(0.5, NORMAL, [])
     backend = new PeerBackend({ name: 'load-watch', port: PORT,
       extraEnv: { AGENT_PLATFORM_ROOT: root, CPC_LOAD_SAMPLE_FILE: sample } })
     await backend.start()
@@ -150,7 +152,7 @@ test.describe('golden: load-watch', () => {
     await sleep(LOOK_MS + 1_500)
 
     const cores = JSON.parse(execFileSync(PYTHON, ['-c', 'import os, json; print(json.dumps(os.cpu_count()))']))
-    writeSample(cores * 2, [PARENT, PLATFORM, child])
+    writeSample(cores * 2, CRITICAL, [PARENT, PLATFORM, child])
 
     // `--machine` asks the backend nothing, so it shows a bundle by name only to the tab that asks (`PWA_SID`), its
     // children and its parent. The list names the loop to its parent under the child's name, orphaned; any other
@@ -183,14 +185,14 @@ test.describe('golden: load-watch', () => {
     expect(told(parentRecord, 'heavy-bundle')[0].message.content).toContain('it still runs, so you are told too')
     killLoop()
 
-    // The hook stopped two calls of the child and one of the parent (and one of no tab) above the line.
+    // The hook stopped two calls of the child and one of the parent (and one of no tab) at stop.
     const blocked = resolve(root, 'state', 'platform', 'load-blocked.jsonl')
     const row = (tab, command) => JSON.stringify({ at: new Date().toISOString(), session_id: 'c', tab, cwd: '/work', command })
     writeFileSync(blocked, [row(child, 'pytest -n 8'), row(PARENT, 'make build'), row(child, 'pytest -k one'),
       row(null, 'no tab')].join('\n') + '\n')
 
-    // Back under the line: one tab is woken a look, the child (oldest row) first with both its calls, then the parent.
-    writeSample(0.5, [PARENT, PLATFORM, child])
+    // The pressure is gone: one tab is woken a look, the child (oldest row) first with both its calls, then the parent.
+    writeSample(0.5, NORMAL, [PARENT, PLATFORM, child])
     await until(() => state()?.state === 'under')
     const childWoken = await until(() => told(childRecord, 'load-line-under').length === 1 && Date.now())
     const wake = told(childRecord, 'load-line-under')[0].message.content

@@ -422,7 +422,7 @@ endpoints:
     response:
       type: object
       properties:
-        state:             { type: string, description: "under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: one heavy run at a time) / stop (the tabs' own load or the memory pressure is over the line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered)" }
+        state:             { type: string, description: "under / narrow (the machine's CPU, tab_load plus outside_load, is over the line: only so many heavy runs at a time) / stop (the memory pressure is over its line: no new heavy run) / unknown (the file is missing, cannot be read or is older than stale_minutes; then no other key is answered)" }
         at:                { type: string, description: "when the watch measured (ISO 8601 with its offset)" }
         cores:             { type: integer, description: "the machine's cores" }
         line:              { type: number, nullable: true, description: "the load line in cores of CPU, cores times the settings' tab_ratio. null when the file holds no core count" }
@@ -430,8 +430,8 @@ endpoints:
         load5:             { type: number, description: "the 5-minute load average" }
         load15:            { type: number, description: "the 15-minute load average" }
         pressure:          { type: integer, nullable: true, description: "the operating system's memory pressure: 1 normal, 2 warning, 4 critical, or null" }
-        outside_load:      { type: number, description: "the CPU% of the bundles outside the tabs divided by 100" }
-        tab_load:          { type: number, description: "the tabs' own CPU in cores: the CPU% of all processes divided by 100, minus outside_load, never under 0" }
+        outside_load:      { type: number, description: "the CPU of the bundles outside the tabs in cores, never more than the machine's" }
+        tab_load:          { type: number, description: "the tabs' own CPU in cores: the machine's CPU, from its own counters since the look before, minus outside_load" }
         tab_heavy_bundles: { type: integer, description: "the tabs' heavy bundles that run now" }
         top:
           type: array

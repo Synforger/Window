@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The machine's load band: shown only while the machine is over the load line (narrow / stop), as one line with the
+// The machine's load band: shown only while the machine stops heavy runs (stop), as one line with the
 // load against the line; the bundles (at most three) start folded and open under the line on a tap; read once at the
 // front and then once a minute while the screen is shown.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -31,11 +31,11 @@ beforeEach(() => setLang('ja'))
 afterEach(() => cleanup())
 
 describe('MachineLoadBandView', () => {
-  it.each([['narrow', '制限'], ['stop', '停止']])('shows the state and the load against the line in one line in %s', (state, word) => {
-    const { container } = render(<MachineLoadBandView answer={answer(state)} />)
-    expect(band(container).dataset.state).toBe(state)
-    expect(band(container).className).toContain(`machine-load-${state}`)
-    expect(container.textContent).toContain(word)
+  it('shows the state and the load against the line in one line while heavy runs are stopped', () => {
+    const { container } = render(<MachineLoadBandView answer={answer('stop')} />)
+    expect(band(container).dataset.state).toBe('stop')
+    expect(band(container).className).toContain('machine-load-stop')
+    expect(container.textContent).toContain('停止')
     expect(container.textContent).toContain('負荷 6.5 / 線 6.0')
     expect(container.querySelectorAll('.machine-load-row')).toHaveLength(1)
   })
@@ -54,7 +54,7 @@ describe('MachineLoadBandView', () => {
     expect(bundles(container)).toBeNull()
   })
 
-  it.each([['under'], ['unknown'], [null]])('shows nothing in %s', (state) => {
+  it.each([['under'], ['narrow'], ['unknown'], [null]])('shows nothing in %s', (state) => {
     const { container } = render(<MachineLoadBandView answer={state ? answer(state) : null} />)
     expect(band(container)).toBeNull()
   })
@@ -73,7 +73,7 @@ describe('MachineLoadBandView', () => {
   it('names a bundle outside the tabs, an age over an hour, and leaves out what the watch did not know', () => {
     const top = [bundle('Microsoft Word', { outside: true, age_seconds: 4800 }),
       bundle('x', { cpu_percent: null, age_seconds: null })]
-    const { container } = render(<MachineLoadBandView answer={{ ...answer('narrow', top), line: null }} />)
+    const { container } = render(<MachineLoadBandView answer={{ ...answer('stop', top), line: null }} />)
     expect(container.textContent).toContain('負荷 6.5')
     expect(container.textContent).not.toContain('線')
     open(container)
@@ -106,11 +106,11 @@ describe('MachineLoadBand reads', () => {
     expect(apiFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('goes when the answer comes back under the line', async () => {
+  it('goes when heavy runs are taken again, though the CPU is full', async () => {
     const { container } = render(<MachineLoadBand />)
     await settle()
     expect(band(container)).toBeTruthy()
-    apiFetch.mockResolvedValue({ ok: true, json: async () => answer('under') })
+    apiFetch.mockResolvedValue({ ok: true, json: async () => answer('narrow') })
     await act(async () => { vi.advanceTimersByTime(READ_INTERVAL_MS) })
     await settle()
     expect(band(container)).toBeNull()

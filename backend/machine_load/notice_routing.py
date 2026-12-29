@@ -75,10 +75,10 @@ def notice_recipients(owner: TabPresence | None, parent: TabPresence | None, pla
 
 
 def left_bundles_recipient(parent: TabPresence | None, platform_tab: str | None, *,
-                           is_above: bool) -> Recipient | None:
+                           is_stopped: bool) -> Recipient | None:
     """Who hears of the bundles a child left behind: its parent (`parent`, None = gone), unless the parent sleeps
-    while the machine is above the line (`is_above`) or is gone, when the platform's tab hears instead."""
-    if parent is not None and (parent.is_awake or not is_above):
+    while the machine stops heavy runs (`is_stopped`) or is gone, when the platform's tab hears instead."""
+    if parent is not None and (parent.is_awake or not is_stopped):
         return Recipient(parent.id, PARENT)
     return None if platform_tab is None else Recipient(platform_tab, PLATFORM)
 

@@ -1,20 +1,21 @@
 """Decides the machine's state against the load line from the state before and one measurement, for the load watch
 (`load_watch.py`), the one place that decides it. Touches no file and runs no command.
 
-The states (see `line_state.py`) and how each is entered and left. Both lines are read in CPU, in cores (the CPU%
-of processes divided by 100); the 1-minute load average decides nothing:
+The states (see `line_state.py`) and how each is entered and left. The CPU is read in cores; the 1-minute load
+average decides nothing:
 
-    stop     entered when the memory pressure is at `pressure_stop` or more, or the tabs' own load (the CPU of all
-             processes without the bundles outside the tabs) is at cores x `tab_ratio` or more; left when the tabs'
-             own load is under cores x `tab_exit_ratio` and the pressure is under `pressure_stop`
+    stop     while the memory pressure is at `pressure_stop` or more, and only then: a machine whose CPU is full is slow,
+             one that runs out of memory stands still
     narrow   entered when the machine's CPU (the tabs' own load plus the load outside the tabs) is at cores x
              `tab_ratio` or more but the machine is not at `stop`; left when the machine's CPU is under cores x
              `tab_exit_ratio`
     under    any other time
 
 `stop` lies above `narrow`: a machine that leaves `stop` while its CPU is still at cores x `tab_exit_ratio` or more is
-at `narrow`. A pressure that could not be read counts as under `pressure_stop`. A machine without a settings file
-draws no line (the readers of the state stop nothing there either), so it is always `under`.
+at `narrow`. `narrow` holds back how many heavy runs go at once and nothing else: a machine at work is there most of the
+day, so nobody is told and nobody waits for it to end (`stops_heavy_runs`). A pressure that could not be read counts as
+under `pressure_stop`. A machine without a settings file draws no line (the readers of the state stop nothing there
+either), so it is always `under`.
 """
 from __future__ import annotations
 
@@ -50,9 +51,7 @@ def next_state(previous: str, reading: LineReading, config: LineConfig, *, is_co
     line_out = reading.cores * config.tab_exit_ratio
     machine_load = reading.tab_load + reading.outside_load
     is_pressed = reading.pressure is not None and reading.pressure >= config.pressure_stop
-    if is_pressed or reading.tab_load >= line_in:
-        return STOP
-    if previous == STOP and reading.tab_load >= line_out:
+    if is_pressed:
         return STOP
     if machine_load >= line_in:
         return NARROW
@@ -61,6 +60,7 @@ def next_state(previous: str, reading: LineReading, config: LineConfig, *, is_co
     return UNDER
 
 
-def is_above(state: str) -> bool:
-    """Whether `state` is above the line (`narrow` or `stop`)."""
-    return state in (NARROW, STOP)
+def stops_heavy_runs(state: str) -> bool:
+    """Whether no new heavy run may start at `state` (`stop` alone). Then owners are told of their long heavy bundles, no
+    sleeping tab is woken, and the tabs that wait go on waiting."""
+    return state == STOP

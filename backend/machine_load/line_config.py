@@ -6,8 +6,8 @@ The settings live in the platform's `manifest/load-line.toml`; a machine may ove
 are under `$AGENT_PLATFORM_ROOT`. The values are ratios of the core count and minutes, never a machine's numbers:
 
     [line]
-    tab_ratio = 0.75       # the line in of `stop` (the tabs' own CPU in cores) and of `narrow` (the machine's CPU)
-    tab_exit_ratio = 0.6   # the line out of both: back under when that CPU < cores x tab_exit_ratio
+    tab_ratio = 0.75       # the line in of `narrow`: the machine's CPU in cores >= cores x tab_ratio
+    tab_exit_ratio = 0.6   # its line out: back under when that CPU < cores x tab_exit_ratio
     pressure_stop = 4      # the memory pressure level (1 normal, 2 warning, 4 critical) that stops new heavy runs
     [bundles]
     cpu_percent = 50       # the CPU% sum from which a bundle is listed

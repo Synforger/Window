@@ -3,7 +3,7 @@ put to sleep (`sleep/sleeper.py`), so that work a child started does not run on 
 
 The machine is measured `SETTLE_SEC` after the close or the sleep, when what the tab's terminal ended has gone. The
 bundles listed are those of `top` (`machine_now.read_machine_with_bundles`) that the child owns; with none, nothing is
-sent. The message goes to the parent; while the machine is above its line a sleeping parent is not woken, and the
+sent. The message goes to the parent; while the machine stops heavy runs a sleeping parent is not woken, and the
 platform's tab (the tab of the settings' `platform_tier`) hears instead, as it does when the parent is gone
 (`notice_routing.left_bundles_recipient`). A parent that sleeps with no account clear to run on is told when one is: the
 notice is kept for it (`account_hold/hold_mail.py`), since the bundles it names are as true then. The bundles and the child's title are told as `tabs list` shows the child to
@@ -17,7 +17,7 @@ import time
 
 from backend.machine_load.bundle_mask import is_hidden_tab_entry
 from backend.machine_load.line_config import LineConfig, read_line_config
-from backend.machine_load.line_judge import is_above
+from backend.machine_load.line_judge import stops_heavy_runs
 from backend.machine_load.line_state import read_line_state
 from backend.machine_load.load_notice import left_bundles_notice
 from backend.machine_load.machine_now import read_machine_with_bundles
@@ -58,8 +58,8 @@ async def tell_left_bundles(child_id: str, parent_id: str, title: str, event: st
             if not entry["outside"] and entry["tab"] == child_id]
     if not left:
         return None
-    is_above_now = is_above(read_line_state(config, now=time.time()))
-    recipient = await asyncio.to_thread(_recipient_of, parent_id, is_above_now, config)
+    is_stopped = stops_heavy_runs(read_line_state(config, now=time.time()))
+    recipient = await asyncio.to_thread(_recipient_of, parent_id, is_stopped, config)
     if recipient is None:
         logger.warning("child bundles: nobody to tell about %d bundles of child=%s", len(left), child_id)
         return None
@@ -75,6 +75,6 @@ async def tell_left_bundles(child_id: str, parent_id: str, title: str, event: st
     return recipient.tab if is_sent else None
 
 
-def _recipient_of(parent_id: str, is_above_now: bool, config: LineConfig) -> Recipient | None:
+def _recipient_of(parent_id: str, is_stopped: bool, config: LineConfig) -> Recipient | None:
     """Who hears of the left bundles. Blocking."""
-    return left_bundles_recipient(presence(parent_id), platform_tab(config), is_above=is_above_now)
+    return left_bundles_recipient(presence(parent_id), platform_tab(config), is_stopped=is_stopped)

@@ -103,7 +103,7 @@ test.describe('golden: wait-load across a stop of the backend', () => {
 
     // The backend is down: the command reads the state file and the record itself.
     await backend.stop()
-    expect(loadWait()).toContain('線の下に戻ったら起こします')
+    expect(loadWait()).toContain('重い実行を流せるようになったら起こします')
     expect(loadWait()).toContain('既に頼んであります')
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toMatchObject({ tab: TAB, command: SENTENCE, kind: 'wait', session_id: null })

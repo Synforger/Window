@@ -21,7 +21,7 @@ def test_a_stopped_call_alone_is_worded_as_before():
 
 def test_an_ask_alone_says_that_it_was_asked_for():
     text = wake_notice((_asked("run the e2e suite"),))
-    assert "you asked to be woken when it was" in text and "  - run the e2e suite" in text
+    assert "you asked to be woken when it did" in text and "  - run the e2e suite" in text
     assert "a hook stopped" not in text
 
 

@@ -1,13 +1,14 @@
 """Measures the machine and its heavy bundles once, for `tabs capacity` and the load watch: the `machine_load` part of
 `tabs capacity --json` with `at`, the shape of the load watch's state file without `state` (the watch decides the
 state; see `line_state.py`). Runs `ps` three times and `lsof` once (for the bundles listed in `top` and the tabs'
-claudes only), and reads the saved tab list; asks the backend nothing.
+claudes only), and reads the machine's CPU counters and the saved tab list; asks the backend nothing.
 """
 from __future__ import annotations
 
 from datetime import datetime
 
 from backend.machine_load.bundles import Bundle, bundles_of, cwd_pids, shown, totals, with_cwd_owners
+from backend.machine_load.cpu_meter import CpuMeter
 from backend.machine_load.line_config import LineConfig
 from backend.machine_load.machine_sample import read_cwds, read_sample
 from backend.machine_load.machine_view import machine_view
@@ -19,10 +20,11 @@ def read_machine(config: LineConfig) -> dict:
     return read_machine_with_bundles(config)[0]
 
 
-def read_machine_with_bundles(config: LineConfig) -> tuple[dict, tuple[Bundle, ...]]:
+def read_machine_with_bundles(config: LineConfig, meter: CpuMeter | None = None) -> tuple[dict, tuple[Bundle, ...]]:
     """The machine now, with the bundles its `top` lists in the same order (for the load watch, which keeps track of
-    a bundle by its process group and first process). Raises `machine_sample.SampleError`."""
-    sample = read_sample()
+    a bundle by its process group and first process). `meter` as for `read_sample`. Raises
+    `machine_sample.SampleError`."""
+    sample = read_sample(meter)
     bundles = bundles_of(sample)
     asked = shown(bundles, config, sample.pressure)
     bundles = with_cwd_owners(bundles, asked, read_cwds(cwd_pids(asked, sample)), sample)
