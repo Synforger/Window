@@ -3,6 +3,7 @@ else the head tab of the tier that holds it here. Nothing is carried to the keep
 from __future__ import annotations
 
 from backend._common.state import SessionDef
+from backend.tests.deck.builders import asked_form
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, deck_env, make_tree  # noqa: F401
 from backend.tests.deck.relay.two_machines import machines  # noqa: F401
 
@@ -10,13 +11,14 @@ TEXTS = {"reason": "the map is missing", "summary": "puts the map screen under t
 
 
 def _question(env, counterpart: str) -> int:
-    """A question of the operator's in the book the other machine keeps, under a task held by the Deck tier, with `counterpart` as its tab."""
-    ids = make_tree(env)
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01", "recommendation": "a", "candidates": ["a", "b"],
-              "done_condition": "decided", "counterpart_tab": counterpart}
-    made = env.screen.post("/deck/operator/items", json={"book": "personal", "fields": fields})
-    assert made.status_code == 200, made.text
-    return made.json()["item"]["id"]
+    """A question of the operator's in the book the other machine keeps, on a task held by the Deck tier, with `counterpart` as its tab."""
+    task = make_tree(env)["task"]
+    asked = env.client.post(f"/deck/items/personal/{task}/ask", json={
+        "tab": "ses_deck", "question": "Which one?", "recommendation": "a", "candidates": ["a", "b"], "due": "2099-12-01", **asked_form(["a", "b"])})
+    assert asked.status_code == 200, asked.text
+    moved = env.screen.patch(f"/deck/operator/items/personal/{task}", json={"changes": {"counterpart_tab": counterpart}})
+    assert moved.status_code == 200, moved.text
+    return task
 
 
 def _counterpart_at_home(env, row: int) -> str | None:

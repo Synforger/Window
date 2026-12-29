@@ -22,7 +22,7 @@ DOOR_ITEMS = peer_books.PEER_ITEMS_PATH
 
 def _ask(env, book: str, tab: str, parent: int, title: str) -> int:
     return ask_decision(env, {"title": title, "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], "done_condition": "decided",
-                              "conclusion": "one sentence"}, tab=tab, book=book, under=parent).json()["item"]["id"]
+                              "conclusion": "one sentence"}, tab=tab, book=book).json()["item"]["id"]
 
 
 def _company_task(env) -> int:

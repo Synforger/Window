@@ -55,13 +55,9 @@ def test_a_task_takes_no_theme_line_and_its_theme_is_its_parent(database: DeckDa
     ids = build_tree(database)
     other = theme(database, "other")
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["task"], THEME, other)) == ["theme_link_not_for_task"]
-    request = item_service.create_item(database, ALPHA, Item(level=Level.SUBTASK, parent_id=ids["task"], title="request", assignee="alpha",
-                                                           done_condition="one line", start_planned="2026-12-01", due="2026-12-10")).id or 0
-    assert codes(lambda: link_service.add_link(database, ALPHA, request, THEME, other)) == ["theme_link_not_for_task"]
     upkeep = item_service.create_item(database, ALPHA, task(parent_id=ids["goal"], title="upkeep")).id or 0
     rows = {row.id: row for row in read_service.list_items(database)}
     assert theme_ids_of(rows[upkeep], rows, []) == [ids["goal"]] and theme_ids_of(rows[ids["task"]], rows, []) == []
-    assert theme_ids_of(rows[request], rows, []) == []
 
 
 def test_a_theme_line_goes_to_a_theme_only_and_not_twice_to_the_parent(database: DeckDatabase) -> None:

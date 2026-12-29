@@ -85,10 +85,10 @@ def make_rows(file: Path) -> dict[str, int]:
                                "normal": tier_id("normal"), "person": "Taro", "operator": OPERATOR}.items():
             ids[name] = item_service.create_item(database, tab(tier_id(OLD_SUB)), task(
                 parent_id=owned, assignee=assignee, title=f"{name} in projects/org-a", **ESTIMATES)).id
-        ids["subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), step(
-            parent_id=ids["moved"], assignee=tier_id(OLD_SUB), title="sub")).id
-        ids["operator_subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_task(
-            parent_id=ids["moved"], title="ask")).id
+        ids["step"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), step(
+            parent_id=owned, assignee=tier_id(OLD_SUB), title="sub")).id
+        ids["operator_task"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_task(
+            parent_id=owned, title="ask")).id
         ids["standing"] = standing(database, OLD_TOP).project_id
         standing(database, OLD_TOP, "other")
     notices = [("assigned", tier_id(OLD_SUB), ids["moved"], None), ("assigned", tier_id(OLD_SUB), ids["moved"], "2026-12-01T00:00:00Z"),
@@ -108,11 +108,11 @@ def test_the_rows_of_the_agent_in_old_tiers_move_and_every_other_row_and_every_w
     assert sample.run("--stopped") == 0
     after = rows_of(book)
     moved = {"owned": ("owner", NEW_SUB), "moved": ("assignee", NEW_TOP), "below": ("assignee", NEW_SUB + "/tiers/walled"),
-             "subtask": ("assignee", NEW_SUB)}
+             "step": ("assignee", NEW_SUB)}
     for name, (column, tier) in moved.items():
         assert after[ids[name]][column] == tier_id(tier)
         assert {**after[ids[name]], column: None} == {**before[ids[name]], column: None}
-    for name in ("other_agent", "normal", "person", "operator", "operator_subtask"):
+    for name in ("other_agent", "normal", "person", "operator", "operator_task"):
         assert after[ids[name]] == before[ids[name]]
     assert after[ids["standing"]] == {**before[ids["standing"]], "owner": tier_id(NEW_TOP)}
     assert not [row for row in after.values() if any(str(row[c]).startswith(f"main:{OLD_TOP.split('/')[0]}/")
@@ -227,8 +227,8 @@ def test_a_pair_the_new_tier_made_first_takes_the_children_of_the_old_pair_and_t
         kept = item_service.create_item(database, owner, task(parent_id=new.project_id, assignee=tier_id(RENAMED_SUB), title="new 1")).id
         first = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 1")).id
         second = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 2")).id
-        item_service.create_item(database, owner, operator_task(parent_id=old.waiting_task_id, title="ask old"))
-        item_service.create_item(database, owner, operator_task(parent_id=new.waiting_task_id, title="ask new"))
+        item_service.create_item(database, owner, operator_task(parent_id=old.project_id, title="ask old"))
+        item_service.create_item(database, owner, operator_task(parent_id=new.project_id, title="ask new"))
         link_service.add_link(database, owner, second, LinkKind.DEPENDS, first)
         link_service.add_link(database, owner, first, LinkKind.DEPENDS, old.waiting_task_id)
         label_service.add_to_list(database, owner, "kept", "rows that stay")
@@ -244,8 +244,7 @@ def test_a_pair_the_new_tier_made_first_takes_the_children_of_the_old_pair_and_t
     assert sample.run("--deck-only", "--stopped") == 0
     rows = rows_of(book)
     assert old.project_id not in rows and old.waiting_task_id not in rows
-    assert children_of(book, new.project_id) == ["判断待ち", "new 1", "old 1", "old 2"]
-    assert children_of(book, new.waiting_task_id) == ["ask new", "ask old"]
+    assert children_of(book, new.project_id) == ["判断待ち", "new 1", "ask new", "old 1", "old 2", "ask old"]
     assert [row["permanent_key"] for row in rows.values() if (row["permanent_key"] or "").startswith("project:daily:")] == [
         f"project:daily:{standing_name(tier_id(RENAMED_SUB))}"]
     assert [(row[2], row[3]) for row in table_of(book, "links")] == [(second, first), (first, new.waiting_task_id)]

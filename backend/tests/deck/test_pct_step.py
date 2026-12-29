@@ -39,7 +39,7 @@ def file_before_the_step(tmp_path, rows: list[dict]) -> str:
     DeckDatabase.open(path, migrations_to_take=MIGRATIONS[:BEFORE_STEP]).close()
     connection = sqlite3.connect(path)
     for row in rows:
-        values = {"level": "task", "no_depends": True, "title": "row", "state": "todo", "created_at": NOW, "updated_at": NOW, **row}
+        values = {"level": "task", "title": "row", "state": "todo", "created_at": NOW, "updated_at": NOW, **row}
         connection.execute(f"INSERT INTO items ({', '.join(values)}) VALUES ({', '.join('?' for _ in values)})", list(values.values()))
     connection.commit()
     connection.close()

@@ -106,7 +106,7 @@ def test_a_question_stood_as_box3_is_answered_only_by_a_human(deck_env):
     refused = deck_env.client.post(f"/deck/items/personal/{row}/answer", json={"tab": "ses_deck", "answer": "no"})
     assert _error(refused)[1] == "deck_refused" and "human_answer_required" in _codes(refused)
     answered = deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": row, "recommend": True})
-    assert answered.status_code == 200 and answered.json()["item"]["state"] == "done"
+    assert answered.status_code == 200 and answered.json()["item"]["state"] == "doing"
 
 
 def test_a_due_day_the_operator_writes_follows_the_operator_and_one_a_tab_writes_is_an_estimate(deck_env):

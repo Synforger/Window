@@ -38,20 +38,21 @@ def decide_cancel(database: DeckDatabase, item_id: int, name: str) -> proposal_s
     return proposal_service.decide(database, HUMAN, bundle.id)
 
 
-def test_the_operator_decides_a_proposal_to_cancel_a_standing_task_once_nothing_is_open_below_it(database: DeckDatabase) -> None:
+def test_the_operator_decides_a_proposal_to_cancel_a_standing_project_once_nothing_is_open_below_it(database: DeckDatabase) -> None:
     rows, question = made_standing(database)
-    item_service.move_state(database, HUMAN, question, State.CANCELLED, reason="asked again under a real task")
-    assert decide_cancel(database, rows.waiting_task_id, "tidy").settled == 1
-    assert read_service.get_item(database, rows.waiting_task_id).state is State.CANCELLED
+    for row in (question, rows.waiting_task_id):
+        item_service.move_state(database, HUMAN, row, State.CANCELLED, reason="asked again under a real task")
+    assert decide_cancel(database, rows.project_id, "tidy").settled == 1
+    assert read_service.get_item(database, rows.project_id).state is State.CANCELLED
 
 
-def test_a_proposal_to_cancel_a_standing_task_with_an_open_question_below_is_refused_and_writes_nothing(database: DeckDatabase) -> None:
+def test_a_proposal_to_cancel_a_standing_project_with_an_open_question_below_is_refused_and_writes_nothing(database: DeckDatabase) -> None:
     rows, question = made_standing(database)
     with pytest.raises(Refused) as refused:
-        decide_cancel(database, rows.waiting_task_id, "tidy")
+        decide_cancel(database, rows.project_id, "tidy")
     assert refused.value.codes == ["permanent_cannot_close"]
-    assert read_service.get_item(database, rows.waiting_task_id).state is State.DOING
-    assert read_service.get_item(database, question).state is State.TODO
+    assert read_service.get_item(database, rows.project_id).state is not State.CANCELLED
+    assert read_service.get_item(database, question).state is State.WAITING
 
 
 def test_a_tab_cancels_its_standing_task_by_itself_when_nothing_is_open_below_it(database: DeckDatabase) -> None:

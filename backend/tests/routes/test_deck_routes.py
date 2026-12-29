@@ -100,7 +100,7 @@ def test_a_tab_names_a_party_as_me_a_tab_or_a_person_and_the_tab_that_asks_holds
     ids = make_tree(deck_env)
     made = ask_decision(deck_env, {"title": "Ask", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], "done_condition": "decided"},
                         project=ids["project"]).json()["item"]
-    assert made["assignee"] == "operator" and made["counterpart_tab"] == "ses_deck"
+    assert (made["assignee"], made["waiting_on"], made["counterpart_tab"]) == (DECK_TIER_ID, "operator", "ses_deck")
     handed = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Hand", "assignee": "client", "done_condition": "one line"}}).json()["item"]
     assert handed["assignee"] == CLIENT_TIER_ID
@@ -379,17 +379,19 @@ def test_what_a_tab_writes_is_judged_for_the_place_of_the_book_and_a_refused_tex
 
 
 def test_the_done_condition_the_client_writes_for_a_question_is_not_judged_but_the_tabs_words_are(deck_env):
-    make_tree(deck_env)
+    ids = make_tree(deck_env)
     deck_env.guard.answer(write={"refuse_containing": ASK_DONE_CONDITION, "reason": "a copy of a boundary's file"})
-    asked = ask_decision(deck_env, {
-        "title": "Spend?", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"],
-        "done_condition": ASK_DONE_CONDITION})
-    assert asked.status_code == 200 and asked.json()["item"]["done_condition"] == ASK_DONE_CONDITION
-    assert deck_env.guard.calls("write")[-1]["text"] == "Spend?\n\noperator\n\nses_deck"
-    refused = ask_decision(deck_env, {
-        "title": "Spend?", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"],
-        "done_condition": f"{ASK_DONE_CONDITION}, and the tab's own words"})
-    assert _error(refused) == (403, "deck_refused")
+
+    def make(done_condition: str):
+        return deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+            "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Spend?", "assignee": "me", "done_condition": done_condition,
+            "start_planned": "2099-12-01", "due": "2099-12-19"}})
+
+    made = make(ASK_DONE_CONDITION)
+    assert made.status_code == 200 and made.json()["item"]["done_condition"] == ASK_DONE_CONDITION
+    judged = deck_env.guard.calls("write")[-1]["text"]
+    assert "Spend?" in judged and ASK_DONE_CONDITION not in judged
+    assert _error(make(f"{ASK_DONE_CONDITION}, and the tab's own words")) == (403, "deck_refused")
 
 
 def test_a_write_to_another_book_is_judged_for_that_books_place_and_a_check_that_cannot_run_is_a_503(deck_env):
@@ -443,11 +445,14 @@ def _row_as_kept(deck_env, row: int) -> tuple:
 
 @pytest.mark.parametrize("door", ["answer", "state", "fields", "outside_list"])
 def test_no_door_lets_the_last_thing_the_operator_typed_close_or_answer_a_row_that_needs_a_human(deck_env, monkeypatch, door):
-    ids = make_tree(deck_env)
-    made = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Pay", "assignee": "operator", "due": "2099-12-01", "needs_human": True,
-            "recommendation": "no", "candidates": ["yes", "no"], "done_condition": "decided", "state": "todo"}
-    row = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "source": "list:1", "fields": made}).json()["item"]["id"]
-    deck_env.client.post(f"/deck/items/personal/{row}/actual", json={"tab": "ses_deck", "head_pct": 0.1, "children_pct": 0, "hours": 0.1})
+    """The answer door is tried on a question only a human answers, the others on a task of the operator's only a human closes."""
+    if door == "answer":
+        row = _box3_row(deck_env)
+    else:
+        ids = make_tree(deck_env)
+        made = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Pay", "assignee": "operator", "due": "2099-12-01", "needs_human": True,
+                "done_condition": "decided", "state": "todo"}
+        row = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "source": "list:1", "fields": made}).json()["item"]["id"]
     monkeypatch.setattr("backend.routes.deck.operator_words_of", lambda tab: "tidy the notes")
     monkeypatch.setattr("backend.routes.deck.operator_quote_is_said", lambda tab, quote: quote == "pay half now")
 
@@ -470,7 +475,7 @@ def test_no_door_lets_the_last_thing_the_operator_typed_close_or_answer_a_row_th
     assert _row_as_kept(deck_env, row) == before
     assert write(operator_quote="pay half now").status_code == 200
     state, answer = _row_as_kept(deck_env, row)[:2]
-    assert (state, answer) == {"answer": ("done", "half"), "state": ("done", None), "fields": ("todo", "half"), "outside_list": ("done", None)}[door]
+    assert (state, answer) == {"answer": ("doing", "half"), "state": ("done", None), "fields": ("todo", "half"), "outside_list": ("done", None)}[door]
 
 
 def test_a_tab_answers_a_row_that_needs_a_human_with_the_words_the_operator_said_in_its_conversation(deck_env, monkeypatch):
@@ -479,7 +484,9 @@ def test_a_tab_answers_a_row_that_needs_a_human_with_the_words_the_operator_said
     answered = deck_env.client.post(f"/deck/items/personal/{row}/answer", json={"tab": "ses_deck", "answer": "half", "operator_quote": "pay half now"})
     assert answered.status_code == 200
     item = answered.json()["item"]
-    assert (item["state"], item["answer"], item["done_evidence"]) == ("done", "half", "operator said: pay half now")
+    assert (item["state"], item["answer"], item["done_evidence"]) == ("doing", "half", None)
+    events = deck_env.client.get(f"/deck/items/personal/{row}/record", params={"tab": "ses_deck"}).json()["events"]
+    assert [event["payload"]["operator_said"] for event in events if event["kind"] == "answered"] == ["pay half now"]
     assert "pay half now" in deck_env.guard.calls("write")[-1]["text"]
 
 
@@ -505,7 +512,7 @@ def test_the_operators_words_the_guard_refuses_leave_the_row_as_it_was_with_no_a
     assert refused.json()["detail"]["params"]["reason"] == "names a boundary" and refused.json()["detail"]["params"]["hits"] == ["SECRET"]
     assert "SECRET" in deck_env.guard.calls("write")[-1]["text"]
     item = deck_env.client.get(f"/deck/items/personal/{row}", params={"tab": "ses_deck"}).json()["item"]
-    assert (item["state"], item["answer"], item["done_evidence"]) == ("todo", None, None)
+    assert (item["state"], item["answer"], item["done_evidence"]) == ("waiting", None, None)
     assert [entry["item"]["id"] for entry in deck_env.screen.get("/deck/operator/your-turn").json()["open"]] == [row]
     assert deck_env.screen.get("/deck/operator/your-turn").json()["answered"] == []
 
@@ -796,7 +803,7 @@ def test_a_row_whose_dependency_is_open_is_not_taken_up_by_the_tab_and_is_a_conf
     ids = make_tree(deck_env)
     first = ids["task"]
     waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-19", **ESTIMATES}}).json()["item"]["id"]
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-19", **ESTIMATES}}).json()["item"]["id"]
     deck_env.client.post("/deck/links", json={"tab": "ses_client", "book": "personal", "item_id": waiting, "kind": "depends", "other_id": first})
     started = deck_env.client.post(f"/deck/items/personal/{waiting}/start", json={"tab": "ses_client", "session_id": "s1"})
     assert _error(started) == (409, "deck_refused") and _codes(started) == [f"dependency_open:{first}"]

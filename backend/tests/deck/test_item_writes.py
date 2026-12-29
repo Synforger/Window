@@ -237,7 +237,7 @@ def test_the_level_and_the_parent_of_a_row_that_is_there_cannot_change_by_the_ke
     assert codes(lambda: item_service.upsert_by_source(
         database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "project"})) == ["field_not_editable:level"]
     assert codes(lambda: item_service.upsert_by_source(
-        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "task", "no_depends": True})) == ["level_removed:subtask"]
+        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "subtask"})) == ["level_removed:subtask"]
 
 
 def test_a_source_key_needs_both_parts_and_may_not_be_among_the_fields(database: DeckDatabase) -> None:

@@ -14,14 +14,20 @@ from backend.deck.vocabulary import Mark
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, deck_env, holding_project, made_before_the_rule, make_tree, wait_for  # noqa: F401
 
 
-def test_check_writes_the_check_of_a_request_on_add_and_set_and_stays_a_switch_of_proposals() -> None:
-    added = plan_of("add", ["subtask", "Stop the VM", "--assignee", "operator", "--check", "vm_stopped Windows11"], "ses_a", "conv-1")
+def test_check_writes_the_check_of_a_task_of_the_operator_on_add_and_set_and_stays_a_switch_of_proposals() -> None:
+    added = plan_of("add", ["task", "Stop the VM", "--assignee", "operator", "--check", "vm_stopped Windows11"], "ses_a", "conv-1")
     assert added.body["fields"]["done_check"] == "vm_stopped Windows11" and "check" not in added.body["fields"]
     changed = plan_of("set", ["5", "--check", "port_closed 8443"], "ses_a", "conv-1")
     assert (changed.method, changed.body["changes"]) == ("PATCH", {"done_check": "port_closed 8443"})
     assert plan_of("proposals", ["--check"], "ses_a", None).path.endswith("&check=1")
     with pytest.raises(BadWords):
         plan_of("set", ["5", "--done-check", "port_closed 8443"], "ses_a", "conv-1")
+
+
+def test_the_words_of_the_request_and_the_review_are_refused_naming_the_new_form() -> None:
+    for words in (("add", ["subtask", "T"]), ("submit", ["5"]), ("pass", ["5"]), ("fix", ["5"]), ("add", ["task", "T", "--reviewer", "operator"])):
+        with pytest.raises(BadWords, match="--needed-by"):
+            plan_of(words[0], words[1], "ses_a", "conv-1")
 
 
 def test_every_mark_of_deck_has_its_words() -> None:
@@ -36,11 +42,11 @@ def test_the_words_make_the_call_the_doors_expect() -> None:
     assert plan("mine", "--book", "a,b") == ("GET", "/deck/mine?tab=ses_a&book=a%2Cb", None)
     assert plan("show", "7", "--book", "company") == ("GET", "/deck/items/company/7?tab=ses_a", None)
     assert plan("add", "task", "Title", "--parent", "3", "--assignee", "me", "--candidates", "a,b", "--needs-human", "--due", "2026-12-20") == (
-        "POST", "/deck/items", {"tab": "ses_a", "fields": {"level": "task", "no_depends": True, "title": "Title", "parent_id": 3, "assignee": "me",
+        "POST", "/deck/items", {"tab": "ses_a", "fields": {"level": "task", "title": "Title", "parent_id": 3, "assignee": "me",
                                                           "candidates": ["a", "b"], "needs_human": True, "due": "2026-12-20"}})
     assert plan("add", "task", "T", "--source", "list:12:3", "--at", "2026-11-01T00:00:00+09:00", "--book", "personal")[2] == {
         "tab": "ses_a", "source": "list:12:3", "at": "2026-11-01T00:00:00+09:00", "book": "personal",
-        "fields": {"level": "task", "no_depends": True, "title": "T"}}
+        "fields": {"level": "task", "title": "T"}}
     assert plan("done", "5", "--evidence", "a commit https://example.test/proof")[1:] == ("/deck/items/{book}/5/state", {"tab": "ses_a", "to": "done", "evidence": "a commit https://example.test/proof"})
     assert plan("cancel", "5", "--reason", "gone")[2] == {"tab": "ses_a", "to": "cancelled", "reason": "gone"}
     assert plan("start", "5")[2] == {"tab": "ses_a", "session_id": "conv-1"}
@@ -108,7 +114,7 @@ def test_the_words_of_a_proposal_make_the_calls_of_the_proposal_doors() -> None:
     assert plan("add", "task", "Map", "--parent", "3", "--proposal", "map", "--reason", "needs one", "--summary", "adds a map", "--context", "asked for a map", "--since-last", "last", "--now", "now", "--if-passed", "then",
                 "--book", "personal") == (
         "POST", "/deck/proposals/personal/rows", {"tab": "ses_a", "proposal": "map", "reason": "needs one", "summary": "adds a map", "context": "asked for a map", "since_last": "last", "now_state": "now", "if_passed": "then",
-                                                  "fields": {"level": "task", "no_depends": True, "title": "Map", "parent_id": 3}})
+                                                  "fields": {"level": "task", "title": "Map", "parent_id": 3}})
     assert plan("add", "project", "P", "--proposal", "p")[1:] == ("/deck/proposals/{book}/rows", {"tab": "ses_a", "proposal": "p", "fields": {"level": "project", "title": "P"}})
     assert plan("set", "5", "--title", "New", "--done-condition", "done", "--proposal", "names", "--reason", "clearer",
                 "--summary", "renames it", "--context", "the name was unclear", "--since-last", "last", "--now", "now", "--if-passed", "then") == (
@@ -250,7 +256,7 @@ def test_a_row_is_named_by_its_number_or_by_its_book_and_number() -> None:
     assert plan("reorder", "personal#1", "2", "personal#3") == ("/deck/items/personal/reorder", {
         "tab": "ses_a", "parent_id": 1, "ids": [2, 3]})
     assert plan("add", "task", "T", "--parent", "personal#3")[1] == {
-        "tab": "ses_a", "book": "personal", "fields": {"level": "task", "no_depends": True, "title": "T", "parent_id": 3}}
+        "tab": "ses_a", "book": "personal", "fields": {"level": "task", "title": "T", "parent_id": 3}}
     assert plan("todo", "personal#3", "--due", "2026-12-22")[1] == {
         "tab": "ses_a", "to": "todo", "due": "2026-12-22"}
     assert plan("set", "personal#3", "--title", "x", "--operator-said")[1] == {
@@ -388,7 +394,7 @@ def test_a_tab_outside_the_client_is_told_where_to_run_it(monkeypatch, capsys) -
 
 def test_add_keeps_the_first_words_of_a_request_and_no_other_word_can_write_them(tmp_path) -> None:
     said = plan_of("add", ["task", "T", "--request", "Make it by Friday"], "t", None).body["fields"]
-    assert said == {"level": "task", "no_depends": True, "title": "T", "request_text": "Make it by Friday"}
+    assert said == {"level": "task", "title": "T", "request_text": "Make it by Friday"}
     (tmp_path / "said.txt").write_text("many words\nof a request\n")
     assert plan_of("add", ["task", "T", "--request", f"@{tmp_path / 'said.txt'}"], "t", None).body["fields"]["request_text"] == (
         "many words\nof a request")
@@ -418,7 +424,7 @@ def test_ask_names_the_row_it_is_a_decision_of_and_is_refused_without_one_with_o
 
 
 def test_a_row_of_mine_says_how_it_is_held_and_a_row_in_full_shows_its_request() -> None:
-    row = {"book": "personal", "id": 3, "level": "task", "no_depends": True, "state": "todo", "title": "T", "assignee": "a:b", "marks": []}
+    row = {"book": "personal", "id": 3, "level": "task", "state": "todo", "title": "T", "assignee": "a:b", "marks": []}
     assert row_line(row) == "personal#3  タスク  未着手  a:b  T"
     assert row_line({**row, "held_by": ["assignee"]}).endswith("T  [担当]")
     assert row_line({**row, "held_by": ["owner"]}).endswith("T  [持ち主]")
@@ -620,7 +626,7 @@ def test_a_write_that_asked_the_operator_says_nothing_of_a_fork() -> None:
 
 def test_a_log_on_a_row_with_no_folder_names_the_row_and_not_an_empty_path() -> None:
     from backend.cli.deck_text import wrote_text  # noqa: PLC0415
-    row = {"book": "personal", "id": 408, "level": "task", "no_depends": True, "state": "doing", "assignee": "me", "title": "Rebuild"}
+    row = {"book": "personal", "id": 408, "level": "task", "state": "doing", "assignee": "me", "title": "Rebuild"}
     line = wrote_text({"ok": True, "work_path": None, "item": row}, "経緯に 1 件足しました")
     assert "None" not in line
     assert line.startswith("経緯に 1 件足しました: personal#408")
@@ -788,7 +794,7 @@ def test_a_tab_puts_a_row_in_progress_back_to_provisional_and_mine_marks_it_whil
 def test_origin_and_for_whom_are_options_of_a_row_and_show_says_why_with_the_rows_above_marked() -> None:
     made = plan_of("add", ["project", "P", "--origin", "https://meet.example/notes/1", "--for-whom", "the lead"], "ses_a", "conv-1")
     assert made.body["fields"] == {"level": "project", "title": "P", "origin": "https://meet.example/notes/1", "for_whom": "the lead"}
-    body = {"item": {"id": 5, "book": "personal", "level": "task", "no_depends": True, "title": "T", "state": "todo", "assignee": "me", "purpose": None, "origin": None, "for_whom": None,
+    body = {"item": {"id": 5, "book": "personal", "level": "task", "title": "T", "state": "todo", "assignee": "me", "purpose": None, "origin": None, "for_whom": None,
                      "why": {"origin": "https://meet.example/notes/1", "purpose": "so the team can look it up", "for_whom": None, "from_above": ["origin", "purpose"],
                              "for_whom_is_operator": True}}, "path": [], "links": [], "totals": {}}
     lines = one_text(body).splitlines()

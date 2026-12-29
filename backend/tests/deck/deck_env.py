@@ -177,7 +177,7 @@ def ask_decision(env, fields: dict, *, tab: str = "ses_deck", book: str = "perso
     `conclusion` and `done_condition`. → the refusal of the door, else the task as the door reads it."""
     made = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
         "level": "task", "no_depends": True, "parent_id": project or holding_project(env, tab, book), "title": fields["title"], "assignee": "me",
-        "done_condition": fields.get("done_condition", "decided"), "start_planned": "2099-01-01", "due": "2099-12-19"}})
+        "done_condition": fields.get("done_condition", "decided"), "start_planned": "2099-12-01", "due": "2099-12-19"}})
     if made.status_code != 200:
         return made
     row = made.json()["item"]["id"]

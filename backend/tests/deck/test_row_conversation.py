@@ -15,7 +15,7 @@ from backend._common.state import SessionDef
 from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_holder
 from backend.terminal import tab_waking
 from backend.tests.deck.builders import asked_form
-from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_do, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import PLACE_TIER, agent_tree, put_tab_in_tier, record_placing, stand_book_in
 from backend.routes import agent_messages
 
@@ -38,17 +38,15 @@ def woken(monkeypatch) -> list[str]:
 
 
 def _question(deck_env, *, tier_id: str = DECK_TIER_ID, counterpart: str | None = "ses_gone") -> int:
-    """A question of the operator's under a task held by `tier_id`, with `counterpart` as its tab."""
-    ids = make_tree(deck_env)
-    changed = deck_env.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"assignee": tier_id}})
-    assert changed.status_code == 200, changed.text
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01",
-              "recommendation": "a", "candidates": ["a", "b"], "done_condition": "decided"}
-    if counterpart is not None:
-        fields["counterpart_tab"] = counterpart
-    made = deck_env.screen.post("/deck/operator/items", json={"book": "personal", "fields": fields})
-    assert made.status_code == 200, made.text
-    return made.json()["item"]["id"]
+    """A question of the operator's on a task held by `tier_id`, with `counterpart` as its tab."""
+    task = make_tree(deck_env)["task"]
+    asked = deck_env.client.post(f"/deck/items/personal/{task}/ask", json={
+        "tab": "ses_deck", "question": "Which one?", "recommendation": "a", "candidates": ["a", "b"], "due": "2099-12-01",
+        **asked_form(["a", "b"])})
+    assert asked.status_code == 200, asked.text
+    moved = deck_env.screen.patch(f"/deck/operator/items/personal/{task}", json={"changes": {"assignee": tier_id, "counterpart_tab": counterpart}})
+    assert moved.status_code == 200, moved.text
+    return task
 
 
 def _open(deck_env, row: int, book: str = "personal"):
@@ -248,6 +246,21 @@ def test_a_task_whose_question_is_answered_is_opened_but_not_handed_over(deck_en
     deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": task, "text": "a"})
     answer = _open(deck_env, task)
     assert answer.status_code == 200 and answer.json()["taken_over"] is False
+
+
+def test_the_conversation_of_a_task_of_the_operator_goes_to_the_tier_that_waits_for_it_and_else_to_the_one_that_made_it(deck_env, woken):
+    ids = make_tree(deck_env)
+    theirs = make_do(deck_env, ids["project"])
+    made_by = _open(deck_env, theirs)
+    assert made_by.status_code == 200 and made_by.json()["tab"] == "ses_deck" and made_by.json()["taken_over"] is False, "the tab that made it is there"
+    waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "x",
+        "start_planned": "2099-12-01", "due": "2099-12-19"}}).json()["item"]["id"]
+    drawn = deck_env.screen.post("/deck/operator/links", json={"book": "personal", "item_id": waiting, "kind": "depends", "other_id": theirs})
+    assert drawn.status_code == 200, drawn.text
+    deck_env.screen.patch(f"/deck/operator/items/personal/{theirs}", json={"changes": {"counterpart_tab": "ses_gone"}})
+    answer = _open(deck_env, theirs)
+    assert answer.status_code == 200 and answer.json()["tab"] == "ses_client" and answer.json()["taken_over"] is True
 
 
 @pytest.fixture

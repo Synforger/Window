@@ -47,7 +47,7 @@ def test_a_dry_run_counts_what_it_would_write_and_lists_the_double_candidates_an
     assert result["to_write"]["events"] == len(dump(source)["events"]) + result["rows_moved"]
     pairs = {(pair["moved"]["title"], pair["existing"]["title"]): pair["same"] for pair in result["duplicates"]}
     assert pairs[("Release notes", "Release notes")] == ["title"]
-    assert pairs[("Where do the books live?", "Something else")] == ["request_text"]
+    assert pairs[("Where the books live", "Something else")] == ["request_text"]
     assert result["tier_ids_rewritten_in_the_book"]["items.assignee"] == 2 and result["tier_ids_rewritten_in_the_book"]["labels.added_by"] == 1
     assert {change["kind"] for change in result["keys_told_apart"]} == {"permanent_key", "source"}
     assert result["still_named_by_old_number"] == {"request_text": 1}
