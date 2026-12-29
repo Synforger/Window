@@ -30,6 +30,20 @@ def test_the_words_of_the_request_and_the_review_are_refused_naming_the_new_form
             plan_of(words[0], words[1], "ses_a", "conv-1")
 
 
+def test_a_listing_refuses_a_kind_or_a_state_there_is_none_of_rather_than_answer_no_row() -> None:
+    for words in (["--level", "subtask"], ["--state", "review"]):
+        with pytest.raises(BadWords, match="--needed-by"):
+            plan_of("list", words, "ses_a", None)
+    with pytest.raises(BadWords, match="milestone・goal・project・task"):
+        plan_of("list", ["--level", "tasks"], "ses_a", None)
+    for word in ("list", "milestone"):
+        with pytest.raises(BadWords, match="open・all・provisional・todo"):
+            plan_of(word, ["--state", "closed"], "ses_a", None)
+    for level in ("goal", "project", "milestone", "task"):
+        path = plan_of("list", ["--level", level, "--state", "all"], "ses_a", None).path
+        assert f"level={level}" in path and "state=all" in path
+
+
 def test_every_mark_of_deck_has_its_words() -> None:
     assert set(MARK_WORDS) == {mark.value for mark in Mark}
 

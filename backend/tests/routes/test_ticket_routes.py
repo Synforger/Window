@@ -25,11 +25,11 @@ def _error(response) -> tuple[int, str]:
 
 #: Every door that wrote: its path, a form or a body it used to take, and the Deck command its sentence names
 WRITING_DOORS = [
-    ("/tickets", {"from": "ses_a", "title": "Title", "text": "Request"}, "tabs deck add"),
-    ("/tickets", {"from": "nobody"}, "tabs deck add"),
+    ("/tickets", {"from": "ses_a", "title": "Title", "text": "Request"}, "tabs deck add task"),
+    ("/tickets", {"from": "nobody"}, "tabs deck add task"),
     ("/tickets/home-261119-01/entries", {"from": "ses_a", "text": "x", "waiting": "true", "due": "2026-12-01"}, "tabs deck set"),
     ("/tickets/home-261119-01/entries", {"from": "nobody", "text": " ", "due": "2026-13-01"}, "tabs deck set"),
-    ("/tickets/home-261119-01/pass", {"from": "ses_a", "to": "ses_b"}, "tabs deck add"),
+    ("/tickets/home-261119-01/pass", {"from": "ses_a", "to": "ses_b"}, "tabs deck add task"),
     ("/tickets/home-261119-01/pass", {"from": "ses_a"}, "tabs send"),
     ("/tickets/home-261119-01/asks", {"from": "ses_a", "kind": "decide", "text": "A or B?", "due": "2099-12-31"}, "tabs deck ask"),
     ("/tickets/home-261119-01/asks", {"from": "ses_a", "kind": "later"}, "tabs deck ask"),

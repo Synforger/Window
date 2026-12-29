@@ -948,4 +948,4 @@ def test_one_press_that_both_did_it_and_frees_a_row_of_the_same_tab_sends_one_me
     assert wait_for(lambda: deck_env.typed)
     assert not wait_for(lambda: len(deck_env.typed) > 1, 0.3)
     (tab, text), = deck_env.typed
-    assert tab == "ses_deck" and 'kind="did"' in text and f"これを待っていた行 {ids['task']} は続けてよい状態です" in text
+    assert tab == "ses_deck" and 'kind="did"' in text and f"これを待っていた行 {ids['task']} は、 進めていた仕事なら続けてよい状態です (まだ始めていない行なら、 始める合図ではありません)" in text

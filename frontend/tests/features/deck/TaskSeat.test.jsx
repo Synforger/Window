@@ -64,12 +64,12 @@ async function show(view = 'table', { face = true } = {}) {
 }
 
 describe('the bar', () => {
-  it('has the switch of the view (table, kanban, gantt), the "Display ▾" button and the "?" and nothing else, in one line when wide', async () => {
+  it('has the switch of the view (table, kanban, gantt, running), the "Display ▾" button, the button that picks rows to run and the "?", and nothing else, in one line when wide', async () => {
     await show('table', { face: false })
     const bar = screen.getByTestId('deck-task-bar')
     expect(bar.className).not.toContain('deck-task-bar-two')
-    expect([...bar.querySelectorAll('[data-testid^="deck-task-view-"]')].map((node) => node.getAttribute('data-testid'))).toEqual(['deck-task-view-table', 'deck-task-view-kanban', 'deck-task-view-gantt'])
-    for (const id of ['deck-task-display', 'deck-task-help']) expect(within(bar).getByTestId(id)).toBeTruthy()
+    expect([...bar.querySelectorAll('[data-testid^="deck-task-view-"]')].map((node) => node.getAttribute('data-testid'))).toEqual(['deck-task-view-table', 'deck-task-view-kanban', 'deck-task-view-gantt', 'deck-task-view-run'])
+    for (const id of ['deck-task-display', 'deck-run-start', 'deck-task-help']) expect(within(bar).getByTestId(id)).toBeTruthy()
     // the four filters, the order and the checks stand in the face of the button, not in the bar
     for (const id of [SCOPE, CLOSED_FLOW, 'deck-task-provisional']) expect(within(bar).queryByTestId(id)).toBeNull()
     expect(screen.queryByTestId(FACE)).toBeNull()

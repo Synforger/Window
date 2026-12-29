@@ -109,6 +109,12 @@ async def look_at_requests() -> int:
     return await check_door.look_in_books()
 
 
+async def look_at_runs() -> int:
+    """One look at the rows of the operator's run in every book (the mouth is loaded here, when first needed). → how many rows it told, told again or marked stuck."""
+    from backend.deck.doors import run_door  # noqa: PLC0415
+    return await run_door.look_in_books()
+
+
 async def deploy_pass(follow: Callable[[], Awaitable[int]] = after_deploy, first_look_sec: float = NOTICE_FIRST_LOOK_SEC) -> None:
     """Look once, `first_look_sec` after the start (the tabs of the backend are known by then): `follow` is what a deploy owes the tabs."""
     try:
@@ -147,12 +153,12 @@ def start_loops(book_files: BookFiles = declared_book_files, resend: ResendNotic
                 calendar_books: calendar_loop.CalendarBooks = calendar_loop.declared_calendar_books,
                 caldav_books: caldav_loop.CaldavBooks = caldav_loop.declared_caldav_books,
                 push_look: push_loop.Look = look_in_declared_books, follow: Callable[[], Awaitable[int]] = after_deploy,
-                check: check_loop.LookInBooks = look_at_requests) -> list[asyncio.Task]:
+                check: check_loop.LookInBooks = look_at_requests, runs: check_loop.LookInBooks = look_at_runs) -> list[asyncio.Task]:
     """Start Deck's timers in the running event loop. → their tasks, for the backend to cancel at stop. `book_files` lists
     the files to copy (every declared book's by default); `resend` sends the owed notices again; `calendar_books` lists the
-    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator."""
+    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator and `runs` the look at the rows of the operator's run, on the same timer."""
     return [asyncio.create_task(backup_loop(book_files)), asyncio.create_task(notice_loop(resend)),
             asyncio.create_task(calendar_loop.calendar_loop(calendar_books, open_book=_open_with_yardstick)),
             asyncio.create_task(caldav_loop.caldav_loop(caldav_books, open_book=_open_with_yardstick)),
-            asyncio.create_task(push_loop.push_loop(push_look)), asyncio.create_task(check_loop.check_loop(check)),
+            asyncio.create_task(push_loop.push_loop(push_look)), asyncio.create_task(check_loop.check_loop(check, runs=runs)),
             asyncio.create_task(deploy_pass(follow)), asyncio.create_task(talk_replies.sweep_loop())]

@@ -14,12 +14,15 @@ from backend._common.errors import raise_error
 CODE = "ticket_moved_to_deck"
 STATUS = 410
 
+#: The command a request to another tab is written with
+_ASK = "`tabs deck add task <題> --assignee <相手> --needed-by <自分のタスク> --done-condition <済の条件> --no-depends`"
+
 #: The door's word as `tabs ticket` names it -> what to use in Deck instead
 SENTENCES: dict[str, str] = {
-    "new": "票を新しく開く口は畳みました。 頼みは、 担当を付けた依頼にして `tabs deck add subtask` で書いてください",
+    "new": f"票を新しく開く口は畳みました。 頼みは、 相手が担当のタスクにして {_ASK} で書いてください",
     "add": "票へ書き足す口は畳みました。 進みと決めは、 持っている行へ `tabs deck set` で書いてください",
-    "pass": ("票を渡す口は畳みました。 渡す頼みは、 担当を付けた依頼にして `tabs deck add subtask` で書き、 知らせは `tabs send` で送ってください"),
-    "notify": "票を渡した知らせの口は畳みました。 渡す頼みは、 担当を付けた依頼にして `tabs deck add subtask` で書き、 知らせは `tabs send` で送ってください",
+    "pass": f"票を渡す口は畳みました。 渡す頼みは、 相手が担当のタスクにして {_ASK} で書き、 知らせは `tabs send` で送ってください",
+    "notify": f"票を渡した知らせの口は畳みました。 渡す頼みは、 相手が担当のタスクにして {_ASK} で書き、 知らせは `tabs send` で送ってください",
     "ask": "操作者への問いは Deck に移りました。 `tabs deck ask` で出してください",
     "withdraw": "操作者への問いを下ろす口は畳みました。 操作者が別の所で答えた問いは、 Deck の行に `tabs deck answer` で答えを書いてください",
     "answer": "操作者の答えは Deck の行に移りました。 操作者は「あなたの番」の画面で答え、 タブは `tabs deck answer` で答えを写します",

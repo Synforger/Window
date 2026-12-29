@@ -23,7 +23,7 @@ tabs deck mine [--book a,b]            the rows this tab's tier holds that are n
                                        wait for the operator and are left out: the last line says how many (`仮 N 件`); `order` does the same
 tabs deck review [--book a,b]          open rows with a mark: a date past or within 3 days, a wait with its condition, a wait quiet 5 days, "someday" quiet 14
 tabs deck show <id> | record <id> | totals <id>     one row in full / what happened to it / its estimates and actuals
-tabs deck list [--assignee me|operator|<tier>] [--level L] [--state open|all|<state>] [--parent N] [--label X]
+tabs deck list [--assignee me|operator|<tier>] [--level goal|milestone|project|task] [--state open|all|<state>] [--parent N] [--label X]
 tabs deck add <goal|project|task> <title> --parent N --assignee me --done-condition "..." [--due D] [--estimate-hours H] [--request <text|@file>] [--next-step "..."] [--label <name>[,<name>...]] ...
                                        [--depends N[,N] | --no-depends] [--needed-by N]    (a task says what it needs first: below)
                                        a theme is `goal` here: `tabs deck add goal <title> --overview "<what is in it and what it aims at>" --done-condition "<the state it aims at>"`;
@@ -256,6 +256,11 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **`<deck-notice kind="recheck" ...>`: a task you gave the operator is still open the day after its due.** Deck asks once for each due day (the mark is a line of the row's record) whether it is still needed;
   until you answer, the operator's card says "the maker is checking". Read it with `tabs deck show <id>`, then close it (`done` with the proof, or `cancel --reason`) when it is no longer needed, or move its `--due` when it is. A
   task the operator made themselves is not asked about.
+- **The operator runs rows from the screen: `<deck-notice kind="run_start" ...>`.** They ticked tasks and pressed run, and the notice names the ones of your tier that can start now. That press is their order to do these
+  rows: read each (`tabs deck show <id> --book <book>`) and take it up (`tabs deck start <id>`) without asking again; when it names two or more, hand each to a child tab and let them go at once. A row of the run that waits for another
+  comes later, as an `unblocked` or `answered` notice that also says to start; an `unblocked` that does not say so only means that work already under way may go on. The press is not a yes to money, to what cannot be undone or to what reaches people: stop there with `tabs deck ask`, as ever.
+  `kind="run_nudge"` says a row you were told to start is still untaken: start it, or write why it cannot move (`wait`, `ask`, or `log`), else the operator's screen shows it as stuck. `kind="run_stop"` says they stopped the run: bring the rows it names
+  as begun to a break, write where each stands (`tabs deck log <id> --what ... --next ...`) and stop; do not start the ones it names as not begun.
 - **A row you give to another tier tells that tier's tab** in one line (`<deck-notice kind="assigned" ...>`: read it with `tabs deck show`);
   you are not told of a row you give yourself, and the operator is not told by this.
 - **A question about what reaches people or outside, cannot be undone, money, keys or sudo (box 3) is always put with `--box3`.** The question

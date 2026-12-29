@@ -14,6 +14,7 @@ import { holderOf, holderText } from '../holderLabel.js'
 import { isEstimateDue } from '../dueKind.js'
 import { dayText, pctText } from '../listFormat.js'
 import { milestoneLeftText } from '../milestoneData.js'
+import RunWord from '../run/RunWord.jsx'
 import { openProposals } from '../seatState.js'
 import { chooseSplit } from '../splitState.js'
 import { BELOW, tierChoiceOf } from '../splitScope.js'
@@ -101,6 +102,7 @@ export function NameCell({ row, places = 1 }) {
       <KindTag row={row} />
       <span className="deck-table-title">
         <TitleLine row={row} />
+        <RunWord item={item} />
         <PlacesMark count={places} />
         {kind === 'task' && item.next_step && !isClosed(item) && <NextStep text={item.next_step} />}
         {kind === 'task' && <Blockers item={item} />}

@@ -1368,6 +1368,18 @@ export interface GetDeckItemsResponse {
       no_depends?: boolean
       /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
       run_at?: string | null
+      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+      } | null
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1523,6 +1535,18 @@ export interface GetDeckItemsBookItemResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1757,6 +1781,18 @@ export interface GetDeckMineResponse {
       no_depends?: boolean
       /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
       run_at?: string | null
+      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+      } | null
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1953,6 +1989,18 @@ export interface GetDeckOrderResponse {
       no_depends?: boolean
       /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
       run_at?: string | null
+      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+      } | null
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2119,6 +2167,18 @@ export interface GetDeckReviewResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2321,6 +2381,18 @@ export interface PostDeckItemsResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2491,6 +2563,18 @@ export interface PatchDeckItemsBookItemResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2675,6 +2759,18 @@ export interface PostDeckItemsBookItemStateResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2847,6 +2943,18 @@ export interface PostDeckItemsBookItemStartResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3011,6 +3119,18 @@ export interface PostDeckItemsBookItemActualResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3179,6 +3299,18 @@ export interface PostDeckItemsBookItemWorkResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3350,6 +3482,18 @@ export interface PostDeckItemsBookItemLogResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3529,6 +3673,18 @@ export interface PostDeckItemsBookItemAskResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3703,6 +3859,18 @@ export interface PostDeckItemsBookItemAnswerResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3872,6 +4040,18 @@ export interface PostDeckItemsBookReorderResponse {
       no_depends?: boolean
       /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
       run_at?: string | null
+      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+      } | null
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4055,6 +4235,18 @@ export interface PostDeckProposalsBookRowsResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4542,6 +4734,18 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4705,6 +4909,18 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4876,6 +5092,18 @@ export interface GetAgentMessagesDeckItemsResponse {
           no_depends?: boolean
           /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
           run_at?: string | null
+          /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          run?: {
+            at: string
+            done_event_id?: number | null
+            seen: boolean
+            stuck: boolean
+          } | null
+          /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+          accounts?: {
+            head?: string | null
+            child?: string | null
+          }
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5249,6 +5477,18 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5433,6 +5673,18 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5608,6 +5860,18 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5799,6 +6063,18 @@ export interface GetDeckOperatorYourTurnResponse {
             no_depends?: boolean
             /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
             run_at?: string | null
+            /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+            run?: {
+              at: string
+              done_event_id?: number | null
+              seen: boolean
+              stuck: boolean
+            } | null
+            /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+            accounts?: {
+              head?: string | null
+              child?: string | null
+            }
             /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
             state_at?: string | null
             /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6029,6 +6305,18 @@ export interface GetDeckOperatorChangesResponse {
         no_depends?: boolean
         /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
         run_at?: string | null
+        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        run?: {
+          at: string
+          done_event_id?: number | null
+          seen: boolean
+          stuck: boolean
+        } | null
+        /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+        accounts?: {
+          head?: string | null
+          child?: string | null
+        }
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6220,6 +6508,18 @@ export interface GetDeckOperatorItemsResponse {
           no_depends?: boolean
           /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
           run_at?: string | null
+          /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          run?: {
+            at: string
+            done_event_id?: number | null
+            seen: boolean
+            stuck: boolean
+          } | null
+          /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+          accounts?: {
+            head?: string | null
+            child?: string | null
+          }
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6393,6 +6693,18 @@ export interface GetDeckOperatorItemsResponse {
               no_depends?: boolean
               /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
               run_at?: string | null
+              /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+              run?: {
+                at: string
+                done_event_id?: number | null
+                seen: boolean
+                stuck: boolean
+              } | null
+              /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+              accounts?: {
+                head?: string | null
+                child?: string | null
+              }
               /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
               state_at?: string | null
               /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6866,6 +7178,18 @@ export interface PostDeckOperatorAnswerResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7171,6 +7495,18 @@ export interface PostDeckOperatorConfirmResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7391,6 +7727,18 @@ export interface PostDeckOperatorItemsResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7552,6 +7900,18 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7717,6 +8077,18 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     no_depends?: boolean
     /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
     run_at?: string | null
+    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    run?: {
+      at: string
+      done_event_id?: number | null
+      seen: boolean
+      stuck: boolean
+    } | null
+    /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+    accounts?: {
+      head?: string | null
+      child?: string | null
+    }
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7909,6 +8281,18 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       no_depends?: boolean
       /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
       run_at?: string | null
+      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+      } | null
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7969,6 +8353,48 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       open_url?: string
       /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
       talk_url?: string
+    })[]
+}
+
+/** POST /deck/operator/run request body */
+export interface PostDeckOperatorRunRequest {
+  /** the rows, each `{book, item}`, in the order the screen shows them (the order the notice names them in) */
+  rows: ({
+      book: string
+      item: number
+    })[]
+}
+
+/** POST /deck/operator/run response */
+export interface PostDeckOperatorRunResponse {
+  ok: boolean
+  /** the rows now in the run */
+  started: ({
+      book: string
+      item: number
+    })[]
+  /** the rows left as they were: `not_found`, `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `book_unreachable` */
+  refused: ({
+      book: string
+      item: number
+      code: string
+    })[]
+}
+
+/** POST /deck/operator/run/stop request body */
+export interface PostDeckOperatorRunStopRequest {
+  rows: ({
+      book: string
+      item: number
+    })[]
+}
+
+/** POST /deck/operator/run/stop response */
+export interface PostDeckOperatorRunStopResponse {
+  ok: boolean
+  stopped: ({
+      book: string
+      item: number
     })[]
 }
 
