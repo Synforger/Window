@@ -93,6 +93,38 @@ def test_a_conversation_on_the_other_machine_is_answered_as_its_page_and_nothing
         assert "tab" not in answer.json() and two.machines.woken == woken_there and _counterpart(two, row) == counterpart
 
 
+def _put_on_the_operator(env, row: int, way: str, tab: str = "ses_client", **more) -> None:
+    """The tab makes the row wait for the operator with no question asked: `wait` (the move) or `set` (the field)."""
+    waits = {"waiting_on": "operator", "next_check": "2099-12-01"}
+    sent = (env.client.post(f"/deck/items/personal/{row}/state", json={"tab": tab, "to": "waiting", **waits}) if way == "wait"
+            else env.client.patch(f"/deck/items/personal/{row}", json={"tab": tab, "changes": {**waits, **more}}))
+    assert sent.status_code == 200, sent.text
+
+
+@pytest.mark.parametrize("way", ["wait", "set"])
+def test_a_row_a_tab_put_on_the_operator_without_a_question_leads_back_to_that_tab_on_its_machine(two, way):
+    row = _task(two, None)
+    _put_on_the_operator(two, row, way)
+    assert _counterpart(two, row) == "company:ses_client"
+    answer = _open(two, row, "home")
+    assert answer.status_code == 200 and answer.json()["machine"] == "company", answer.text
+    assert two.machines.woken == [] and _counterpart(two, row) == "company:ses_client"
+
+
+def test_the_tab_a_write_names_and_the_tab_of_a_row_that_waits_already_are_left(two):
+    row = _task(two, None)
+    _put_on_the_operator(two, row, "set", counterpart_tab="home:ses_far")
+    named = _counterpart(two, row)
+    _put_on_the_operator(two, row, "wait")
+    assert named is not None and "ses_far" in named and _counterpart(two, row) == named
+
+
+def test_the_operators_own_write_names_no_tab(two):
+    row = _task(two, None)
+    moved = two.screen.patch(f"/deck/operator/items/personal/{row}", json={"changes": {"waiting_on": "operator", "next_check": "2099-12-01"}})
+    assert moved.status_code == 200 and _counterpart(two, row) is None, moved.text
+
+
 def test_a_tab_written_with_this_machines_name_is_opened_here(two):
     row = _task(two, "company:ses_client")
     answer = _open(two, row)

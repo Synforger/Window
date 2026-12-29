@@ -1,7 +1,7 @@
 """A question of the operator's kept on a task: the task waits (`waiting_on` the operator, the question in `wait_condition`), and the answer puts
 it back to work. What an open question is (a task that waits on the operator, or a request made for the operator before questions moved to the
 task), what asking and answering ask of the row, and the day an answer is due. Pure over the rows. Used by `service/question_service.py`,
-`doors/your_turn.py`, `doors/row_conversation.py` and `rules/notices.py`.
+`service/item_service.py`, `doors/your_turn.py`, `doors/row_conversation.py` and `rules/notices.py`.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from backend.deck.rules.operator_do import holds_question_words, is_operator_req
 from backend.deck.rules.readable_words import unreadable_problems
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, State
+from backend.deck.writer import Writer
 
 # The states a task is asked under: a task that is not taken up yet, one at work, and one that waits for something that is not the operator.
 ASKABLE_STATES = frozenset({State.TODO, State.DOING, State.WAITING})
@@ -27,6 +28,17 @@ STATE_AFTER_ANSWER = State.DOING
 def waits_on_operator(item: Item) -> bool:
     """Whether the task `item` waits on the operator: its `waiting_on` names them."""
     return item.level is Level.TASK and (item.waiting_on or "").strip().lower() == OPERATOR
+
+
+def tab_put_on_operator(before: Item | None, after: Item, writer: Writer) -> str | None:
+    """The tab a write that makes `after` out of `before` (`None` for a row that is made) puts the operator before: the writer's, when a tab makes the task wait on the
+    operator, or says so again of one that names no tab. It is the row's counterpart, as `ask` writes it: the tier alone does not say where the tab is, since two machines may hold
+    the same tier. None for the operator's own write and for Deck's own look."""
+    if writer.is_human or writer.is_check or not waits_on_operator(after):
+        return None
+    if before is not None and waits_on_operator(before) and not is_blank(before.counterpart_tab):
+        return None
+    return writer.id
 
 
 def holds_asked_question(item: Item) -> bool:

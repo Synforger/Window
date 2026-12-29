@@ -22,6 +22,7 @@ from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_p
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
 from backend.deck.rules.notices import answer_notice, assigned_notice, dependents_of, did_notice, review_asked_notice, review_dropped_notice, unblocked_notices
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
+from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.said_evidence import evidence_with_said
 from backend.deck.rules.state_moves import back_problems, move_problems
@@ -84,6 +85,8 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
     with database.transaction() as connection:
         if proposal is not None and item.state is not State.PROVISIONAL:
             raise Refused(["proposal_row_not_provisional"])
+        if is_blank(item.counterpart_tab) and (tab := tab_put_on_operator(None, item, writer)):
+            item = item.with_changes(counterpart_tab=tab)
         made = checked_insert(connection, now, writer, item)
         if _is_milestone_task(made, item_rows.ancestors_of(connection, made.parent_id)):
             refresh_within(connection, now)
@@ -381,6 +384,9 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     if "reviewer" in values and values["reviewer"] != before.reviewer:
         values.update(_with_another_reviewer(before, values["reviewer"]))
     after = before.with_changes(**values)
+    if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):
+        values["counterpart_tab"] = tab
+        after = after.with_changes(counterpart_tab=tab)
     if after == before:
         return ChangeResult(before)
     requester = _requester_for_words(connection, before, after, writer)
