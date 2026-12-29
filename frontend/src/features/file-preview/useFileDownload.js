@@ -7,23 +7,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiUrl } from '../../_common/api.js'
 import { downloadInBrowser } from '../../_common/externalBrowser.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
-import { isHtmlPath } from './openPath.js'
+import { isInHandoverFolder } from './handoverFolder.js'
 
-// The same name as the backend's (a test of the backend compares the two).
-const HANDOVER_FOLDER = '渡す物'
 const NOTHING = { path: null, savable: false, refusal: null }
-
-function isInHandoverFolder(path) {
-  return path.normalize('NFC').split('/').slice(0, -1).includes(HANDOVER_FOLDER)
-}
 
 // `refusal` is the reason in words for a file the backend would hand out but for its size.
 export function useFileDownload(path) {
   const [answer, setAnswer] = useState(NOTHING)
 
   useEffect(() => {
-    // An HTML page opens in a browser, which saves it itself.
-    if (isHtmlPath(path) || !isInHandoverFolder(path)) return undefined
+    if (!isInHandoverFolder(path)) return undefined
     const controller = new AbortController()
     const ask = async () => {
       const response = await apiFetch(`/file/download/check?path=${encodeURIComponent(path)}`, { signal: controller.signal })

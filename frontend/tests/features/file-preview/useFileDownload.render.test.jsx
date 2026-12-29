@@ -52,6 +52,13 @@ it('offers a file the preview itself cannot show, and says so instead of why it 
   await waitFor(() => expect([...container.querySelectorAll('.error')].map((node) => node.textContent)).toEqual([en['file_preview.save_instead']]))
 })
 
+it.each(['/home/me/渡す物/page.html', '/home/me/渡す物/note.md'])('saves %s, which the client shows itself', async (path) => {
+  checks[path] = () => json({ savable: true })
+  const { findByTestId } = preview(path)
+  fireEvent.click(await findByTestId(BUTTON))
+  expect(new URL(window.open.mock.calls[0][0]).searchParams.get('path')).toBe(path)
+})
+
 it('has no button for a file the host does not hand out', async () => {
   checks['/home/me/渡す物/link.pdf'] = () => json({ savable: false })
   const { queryByTestId } = preview('/home/me/渡す物/link.pdf')

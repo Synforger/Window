@@ -317,7 +317,7 @@ class PostFileOsOpenRequest(BaseModel):
 class PostFileOsOpenResponse(BaseModel):
     """POST /file/os-open response"""
     model_config = ConfigDict(extra="forbid")
-    opened: bool  # OS に渡したか。 Markdown・HTML・無い path・Mac でない時は false で、 画面は今までどおり開く
+    opened: bool  # OS に渡したか。 「渡す物」 の外の Markdown と HTML・無い path・Mac でない時・別の機械の画面からの時は false で、 画面が自分で開く
 
 
 class GetFileDownloadCheckResponse(BaseModel):

@@ -4,9 +4,10 @@ import pathlib
 import subprocess
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from backend._common.config import HOME
+from backend.routes import file_download
 from backend.routes import files as files_routes
 from backend.routes.files import _resolve_safe
 
@@ -792,6 +793,15 @@ def test_page_store_is_only_for_pages_in_the_folder(tmp_path, monkeypatch):
 
 # --- opening a path as a double click in Finder would ---
 
+# An address no interface of the machine running the tests has (= set aside for documents).
+ANOTHER_MACHINE = "192.0.2.7"
+
+
+def _tap(path, screen="127.0.0.1"):
+    """A path tapped on the screen at the address `screen`."""
+    return files_routes.open_with_os(Request({"type": "http", "client": (screen, 50000), "headers": []}), path)
+
+
 @pytest.fixture
 def os_open(monkeypatch):
     """What would have been run. Nothing opens on the machine running the tests."""
@@ -805,14 +815,15 @@ def os_open(monkeypatch):
 @pytest.fixture
 def home_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(files_routes, "HOME", tmp_path.resolve())
+    monkeypatch.setattr(file_download, "HOME", tmp_path.resolve())
     return tmp_path.resolve()
 
 
 def test_a_folder_opens_in_finder_with_or_without_the_last_slash(os_open, home_dir):
     folder = home_dir / "Movies" / "session"
     folder.mkdir(parents=True)
-    assert files_routes.open_with_os(str(folder)) == {"opened": True}
-    assert files_routes.open_with_os(f"{folder}/") == {"opened": True}
+    assert _tap(str(folder)) == {"opened": True}
+    assert _tap(f"{folder}/") == {"opened": True}
     assert os_open == [["open", "-a", "Finder", str(folder)]] * 2
 
 
@@ -826,7 +837,7 @@ def test_a_folder_opens_in_finder_with_or_without_the_last_slash(os_open, home_d
 ])
 def test_a_file_opens_in_its_default_application(os_open, home_dir, name, content):
     (home_dir / name).write_bytes(content)
-    assert files_routes.open_with_os(str(home_dir / name)) == {"opened": True}
+    assert _tap(str(home_dir / name)) == {"opened": True}
     assert os_open == [["open", str(home_dir / name)]]
 
 
@@ -834,7 +845,7 @@ def test_a_script_with_a_suffix_opens_like_any_file_even_when_it_is_executable(o
     script = home_dir / "run.py"
     script.write_text("print('x')\n")
     script.chmod(0o755)
-    assert files_routes.open_with_os(str(script)) == {"opened": True}
+    assert _tap(str(script)) == {"opened": True}
     assert os_open == [["open", str(script)]]  # Finder opens a file with a suffix in its application, never runs it
 
 
@@ -853,37 +864,80 @@ def test_a_path_that_would_run_something_is_only_shown_in_its_folder(os_open, ho
     else:
         target.write_text("x")
         target.chmod(0o755 if executable else 0o644)
-    assert files_routes.open_with_os(str(target)) == {"opened": True}
+    assert _tap(str(target)) == {"opened": True}
     assert os_open == [["open", "-R", str(target)]]
+
+
+@pytest.mark.parametrize("name", ["tool-1.2.10", "tool-1.2.0-rc1", "v2.0b3"])
+def test_a_folder_named_after_a_version_opens_like_any_folder(os_open, home_dir, name):
+    (home_dir / name).mkdir()
+    assert _tap(str(home_dir / name)) == {"opened": True}
+    assert os_open == [["open", "-a", "Finder", str(home_dir / name)]]
+
+
+@pytest.mark.parametrize("name", ["build.zip", "SRC.TAR.GZ", "old.tgz", "data.7z"])
+def test_an_archive_is_shown_in_its_folder_and_not_unpacked_there(os_open, home_dir, name):
+    (home_dir / name).write_bytes(b"PK\0")
+    assert _tap(str(home_dir / name)) == {"opened": True}
+    assert os_open == [["open", "-R", str(home_dir / name)]]
+
+
+@pytest.mark.parametrize("name", ["deck.pptx", "take.mp4", "run.py", "note.md", "page.html"])
+def test_a_file_handed_over_is_shown_in_its_folder_whatever_its_type(os_open, home_dir, name):
+    handed = home_dir / file_download.HANDOVER_FOLDER / "someone_deck" / name
+    handed.parent.mkdir(parents=True)
+    handed.write_text("x")
+    assert _tap(str(handed)) == {"opened": True}
+    assert _tap(str(handed.parent)) == {"opened": True}
+    assert os_open == [["open", "-R", str(handed)], ["open", "-a", "Finder", str(handed.parent)]]
+
+
+def test_a_link_in_a_handover_folder_is_opened_by_where_it_leads(os_open, home_dir):
+    folder = home_dir / file_download.HANDOVER_FOLDER
+    folder.mkdir()
+    (home_dir / "deck.pptx").write_bytes(b"PK\0")
+    (folder / "deck.pptx").symlink_to(home_dir / "deck.pptx")
+    assert _tap(str(folder / "deck.pptx")) == {"opened": True}
+    assert os_open == [["open", str(home_dir / "deck.pptx")]]
+
+
+def test_nothing_opens_here_for_a_screen_on_another_machine(os_open, home_dir):
+    folder = home_dir / file_download.HANDOVER_FOLDER
+    folder.mkdir()
+    for target in (folder / "deck.pptx", home_dir / "spec.pdf"):
+        target.write_bytes(b"\0")
+        assert _tap(str(target), screen=ANOTHER_MACHINE) == {"opened": False}
+    assert _tap(str(folder), screen=ANOTHER_MACHINE) == {"opened": False}
+    assert os_open == []
 
 
 @pytest.mark.parametrize("name", ["note.md", "NOTES.MARKDOWN", "page.html", "old.htm"])
 def test_markdown_and_html_are_left_to_the_client(os_open, home_dir, name):
     (home_dir / name).write_text("x")
-    assert files_routes.open_with_os(str(home_dir / name)) == {"opened": False}
+    assert _tap(str(home_dir / name)) == {"opened": False}
     assert os_open == []
 
 
 @pytest.mark.parametrize("name", ["missing", "missing/"])
 def test_a_path_that_does_not_exist_is_left_to_the_screen(os_open, home_dir, name):
-    assert files_routes.open_with_os(str(home_dir / name)) == {"opened": False}
+    assert _tap(str(home_dir / name)) == {"opened": False}
     assert os_open == []
 
 
 @pytest.mark.parametrize("path", ["/etc", "~/.ssh", "~/repo/secrets"])
 def test_a_path_the_file_routes_refuse_is_refused_here_too(os_open, path):
     with pytest.raises(HTTPException) as refused:
-        files_routes.open_with_os(path)
+        _tap(path)
     assert refused.value.status_code == 403
     assert os_open == []
 
 
 def test_nothing_opens_off_a_mac_or_on_the_e2e_backend(os_open, home_dir, monkeypatch):
     monkeypatch.setattr(files_routes.sys, "platform", "linux")
-    assert files_routes.open_with_os(str(home_dir)) == {"opened": False}
+    assert _tap(str(home_dir)) == {"opened": False}
     monkeypatch.setattr(files_routes.sys, "platform", "darwin")
     monkeypatch.setenv("CPC_E2E", "1")
-    assert files_routes.open_with_os(str(home_dir)) == {"opened": False}
+    assert _tap(str(home_dir)) == {"opened": False}
     assert os_open == []
 
 
@@ -899,7 +953,7 @@ def test_a_file_no_application_opens_is_shown_in_its_folder_instead(home_dir, mo
     monkeypatch.delenv("CPC_E2E", raising=False)
     monkeypatch.setattr(files_routes.subprocess, "run", no_application)
     (home_dir / "data.xyz").write_bytes(b"\0")
-    assert files_routes.open_with_os(str(home_dir / "data.xyz")) == {"opened": True}
+    assert _tap(str(home_dir / "data.xyz")) == {"opened": True}
     assert tried == [["open", str(home_dir / "data.xyz")], ["open", "-R", str(home_dir / "data.xyz")]]
 
 
@@ -910,7 +964,7 @@ def test_the_os_failing_leaves_the_path_to_the_screen(home_dir, monkeypatch):
     monkeypatch.setattr(files_routes.sys, "platform", "darwin")
     monkeypatch.delenv("CPC_E2E", raising=False)
     monkeypatch.setattr(files_routes.subprocess, "run", fails)
-    assert files_routes.open_with_os(str(home_dir)) == {"opened": False}
+    assert _tap(str(home_dir)) == {"opened": False}
 
 
 def test_reading_a_binary_file_as_text_is_refused(home_dir):

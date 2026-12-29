@@ -14,7 +14,7 @@ import backend.routes.file_download as file_download
 
 # Bytes no text or archive reader would leave alone: every value, line ends of both kinds, no line end at the close.
 CONTENT = bytes(range(256)) * 300 + b"\r\n\n\x00tail"
-SCREEN_SIDE = Path(__file__).resolve().parents[3] / "frontend/src/features/file-preview/useFileDownload.js"
+SCREEN_SIDE = Path(__file__).resolve().parents[3] / "frontend/src/features/file-preview/handoverFolder.js"
 
 
 @pytest.fixture

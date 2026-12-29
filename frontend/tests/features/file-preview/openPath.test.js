@@ -172,6 +172,27 @@ describe('openLinkedPath', () => {
     expect(getSnapshot().overlays.previewPath).toBe(path)
   })
 
+  it.each(['~/materials/渡す物/a_deck/note.md', '~/materials/渡す物/page.html', '~/materials/渡す物/deck.pptx'])(
+    'asks the backend to show %s in Finder, whatever its type', async path => {
+      const fetch = backendAnswers(true)
+      const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+      await openLinkedPath(path)
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ path })
+      expect(open).not.toHaveBeenCalled()
+      expect(getSnapshot().overlays.previewPath ?? null).toBe(null)
+    })
+
+  it.each(['~/materials/渡す物/a_deck/note.md', '~/materials/渡す物/page.html', '~/materials/渡す物/deck.pptx'])(
+    'previews %s when the screen is not on the backend\'s Mac', async path => {
+      backendAnswers(false)
+      const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+      const onLeave = vi.fn()
+      await openLinkedPath(path, { onLeave })
+      expect(open).not.toHaveBeenCalled()
+      expect(onLeave).toHaveBeenCalledTimes(1)
+      expect(getSnapshot().overlays.previewPath).toBe(path)
+    })
+
   it('opens the path as before when the backend did not open it', async () => {
     backendAnswers(false)
     const onLeave = vi.fn()
@@ -207,6 +228,8 @@ describe('openLinkedPath', () => {
     expect(getSnapshot().overlays.treeOpen).toBe('~/pages/deck/')
     await openLinkedPath('~/materials/spec.pdf')
     expect(getSnapshot().overlays.previewPath).toBe('~/materials/spec.pdf')
+    await openLinkedPath('~/materials/渡す物/note.md')
+    expect(getSnapshot().overlays.previewPath).toBe('~/materials/渡す物/note.md')
     expect(fetch).not.toHaveBeenCalled()
   })
 })
