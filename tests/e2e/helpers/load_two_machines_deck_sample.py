@@ -3,8 +3,7 @@
 
     python load_two_machines_deck_sample.py <notebook file> <label> <tab of the questions>
 
-A goal, a project and a task, two questions of the operator's under the task (the form a question had before it moved to the task, held by the tab
-named) and a task that asks the operator itself. Every title starts with `<label>`, so that a row on a screen says which machine's notebook it is from.
+A goal, a project and a task, and three tasks that each ask the operator a question (as the tab named asks it). Every title starts with `<label>`, so that a row on a screen says which machine's notebook it is from.
 A notebook that already has rows is left as it is.
 """
 from __future__ import annotations
@@ -19,7 +18,7 @@ from backend.deck.sample.row_maker import row_maker  # noqa: E402
 from backend.deck.sample.ticking_clock import TickingClock  # noqa: E402
 from backend.deck.service import question_service, read_service  # noqa: E402
 from backend.deck.store.deck_database import DeckDatabase  # noqa: E402
-from backend.deck.vocabulary import OPERATOR, Level, WriterKind  # noqa: E402
+from backend.deck.vocabulary import Level, WriterKind  # noqa: E402
 from backend.deck.writer import Writer  # noqa: E402
 
 TIER = "agent_e2e:tiers/AP/tiers/Deck"
@@ -36,11 +35,13 @@ def build_sample(database: DeckDatabase, label: str, tab: str) -> None:
     goal = make(OPERATOR_WRITER, level=Level.GOAL, owner=TIER, title=f"{label}の目標", deadline=_day(20), deadline_with="自分", due=_day(18), done_condition="終わる")
     project = make(OPERATOR_WRITER, level=Level.PROJECT, origin="https://example.test/talk", parent_id=goal, title=f"{label}のプロジェクト", owner=TIER, deliverable="成果", done_condition="動く",
                    purpose="進める", due=_day(14))
-    task = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=f"{label}のタスク", assignee=TIER, done_condition="タスクが一覧に出る", due=_day(5))
+    make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=f"{label}のタスク", assignee=TIER, done_condition="タスクが一覧に出る", due=_day(5))
     writer = Writer(WriterKind.TAB, tab, tier=TIER)
     for number in (1, 2):
-        make(writer, level=Level.SUBTASK, parent_id=task, title=f"{label}の問い {number}", assignee=OPERATOR, counterpart_tab=tab, needs_human=False,
-             due=_day(number), conclusion=f"{label}の問い {number} の結論", recommendation="はい", candidates=("はい", "いいえ"), done_condition="操作者の答えが行に書かれる")
+        asked = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=f"{label}の問い {number}", assignee=TIER, done_condition="操作者の答えが行に書かれる", due=_day(6))
+        question_service.ask_item(database, writer, asked, question=f"{label}の問い {number}", recommendation="はい", candidates=("はい", "いいえ"), due=_day(number),
+                                  conclusion=f"{label}の問い {number} の結論", since_last="前に見てもらってから、形が決まった", now_state="答えを待って止まっている",
+                                  outcomes=("この形で進む", "別の形を考える"))
     asking = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=f"{label}の席を買う", assignee=TIER, done_condition="買う", due=_day(6))
     question_service.ask_item(database, writer, asking, question=f"{label}はどの席を買いますか", recommendation="小さい方", candidates=("小さい方", "大きい方"),
                               due=_day(3), conclusion="2 つとも入る", needs_human=True,
