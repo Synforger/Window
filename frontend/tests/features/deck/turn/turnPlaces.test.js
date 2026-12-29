@@ -2,7 +2,7 @@
 // told apart.
 import { describe, it, expect } from 'vitest'
 import { placesResolverOf, rowKeyOf } from '../../../../src/features/deck/turn/turnPlaces.js'
-import { BETA, DECK_TABLE, ENRICH, KINDS_BOOK, KINDS_ITEMS, MIGRATION, PLATFORM, UPKEEP, WRITE_TABLE } from '../table/kindsBoard.js'
+import { BETA, DECK_TABLE, ENRICH, KINDS_BOOK, KINDS_ITEMS, PLATFORM, UPKEEP, WRITE_TABLE } from '../table/kindsBoard.js'
 
 const itemOf = (id) => KINDS_ITEMS.find((item) => item.id === id)
 const entryOf = (id, extra = {}) => ({ item: { ...itemOf(id), counterpart_tab: 'tab-deck' }, path: [], ...extra })
@@ -18,13 +18,6 @@ describe('a row of a book that has been read', () => {
     expect(places.milestone[0].id).toBe(BETA)
     expect(titles(places.project)).toEqual(['Deck table'])
     expect(places.project[0].id).toBe(DECK_TABLE)
-    expect(places.task).toEqual([])
-  })
-
-  it('has the task above it when it is a request', () => {
-    const places = resolver.placesOf(entryOf(MIGRATION))
-    expect(titles(places.task)).toEqual(['Write the table'])
-    expect(titles(places.project)).toEqual(['Deck table'])
   })
 
   it('names each place with its book and machine, so that it can be told from a row of another book and be opened', () => {
@@ -47,16 +40,15 @@ describe('a row of a book that has been read', () => {
 })
 
 describe('a row of a book that has not been read', () => {
-  it('has the places its entry carries: the goal as the theme, the project, the task, and the milestones it names', () => {
+  it('has the places its entry carries: the goal as the theme, the project, and the milestones it names', () => {
     const entry = {
-      item: { id: 7, book: 'personal', level: 'subtask', title: 'Ask' },
-      path: [{ id: 1, level: 'goal', title: 'Ship Deck' }, { id: 2, level: 'project', title: 'Deck core' }, { id: 5, level: 'task', title: 'Tables' }],
+      item: { id: 7, book: 'personal', level: 'task', title: 'Ask' },
+      path: [{ id: 1, level: 'goal', title: 'Ship Deck' }, { id: 2, level: 'project', title: 'Deck core' }],
       milestones: [{ id: 4, title: 'Launch', due: '2026-12-31' }, { nope: true }],
     }
     const places = placesResolverOf([]).placesOf(entry)
     expect(titles(places.theme)).toEqual(['Ship Deck'])
     expect(titles(places.project)).toEqual(['Deck core'])
-    expect(titles(places.task)).toEqual(['Tables'])
     expect(places.milestone).toEqual([{ id: 4, title: 'Launch', due: '2026-12-31', level: 'milestone', book: 'personal', machine: null }])
   })
 })

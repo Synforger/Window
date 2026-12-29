@@ -3,7 +3,7 @@
 
 import { dayText } from './listFormat.js'
 import { touchIsKnown, touchOf } from './lastTouch.js'
-import { REVIEW, kindOf } from './yourTurnData.js'
+import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 
 /** The ` › ` that stands between the steps of the way. */
@@ -58,9 +58,9 @@ export function counterpartOf(id, tab) {
 export const needsOpening = (counterpart) => counterpart.kind === 'gone' || counterpart.asleep
 
 /**
- * The steps of the way as the screen draws them: every row above the subtask, the goal first, standing rows too, so that a row always shows the
+ * The steps of the way as the screen draws them: every row above the row, the goal first, standing rows too, so that a row always shows the
  * goal and the project it belongs to.
- * @param {{ id: number, level: string, title: string }[]} path the rows above the subtask, the goal first
+ * @param {{ id: number, level: string, title: string }[]} path the rows above the row, the goal first
  */
 function wayOf(path) {
   return path.map((step) => ({ level: step.level, title: step.title }))
@@ -74,8 +74,6 @@ function wayOf(path) {
 export function rowOf(entry, today = null) {
   const { item, path } = entry
   const tier = ownTierOf(item)
-  // A row put out for the operator to look at is not a question, whatever it was asked before: no recommendation to decide by, no question line.
-  const isReview = entry.kind === REVIEW
   return {
     key: `${item.machine || ''}:${item.book}:${item.id}`,
     // The machine a row of another machine's Deck is kept on, and the page of the row in that machine's client; both null for a row of this machine.
@@ -89,17 +87,14 @@ export function rowOf(entry, today = null) {
     level: item.level,
     // What the row asks of the operator: `question` (answer it) or `do` (do it and press "did it").
     kind: kindOf(entry),
-    // What to look at, for a row in review whose reviewer is the operator (it stands among the questions, passed or sent back); null for any other row.
-    review: isReview ? { note: clean(item.review_note) } : null,
-    // The way from the goal down to (not including) the subtask, one step for each level, and the subtask's own title apart: the screen
+    // The way from the goal down to (not including) the row, one step for each level, and the row's own title apart: the screen
     // nests the steps under their level's line and draws the title innermost.
     way: wayOf(path),
     title: item.title,
     conclusion: clean(item.conclusion),
-    // What a task asks: its `wait_condition` is the question, and `title` stays the task's own. A request made for the operator (the form a question had before) is
-    // titled with its question, so it has none apart.
-    question: !isReview && item.level === 'task' ? clean(item.wait_condition) : '',
-    waiting: isReview || item.level === 'task' ? '' : clean(item.wait_condition) || clean(item.waiting_on),
+    // What a task asks: its `wait_condition` is the question, and `title` stays the task's own. A row of another level says what it waits for instead.
+    question: item.level === 'task' ? clean(item.wait_condition) : '',
+    waiting: item.level === 'task' ? '' : clean(item.wait_condition) || clean(item.waiting_on),
     answer: clean(item.answer),
     // The tab that made this request is checking whether it is still needed (the request is open past its due day and that tab was asked): the card says so and stays in the list.
     recheck: entry.recheck === true,
@@ -113,7 +108,7 @@ export function rowOf(entry, today = null) {
     isOperator: item.assignee === OPERATOR,
     tier,
     needsHuman: !!item.needs_human,
-    recommendation: isReview ? '' : clean(item.recommendation),
+    recommendation: clean(item.recommendation),
     candidates: (Array.isArray(item.candidates) ? item.candidates : []).map(clean).filter(Boolean),
     // What a question is asked with besides its recommendation (a question asked before there was a form has none of the three): what happened since the operator
     // last touched it, how things stand now, and for each candidate (in the order of `candidates`) what would happen if it were chosen.
@@ -126,7 +121,7 @@ export function rowOf(entry, today = null) {
     deadlineWith: clean(item.deadline_with),
     // Why the row was asked: what the asking tab wrote about it.
     why: clean(item.description) || clean(item.purpose),
-    // Where the row came from, its purpose and whom it is for as the backend shows them (the row above's for a task or a request that holds none: `fromAbove` names which),
+    // Where the row came from, its purpose and whom it is for as the backend shows them (the row above's for a task that holds none: `fromAbove` names which),
     // and `forOperator` when no one is named in a book of the operator's own.
     origin: clean(item.why?.origin),
     shownPurpose: clean(item.why?.purpose),

@@ -17,10 +17,10 @@ import { resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetFolds } from '../../../src/features/deck/foldState.js'
 import { getSnapshot as getDisplay } from '../../../src/features/deck/displayState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
-import { CALENDAR_RESPONSE, ITEMS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT } from './sampleBoard.js'
+import { CALENDAR_RESPONSE, DAYS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT } from './sampleBoard.js'
 
 beforeEach(() => {
-  api.fetchItems.mockResolvedValue(ITEMS_RESPONSE)
+  api.fetchItems.mockResolvedValue(DAYS_RESPONSE)
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
   api.fetchCalendar.mockResolvedValue(CALENDAR_RESPONSE)
 })
@@ -129,7 +129,7 @@ describe('the "?" of the bar', () => {
     expect(help.getAttribute('aria-expanded')).toBe('true')
     expect(panel.getAttribute('data-screen')).toBe('calendar')
     expect(within(panel).getAllByTestId('deck-help-row').map((node) => node.getAttribute('data-section'))).toEqual(['levels', 'level_defs', 'level_sums', 'states', 'calendar_marks', 'calendar_grid', 'calendar_tasks', 'calendar_bar', 'split'])
-    expect(within(panel).getAllByTestId('deck-list-level').map((node) => node.textContent)).toEqual(['Theme', 'Milestone', 'PJ', 'Task', 'Request', 'Theme', 'Milestone', 'PJ', 'Task', 'Request'])
+    expect(within(panel).getAllByTestId('deck-list-level').map((node) => node.textContent)).toEqual(['Theme', 'Milestone', 'PJ', 'Task', 'Theme', 'Milestone', 'PJ', 'Task'])
     expect(panel.textContent).toContain('Red is only for being late and for a ⚑ deadline')
     fireEvent.click(help)
     expect(screen.queryByTestId('deck-help-panel')).toBeNull()

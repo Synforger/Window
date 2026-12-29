@@ -14,7 +14,7 @@ vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: () => wide.v
 import TaskSeat from '../../../../src/features/deck/TaskSeat.jsx'
 import { resetBoard } from '../../../../src/features/deck/boardState.js'
 import { resetDeck } from '../../../../src/features/deck/deckState.js'
-import { getSnapshot as getDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
+import { chooseDisplay, getSnapshot as getDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
 import { getSnapshot as getSeats, resetSeats } from '../../../../src/features/deck/seatState.js'
 import { resetSort } from '../../../../src/features/deck/sortState.js'
 import { getSnapshot as getSplit, resetSplit } from '../../../../src/features/deck/splitState.js'
@@ -53,6 +53,9 @@ const pick = (testId, value) => fireEvent.change(screen.getByTestId(testId), { t
 const titles = () => screen.queryAllByTestId('deck-table-row').map((node) => node.querySelector('[data-testid="deck-table-open"]').textContent)
 const ranks = (testId) => screen.getByTestId(testId).querySelectorAll('[data-id]')
 
+// an order of two columns the table has headings for
+const BY_STATE = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
+
 async function open() {
   render(<TaskSeat />)
   await screen.findByTestId('deck-table')
@@ -60,15 +63,15 @@ async function open() {
 }
 
 describe('the face of the table', () => {
-  it('has the four filters, the kind of row, the headings, the order, the columns, done rows, requests, provisional and cancelled rows, the label cut, the open kinds, the presets and the button back', async () => {
+  it('has the four filters, the kind of row, the headings, the order, the columns, done rows, provisional and cancelled rows, the label cut, the open kinds, the presets and the button back', async () => {
     await open()
     const face = screen.getByTestId('deck-display-face')
     for (const id of ['deck-task-split-agent', 'deck-task-split-machine', 'deck-task-split-kind', 'deck-task-split-tier', 'deck-view-row-kind-task', 'deck-view-group-empty', 'deck-view-group-add', 'deck-view-sort-add',
-      'deck-view-column-theme', 'deck-view-columns-first', 'deck-view-closed-hide', 'deck-view-requests', 'deck-task-provisional', 'deck-view-cancelled', 'deck-view-label-split', 'deck-open-goal', 'deck-task-subtasks',
+      'deck-view-column-theme', 'deck-view-columns-first', 'deck-view-closed-hide', 'deck-task-provisional', 'deck-view-cancelled', 'deck-view-label-split', 'deck-open-goal',
       'deck-view-preset-name', 'deck-view-preset-save', 'deck-view-reset']) {
       expect(face.querySelector(`[data-testid="${id}"]`), id).toBeTruthy()
     }
-    expect([...ranks('deck-view-sort')].map((node) => node.dataset.id)).toEqual(['state', 'due'])
+    expect([...ranks('deck-view-sort')].map((node) => node.dataset.id)).toEqual(['depends'])
     expect(screen.getByTestId('deck-view-label-split').checked).toBe(true)
     expect(screen.getByTestId('deck-view-row-kind-task').checked).toBe(true)
     expect(screen.queryByTestId('deck-view-save')).toBeNull()
@@ -109,6 +112,7 @@ describe('the face of the table', () => {
 
   it('stacks the order: adds a column, turns it, moves it by a drag over another, takes one out, and the headings of the table show the place of each', async () => {
     await open()
+    act(() => chooseDisplay({ tableSort: BY_STATE }))
     pick('deck-view-sort-add', 'name')
     expect(getDisplay().tableSort.map((part) => part.column)).toEqual(['state', 'due', 'name'])
     expect(screen.getByTestId('deck-table-heading-name').textContent).toContain('↑³')
@@ -126,6 +130,7 @@ describe('the face of the table', () => {
 
   it('shows only the order that takes effect: a column the table does not draw or a kind below its rows is dimmed in the face, left out of the band and not pressed in the headings', async () => {
     await open()
+    act(() => chooseDisplay({ tableSort: BY_STATE }))
     press('deck-view-row-kind-theme')
     pick('deck-view-sort-add', 'project')
     pick('deck-view-sort-add', 'estimate')
@@ -140,7 +145,7 @@ describe('the face of the table', () => {
 
   it('offers the hand\'s order and the columns above a row as places of the order', async () => {
     await open()
-    expect(Array.from(screen.getByTestId('deck-view-sort-add').options).map((option) => option.value)).toEqual(['', 'hand', 'name', 'theme', 'milestone', 'project', 'assignee', 'deadline', 'progress', 'estimate'])
+    expect(Array.from(screen.getByTestId('deck-view-sort-add').options).map((option) => option.value)).toEqual(['', 'hand', 'name', 'theme', 'milestone', 'project', 'assignee', 'due', 'deadline', 'state', 'progress', 'estimate'])
   })
 
   it('shows the columns by what is shown (the kind of the row and the ones the headings say are not offered), and a choice makes the list its own until the first columns are asked for', async () => {
@@ -184,10 +189,10 @@ describe('the face of the table', () => {
     expect(screen.getByTestId('deck-view-tag-presets')).toBeTruthy()
   })
 
-  it('has the table\'s kind of row, headings, order and requests for the gantt, which draws the table\'s rows, and not its columns', async () => {
+  it('has the table\'s kind of row, headings and order for the gantt, which draws the table\'s rows, and not its columns', async () => {
     await open()
     press('deck-task-view-gantt')
-    for (const id of ['deck-view-row-kind-part', 'deck-view-group-part', 'deck-view-sort-part', 'deck-view-requests-part', 'deck-view-label-part']) expect(screen.getByTestId(id)).toBeTruthy()
+    for (const id of ['deck-view-row-kind-part', 'deck-view-group-part', 'deck-view-sort-part', 'deck-view-label-part']) expect(screen.getByTestId(id)).toBeTruthy()
     expect(screen.queryByTestId('deck-view-columns-part')).toBeNull()
     expect(screen.queryByTestId('deck-task-order')).toBeNull()
     for (const part of ['row_kind', 'group', 'sort', 'presets']) expect(screen.getByTestId(`deck-view-tag-${part}`)).toBeTruthy()
@@ -263,7 +268,6 @@ describe('the presets of the screen', () => {
     pick('deck-view-sort-add', 'name')
     press('deck-view-column-estimate')
     press('deck-view-closed-bottom')
-    press('deck-task-subtasks')
     fireEvent.change(screen.getByTestId('deck-view-preset-name'), { target: { value: ' By milestone ' } })
     press('deck-view-preset-save')
     await screen.findByText('Kept.')
@@ -272,10 +276,10 @@ describe('the presets of the screen', () => {
     expect(body.presets).toEqual([{
       name: 'By milestone', screen: 'tasks',
       view: {
-        kind: 'table', filters: { book: ['personal'] }, row_kind: 'project', group: ['milestone'], sort: [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }, { column: 'name', direction: 'asc' }],
-        columns: ['theme', 'milestone', 'project', 'task', 'assignee', 'due', 'deadline', 'state', 'progress', 'marks', 'estimate'], closed_mode: 'bottom', show_requests: true, show_provisional: false, show_cancelled: false, label_split: true,
+        kind: 'table', filters: { book: ['personal'] }, row_kind: 'project', group: ['milestone'], sort: [{ column: 'depends', direction: 'asc' }, { column: 'name', direction: 'asc' }],
+        columns: ['theme', 'milestone', 'project', 'task', 'assignee', 'due', 'deadline', 'state', 'progress', 'marks', 'estimate'], closed_mode: 'bottom', show_provisional: false, show_cancelled: false, label_split: true,
         show_loose: true, inside_order: 'headings', place_order: { theme: 'name', milestone: 'day' }, label_order: 'name', done_order: 'newest', machine_order: 'first',
-        open_levels: { goal: true, project: true, task: false }, requests_as_cards: true,
+        open_levels: { goal: true, project: true },
       },
     }])
     expect(screen.getByTestId('deck-view-preset-name').value).toBe('')
@@ -308,8 +312,8 @@ describe('the presets of the screen', () => {
     fireEvent.click(await screen.findByTestId('deck-view-preset-apply'))
     expect(getSeats().taskView).toBe('kanban')
     expect(getSplit()).toEqual({ agent: 'all', machine: 'all', kind: 'personal', tier: 'below:agent_a:tiers/AP' })
-    expect(getDisplay()).toMatchObject({ rowKind: 'project', tableGroup: ['milestone', 'state'], columns: ['theme', 'task'], closedMode: 'flow', showRequests: false, showProvisional: true, showCancelled: true, labelSplit: false,
-      showSubtasks: true, tableSort: [{ column: 'due', direction: 'desc' }, { column: 'hand', direction: 'asc' }], openLevels: { goal: false, project: true, task: true } })
+    expect(getDisplay()).toMatchObject({ rowKind: 'project', tableGroup: ['milestone', 'state'], columns: ['theme', 'task'], closedMode: 'flow', showProvisional: true, showCancelled: true, labelSplit: false,
+      tableSort: [{ column: 'due', direction: 'desc' }, { column: 'hand', direction: 'asc' }], openLevels: { goal: false, project: true } })
   })
 
   it('make one the default of the screen, and the screen opens with it (once for a window), and take it off', async () => {

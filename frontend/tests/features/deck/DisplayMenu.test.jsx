@@ -84,7 +84,7 @@ describe('the button', () => {
   it('keeps the face open for a press inside it', async () => {
     await show()
     openFace()
-    fireEvent.mouseDown(screen.getByTestId('deck-open-task'))
+    fireEvent.mouseDown(screen.getByTestId('deck-open-project'))
     fireEvent.mouseDown(screen.getByTestId(FACE))
     expect(screen.getByTestId(FACE)).toBeTruthy()
   })
@@ -94,7 +94,7 @@ describe('the button', () => {
     openFace()
     expect(['deck-task-provisional', 'deck-view-cancelled'].map((id) => screen.getByTestId(id).checked)).toEqual([false, false])
     expect(['hide', 'bottom', 'flow'].map((mode) => screen.getByTestId(`deck-view-closed-${mode}`).checked)).toEqual([true, false, false])
-    expect(['goal', 'project', 'task'].map((kind) => screen.getByTestId(`deck-open-${kind}`).checked)).toEqual([true, true, false])
+    expect(['goal', 'project'].map((kind) => screen.getByTestId(`deck-open-${kind}`).checked)).toEqual([true, true])
     expect(screen.queryByTestId('deck-open-standing')).toBeNull()
     expect(screen.queryByTestId('deck-task-order')).toBeNull()
     expect(screen.getByTestId('deck-view-sort')).toBeTruthy()
@@ -123,8 +123,8 @@ describe('what is chosen', () => {
     turn('project')
     press('deck-view-closed-flow')
     expect(JSON.parse(localStorage.getItem(LS_DECK_DISPLAY))).toEqual({
-      rowKind: 'task', closedMode: 'flow', showCancelled: false, showProvisional: false, showRequests: true, labelSplit: true, showLoose: true, insideOrder: 'headings', placeOrder: { theme: 'name', milestone: 'day' }, labelOrder: 'name', doneOrder: 'newest', machineOrder: 'first', columns: null, tableSort: [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }], tableGroup: [], groupChosen: false, turnGroup: ['due'], turnSort: [{ column: 'due', direction: 'asc' }], turnColumns: null,
-      showSubtasks: false, openLevels: { goal: true, project: false, task: false },
+      rowKind: 'task', closedMode: 'flow', showCancelled: false, showProvisional: false, labelSplit: true, showLoose: true, insideOrder: 'headings', placeOrder: { theme: 'name', milestone: 'day' }, labelOrder: 'name', doneOrder: 'newest', machineOrder: 'first', columns: null, tableSort: [{ column: 'depends', direction: 'asc' }], tableGroup: [], groupChosen: false, turnGroup: ['due'], turnSort: [{ column: 'due', direction: 'asc' }], turnColumns: null,
+      openLevels: { goal: true, project: false },
     })
     vi.resetModules()
     const again = await import('../../../src/features/deck/displayState.js')
@@ -135,11 +135,23 @@ describe('what is chosen', () => {
   it('starts from the first values when what the device holds is broken or of another shape', async () => {
     localStorage.setItem(LS_DECK_DISPLAY, JSON.stringify({ showClosed: 'yes', order: 'due', openLevels: { goal: false, project: 3 } }))
     vi.resetModules()
-    const first = { rowKind: 'task', closedMode: 'hide', showCancelled: false, showProvisional: false, showRequests: true, labelSplit: true, showLoose: true, insideOrder: 'headings', placeOrder: { theme: 'name', milestone: 'day' }, labelOrder: 'name', doneOrder: 'newest', machineOrder: 'first', columns: null, tableSort: [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }], tableGroup: [], groupChosen: false, turnGroup: ['due'], turnSort: [{ column: 'due', direction: 'asc' }], turnColumns: null, showSubtasks: false }
+    const first = { rowKind: 'task', closedMode: 'hide', showCancelled: false, showProvisional: false, labelSplit: true, showLoose: true, insideOrder: 'headings', placeOrder: { theme: 'name', milestone: 'day' }, labelOrder: 'name', doneOrder: 'newest', machineOrder: 'first', columns: null, tableSort: [{ column: 'depends', direction: 'asc' }], tableGroup: [], groupChosen: false, turnGroup: ['due'], turnSort: [{ column: 'due', direction: 'asc' }], turnColumns: null }
     const again = await import('../../../src/features/deck/displayState.js')
-    expect(again.getSnapshot()).toEqual({ ...first, openLevels: { goal: false, project: true, task: false } })
+    expect(again.getSnapshot()).toEqual({ ...first, openLevels: { goal: false, project: true } })
     localStorage.setItem(LS_DECK_DISPLAY, '{broken')
     vi.resetModules()
-    expect((await import('../../../src/features/deck/displayState.js')).getSnapshot()).toEqual({ ...first, openLevels: { goal: true, project: true, task: false } })
+    expect((await import('../../../src/features/deck/displayState.js')).getSnapshot()).toEqual({ ...first, openLevels: { goal: true, project: true } })
+  })
+
+  it('opens in the order of dependencies on a device that holds the first order of the older form, and keeps an order that was chosen', async () => {
+    const oldFirst = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
+    const opened = async (saved) => {
+      localStorage.setItem(LS_DECK_DISPLAY, JSON.stringify(saved))
+      vi.resetModules()
+      return (await import('../../../src/features/deck/displayState.js')).getSnapshot().tableSort
+    }
+    expect(await opened({ showRequests: true, tableSort: oldFirst })).toEqual([{ column: 'depends', direction: 'asc' }])
+    expect(await opened({ showRequests: true, tableSort: [{ column: 'due', direction: 'desc' }] })).toEqual([{ column: 'due', direction: 'desc' }])
+    expect(await opened({ tableSort: oldFirst })).toEqual(oldFirst)
   })
 })

@@ -1,20 +1,20 @@
-// The board of the kanban: a task (and, when the bar asks for them, a subtask) is a card in the column of its state (not started, in progress, waiting, in review, done in the last seven days), and
+// The board of the kanban: a task is a card in the column of its state (not started, in progress, waiting, done in the last seven days), and
 // the cards stand in bands, one band for each project under the band of its goal. A provisional task stands in "not started" as a dashed
 // card, a done task stays only seven days after the day the record moved it into done, and a task put away or cancelled has no card. When
-// done rows are asked for, a done task stays at any age, and when cancelled rows are asked for, a cancelled one stands in the done column; each is asked for on its own. The done column runs from the task done last to the one done first, or the other way round by the face's choice. No screen, no request.
+// done rows are asked for, a done task stays at any age, and when cancelled rows are asked for, a cancelled one stands in the done column; each is asked for on its own. The done column runs from the task done last to the one done first, or the other way round by the face's choice;
+// in the order of dependencies the cards of every other cell stand under what they wait for (dependsOrder.js). No screen, no request.
 
-import { isHiddenProvisional } from './boardData.js'
+import { dependsOrder } from './dependsOrder.js'
 import { doneDayOf } from './doneDay.js'
-import { questionsOf } from './listStats.js'
 import { addDays } from './todayData.js'
 
 /** The columns, left to right: the states of a task that is being worked, then the done ones. */
-export const COLUMNS = ['todo', 'doing', 'waiting', 'review', 'done']
+export const COLUMNS = ['todo', 'doing', 'waiting', 'done']
 
 // A done task is shown this many days after the day it was done.
 export const DONE_KEEP_DAYS = 7
 
-const OPEN_COLUMNS = new Set(['todo', 'doing', 'waiting', 'review'])
+const OPEN_COLUMNS = new Set(['todo', 'doing', 'waiting'])
 
 /** The column a task stands in, null when it has none (put away, cancelled, done more than the days kept ago, or provisional while those are not asked for). */
 export function columnOf(item, today, { showDone = false, showCancelled = false, showProvisional = false } = {}) {
@@ -36,6 +36,11 @@ function goalAbove(item, byId) {
 /** The done cards in the order the face chose: the one done last first (`newest`), or the one done first. */
 const sortDone = (cells, doneOrder) => cells.find((cell) => cell.state === 'done').cards.sort((a, b) => (doneOrder === 'oldest' ? a.doneDay.localeCompare(b.doneDay) : b.doneDay.localeCompare(a.doneDay)))
 const labelsOf = (card) => [...new Set(card.item.labels || [])].sort()
+
+/** Put the cards of each cell that is not the done one in the order of dependencies: a cell is a heading, so what a card waits for in another cell is not counted. */
+function sortByDepends(cells, links) {
+  for (const cell of cells) if (cell.state !== 'done') cell.cards = dependsOrder(cell.cards, links)
+}
 
 /**
  * The cards of a project's band cut by label, one section for each label (by name) and last the section of the tasks with none (label null); null when no card of the band has a label. A card with several labels
@@ -65,8 +70,7 @@ function labelSections(lane, { labelOrder, doneOrder }) {
 
 /**
  * @typedef {import('./taskEntries.js').TaskEntry & {
- *   key: string, band: string, column: string, doneDay: string, isProvisional: boolean, subCount: number, isSubtask: boolean, parentTitle: string | null,
- *   asked: { count: number, first: string | null }, places?: number }} KanbanCard
+ *   key: string, band: string, column: string, doneDay: string, isProvisional: boolean, places?: number }} KanbanCard
  *   `band` names the project band the card stands in
  * @typedef {{ state: string, cards: KanbanCard[] }} KanbanCell
  * @typedef {{ key: string, label: string | null, count: number, cells: KanbanCell[] }} KanbanSection
@@ -80,11 +84,11 @@ function labelSections(lane, { labelOrder, doneOrder }) {
  * @param {import('./boardData.js').Book[]} books the rows the entries were taken from
  * @param {import('./taskEntries.js').TaskEntry[]} entries the tasks, in the order the list draws them
  * @param {string} today YYYY-MM-DD
- * @param {{ showDone?: boolean, showCancelled?: boolean, showProvisional?: boolean, labelSplit?: boolean }} [options] `showDone` shows every done task whatever its age, `showCancelled` the cancelled ones, `showProvisional` the provisional ones,
+ * @param {{ showDone?: boolean, showCancelled?: boolean, showProvisional?: boolean, labelSplit?: boolean, byDepends?: boolean }} [options] `byDepends` puts the cards of a cell in the order of dependencies, `showDone` shows every done task whatever its age, `showCancelled` the cancelled ones, `showProvisional` the provisional ones,
  *   `labelSplit` (on unless it is false) cuts the band of a project by label when one of its cards has a label (the sections by name, or the one with the most open cards first: `labelOrder`), `doneOrder` runs the done column from the card done last (`newest`) or first (`oldest`)
- * @returns {{ columns: { state: string, count: number }[], bands: KanbanBand[] }} how many cards each column holds, and the goals' bands in the order of the list, each with its projects' lanes of five cells; a goal or a project with no card is left out
+ * @returns {{ columns: { state: string, count: number }[], bands: KanbanBand[] }} how many cards each column holds, and the goals' bands in the order of the list, each with its projects' lanes of one cell for each column; a goal or a project with no card is left out
  */
-export function kanbanBoard(books, entries, today, { showDone = false, showCancelled = false, showProvisional = false, labelSplit = true, labelOrder = 'name', doneOrder = 'newest' } = {}) {
+export function kanbanBoard(books, entries, today, { showDone = false, showCancelled = false, showProvisional = false, labelSplit = true, labelOrder = 'name', doneOrder = 'newest', byDepends = false } = {}) {
   const rowsById = new Map(books.map((book) => [book.name, new Map(book.items.map((item) => [item.id, item]))]))
   const counts = new Map(COLUMNS.map((state) => [state, 0]))
   const bands = new Map()
@@ -109,19 +113,17 @@ export function kanbanBoard(books, entries, today, { showDone = false, showCance
       column,
       doneDay: doneDayOfCard(entry.item, column),
       isProvisional: entry.item.state === 'provisional',
-      isSubtask: entry.item.level === 'subtask',
-      parentTitle: entry.parent ? entry.parent.title : null,
-      subCount: entry.subtasks.filter((sub) => sub.state !== 'cancelled' && !isHiddenProvisional(sub, showProvisional)).length,
-      asked: questionsOf(entry.subtasks.map((item) => ({ item }))),
     })
     lane.count += 1
     counts.set(column, counts.get(column) + 1)
   }
   // the tasks that belong to no project have no band of their own: their cells come after the bands of the projects in the band of their theme
   for (const band of bands.values()) band.lanes.sort((a, b) => Number(a.project === null) - Number(b.project === null))
+  const links = books.flatMap((book) => (book.links || []).map((link) => ({ ...link, book: book.name })))
   for (const lane of lanes.values()) {
     sortDone(lane.cells, doneOrder)
     if (labelSplit && lane.project) lane.sections = labelSections(lane, { labelOrder, doneOrder })
+    if (byDepends) for (const part of [lane, ...(lane.sections ?? [])]) sortByDepends(part.cells, links)
   }
   return { columns: COLUMNS.map((state) => ({ state, count: counts.get(state) })), bands: [...bands.values()] }
 }

@@ -34,6 +34,6 @@ export function firstFormOf(pageKind, view) {
   return {
     kind: view,
     split: NO_SPLIT,
-    display: { ...DEFAULT_TABLE_VIEW, rowKind: first.rowKind, tableGroup: [...first.tableGroup], groupChosen: true, showSubtasks: false, openLevels: DEFAULT_OPEN_LEVELS },
+    display: { ...DEFAULT_TABLE_VIEW, rowKind: first.rowKind, tableGroup: [...first.tableGroup], groupChosen: true, openLevels: DEFAULT_OPEN_LEVELS },
   }
 }

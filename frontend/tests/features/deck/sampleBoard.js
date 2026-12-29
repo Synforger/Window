@@ -35,11 +35,11 @@ export const PERSONAL_ITEMS = [
   row(10, 'task', 3, 2, 'Widget on the lock screen', { state: 'someday', assignee: TIER_CLIENT }),
   row(11, 'task', 3, 3, 'Release notes', { due: '2026-12-20', assignee: TIER_CLIENT, rank: 5 }),
   row(15, 'task', 3, 4, 'Mirror of an outside row', { assignee: TIER_CLIENT, rank: 6 }),
-  row(12, 'subtask', 5, 1, 'Write the migration', { state: 'doing', assignee: TIER_DECK, rank: 1 }),
-  row(13, 'subtask', 5, 2, 'Where do the books live?', { assignee: 'operator', counterpart_tab: 'tab-deck', due: '2026-12-13', needs_human: true, rank: 2 }),
-  row(14, 'subtask', 5, 3, 'Name of the table', { state: 'done', assignee: 'operator' }),
-  row(19, 'subtask', 21, 1, 'Spend on the extra seat?', { assignee: 'operator', due: '2026-12-15', needs_human: true, rank: 4 }),
 ]
+
+// The sample with one more task, one being done that holds no day: what the calendar lists whatever the days shown.
+export const BEING_DONE = row(12, 'task', 2, 7, 'Write the migration', { state: 'doing', assignee: TIER_DECK, rank: 1 })
+export const DAYS_ITEMS = [...PERSONAL_ITEMS, BEING_DONE]
 
 // The names the sample's agent ids are written as (the table the backend gives with every picture, `agents`): the screens never write an id.
 export const AGENT_NAMES = { agent_a: 'Alpha', agent_b: 'Beta', company_agent: 'Gamma' }
@@ -54,6 +54,8 @@ export const ITEMS_RESPONSE = {
 }
 
 const block = (head, children, hours) => ({ head_pct: head, children_pct: children, hours, pct: head + children })
+
+export const DAYS_RESPONSE = { ...ITEMS_RESPONSE, books: [{ ...ITEMS_RESPONSE.books[0], items: DAYS_ITEMS }] }
 
 export const OUTLOOK_RESPONSE = {
   ok: true,

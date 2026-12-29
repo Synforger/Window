@@ -1,4 +1,4 @@
-// A thing the operator does with their own hands (a do): a request made for them with no recommendation. The row shows the way, the title, what makes it done and its day;
+// A thing the operator does with their own hands (a do): a task given to them with no question. The row shows the way, the title, what makes it done and its day;
 // the head of the row always holds "Talk ›", "Did it" (the row is done at once; the sentence in the line beside it, if any, is kept as the proof and told to the tab that made the row) and the one line for that
 // sentence. A do is not answered: it stays until the operator presses "Did it", the machine's own check holds, or the tab that made it closes it on their words. A row of another machine is read here and done there.
 

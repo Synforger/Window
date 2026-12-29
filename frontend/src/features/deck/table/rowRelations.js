@@ -1,19 +1,18 @@
-// How the rows of a book stand to each other as the table reads them: the kind of a row (theme, milestone, PJ, task, request), the rows above it of a kind (its places: the themes it is in,
+// How the rows of a book stand to each other as the table reads them: the kind of a row (theme, milestone, PJ, task), the rows above it of a kind (its places: the themes it is in,
 // the milestones it works toward, the PJ it is a task of), the rows of a kind below it, and the way up through the rows of its own kind (a theme in a theme). A theme, a PJ and a milestone have
-// several parents (`theme_ids`, `milestone_ids` of the row); a task and a request have one (`parent_id`). A row with no `theme_ids` (a machine that does not send them) has its parent as the one theme,
+// several parents (`theme_ids`, `milestone_ids` of the row); a task has one (`parent_id`). A row with no `theme_ids` (a machine that does not send them) has its parent as the one theme,
 // and no `milestone_ids` is read from its parent (a PJ under a milestone) and the lines of the book. No screen, no request.
 
 export const THEME = 'theme'
 export const MILESTONE = 'milestone'
 export const PROJECT = 'project'
 export const TASK = 'task'
-export const REQUEST = 'request'
 
 /** The kinds a table can take its rows from, the ones above first. */
 export const ROW_KINDS = [THEME, MILESTONE, PROJECT, TASK]
 
-const KIND_OF_LEVEL = { goal: THEME, milestone: MILESTONE, project: PROJECT, task: TASK, subtask: REQUEST }
-const RANK = { [THEME]: 0, [MILESTONE]: 1, [PROJECT]: 2, [TASK]: 3, [REQUEST]: 4 }
+const KIND_OF_LEVEL = { goal: THEME, milestone: MILESTONE, project: PROJECT, task: TASK }
+const RANK = { [THEME]: 0, [MILESTONE]: 1, [PROJECT]: 2, [TASK]: 3 }
 const MILESTONE_LINE = 'milestone'
 
 /** @param {{ level: string }} item @returns {string | null} the kind of the row, null for a level the table does not know */
@@ -53,11 +52,11 @@ export function relationsOf(book) {
   }
 
   const parentCache = new Map()
-  /** The rows directly above a row: the themes then the milestones of a theme, a milestone or a PJ, the one parent of a task or a request. */
+  /** The rows directly above a row: the themes then the milestones of a theme, a milestone or a PJ, the one parent of a task. */
   const parentsOf = (item) => {
     if (!parentCache.has(item.id)) {
       const kind = kindOf(item)
-      const ids = kind === TASK || kind === REQUEST ? [item.parent_id] : [...themeIds(item), ...milestoneIds(item)]
+      const ids = kind === TASK ? [item.parent_id] : [...themeIds(item), ...milestoneIds(item)]
       parentCache.set(item.id, unique(ids.map((id) => byId.get(id)).filter(Boolean)))
     }
     return parentCache.get(item.id)

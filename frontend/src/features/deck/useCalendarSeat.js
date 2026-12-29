@@ -17,7 +17,7 @@ import { toGridEvents, toTaskEvents } from './weekData.js'
 import { useWeekEvents } from './useWeekEvents.js'
 
 const DEADLINE_PREFIX = '⚑ '
-const NO_ROWS = { sections: [], count: 0, questionCount: 0 }
+const NO_ROWS = { sections: [], count: 0 }
 
 /** What the days of the tasks are called: today (with the late rows), a day other than today, the week or the month. */
 const scopeKeyOf = (seat, lateOn) => (seat === TODAY ? (lateOn ? 'today' : 'day') : seat)

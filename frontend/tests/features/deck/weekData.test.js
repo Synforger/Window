@@ -5,9 +5,9 @@ import { LEVEL_COLORS, monthRange, rangeFrom, textColorOn, toGridEvents, toTaskE
 import { parseTierId } from '../../../src/features/deck/tierId.js'
 import { CALENDAR_RESPONSE, ITEMS_RESPONSE, TIER_DECK, TODAY, row } from './sampleBoard.js'
 
-// The sample's subtask that is a question of the operator has a day too, and no question stands on the calendar: its sibling 'Write the migration' is given a day
-// (the 14th) for the tests of the subtask's colour.
-const BOOKS = [{ ...ITEMS_RESPONSE.books[0], items: ITEMS_RESPONSE.books[0].items.map((item) => (item.id === 12 ? { ...item, due: '2026-12-14' } : item)) }]
+// the sample with one task being done, due on the 14th
+const DOING = row(12, 'task', 2, 7, 'Write the migration', { state: 'doing', assignee: TIER_DECK, due: '2026-12-14' })
+const BOOKS = [{ ...ITEMS_RESPONSE.books[0], items: [...ITEMS_RESPONSE.books[0].items, DOING] }]
 
 describe('the range that is read', () => {
   it('runs from the Monday of the week before this one to five weeks later, at the start of a day', () => {
@@ -78,12 +78,6 @@ describe('the events of the grid', () => {
     expect([byTitle.Guess, byTitle.Firm, byTitle.Silent].map((event) => event.extendedProps.dueNote)).toEqual(['kind estimate', 'kind sure', ''])
   })
 
-  it('puts no question of the operator on a day, whoever holds it', () => {
-    const titles = toTaskEvents(ITEMS_RESPONSE.books, TODAY, { deadlinePrefix: '⚑ ' }).map((event) => event.title)
-    expect(titles).not.toContain('Where do the books live?')
-    expect(titles).not.toContain('Spend on the extra seat?')
-  })
-
   it('leaves out a cancelled row and a standing row with a day, and keeps a done row and a provisional one', () => {
     const books = [{ name: 'personal', items: [
       row(1, 'task', null, 1, 'Cancelled', { state: 'cancelled', due: '2026-12-13' }),
@@ -108,11 +102,11 @@ describe('the events of the grid', () => {
 describe('the colours of the days of the tasks', () => {
   const byTitle = (title, today = TODAY) => toTaskEvents(BOOKS, today, { deadlinePrefix: '⚑ ' }).find((event) => event.title === title)
 
-  it('are the colours of the five levels, the ones Board.css sets for the name tags', () => {
+  it('are the colours of the four levels, the ones Board.css sets for the name tags', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../../../src/features/deck/Board.css'), 'utf-8')
     for (const [level, color] of Object.entries(LEVEL_COLORS)) expect(css).toContain(`--deck-level-${level}: ${color};`)
-    expect(Object.keys(LEVEL_COLORS).sort()).toEqual(['goal', 'milestone', 'project', 'subtask', 'task'])
-    expect(new Set(Object.values(LEVEL_COLORS)).size).toBe(5)
+    expect(Object.keys(LEVEL_COLORS).sort()).toEqual(['goal', 'milestone', 'project', 'task'])
+    expect(new Set(Object.values(LEVEL_COLORS)).size).toBe(4)
   })
 
   it('draw a milestone with a due day (and one awaiting confirmation) in its own colour, as any level that has a day must be drawn rather than stop the screen', () => {
@@ -127,11 +121,11 @@ describe('the colours of the days of the tasks', () => {
     expect(held.classNames).toContain('deck-week-task-milestone')
   })
 
-  it('draw a goal, a project, a task and a subtask each in the colour of its level, and no row in orange', () => {
+  it('draw a goal, a project and a task each in the colour of its level, and no row in orange', () => {
     expect(byTitle('Ship Deck').backgroundColor).toBe(LEVEL_COLORS.goal)
     expect(byTitle('Deck core').backgroundColor).toBe(LEVEL_COLORS.project)
     expect(byTitle('Tables and rules').backgroundColor).toBe(LEVEL_COLORS.task)
-    expect(byTitle('▶ Write the migration').backgroundColor).toBe(LEVEL_COLORS.subtask)
+    expect(byTitle('▶ Write the migration').backgroundColor).toBe(LEVEL_COLORS.task)
     for (const event of toTaskEvents(BOOKS, TODAY, { deadlinePrefix: '⚑ ' })) expect(JSON.stringify(event)).not.toMatch(/#c2410c|#0e7490|#2f855a|#4a5568/)
   })
 
@@ -160,7 +154,7 @@ describe('the colours of the days of the tasks', () => {
   })
 
   it('name the level of the row in a class', () => {
-    expect(byTitle('▶ Write the migration').classNames).toContain('deck-week-task-subtask')
+    expect(byTitle('▶ Write the migration').classNames).toContain('deck-week-task-task')
     expect(byTitle('Deck core').classNames).toContain('deck-week-task-project')
     expect(byTitle('Ship Deck').classNames).toContain('deck-week-task-goal')
     expect(byTitle('Tables and rules').classNames).toContain('deck-week-task-task')

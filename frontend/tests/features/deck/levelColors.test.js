@@ -1,4 +1,4 @@
-// The colours of the four levels of the list, read from the one block of Board.css that sets them: the tag and the thin line of a row's left
+// The colours of the levels of the list, read from the one block of Board.css that sets them: the tag and the thin line of a row's left
 // take the same variable, the text of a tag is readable on it (4.5:1), and the line is seen against the card it stands in (3:1).
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -6,9 +6,8 @@ import { describe, it, expect } from 'vitest'
 
 const css = readFileSync(resolve(import.meta.dirname, '../../../src/features/deck/Board.css'), 'utf-8')
 
-const LEVELS = ['goal', 'project', 'task', 'subtask']
-const FILLED = ['goal', 'project', 'task']
-const ROW_CLASS = { goal: 'deck-goal', project: 'deck-project', task: 'deck-task', subtask: 'deck-subtask' }
+const LEVELS = ['goal', 'project', 'task']
+const ROW_CLASS = { goal: 'deck-goal', project: 'deck-project', task: 'deck-task' }
 // The ground a row stands on: the project card's `--surface` falls back to this.
 const CARD = '#202024'
 const TEXT_RATIO = 4.5
@@ -26,11 +25,11 @@ const variable = (name) => css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})
 const rule = (selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1] || ''
 
 describe('the colours of the levels', () => {
-  it('sets one colour for each level in one place, and the four differ', () => {
+  it('sets one colour for each level in one place, and the three differ', () => {
     const colours = LEVELS.map((level) => variable(`deck-level-${level}`))
     expect(colours.every(Boolean)).toBe(true)
-    expect(new Set(colours).size).toBe(4)
-    expect(css.match(/--deck-level-(goal|project|task|subtask):/g)).toHaveLength(LEVELS.length)
+    expect(new Set(colours).size).toBe(3)
+    expect(css.match(/--deck-level-(goal|project|task):/g)).toHaveLength(LEVELS.length)
   })
 
   it('gives the tag and the left line of a level the same variable', () => {
@@ -41,16 +40,10 @@ describe('the colours of the levels', () => {
     }
   })
 
-  it('draws the region of the subtasks one level inside its task, with the line of the subtask level at its left', () => {
-    expect(rule('.deck-subs')).toMatch(/border-left:[^;]*var\(--deck-level-subtask\)/)
-    expect(rule('.deck-subs')).toMatch(/margin:\s*\d+px 0 0 \d+px/)
-  })
-
-  it('keeps the text of a filled tag at 4.5:1 and a subtask tag at 4.5:1 against the card', () => {
-    for (const level of FILLED) {
+  it('keeps the text of a filled tag at 4.5:1', () => {
+    for (const level of LEVELS) {
       expect(ratio(variable(`deck-level-${level}-ink`), variable(`deck-level-${level}`)), level).toBeGreaterThanOrEqual(TEXT_RATIO)
     }
-    expect(ratio(variable('deck-level-subtask'), CARD)).toBeGreaterThanOrEqual(TEXT_RATIO)
   })
 
   it('keeps the line of each level at 3:1 against the card', () => {

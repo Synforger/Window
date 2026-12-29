@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // The kanban: the tasks as cards in four columns of state under the bands of their projects and goals, a provisional task a dashed card among the
-// not started, done tasks of the last seven days only (the last three done in view, the rest behind "N more"), the subtasks of a task one count, the
+// not started, done tasks of the last seven days only (the last three done in view, the rest behind "N more"), the
 // same bar of tiers as the list. The board only looks: no handle, no move, and a press goes to the page of the row (`pressRow`).
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -66,9 +66,9 @@ async function show() {
 }
 
 describe('the board', () => {
-  it('has five heads, not started, in progress, waiting, in review and done, each with how many cards it holds', async () => {
+  it('has four heads, not started, in progress, waiting and done, each with how many cards it holds', async () => {
     await show()
-    expect(screen.getAllByTestId('deck-kanban-column').map((node) => node.getAttribute('data-state'))).toEqual(['todo', 'doing', 'waiting', 'review', 'done'])
+    expect(screen.getAllByTestId('deck-kanban-column').map((node) => node.getAttribute('data-state'))).toEqual(['todo', 'doing', 'waiting', 'done'])
     expect(within(headOf('todo')).getByTestId('deck-kanban-count').textContent).toBe('6')
     expect(within(headOf('doing')).getByTestId('deck-kanban-count').textContent).toBe('0')
     expect(within(headOf('done')).getByTestId('deck-kanban-count').textContent).toBe('1')
@@ -148,7 +148,7 @@ describe('the board', () => {
 })
 
 describe('a card', () => {
-  it('shows the level tag, the labels, the title, the tier, the due day, the deadline, the marks and the subtasks of a task, and no project', async () => {
+  it('shows the level tag, the labels, the title, the tier, the due day, the deadline and the marks of a task, and no project', async () => {
     await show()
     const card = within(cardOf('Doors for the tabs'))
     expect(card.getByTestId('deck-list-level').textContent).toBe('Task')
@@ -159,23 +159,6 @@ describe('a card', () => {
     expect(card.getByTestId('deck-list-due').textContent).toBe('due 12/14')
     expect(card.getByTestId('deck-list-deadline').textContent).toBe('⚑ 12/14')
     expect(card.getByTestId('deck-kanban-mark').getAttribute('data-mark')).toBe('date_soon')
-    const subs = within(cardOf('Tables and rules'))
-    expect(subs.getByTestId('deck-kanban-sub-count').textContent).toBe('▸ Requests: 3')
-    expect(subs.getByTestId('deck-kanban-your-turn').textContent).toBe('Your turn 1')
-    expect(within(cardOf('Doors for the tabs')).queryByTestId('deck-kanban-subs')).toBeNull()
-  })
-
-  it('is a card of a subtask, with its task\'s title small at its head, only when the bar asks for the subtasks, and the count of the task stays', async () => {
-    await show()
-    expect(cardOf('Write the migration')).toBeUndefined()
-    act(() => chooseDisplay({ showSubtasks: true }))
-    const sub = cardOf('Write the migration')
-    expect(within(sub).getByTestId('deck-list-level').textContent).toBe('Request')
-    expect(within(sub).getByTestId('deck-kanban-parent').textContent).toBe('Tables and rules')
-    expect(sub.getAttribute('data-level')).toBe('subtask')
-    expect(cardTitles('doing')).toContain('Write the migration')
-    expect(within(cardOf('Tables and rules')).getByTestId('deck-kanban-sub-count').textContent).toBe('▸ Requests: 3')
-    expect(cardOf('Spend on the extra seat?')).toBeUndefined()
   })
 
   it('is a dashed card marked "Provisional" when the task is provisional', async () => {
@@ -186,23 +169,19 @@ describe('a card', () => {
     expect(cellOf('personal:2', 'todo').contains(card)).toBe(true)
   })
 
-  it('has no handle, on a task or a subtask given to the operator or on any other, and no window that moves it', async () => {
+  it('has no handle, on a task given to the operator or on any other, and no window that moves it', async () => {
     api.fetchItems.mockResolvedValue(withRows(...OPERATOR_ROWS))
     await show()
-    act(() => chooseDisplay({ showSubtasks: true }))
     expect(screen.queryAllByTestId('deck-kanban-handle')).toHaveLength(0)
     expect(document.querySelector('.deck-list-handle')).toBeNull()
     expect(screen.queryByTestId('deck-kanban-overlay')).toBeNull()
   })
 
-  it('goes where the row lives when its title is pressed, a task and a subtask alike, and writes nothing', async () => {
+  it('goes where the row lives when its title is pressed, one given to the operator too, and writes nothing', async () => {
     api.fetchItems.mockResolvedValue(withRows(...OPERATOR_ROWS))
     await show()
-    act(() => chooseDisplay({ showSubtasks: true }))
     fireEvent.click(within(cardOf('Mine')).getByTestId('deck-kanban-open'))
     expect(press.pressRow).toHaveBeenLastCalledWith(expect.objectContaining({ id: 30, level: 'task' }))
-    fireEvent.click(within(cardOf('Write the migration')).getByTestId('deck-kanban-open'))
-    expect(press.pressRow).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Write the migration', level: 'subtask' }))
     expect(api.postState).not.toHaveBeenCalled()
     expect(api.patchItem).not.toHaveBeenCalled()
   })
@@ -342,7 +321,7 @@ describe('the labels of a project', () => {
     expect(sections.map((section) => within(section).getByTestId('deck-kanban-section-count').textContent)).toEqual(['2', '3'])
     expect(titlesOfSection(sections[0])).toEqual(['Tables and rules', 'Doors for the tabs'])
     expect(titlesOfSection(sections[1])).toEqual(['Maybe a map screen', 'Check the sample', 'Write the plan'])
-    for (const section of sections) expect(within(section).getAllByTestId('deck-kanban-cell').map((cell) => cell.getAttribute('data-state'))).toEqual(['todo', 'doing', 'waiting', 'review', 'done'])
+    for (const section of sections) expect(within(section).getAllByTestId('deck-kanban-cell').map((cell) => cell.getAttribute('data-state'))).toEqual(['todo', 'doing', 'waiting', 'done'])
     expect(within(laneOf('Deck core')).getByTestId('deck-kanban-lane-count').textContent).toBe('5')
   })
 

@@ -2,10 +2,9 @@
 
 import GoalBand from './GoalBand.jsx'
 import ProjectCard from './ProjectCard.jsx'
-import SubtaskRow from './SubtaskRow.jsx'
 import TaskRow from './TaskRow.jsx'
 
-const KINDS = { goal: GoalBand, project: ProjectCard, task: TaskRow, subtask: SubtaskRow }
+const KINDS = { goal: GoalBand, project: ProjectCard, task: TaskRow }
 
 export default function ListNode({ node }) {
   const Kind = KINDS[node.item.level] || TaskRow

@@ -1,4 +1,4 @@
-// A book's rows as the one tree the tree view draws: goals, their projects, the tasks of each project and the subtasks of each task, in the
+// A book's rows as the one tree the tree view draws: goals, their projects and the tasks of each project, in the
 // hand's order, each row once (from a row downwards when the page is that row's). A tier narrows the tree to the rows it holds and the rows above them (the way, drawn faint). No screen,
 // no request.
 

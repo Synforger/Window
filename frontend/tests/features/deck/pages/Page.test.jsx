@@ -35,11 +35,11 @@ const ROWS = [
   row(3, 'project', 1, 2, 'Move the tickets', { derived_state: 'todo', progress: { done: 0, total: 0, doing: 0, waiting: 0, todo: 0, estimate_pct: null, actual_pct: null } }),
   row(4, 'task', 2, 1, 'Write to the calendar', { state: 'doing', assignee: TIER_DECK, due: '2026-12-26', next_step: 'paste the URL' }),
   row(5, 'task', 2, 2, 'Rework proposals', { state: 'waiting', assignee: TIER_DECK, waiting_on: 'AP', due: '2026-12-11', next_check: '2026-12-22' }),
-  row(6, 'subtask', 4, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-22', needs_human: true }),
+  row(6, 'task', 4, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-22', needs_human: true }),
   done(7, 2, 'Answer the why', '2026-12-21T12:01:00+09:00'),
   done(8, 2, 'Split the hands', '2026-12-20T03:35:00+09:00'),
   row(9, 'task', 2, 9, 'Dropped', { state: 'cancelled' }),
-  row(13, 'subtask', 4, 2, 'Done request', { state: 'done', done_at: '2026-12-20T09:00:00+09:00', assignee: 'operator' }),
+  row(13, 'task', 4, 2, 'Done errand', { state: 'done', done_at: '2026-12-20T09:00:00+09:00', assignee: 'operator' }),
   row(10, 'milestone', null, 1, 'Ship the rebuild', { due: '2026-12-24', owner: TIER_DECK, done_condition: 'It runs on the real machine', state: 'doing' }),
   row(11, 'task', 2, 10, 'Late for the milestone', { state: 'todo', assignee: TIER_DECK, due: '2026-12-26' }),
   row(12, 'task', 2, 11, 'Early for the milestone', { state: 'todo', assignee: TIER_DECK, due: '2026-12-22' }),
@@ -103,7 +103,7 @@ describe('the page of a project', () => {
     await show({ kind: 'project', id: 2 })
     expect(text('deck-page-progress-count')).toContain('Tasks done 2 / 6')
     expect(text('deck-page-progress-count')).toContain('(1 cancelled, not counted)')
-    expect(text('deck-page-progress-split')).toBe('Doing 1 · Waiting 1 · In review 0 · Not begun 2')
+    expect(text('deck-page-progress-split')).toBe('Doing 1 · Waiting 1 · Not begun 2')
     expect(text('deck-page-progress-estimate')).toContain('22.00%')
     expect(text('deck-page-progress-estimate')).toContain('5.70%')
     expect(text('deck-page-progress-shares')).toBe('Share of the 7-day window. The sum of the rows below · estimate: head 4.00% + children 18.00% · spent: head 1.00% + children 4.70%')
@@ -111,11 +111,9 @@ describe('the page of a project', () => {
     expect(text('deck-page-look-again')).toBe('1 waiting; next day to look at them: 12/22 (1)')
   })
 
-  it('puts the rows under it in the view\'s table, a request one step in under its task, and leaves done and cancelled rows out and counted until the face asks', async () => {
+  it('puts the rows under it in the view\'s table, and leaves done and cancelled rows out and counted until the face asks', async () => {
     await show({ kind: 'project', id: 2 })
     expect(titles().sort()).toEqual(['Agree to the permission', 'Early for the milestone', 'Late for the milestone', 'Rework proposals', 'Write to the calendar'])
-    expect(rowOf('Agree to the permission').className).toContain('deck-table-request')
-    expect(rowOf('Write to the calendar').className).not.toContain('deck-table-request')
     expect(text('deck-table-note')).toContain('hidden')
     act(() => chooseDisplay({ closedMode: 'bottom', showCancelled: true }))
     expect(titles().slice(-3).sort()).toEqual(['Answer the why', 'Dropped', 'Split the hands'])

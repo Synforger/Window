@@ -1,4 +1,4 @@
-// The way to a row in its open sheet, from the goal down (`Goal › Project`): a goal and a project are pressed to go to their page, a task (above a subtask) opens its own sheet. Used by `ItemSheet.jsx`.
+// The way to a row in its open sheet, from the goal down (`Goal › Project`): a goal and a project are pressed to go to their page, a task above the row opens its own sheet. Used by `ItemSheet.jsx`.
 
 import { openRowSheet } from './sheetState.js'
 import { openPage } from './pages/pageState.js'

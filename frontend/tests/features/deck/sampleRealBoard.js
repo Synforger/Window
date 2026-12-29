@@ -31,7 +31,7 @@ function standing(book, ids, tier, short, position) {
 
 const questions = (book, parentId, firstId, tier, count) => Array.from({ length: count }, (_, at) => {
   const answered = at >= ANSWERED_FROM
-  return row(firstId + at, 'subtask', parentId, at + 1, `${tier.split('/').at(-1)}: 方針の選択 ${at + 1} をどうしますか`, {
+  return row(firstId + at, 'task', parentId, at + 1, `${tier.split('/').at(-1)}: 方針の選択 ${at + 1} をどうしますか`, {
     book, assignee: 'operator', counterpart_tab: 'tab-deck', due: `2026-12-${String(13 + (at % 5)).padStart(2, '0')}`,
     needs_human: at >= OPEN_QUESTIONS && !answered, state: answered ? 'done' : 'todo', answer: answered ? '案 A' : null, rank: answered ? null : at,
     conclusion: `案 ${at + 1} で進めてよいか`, recommendation: '案 A', candidates: ['案 A', '案 B'], parent_id: parentId,
@@ -107,7 +107,7 @@ export function realYourTurn(books = REAL_BOOKS) {
   for (const book of books) {
     const byId = new Map(book.items.map((item) => [item.id, item]))
     for (const item of book.items) {
-      if (item.level !== 'subtask' || item.assignee !== 'operator') continue
+      if (item.level !== 'task' || item.assignee !== 'operator') continue
       const entry = { item, path: pathOf(item, byId) }
       if (item.state === 'done') answered.push(entry)
       else open.push({ ...entry, order_key: [0, 1, item.rank ?? 0, item.due, book.name, item.id] })
