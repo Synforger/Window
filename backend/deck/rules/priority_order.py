@@ -13,6 +13,7 @@ from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.dates import parse_date
 from backend.deck.rules.hand_position import hand_position
+from backend.deck.rules.prerequisites import is_met
 from backend.deck.rules.thresholds import DATE_SOON_DAYS
 from backend.deck.vocabulary import CLOSED_STATES, Level, LinkKind, State
 
@@ -24,7 +25,8 @@ _NOT_RANKED = CLOSED_STATES | {State.SOMEDAY, State.PROVISIONAL}
 
 def priority_order(items: Sequence[Item], links: Sequence[Link], today: date) -> list[Item]:
     """The open tasks and subtasks of `items` in the order to take them. `items` holds every row (the parents give the
-    place), `links` every line. A row waits behind a dependency that is not done, or that points at another Deck file."""
+    place), `links` every line. A row waits behind a dependency that is not closed, or that points at another Deck file
+    (`rules/prerequisites.py`)."""
     by_id = {item.id: item for item in items if item.id is not None}
     heads = order_heads(items, links, today)
     ranked = [item for item in items if item.id in heads]
@@ -69,13 +71,7 @@ def _blocked_by_me(links: Sequence[Link]) -> dict[int, list[int]]:
 
 
 def _is_blocked(item: Item, by_id: Mapping[int, Item], prerequisites: Mapping[int, list[Link]]) -> bool:
-    for link in prerequisites.get(item.id or 0, []):
-        if link.other_id is None:
-            return True
-        other = by_id.get(link.other_id)
-        if other is None or other.state is not State.DONE:
-            return True
-    return False
+    return any(not is_met(by_id.get(link.other_id)) for link in prerequisites.get(item.id or 0, []))
 
 
 def _inherited_deadline(item: Item, by_id: Mapping[int, Item], blocks: Mapping[int, list[int]]) -> date | None:

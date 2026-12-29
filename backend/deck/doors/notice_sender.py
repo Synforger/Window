@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 TAG = "deck-notice"
 SENTENCES = {
-    NoticeKind.UNBLOCKED: "Deck の行 {item} (帳面 {book}) が待っていた物が全部済みました。 続けてよい状態です",
+    NoticeKind.UNBLOCKED: "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました。 続けてよい状態です",
     NoticeKind.ANSWERED: "Deck の行 {item} (帳面 {book}) に操作者の答えが入りました",
     NoticeKind.ASSIGNED: "Deck の行 {item} (帳面 {book}) があなたの段の担当になりました",
     NoticeKind.DECIDED: "あなたが出した提案 {detail} (帳面 {book}) を操作者が決めました",

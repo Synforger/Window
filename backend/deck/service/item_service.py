@@ -490,7 +490,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
         event_log.append(connection, item_id, now, writer, EventKind.STARTED, {"session_id": session_id})
     if before.level is Level.PROJECT or _is_milestone_task(before, above):
         refresh_within(connection, now)
-    notices = _resolve_dependents(connection, now, writer, after) if to_state is State.DONE else []
+    notices = _resolve_dependents(connection, now, writer, after) if to_state in CLOSED_STATES else []
     if to_state is State.DONE and (did := did_notice(before, after, writer)) is not None:
         notices.append(did)
     return ChangeResult(after, tuple(notices))
@@ -559,15 +559,15 @@ def _prerequisites_of(connection: sqlite3.Connection, item: Item) -> list[Item]:
     return [other for other in found if other is not None]
 
 
-def _resolve_dependents(connection: sqlite3.Connection, now: str, writer: Writer, done: Item) -> list[Notice]:
-    """Record on every open row that waited for `done` that the wait is over, and name the tabs whose rows wait for nothing
+def _resolve_dependents(connection: sqlite3.Connection, now: str, writer: Writer, closed: Item) -> list[Notice]:
+    """Record on every open row that waited for `closed` (done or cancelled) that the wait is over, and name the tabs whose rows wait for nothing
     else now."""
     links = link_rows.list_all(connection)
     by_id = {item.id: item for item in item_rows.list_all(connection)}
-    for dependent in dependents_of(done.id or 0, links, by_id):
+    for dependent in dependents_of(closed.id or 0, links, by_id):
         event_log.append(connection, dependent.id or 0, now, writer, EventKind.DEPENDENCY_RESOLVED,
-                         {"prerequisite_id": done.id, "prerequisite_title": done.title})
-    return unblocked_notices(done, links, by_id)
+                         {"prerequisite_id": closed.id, "prerequisite_title": closed.title})
+    return unblocked_notices(closed, links, by_id)
 
 
 def _mend(connection: sqlite3.Connection, now: str, writer: Writer, existing: Item, fields: dict[str, Any]) -> ChangeResult:

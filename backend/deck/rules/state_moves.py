@@ -19,6 +19,7 @@ from typing import Sequence
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.operator_do import is_operator_do
+from backend.deck.rules.prerequisites import is_met
 from backend.deck.rules.required_fields import entry_value_problems, is_blank, item_problems
 from backend.deck.rules.submission_rules import submit_problems
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
@@ -123,7 +124,7 @@ def _dependency_problems(after: Item, prerequisites: Sequence[Item]) -> list[str
     """A row is taken up or done only when everything it depends on is done or cancelled: one code for each that is still open."""
     if after.state not in (State.DOING, State.DONE):
         return []
-    return [f"dependency_open:{item.id}" for item in prerequisites if item.state not in CLOSED_STATES]
+    return [f"dependency_open:{item.id}" for item in prerequisites if not is_met(item)]
 
 
 def _may_close(item: Item, writer: Writer) -> bool:

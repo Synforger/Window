@@ -1,4 +1,4 @@
-"""Whom a write tells: the tab whose row was blocked once the last thing it waited for is done, the tab that holds a question
+"""Whom a write tells: the tab whose row was blocked once the last thing it waited for is done or cancelled, the tab that holds a question
 of the operator's once the operator answers, and the tab of the tier a row was given to. Pure: it names the tab, the mouth sends.
 Used by `service/item_service.py`.
 """
@@ -9,22 +9,23 @@ from typing import Mapping, Sequence
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.operator_do import is_operator_do
+from backend.deck.rules.prerequisites import holds_back
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, LinkKind, NoticeKind, State
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.writer import Writer
 
 
-def dependents_of(done_id: int, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Item]:
-    """The open rows that needed `done_id` first."""
-    waiting = [items_by_id.get(link.item_id) for link in links if link.kind is LinkKind.DEPENDS and link.other_id == done_id]
+def dependents_of(closed_id: int, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Item]:
+    """The open rows that needed `closed_id` first."""
+    waiting = [items_by_id.get(link.item_id) for link in links if link.kind is LinkKind.DEPENDS and link.other_id == closed_id]
     return [item for item in waiting if item is not None and item.state not in CLOSED_STATES]
 
 
-def unblocked_notices(done: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Notice]:
-    """A notice for each open row that waited for `done` and waits for nothing else now. `items_by_id` holds the rows as
-    they are after `done` was marked done."""
-    found = [unblocked_notice(dependent, links, items_by_id, done.title) for dependent in dependents_of(done.id or 0, links, items_by_id)]
+def unblocked_notices(closed: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Notice]:
+    """A notice for each open row that waited for `closed` (done or cancelled) and waits for nothing else now. `items_by_id` holds the rows as
+    they are after `closed` was closed."""
+    found = [unblocked_notice(dependent, links, items_by_id, closed.title) for dependent in dependents_of(closed.id or 0, links, items_by_id)]
     return [notice for notice in found if notice is not None]
 
 
@@ -34,7 +35,7 @@ def unblocked_notice(item: Item, links: Sequence[Link], items_by_id: Mapping[int
     holder = item.owner if item.level is Level.PROJECT else item.assignee
     if item.state in CLOSED_STATES or is_blank(holder) or holder == OPERATOR:
         return None
-    if _still_waits(item, links, items_by_id):
+    if holds_back(item, links, items_by_id):
         return None
     return Notice(NoticeKind.UNBLOCKED, holder or "", item.id or 0, detail)
 
@@ -95,15 +96,3 @@ def review_dropped_notice(before: Item, after: Item, writer: Writer) -> Notice |
     if before.state is not State.REVIEW or after.reviewer is not None or is_blank(after.assignee) or after.assignee in (OPERATOR, writer.tier):
         return None
     return Notice(NoticeKind.REVIEW_FIX, after.assignee or "", after.id or 0)
-
-
-def _still_waits(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
-    for link in links:
-        if link.kind is not LinkKind.DEPENDS or link.item_id != item.id:
-            continue
-        if link.other_id is None:
-            return True
-        other = items_by_id.get(link.other_id)
-        if other is None or other.state is not State.DONE:
-            return True
-    return False

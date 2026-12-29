@@ -203,14 +203,6 @@ def test_a_row_held_by_the_operator_or_closed_is_not_told(database: DeckDatabase
     assert finish(database, ALPHA, ids["task"], evidence="x https://example.test/proof").notices == ()
 
 
-def test_a_cancelled_thing_does_not_free_the_rows_that_waited_for_it(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    waiting = another_task(database, ids, "beta")
-    link_service.add_link(database, BETA, waiting, LinkKind.DEPENDS, ids["task"])
-    assert item_service.move_state(database, ALPHA_SAID, ids["task"], State.CANCELLED, reason="r").notices == ()
-    assert lines(database, waiting, EventKind.DEPENDENCY_RESOLVED) == []
-
-
 def test_the_operator_answers_a_row_in_one_write_and_the_tab_that_holds_it_is_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
     held = question(database, ids, needs_human=True)
