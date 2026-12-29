@@ -7,10 +7,11 @@ Called by a Taskfile task and by CI, with the limit and the shell test scripts t
 
 The limit is the repository's value. Each script runs under bash in its own process, `--jobs` of them at a time; the
 scripts `alone` in `.tooling/repo/test-select.txt` run one by one after the others. Without `--jobs` the count is the
-number of CPUs, unless `$AGENT_PLATFORM_ROOT` names a platform folder on the machine: then the count is 1 while its
-load line (`state/platform/load-line.json`) is `narrow` or `stop`, and else what the CPUs leave after the counts the
-other running runners claim in `state/platform/heavy-claims/`, never below 1. With the variable set a run claims its
-count there, also with `--jobs`, and removes the claim when it ends (the rules are those of run_bats.py).
+number of CPUs, unless `$AGENT_PLATFORM_ROOT` names a platform folder on the machine: then it is what the CPUs leave
+after the counts the other running runners claim in `state/platform/heavy-claims/`, never below 1, also at most half
+the CPUs while its load line (`state/platform/load-line.json`) is `narrow`, and 1 while it is `stop`. With the variable
+set a run claims its count there, also with `--jobs`, and removes the claim when it ends (the rules are those of
+run_bats.py).
 A script that runs past the limit is stopped with what it started. After the first script that is red (failed or out
 of time) no other script starts; the ones running end by themselves and the run is red. A script's output is printed
 whole under its header, when it ends, so scripts that ran beside each other do not interleave. The slowest are printed
