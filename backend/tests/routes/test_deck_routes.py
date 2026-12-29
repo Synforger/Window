@@ -914,3 +914,38 @@ def test_a_command_the_operator_ran_goes_with_a_done_alone_and_lets_no_write_of_
         assert refused.status_code == 422
     plain = deck_env.client.post(f"/deck/items/personal/{row}/state", json={"tab": "ses_deck", "to": "done", "evidence": PROOF})
     assert _codes(plain) == ["operator_words_required:do"] and "--operator-ran" in plain.json()["detail"]["message"]
+
+
+def _task_made_for(env, ids: dict[str, int], needed_by: int, title: str, **fields):
+    return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "needed_by": needed_by, "fields": {
+        "level": "task", "no_depends": True, "title": title, "assignee": "operator", "done_condition": "done by hand", "due": "2099-12-10", **fields}})
+
+
+def test_a_row_of_the_old_level_is_refused_naming_the_new_form(deck_env):
+    ids = make_tree(deck_env)
+    refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+        "level": "subtask", "parent_id": ids["task"], "title": "Step", "assignee": "me", "done_condition": "x"}})
+    assert _error(refused) == (400, "deck_refused") and _codes(refused) == ["level_removed:subtask"]
+    assert "--needed-by" in refused.json()["detail"]["message"]
+
+
+def test_cancelling_a_task_names_the_open_rows_made_for_it(deck_env):
+    ids = make_tree(deck_env)
+    made = _task_made_for(deck_env, ids, ids["task"], "Make the key")
+    assert made.status_code == 200, made.text
+    row = made.json()["item"]["id"]
+    cancelled = deck_env.client.post(f"/deck/items/personal/{ids['task']}/state", json={"tab": "ses_deck", "to": "cancelled", "reason": "not needed", "operator_said": True})
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["asked_open"] == [{"id": row, "title": "Make the key"}]
+
+
+def test_one_press_that_both_did_it_and_frees_a_row_of_the_same_tab_sends_one_message(deck_env):
+    ids = make_tree(deck_env)
+    theirs = _task_made_for(deck_env, ids, ids["task"], "Make the key").json()["item"]["id"]
+    deck_env.typed.clear()
+    pressed = deck_env.screen.post(f"/deck/operator/items/personal/{theirs}/state", json={"to": "done"})
+    assert pressed.status_code == 200, pressed.text
+    assert wait_for(lambda: deck_env.typed)
+    assert not wait_for(lambda: len(deck_env.typed) > 1, 0.3)
+    (tab, text), = deck_env.typed
+    assert tab == "ses_deck" and 'kind="did"' in text and f"これを待っていた行 {ids['task']} は続けてよい状態です" in text
