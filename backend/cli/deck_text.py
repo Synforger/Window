@@ -11,6 +11,7 @@ MARK_WORDS = {
     "deadline_soon": "締切が 3 日以内", "due_after_deadline": "due が deadline より後", "due_after_parent_due": "due が親の due より後", "due_slipping": "due が延び続け",
     "too_many_goals": "開いているテーマが 7 つを超えた", "open_too_long": "開いて 3 日を超えた", "size_off_guide": "大きさが目安の外",
     "wait_has_condition": "待ちの条件が書いてある", "waits_on_operator": "待っている相手が操作者の答え待ち", "next_check_passed": "次に当てる日を過ぎた", "wait_stale": "待ちが 5 日動いていない", "someday_stale": "「いつか」が 14 日動いていない",
+    "depends_unwritten": "依存 未記入",
 }
 HOLDING_WORDS = {"assignee": "担当", "owner": "持ち主", "reviewer": "レビューの相手"}
 STATE_WORDS = {"provisional": "仮", "todo": "未着手", "doing": "進行中", "waiting": "待ち", "review": "レビュー待ち", "someday": "いつか", "done": "済", "cancelled": "取りやめ"}

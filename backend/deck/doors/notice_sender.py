@@ -80,6 +80,7 @@ def _off_rule_text(notice: Notice, book: str) -> str:
     return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
             f"Deck の決まりに合わなくなった行があります (帳面 {book})。 行と、 断られる理由のコードです:\n{notice.detail}\n"
             f"直し方: `tabs deck show <番号> --book {book}` で読み、 `missing_field:<欄>` は `tabs deck set <番号> --<欄> <値>` で欄を埋めてください。 "
+            "`missing_field:depends` は、 先に要る行があれば `--depends <番号>`、 無ければ `--no-depends` です (同じ `set` で見積もりの 3 つも書いてください)。 "
             "`parent_must_be:*` と `parent_closed:*` は付け先の親が合いません: 本物の親を決め直すか、 その項目を取り下げて出し直してください。 "
             "行の後ろが (問い) の行は、 操作者を待っている問いが今の形でない物です。 `missing_field:since_last|now_state|outcomes|conclusion` は欄が無く、 "
             "`unreadable_words:<欄>:<語>` は行の番号・commit の hash・棚卸しの番号・票の名前が入っています。 番号を使わない普通の文で、 `tabs deck ask <問い> --under <番号> --rewrite "

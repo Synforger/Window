@@ -22,6 +22,7 @@ from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_p
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
 from backend.deck.rules.notices import answer_notice, assigned_notice, dependents_of, did_notice, review_asked_notice, review_dropped_notice, unblocked_notices
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
+from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.said_evidence import evidence_with_said
@@ -52,7 +53,8 @@ KEPT_PROVISIONAL_KEY = "kept_provisional"
 # What a mouth may not set when it makes a row from the fields it received: the row's own bookkeeping and the keys the service
 # fills in (a standing row of an older book is not made here, an outside list's key through `upsert_by_source`).
 NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "permanent_key", "source_name", "source_id",
-                             "work_path", "question_due", "since_last", "now_state", "outcomes", "review_note", "review_passed_at"})
+                             "work_path", "question_due", "since_last", "now_state", "outcomes", "review_note", "review_passed_at",
+                             "run_at"})
 
 
 def item_from_fields(fields: Mapping[str, Any]) -> Item:
@@ -74,20 +76,30 @@ def create_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str |
 
 def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | None = None,
               proposal: str | None = None, words: ProposalWords | None = None, labels: Sequence[str] = (),
-              wait: WaitAsk = WaitAsk()) -> ChangeResult:
+              wait: WaitAsk = WaitAsk(), depends: Sequence[int] = (), needed_by: int | None = None) -> ChangeResult:
     """`create_item` that also gives back the tab to tell: the tier the row was given to (not the operator, not the writer's own).
     A provisional row a tab makes is put into a proposal in the same transaction: the one named `proposal`, else the tab's of the
     day, with the texts of `words` when they are given. A `proposal` with a row that is not provisional is refused, and so is one that
     makes a new bundle without its summary, reason and context (the door of the proposals names a `proposal`; the others do not).
     The `labels` (names on the list of the book) are tied to the row in the same transaction, each with its line of the record as
-    `label_add` does; a name that is not on the list refuses the whole write (`label_not_listed:<name>`) and no row is made."""
+    `label_add` does; a name that is not on the list refuses the whole write (`label_not_listed:<name>`) and no row is made.
+    `depends` are the rows the new one needs first; a task a tab makes names them or declares `no_depends` (`missing_field:depends`).
+    `needed_by` is the task the new one is made for: the new row goes beside it (under its parent, with its due day and start when none is
+    given) and that task depends on it, in the same transaction."""
     now = database.stamp(at)
     with database.transaction() as connection:
         if proposal is not None and item.state is not State.PROVISIONAL:
             raise Refused(["proposal_row_not_provisional"])
         if is_blank(item.counterpart_tab) and (tab := tab_put_on_operator(None, item, writer)):
             item = item.with_changes(counterpart_tab=tab)
-        made = checked_insert(connection, now, writer, item)
+        if needed_by is not None:
+            item = _beside(connection, item, needed_by)
+        problems = [*([] if writer.is_human else new_task_problems(item, depends)), *_declared_with_lines(item, depends)]
+        made = checked_insert(connection, now, writer, item, also=problems, made_for=needed_by)
+        for other_id in depends:
+            link_service.add_within(connection, now, writer, made.id or 0, LinkKind.DEPENDS, other_id)
+        if needed_by is not None:
+            link_service.add_within(connection, now, writer, needed_by, LinkKind.DEPENDS, made.id or 0)
         if _is_milestone_task(made, item_rows.ancestors_of(connection, made.parent_id)):
             refresh_within(connection, now)
         if made.state is State.PROVISIONAL and not writer.is_human:
@@ -99,16 +111,40 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
 
 
 def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: Mapping[str, Any], *, at: str | None = None,
-                wait: WaitAsk = WaitAsk()) -> ChangeResult:
+                wait: WaitAsk = WaitAsk(), depends: Sequence[int] = ()) -> ChangeResult:
     """Change fields of a row. `changes` names only what changes (`EDITABLE_FIELDS`; the state moves with `move_state`).
-    `at` names the time the record keeps (the time now when left out)."""
+    `at` names the time the record keeps (the time now when left out). `depends` are rows the row needs first, drawn in the same write."""
     now = database.stamp(at)
     with database.transaction() as connection:
         before, _ = _load(connection, item_id)
+        _refuse(_declared_with_lines(before.with_changes(no_depends=bool(changes.get("no_depends"))), depends))
         result = _update(connection, now, writer, item_id, changes)
+        for other_id in depends:
+            link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
+        if depends:
+            result = ChangeResult(_load(connection, item_id)[0], result.notices)
         wait_line_service.check_within(connection, now, writer, before, result.item, wait)
         return result
 
+
+
+def _declared_with_lines(item: Item, depends: Sequence[int]) -> list[str]:
+    """`depends_and_no_depends` for a write that names rows to need first and declares that there are none."""
+    return ["depends_and_no_depends"] if item.no_depends and depends else []
+
+
+def _beside(connection: sqlite3.Connection, item: Item, needed_by: int) -> Item:
+    """The new row `item` placed for the task `needed_by`: under that task's parent (a parent of its own is taken only when the task has none),
+    with the task's due day and start for those the row does not name."""
+    origin = item_rows.get(connection, needed_by)
+    if origin is None:
+        raise Refused(["not_found:needed_by"])
+    if origin.level is not Level.TASK or item.level is not Level.TASK:
+        raise Refused(["needed_by_only_task"])
+    if origin.parent_id is not None and item.parent_id not in (None, origin.parent_id):
+        raise Refused(["needed_by_sets_parent"])
+    return item.with_changes(parent_id=origin.parent_id if origin.parent_id is not None else item.parent_id,
+                             due=item.due or origin.due, start_planned=item.start_planned or origin.start_planned)
 
 
 def _theme_due_problems(after: Item, above: Sequence[Item]) -> list[str]:
@@ -209,7 +245,7 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
     day it was written there)."""
     if not source_name.strip() or not source_id.strip():
         raise Refused(["source_needs_name_and_id"])
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "review_note", "review_passed_at")]
+    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "review_note", "review_passed_at", "run_at")]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     now = database.stamp(at)
@@ -366,8 +402,9 @@ def _typed(changes: Mapping[str, Any]) -> dict[str, Any]:
         values["health"] = Health(values["health"])
     if "candidates" in values:
         values["candidates"] = tuple(values["candidates"] or ())
-    if "needs_human" in values:
-        values["needs_human"] = bool(values["needs_human"])
+    for name in ("needs_human", "no_depends"):
+        if name in values:
+            values[name] = bool(values[name])
     if "reviewer" in values:
         values["reviewer"] = (values["reviewer"] or "").strip() or None
     return values
@@ -389,6 +426,8 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
         after = after.with_changes(counterpart_tab=tab)
     if after == before:
         return ChangeResult(before)
+    if after.no_depends and not before.no_depends and item_id in rows_with_lines(link_rows.list_of_item(connection, item_id)):
+        raise Refused(["no_depends_with_lines"])
     requester = _requester_for_words(connection, before, after, writer)
     _refuse([*edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
              *([] if from_outside_list or writer.is_human else write_problems(before, after, company_book=company_of(connection))),
@@ -563,7 +602,7 @@ def _resolve_dependents(connection: sqlite3.Connection, now: str, writer: Writer
     """Record on every open row that waited for `closed` (done or cancelled) that the wait is over, and name the tabs whose rows wait for nothing
     else now."""
     links = link_rows.list_all(connection)
-    by_id = {item.id: item for item in item_rows.list_all(connection)}
+    by_id = {item.id: item for item in item_rows.list_for_waits(connection)}
     for dependent in dependents_of(closed.id or 0, links, by_id):
         event_log.append(connection, dependent.id or 0, now, writer, EventKind.DEPENDENCY_RESOLVED,
                          {"prerequisite_id": closed.id, "prerequisite_title": closed.title})

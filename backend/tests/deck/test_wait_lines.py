@@ -107,14 +107,14 @@ def test_the_wait_command_sends_the_wait_and_its_line_in_one_call() -> None:
 
 
 def test_the_row_line_says_which_row_waits_for_the_operator() -> None:
-    row = {"book": "personal", "id": 10, "level": "task", "state": "waiting", "assignee": "x", "title": "T",
+    row = {"book": "personal", "id": 10, "level": "task", "no_depends": True, "state": "waiting", "assignee": "x", "title": "T",
            "marks": ["waits_on_operator"], "operator_waits": [12]}
     assert "待っている相手 personal#12 が操作者の答え待ち" in deck_text.row_line(row)
 
 
 def _other_task(env, ids: dict[str, int]) -> int:
     return env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Other", "assignee": "me",
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Other", "assignee": "me",
         "done_condition": "it works"}}).json()["item"]["id"]
 
 
@@ -151,7 +151,7 @@ def test_waiting_on_written_by_set_or_add_is_judged_the_same_also_for_a_tab_name
     patched = deck_env.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"waiting_on": "client", "next_check": "2099-12-02"}})
     assert patched.status_code == 400 and patched.json()["detail"]["params"]["codes"] == ["wait_line_missing"]
     added = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me",
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me",
         "done_condition": "it works", "waiting_on": CLIENT_TIER_ID, "next_check": "2099-12-02"}})
     assert added.status_code == 400 and added.json()["detail"]["params"]["codes"] == ["wait_line_missing"]
     by_screen = deck_env.screen.patch(f"/deck/operator/items/personal/{ids['task']}", json={"changes": {"waiting_on": CLIENT_TIER_ID}})

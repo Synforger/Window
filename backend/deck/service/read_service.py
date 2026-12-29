@@ -40,6 +40,12 @@ def list_items(database: DeckDatabase) -> list[Item]:
         return item_rows.list_all(connection)
 
 
+def list_for_waits(database: DeckDatabase) -> list[Item]:
+    """The rows a wait is judged over: every row, and the closed ones that are out of sight."""
+    with database.reading() as connection:
+        return item_rows.list_for_waits(connection)
+
+
 def list_children(database: DeckDatabase, parent_id: int | None) -> list[Item]:
     """The rows under `parent_id` (the goals for `None`), in their position."""
     with database.reading() as connection:
@@ -51,7 +57,7 @@ def list_assigned(database: DeckDatabase, assignee: str, *, today: date | None =
     (tasks and subtasks first, in their order; a goal or a project after them)."""
     with database.reading() as connection:
         mine = item_rows.list_assigned_open(connection, assignee)
-        everything = item_rows.list_all(connection)
+        everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     return _in_the_one_order(mine, priority_order(everything, links, today or database.today()))
 
@@ -100,7 +106,7 @@ def _held_by(database: DeckDatabase, tier_id: str) -> tuple[list[tuple[Item, tup
         assigned = item_rows.list_assigned_open(connection, tier_id)
         owned = item_rows.list_open_tasks_under_owner(connection, tier_id)
         to_review = item_rows.list_in_review_of(connection, tier_id)
-        everything = item_rows.list_all(connection)
+        everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     holding: dict[int, set[Holding]] = {}
     found: dict[int, Item] = {}
@@ -120,7 +126,7 @@ def _in_the_one_order(rows: list[Item], ranked: list[Item]) -> list[Item]:
 def ordered_items(database: DeckDatabase, *, today: date | None = None) -> list[Item]:
     """The open tasks and subtasks of the whole file in the one order of what to do."""
     with database.reading() as connection:
-        everything = item_rows.list_all(connection)
+        everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     return priority_order(everything, links, today or database.today())
 

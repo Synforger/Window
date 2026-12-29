@@ -66,7 +66,7 @@ def project(**changes: Any) -> Item:
 
 def task(**changes: Any) -> Item:
     values: dict[str, Any] = dict(level=Level.TASK, parent_id=2, title="task", assignee="alpha", done_condition="it works",
-                                  start_planned=TASK_START, due=TASK_DUE)
+                                  start_planned=TASK_START, due=TASK_DUE, no_depends=True)
     return Item(**{**values, **changes})
 
 

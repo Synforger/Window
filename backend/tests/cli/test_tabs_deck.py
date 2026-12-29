@@ -63,6 +63,43 @@ def test_the_words_make_the_call_the_doors_expect() -> None:
     assert plan("ask", "Pick?", "--under", "9", "--rewrite")[2]["rewrite"] is True
 
 
+def test_the_words_of_what_a_task_needs_first_make_the_calls_the_doors_expect() -> None:
+    def body(*words: str):
+        return plan_of(words[0], list(words[1:]), "ses_a", "conv-1").body
+
+    made = body("add", "task", "T", "--needed-by", "personal#5", "--depends", "3,personal#4")
+    assert (made["needed_by"], made["depends"], made["book"]) == (5, [3, 4], "personal") and "no_depends" not in made["fields"]
+    assert body("add", "task", "T", "--needed-by", "5", "--no-depends")["fields"]["no_depends"] is True
+    assert body("set", "7", "--depends", "3") == {"tab": "ses_a", "changes": {}, "depends": [3]}
+    assert body("set", "7", "--no-depends") == {"tab": "ses_a", "changes": {"no_depends": True}}
+    assert body("add", "task", "T", "--proposal", "p", "--depends", "3")["depends"] == [3]
+    for words in (["add", "task", "T", "--depends", "3", "--source", "list:1"], ["set", "7", "--depends", "3", "--proposal", "p"],
+                  ["set", "7", "--no-depends", "--proposal", "p"], ["set", "7", "--depends", "x"]):
+        with pytest.raises(BadWords):
+            plan_of(words[0], words[1:], "ses_a", "conv-1")
+
+
+def test_a_task_is_made_for_another_and_asked_what_it_needs_against_the_real_doors(deck_env, monkeypatch, capsys) -> None:
+    call = _through(deck_env, "ses_deck", monkeypatch)
+    ids = make_tree(deck_env)
+    words = ("add", "task", "Do this first", "--needed-by", str(ids["task"]), "--assignee", CLIENT_TIER_ID, "--done-condition", "a page is put up")
+    code, _, err = _run(call, capsys, *words)
+    assert code == 1 and "missing_field:depends" in err and "--no-depends" in err
+    code, out, err = _run(call, capsys, *words, "--no-depends")
+    assert (code, err) == (0, "")
+    made = int(out.split("#")[1].split()[0])
+    origin = deck_env.client.get(f"/deck/items/personal/{ids['task']}", params={"tab": "ses_deck"}).json()
+    assert [(line["kind"], line["other_id"]) for line in origin["links"]] == [("depends", made)]
+    second = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "fields": {
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Second", "assignee": "me", "done_condition": "it works",
+        "start_planned": "2099-12-02", "due": "2099-12-20"}}).json()["item"]["id"]
+    assert _run(call, capsys, "set", str(second), "--depends", str(made))[0] == 0
+    row = deck_env.client.get(f"/deck/items/personal/{second}", params={"tab": "ses_deck"}).json()["item"]
+    assert row["no_depends"] is False and row["run_at"] is None and "depends_unwritten" not in row["marks"]
+    code, _, err = _run(call, capsys, "set", str(second), "--run-at", "2026-12-30T00:00:00+09:00")
+    assert code == 2 and "--run-at" in err
+
+
 def test_the_words_of_a_proposal_make_the_calls_of_the_proposal_doors() -> None:
     def plan(*words: str):
         made = plan_of(words[0], list(words[1:]), "ses_a", "conv-1")
@@ -115,10 +152,10 @@ def test_a_proposal_is_refused_with_words_that_do_not_fit_it(words, monkeypatch,
 def test_a_tab_puts_work_forward_and_takes_it_back_with_the_words_against_the_real_doors(deck_env, monkeypatch, capsys) -> None:
     call = _through(deck_env, "ses_deck", monkeypatch)
     ids = make_tree(deck_env)
-    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--parent", str(ids["project"]), "--proposal", "map", "--reason", "asked for a map",
+    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--no-depends", "--parent", str(ids["project"]), "--proposal", "map", "--reason", "asked for a map",
                           "--summary", "puts the map screen forward", "--context", "the operator asked for a map", "--since-last", "last", "--now", "now", "--if-passed", "then")
     assert code == 1 and "missing_field:assignee" in err and "--assignee <" in err and "--done-condition <" in err
-    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--parent", str(ids["project"]), "--proposal", "map", "--reason", "asked for a map",
+    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--no-depends", "--parent", str(ids["project"]), "--proposal", "map", "--reason", "asked for a map",
                           "--summary", "puts the map screen forward", "--context", "the operator asked for a map", "--since-last", "last", "--now", "now", "--if-passed", "then", "--assignee", "me", "--done-condition", "it works",
                           "--start-planned", "2099-12-01", "--due", "2099-12-10")
     assert (code, err) == (0, "") and out.startswith("提案しました: personal#") and "束 " in out
@@ -136,7 +173,7 @@ def test_a_tab_puts_work_forward_and_takes_it_back_with_the_words_against_the_re
 def test_a_tab_decides_its_proposal_on_the_operators_words_against_the_real_doors(deck_env, monkeypatch, capsys) -> None:
     call = _through(deck_env, "ses_deck", monkeypatch)
     ids = make_tree(deck_env)
-    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--parent", str(ids["project"]), "--proposal", "map", "--assignee", "me",
+    code, out, err = _run(call, capsys, "add", "task", "Map screen", "--no-depends", "--parent", str(ids["project"]), "--proposal", "map", "--assignee", "me",
                           "--start-planned", "2099-12-01", "--due", "2099-12-10", "--done-condition", "it works", "--reason", "r", "--summary", "s", "--context", "c", "--since-last", "last", "--now", "now", "--if-passed", "then")
     assert (code, err) == (0, ""), err
     bundle = out.split("束 ")[1].split("。")[0]
@@ -155,7 +192,7 @@ def test_a_decision_refused_for_rows_says_them_with_their_entries_and_proposals_
     ids = make_tree(deck_env)
     for title in ("Bare one", "Bare two"):
         made = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then",
-                                                                           "fields": {"level": "task", "parent_id": ids["project"], "title": title, "assignee": "me",
+                                                                           "fields": {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me",
                                                                                       "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-10"}})
         assert made.status_code == 200, made.text
         made_before_the_rule(deck_env, title, "assignee")
@@ -180,7 +217,7 @@ def test_proposals_marks_the_entry_the_operators_confirming_would_refuse_and_che
     ids = make_tree(deck_env)
     for title in ("Fine", "Legacy"):
         made = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then",
-                                                                           "fields": {"level": "task", "parent_id": ids["project"], "title": title, "assignee": "me",
+                                                                           "fields": {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me",
                                                                                       "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-10"}})
         assert made.status_code == 200, made.text
     made_before_the_rule(deck_env, "Legacy", "assignee")
@@ -418,7 +455,7 @@ def _form(*candidates: str) -> list[str]:
 def _waiting_task(env, call, capsys) -> str:
     """The number of a task under a holding project that the tab makes for the questions it asks (Deck makes no standing task `判断待ち` now)."""
     made = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "parent_id": holding_project(env), "title": "Questions for the operator", "assignee": "me", "done_condition": "answered",
+        "level": "task", "no_depends": True, "parent_id": holding_project(env), "title": "Questions for the operator", "assignee": "me", "done_condition": "answered",
         "start_planned": "2099-12-02", "due": "2099-12-20"}})
     return str(made.json()["item"]["id"])
 
@@ -438,7 +475,7 @@ def test_a_tab_makes_works_and_closes_a_row_with_the_words_against_the_real_door
                           "--operator-said")
     assert (code, err) == (0, "") and out.startswith("書きました: personal#") and "プロジェクト" in out
     project = int(out.split("#")[1].split()[0])
-    code, out, err = _run(call, capsys, "add", "task", "Write it", "--parent", str(project), "--assignee", "me", "--start-planned", "1999-12-15", "--due", "2000-01-01",
+    code, out, err = _run(call, capsys, "add", "task", "Write it", "--no-depends", "--parent", str(project), "--assignee", "me", "--start-planned", "1999-12-15", "--due", "2000-01-01",
                           "--deadline", "2000-01-02", "--deadline-with", "the client", "--done-condition", "it works", "--estimate-hours", "2",
                           "--operator-said")
     task = int(out.split("#")[1].split()[0])
@@ -523,7 +560,7 @@ def test_an_event_the_backend_refuses_is_told_with_its_code(deck_env, monkeypatc
 def test_a_request_kept_with_add_is_not_changed_and_a_box3_question_is_not_answered_by_a_tab(deck_env, monkeypatch, capsys) -> None:
     ids = make_tree(deck_env)
     call = _through(deck_env, "ses_deck", monkeypatch)
-    code, out, err = _run(call, capsys, "add", "task", "Asked for", "--parent", str(ids["project"]), "--assignee", "me",
+    code, out, err = _run(call, capsys, "add", "task", "Asked for", "--no-depends", "--parent", str(ids["project"]), "--assignee", "me",
                           "--start-planned", "2099-12-01", "--due", "2099-12-19", "--done-condition", "done", "--request", "Do this by Friday")
     assert (code, err) == (0, "")
     row = int(out.split("#")[1].split()[0])
@@ -567,7 +604,7 @@ def test_mine_says_which_rows_are_assigned_and_which_are_under_an_owned_project(
     ids = make_tree(deck_env)
     call = _through(deck_env, "ses_deck", monkeypatch)
     other = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Client task", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-19",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Client task", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-19",
         "done_condition": "x"}}).json()["item"]["id"]
     code, out, err = _run(call, capsys, "mine")
     assert (code, err) == (0, "")
@@ -638,7 +675,7 @@ def test_mine_and_order_leave_the_provisional_rows_out_and_say_how_many_in_a_las
     ids = make_tree(deck_env)
     call = _through(deck_env, "ses_deck", monkeypatch)
     for title in ("Maybe 1", "Maybe 2"):
-        code, _, err = _run(call, capsys, "add", "task", title, "--parent", str(ids["project"]), "--assignee", "me", "--due", "2099-12-19",
+        code, _, err = _run(call, capsys, "add", "task", title, "--no-depends", "--parent", str(ids["project"]), "--assignee", "me", "--due", "2099-12-19",
                             "--done-condition", "x", "--proposal", "map", "--reason", "r", "--summary", "s", "--context", "c", "--since-last", "last", "--now", "now", "--if-passed", "then")
         assert (code, err) == (0, ""), err
     for word in ("mine", "order"):
@@ -664,7 +701,7 @@ def test_the_count_of_proposals_with_no_summary_is_one_number_over_all_tiers_and
     ids = make_tree(deck_env)
     for tab, name in (("ses_deck", "map"), ("ses_client", "legend"), ("ses_client", "scale")):
         put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, "reason": "needs one", "summary": f"adds {name}",
-                                                                         "context": "asked", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {"level": "task", "parent_id": ids["project"], "title": name.title(), "assignee": "me",
+                                                                         "context": "asked", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": name.title(), "assignee": "me",
                                                                                                            "owner": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
         assert put.status_code == 200, put.text
     assert _run(call, capsys, "proposals", "--count-missing-summary") == (0, "要約の無い束: 0\n", "")
@@ -682,7 +719,7 @@ def test_the_count_of_proposals_with_no_summary_is_one_number_over_all_tiers_and
 def _bundle_of(deck_env, ids, tab: str, name: str, titles: list[str]) -> int:
     for title in titles:
         put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, "reason": "needs one", "summary": f"adds {name}", "context": "asked", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
-            "level": "task", "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
+            "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
         assert put.status_code == 200, put.text
     return put.json()["proposal"]
 
@@ -792,7 +829,7 @@ def test_add_takes_labels_split_at_commas_into_the_body_and_not_with_a_proposal(
 
 
 def _task_options(label: str) -> list[str]:
-    return ["add", "task", "Labelled task", "--assignee", "me", "--done-condition", "it works", "--start-planned", "2099-12-02", "--due", "2099-12-20",
+    return ["add", "task", "Labelled task", "--no-depends", "--assignee", "me", "--done-condition", "it works", "--start-planned", "2099-12-02", "--due", "2099-12-20",
             "--label", label]
 
 

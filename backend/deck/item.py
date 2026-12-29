@@ -29,7 +29,9 @@ class Item:
     `due_follows` is what the due day was fitted to (`deadline:<row>`, `event:<id>`, `after:<row>` or `operator`, `rules/due_follows.py`): a row with none holds a due day that is only an estimate. A task and a request that hold neither show the ones of the row above (`rules/why_of.py`).
     `overview` is the overview of a theme (level `goal`): what there is under it and what it was put up to aim at; the screens call it 概要.
     `reviewer` is who must look at a task or request before it is done (a tier's id or the operator; none for a row nobody reviews), `review_note` what
-    they are asked to look at (one sentence and a link, written by `tabs deck submit` only) and `review_passed_at` when they passed it (empty until then)."""
+    they are asked to look at (one sentence and a link, written by `tabs deck submit` only) and `review_passed_at` when they passed it (empty until then).
+    `no_depends` is the writer's word that nothing is needed first (drawing a `depends` line takes it back); `run_at` is when the operator set the row
+    running, written by the operator's screen only."""
 
     id: int | None = None
     level: Level = Level.TASK
@@ -86,6 +88,8 @@ class Item:
     reviewer: str | None = None
     review_note: str | None = None
     review_passed_at: str | None = None
+    no_depends: bool = False
+    run_at: str | None = None
 
     def with_changes(self, **changes: Any) -> Item:
         """A copy with the named fields replaced."""
@@ -96,11 +100,11 @@ FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Item))
 # What `update_item` may change. The rest moves through its own mouth: the level and the parent are fixed when the row is
 # made, the state and the reason of a cancel move with `move_state`, the position with `reorder_children`, and the first words of
 # a request (`request_text`) are written once and kept; the place of the row's writing (`work_path`) moves with `set_work_path`; what a reviewer
-# is asked to look at and when they passed it move with `service/submission_service.py`.
+# is asked to look at and when they passed it move with `service/submission_service.py`; `run_at` is written when the operator sets a row running.
 EDITABLE_FIELDS: frozenset[str] = frozenset(FIELD_NAMES) - {
     "id", "level", "parent_id", "state", "cancel_reason", "position", "permanent_key", "source_name", "source_id",
     "created_at", "updated_at", "request_text", "work_path", "question_due", "since_last", "now_state", "outcomes",
-    "review_note", "review_passed_at",
+    "review_note", "review_passed_at", "run_at",
 }
 ESTIMATE_FIELDS = ("estimate_head_pct", "estimate_children_pct", "estimate_hours")
 ACTUAL_FIELDS = ("actual_head_pct", "actual_children_pct", "actual_hours")

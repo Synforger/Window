@@ -107,6 +107,7 @@ class Mark(StrEnum):
     SOMEDAY_STALE = "someday_stale"
     NEXT_CHECK_PASSED = "next_check_passed"
     WAITS_ON_OPERATOR = "waits_on_operator"
+    DEPENDS_UNWRITTEN = "depends_unwritten"
 
 
 class Holding(StrEnum):

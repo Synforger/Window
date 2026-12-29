@@ -47,7 +47,7 @@ def _project(env, title: str = "Ship the log") -> int:
 
 def _task(env, parent: int, title: str = "Build the log") -> int:
     made = env.client.post("/deck/items", json={**WRITER, "fields": {
-        "level": "task", "parent_id": parent, "title": title, "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01",
+        "level": "task", "no_depends": True, "parent_id": parent, "title": title, "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01",
         "due": "2099-12-20", **ESTIMATES, **ACTUALS}})
     return made.json()["item"]["id"]
 
@@ -249,7 +249,7 @@ def test_no_write_sets_the_path_of_a_folder(deck_env, agent_folder) -> None:
     task = _task(deck_env, _project(deck_env))
     refused = deck_env.client.patch(f"/deck/items/personal/{task}", json={**WRITER, "changes": {"work_path": "elsewhere/"}})
     assert refused.status_code == 400 and _codes(refused) == ["field_not_editable:work_path"]
-    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {"level": "task", "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
+    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {"level": "task", "no_depends": True, "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
 
 
 def test_an_entry_is_added_at_the_end_with_the_lines_it_has(deck_env, agent_folder) -> None:

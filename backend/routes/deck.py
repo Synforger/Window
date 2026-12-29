@@ -387,10 +387,12 @@ async def post_item(request: Request, body: PostDeckItemsRequest) -> dict:
         if body.source:
             if body.labels:
                 raise Refused(["labels_not_with_source"])
+            if body.depends or body.needed_by is not None:
+                raise Refused(["depends_not_with_source"])
             name, source_id = split_source_key(body.source)
             return item_service.upsert_by_source(database, writer, name, source_id, fields, at=body.at)
         return item_service.make_item(database, writer, item_service.item_from_fields(fields), at=body.at, labels=body.labels or (),
-                                      wait=_wait_ask(fields, caller))
+                                      wait=_wait_ask(fields, caller), depends=body.depends or (), needed_by=body.needed_by)
 
     result = await _write(declaration, judged_text(fields, said, *(body.labels or ()), parties=database.parties), work)
     _tell(caller, declaration, database, result)
@@ -407,7 +409,8 @@ async def patch_item(request: Request, book: str, item: int, body: PatchDeckItem
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
     changes = with_operator_follow(changes, said_by_operator=said is not None)
     result = await _write(declaration, judged_text(changes, said, parties=database.parties),
-                          lambda: item_service.update_item(database, writer, item, changes, at=body.at, wait=_wait_ask(changes, caller)))
+                          lambda: item_service.update_item(database, writer, item, changes, at=body.at, wait=_wait_ask(changes, caller),
+                                                          depends=body.depends or ()))
     _tell(caller, declaration, database, result)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item)}
 
@@ -634,7 +637,8 @@ async def post_proposed_row(request: Request, book: str, body: PostDeckProposals
     fields = with_conversation_origin(fields, caller.tab_id, database.stamp(body.at), operator_words=False)
     words = ProposalWords(body.reason, body.summary, body.context, body.since_last, body.now_state, body.if_passed)
     result = await _write(declaration, judged_text(fields, body.reason, body.summary, body.context, body.since_last, body.now_state, body.if_passed, parties=database.parties), lambda: item_service.make_item(
-        database, caller.writer, item_service.item_from_fields(fields), at=body.at, proposal=body.proposal or "", words=words))
+        database, caller.writer, item_service.item_from_fields(fields), at=body.at, proposal=body.proposal or "", words=words,
+        depends=body.depends or (), needed_by=body.needed_by))
     _tell(caller, declaration, database, result)
     bundle = await _in_thread(_proposal_of_row, database, caller.tab_id, result.item.id or 0)
     return {"ok": True, "proposal": bundle, "item": await _in_thread(_row, declaration, database, result.item.id or 0)}

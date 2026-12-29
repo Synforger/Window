@@ -134,7 +134,7 @@ def test_the_count_of_mine_holds_the_provisional_rows_the_way_mine_holds_a_row(d
 
 
 def test_the_command_prints_one_last_line_with_how_many_were_left_out() -> None:
-    body = {"items": [{"book": "personal", "id": 3, "level": "task", "state": "todo", "title": "T", "assignee": "alpha"}], "provisional_count": 3}
+    body = {"items": [{"book": "personal", "id": 3, "level": "task", "no_depends": True, "state": "todo", "title": "T", "assignee": "alpha"}], "provisional_count": 3}
     lines = deck_text.waiting_rows_text(body, "none").splitlines()
     assert len(lines) == 2 and lines[0].startswith("personal#3") and lines[1].startswith("仮 3 件")
     assert deck_text.waiting_rows_text({**body, "provisional_count": 0}, "none") == lines[0]

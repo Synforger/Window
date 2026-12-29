@@ -136,8 +136,9 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
         labels = read_service.labels_by_item(database)
         links = read_service.list_links(database)
         today = database.today()
-        ranks = {item.id: place for place, item in enumerate(priority_order(items, links, today))}
-        heads = order_heads(items, links, today)
+        waited = read_service.list_for_waits(database)
+        ranks = {item.id: place for place, item in enumerate(priority_order(waited, links, today))}
+        heads = order_heads(waited, links, today)
         now = parse_time(database.now())
         answered_ids = {item.id for item in items if _is_answered_candidate(item)}
         opened_ids = {item.id for item in items if item.state is not State.PROVISIONAL and _is_waiting_for_operator(item)}

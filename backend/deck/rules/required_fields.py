@@ -123,6 +123,8 @@ def _level_only_problems(item: Item) -> list[str]:
         problems.append("goal_has_no_estimate")
     if item.level is Level.MILESTONE and any(getattr(item, name) is not None for name in (*ESTIMATE_FIELDS, *ACTUAL_FIELDS)):
         problems.append("milestone_has_no_estimate")
+    if item.no_depends and item.level not in (Level.PROJECT, Level.TASK, Level.SUBTASK):
+        problems.append("no_depends_only_task_or_project")
     if item.counterpart_tab is not None and not (_is_operator_subtask(item) or item.level is Level.TASK):
         problems.append("counterpart_only_operator_subtask_or_task")
     return problems

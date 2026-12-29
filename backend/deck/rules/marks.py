@@ -1,7 +1,7 @@
 """The warnings on a row: started late, a deadline past, a due past with no deadline past, a deadline within 3 days, a due within
 3 days, a due that falls after the nearest deadline above it or after the due of its parent, a due day pushed later again and again (3 times, or 7 days all together), a goal among more than 7 open
 goals, a task open more than 3 days, a size outside the guide, a waiting row that names its condition, a waiting row whose next-check day has passed, a waiting row not touched
-for 5 days, a `someday` row not touched for 14. Pure. A mark is only returned: no write is refused for it. The days are counted
+for 5 days, a `someday` row not touched for 14, a task that has not said what it needs first. Pure. A mark is only returned: no write is refused for it. The days are counted
 from the last line of the row's record. Used by `service/read_service.py`.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from backend.deck.rules.dates import parse_date, parse_time
 from backend.deck.rules.due_slips import DueSlip
 from backend.deck.rules.hand_position import ancestors
 from backend.deck.rules.operator_waits import operator_waits
+from backend.deck.rules.prerequisites import depends_unwritten, rows_with_lines
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.wait_rules import next_check_has_passed
 from backend.deck.rules.thresholds import (
@@ -29,10 +30,10 @@ REVIEW_MARKS = frozenset({Mark.OVERDUE, Mark.DUE_PASSED, Mark.DEADLINE_SOON, Mar
 
 
 def marks_of(item: Item, items_by_id: Mapping[int, Item], today: date, now: datetime, last_changed: datetime | None = None,
-             slip: DueSlip | None = None, behind_operator: bool = False) -> list[Mark]:
+             slip: DueSlip | None = None, behind_operator: bool = False, has_line: bool = False) -> list[Mark]:
     """The marks on `item`. A done or cancelled row has none. `last_changed` is the time of the last line of its record
     (the time it was last written when that is not given); `slip` is how its due day was pushed (`rules/due_slips.py`); `behind_operator` says that
-    it waits behind a row that waits for the operator (`rules/operator_waits.py`)."""
+    it waits behind a row that waits for the operator (`rules/operator_waits.py`); `has_line` that it has a `depends` line."""
     if item.state in CLOSED_STATES:
         return []
     marks: list[Mark] = []
@@ -71,6 +72,8 @@ def marks_of(item: Item, items_by_id: Mapping[int, Item], today: date, now: date
         marks.append(Mark.SOMEDAY_STALE)
     if behind_operator:
         marks.append(Mark.WAITS_ON_OPERATOR)
+    if depends_unwritten(item, has_line):
+        marks.append(Mark.DEPENDS_UNWRITTEN)
     return marks
 
 
@@ -80,7 +83,9 @@ def all_marks(items: Sequence[Item], today: date, now: datetime, last_changed: M
     record, `slips` the pushes of each row's due day, `links` the lines of the book."""
     by_id = {item.id: item for item in items if item.id is not None}
     behind = operator_waits(by_id, links)
-    found = {item.id: marks_of(item, by_id, today, now, (last_changed or {}).get(item.id), (slips or {}).get(item.id), item.id in behind)
+    with_lines = rows_with_lines(links)
+    found = {item.id: marks_of(item, by_id, today, now, (last_changed or {}).get(item.id), (slips or {}).get(item.id), item.id in behind,
+                               item.id in with_lines)
              for item in items if item.id is not None}
     return {item_id: marks for item_id, marks in found.items() if marks}
 

@@ -34,6 +34,7 @@ def to_item(row: sqlite3.Row, parties: PartyForm = IDENTITY, question: Question 
     values["state"] = State(values["state"])
     values["health"] = Health(values["health"]) if values["health"] is not None else None
     values["needs_human"] = bool(values["needs_human"])
+    values["no_depends"] = bool(values["no_depends"])
     return Item(**values)
 
 
@@ -44,6 +45,7 @@ def _parameters(item: Item, parties: PartyForm) -> dict[str, Any]:
     for name in ("level", "state", "health"):
         values[name] = values[name].value if values[name] is not None else None
     values["needs_human"] = int(item.needs_human)
+    values["no_depends"] = int(item.no_depends)
     values.update(candidates="[]", outcomes="[]", **{name: None for name in QUESTION_FIELDS if name not in ("candidates", "outcomes")})
     return values
 
@@ -79,6 +81,13 @@ def ancestors_of(connection: sqlite3.Connection, parent_id: int | None) -> list[
 def list_all(connection: sqlite3.Connection) -> list[Item]:
     """Every row, by id."""
     return _items(connection, connection.execute(f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL ORDER BY id").fetchall())
+
+
+def list_for_waits(connection: sqlite3.Connection) -> list[Item]:
+    """`list_all` with the hidden rows that are closed: a row put out of sight still says that the wait for it is over (`rules/prerequisites.py`)."""
+    closed = [state.value for state in CLOSED_STATES]
+    rows = connection.execute(f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL OR state IN (?, ?) ORDER BY id", closed)
+    return _items(connection, rows.fetchall())
 
 
 def list_children(connection: sqlite3.Connection, parent_id: int | None) -> list[Item]:

@@ -93,7 +93,7 @@ def test_a_row_enters_review_by_putting_it_out_only(database: DeckDatabase) -> N
     assert codes(lambda: item_service.move_state(database, HOLDER, row, State.REVIEW)) == ["missing_field:review_note"]
     assert codes(lambda: item_service.update_item(database, HOLDER, row, {"review_note": SHOWN})) == ["field_not_editable:review_note"]
     assert codes(lambda: item_service.update_item(database, HOLDER, row, {"review_passed_at": "2026-12-20T00:00:00+09:00"})) == ["field_not_editable:review_passed_at"]
-    assert codes(lambda: item_service.item_from_fields({"level": "task", "title": "t", "review_passed_at": "x"})) == ["field_not_allowed:review_passed_at"]
+    assert codes(lambda: item_service.item_from_fields({"level": "task", "no_depends": True, "title": "t", "review_passed_at": "x"})) == ["field_not_allowed:review_passed_at"]
     assert codes(lambda: item_service.upsert_by_source(database, HOLDER, "list", "1", {"review_passed_at": "x"})) == ["field_not_allowed:review_passed_at"]
 
 

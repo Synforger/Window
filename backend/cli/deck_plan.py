@@ -27,8 +27,10 @@ ESTIMATE_OPTIONS = {f"--{name.replace('_', '-')}": name for name in ESTIMATE_FIE
 ACTUAL_OPTIONS = {f"--{name.replace('_', '-')}": name.removeprefix("actual_") for name in ACTUAL_FIELDS}
 # What `wait` writes with the move, in the one call: the day the row is looked at next, whom it waits on and the condition (the key of each is the field's).
 WAIT_OPTIONS = {"--next-check": "next_check", "--waiting-on": "waiting_on", "--wait-condition": "wait_condition"}
-# The rows `wait` draws a `depends` line to in the same call (`--depends 12,13`), and why there is no row to draw one to.
+# The rows `wait`, `add` and `set` draw a `depends` line to in the same call (`--depends 12,13`), and why there is no row for `wait` to draw one to.
 DEPENDS_OPTION = "--depends"
+# `add` alone: the task a new one is made for, which then depends on it.
+NEEDED_BY_OPTION = "--needed-by"
 NO_ROW_OPTION = "--no-row"
 # `actual` takes its two amounts in % of the 7-day window under these names.
 ACTUAL_NOW_OPTIONS = ("--head-pct", "--children-pct")
@@ -38,7 +40,7 @@ RENAMED_DOLLAR_OPTIONS = {
     "--actual-head-usd": "--actual-head-pct", "--actual-children-usd": "--actual-children-pct",
     "--head": "--head-pct", "--children": "--children-pct",
 }
-SWITCH_FIELDS = {"needs_human"}
+SWITCH_FIELDS = {"needs_human", "no_depends"}
 # `add` takes the first words of a request (the field `request_text`, which no later write changes); `ask` takes `--box3`, which
 # stands the question as one only a human answers (`needs_human`).
 SAID_OPTION = "--operator-said"
@@ -173,6 +175,18 @@ def _rows(given: dict[str, str], *texts: str, name: str = "行の番号") -> tup
     return ({**given, "--book": book} if book is not None else given), numbers
 
 
+def _depended(given: dict[str, str]) -> tuple[dict[str, str], dict[str, Any]]:
+    """The rows `--depends` and `--needed-by` name, as the parts of a body, and the options with the book filled in from them."""
+    body: dict[str, Any] = {}
+    if DEPENDS_OPTION in given:
+        given, numbers = _rows(given, *[part.strip() for part in given[DEPENDS_OPTION].split(",") if part.strip()], name=DEPENDS_OPTION)
+        body["depends"] = numbers
+    if NEEDED_BY_OPTION in given:
+        given, (needed_by,) = _rows(given, given[NEEDED_BY_OPTION], name=NEEDED_BY_OPTION)
+        body["needed_by"] = needed_by
+    return given, body
+
+
 def _book_segment(given: dict[str, str]) -> str:
     """The book of a path: the one `--book` names, else the hole `cli/deck.py` fills with the default book."""
     return urllib.parse.quote(given["--book"], safe="") if "--book" in given else BOOK_HOLE
@@ -231,7 +245,8 @@ def _one(path_tail: str, rest: list[str], tab: str) -> Plan:
 
 def _add(rest: list[str], tab: str, session: str | None) -> Plan:
     valued, switches = _field_flags(creating=True)
-    plain, given, on = _options(rest, {"--book", "--source", "--at", "--parent", REQUEST_OPTION, QUOTE_OPTION, PROPOSAL_OPTION, LABEL_OPTION, *PROPOSAL_WORDS, *valued}, {*switches, SAID_OPTION})
+    plain, given, on = _options(rest, {"--book", "--source", "--at", "--parent", REQUEST_OPTION, QUOTE_OPTION, PROPOSAL_OPTION, LABEL_OPTION, DEPENDS_OPTION, NEEDED_BY_OPTION,
+                                      *PROPOSAL_WORDS, *valued}, {*switches, SAID_OPTION})
     if len(plain) != 2 or plain[0] not in ("goal", "project", "task", "subtask", "milestone"):
         raise BadWords("使い方: tabs deck add <goal|project|task|subtask|milestone> <題> [--parent <番号>] [--request <頼みの原文>] [--book <名>] [--overview <テーマの概要>] "
                        "[--label <名>[,<名>...]] "
@@ -241,6 +256,9 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
     if "--parent" in given:
         given, (parent_id,) = _rows(given, given["--parent"], name="--parent")
         parent = {"parent_id": parent_id}
+    given, depended = _depended(given)
+    if depended and "--source" in given:
+        raise BadWords(f"{DEPENDS_OPTION} と {NEEDED_BY_OPTION} は --source と一緒に使えません")
     request = {"request_text": given[REQUEST_OPTION]} if REQUEST_OPTION in given else {}
     fields = {"level": plain[0], "title": plain[1], **parent, **request, **_field_values(given, on)}
     if PROPOSAL_OPTION in given:
@@ -248,14 +266,15 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
             raise BadWords("提案の行にはラベルを付けられません。確定した後に `tabs deck label <番号> <名>` で付けてください")
         _no_words(given, on)
         return Plan("POST", f"/deck/proposals/{_book_segment(given)}/rows",
-                    {"tab": tab, "proposal": given[PROPOSAL_OPTION], "fields": fields, **_given(given, **PROPOSAL_FIELDS, at="--at")})
+                    {"tab": tab, "proposal": given[PROPOSAL_OPTION], "fields": fields, **depended, **_given(given, **PROPOSAL_FIELDS, at="--at")})
     labels = {"labels": [name.strip() for name in given[LABEL_OPTION].split(",")]} if LABEL_OPTION in given else {}
-    return Plan("POST", "/deck/items", {"tab": tab, **_given(given, book="--book", source="--source", at="--at"), **_words(given, on), **labels, "fields": fields})
+    return Plan("POST", "/deck/items", {"tab": tab, **_given(given, book="--book", source="--source", at="--at"), **_words(given, on), **labels, **depended, "fields": fields})
 
 
 def _set(rest: list[str], tab: str, session: str | None) -> Plan:
     valued, switches = _field_flags(creating=False)
-    plain, given, on = _options(rest, {"--book", "--at", QUOTE_OPTION, PROPOSAL_OPTION, *PROPOSAL_WORDS, "--parent", *valued}, {*switches, SAID_OPTION})
+    plain, given, on = _options(rest, {"--book", "--at", QUOTE_OPTION, PROPOSAL_OPTION, DEPENDS_OPTION, *PROPOSAL_WORDS, "--parent", *valued},
+                                {*switches, SAID_OPTION})
     if len(plain) != 1:
         raise BadWords("使い方: tabs deck set <番号> [--book <名>] --<欄> <値> ... (--overview <テーマの概要>) "
                        "[--proposal <束の名> --summary <何をする提案か> --reason <なぜ> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>]")
@@ -266,7 +285,10 @@ def _set(rest: list[str], tab: str, session: str | None) -> Plan:
     if "--parent" in given:
         given, (parent,) = _rows(given, given["--parent"], name="--parent")
         changes["parent_id"] = parent
-    if not changes:
+    if PROPOSAL_OPTION in given and (DEPENDS_OPTION in given or "no_depends" in changes):
+        raise BadWords(f"{DEPENDS_OPTION} と --no-depends は提案にしません。 --proposal を外して打ってください")
+    given, depended = _depended(given)
+    if not changes and not depended:
         raise BadWords("直す欄がありません (--due、--assignee など)")
     given, (item,) = _rows(given, plain[0])
     if PROPOSAL_OPTION in given:
@@ -274,7 +296,7 @@ def _set(rest: list[str], tab: str, session: str | None) -> Plan:
         return Plan("POST", f"/deck/proposals/{_book_segment(given)}/changes",
                     {"tab": tab, "item_id": item, "changes": changes, "proposal": given[PROPOSAL_OPTION], **_given(given, **PROPOSAL_FIELDS, at="--at")})
     return Plan("PATCH", _item_path(item, given),
-                {"tab": tab, "changes": changes, **_given(given, at="--at"), **_words(given, on)})
+                {"tab": tab, "changes": changes, **depended, **_given(given, at="--at"), **_words(given, on)})
 
 
 def _state(word: str, rest: list[str], tab: str, session: str | None) -> Plan:

@@ -1370,6 +1370,10 @@ export interface GetDeckItemsResponse {
       review_note?: string | null
       /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
       review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1383,7 +1387,7 @@ export interface GetDeckItemsResponse {
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
       held_by?: ("assignee" | "owner" | "reviewer")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -1527,6 +1531,10 @@ export interface GetDeckItemsBookItemResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1540,7 +1548,7 @@ export interface GetDeckItemsBookItemResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -1763,6 +1771,10 @@ export interface GetDeckMineResponse {
       review_note?: string | null
       /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
       review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1776,7 +1788,7 @@ export interface GetDeckMineResponse {
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
       held_by: ("assignee" | "owner" | "reviewer")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -1961,6 +1973,10 @@ export interface GetDeckOrderResponse {
       review_note?: string | null
       /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
       review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1974,7 +1990,7 @@ export interface GetDeckOrderResponse {
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
       held_by?: ("assignee" | "owner" | "reviewer")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -2129,6 +2145,10 @@ export interface GetDeckReviewResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2142,7 +2162,7 @@ export interface GetDeckReviewResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -2218,8 +2238,12 @@ export interface PostDeckItemsRequest {
   tab: string
   /** the book to write; left out, the tab's default book */
   book?: string | null
-  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
+  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
   fields: Record<string, unknown>
+  /** rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`) */
+  depends?: number[] | null
+  /** the task the new one is made for: the new task goes under its parent (a parent of its own only when that task has none; else `needed_by_sets_parent`), takes its due day and start when none is given, and that task depends on the new one, all in the same write (`needed_by_only_task`, `not_found:needed_by`) */
+  needed_by?: number | null
   /** `<name>:<id>`, cut at the first colon: the key of the row in an outside list. A row with that key is mended in the fields given (its state is kept unless `state` is given); there is none, it is made, and with no `state` given it is made `provisional` */
   source?: string | null
   /** names on the list of the book (`GET /deck/labels`) to tie to the row in the same write as it is made, each with the line of the record `POST /deck/items/{book}/{item}/labels` writes; a name that is not on the list is refused as 403 deck_refused `label_not_listed:<name>` and no row is made, a blank one `empty_label`; not with `source` (`labels_not_with_source`) */
@@ -2329,6 +2353,10 @@ export interface PostDeckItemsResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2342,7 +2370,7 @@ export interface PostDeckItemsResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -2397,6 +2425,8 @@ export interface PatchDeckItemsBookItemRequest {
   tab: string
   /** only the fields that change; the level, the parent, the state, the position and the key of an outside list are not fields to change */
   changes: Record<string, unknown>
+  /** rows the row needs done first, drawn as `depends` lines in the same write; `changes.no_depends` true with lines is refused (`no_depends_with_lines`, `depends_and_no_depends`) */
+  depends?: number[] | null
   /** the time the record keeps */
   at?: string | null
   /** write on the operator's own words: the backend reads what the operator last typed in the tab's conversation (the reader `tabs send --operator-said` uses; `no_operator_words` when it holds none) and the write carries it. What waits for the operator (box 3 of the approval line: a deadline, the goals, the words and the cancel of a row the operator asked for) is refused as 403 deck_refused `needs_approval:<field or move>` without words */
@@ -2499,6 +2529,10 @@ export interface PatchDeckItemsBookItemResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2512,7 +2546,7 @@ export interface PatchDeckItemsBookItemResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -2666,6 +2700,10 @@ export interface PostDeckItemsBookItemSubmitResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2679,7 +2717,7 @@ export interface PostDeckItemsBookItemSubmitResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -2838,6 +2876,10 @@ export interface PostDeckItemsBookItemReviewResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2851,7 +2893,7 @@ export interface PostDeckItemsBookItemReviewResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3026,6 +3068,10 @@ export interface PostDeckItemsBookItemStateResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3039,7 +3085,7 @@ export interface PostDeckItemsBookItemStateResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3195,6 +3241,10 @@ export interface PostDeckItemsBookItemStartResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3208,7 +3258,7 @@ export interface PostDeckItemsBookItemStartResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3361,6 +3411,10 @@ export interface PostDeckItemsBookItemActualResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3374,7 +3428,7 @@ export interface PostDeckItemsBookItemActualResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3531,6 +3585,10 @@ export interface PostDeckItemsBookItemWorkResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3544,7 +3602,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3704,6 +3762,10 @@ export interface PostDeckItemsBookItemLogResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3717,7 +3779,7 @@ export interface PostDeckItemsBookItemLogResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3885,6 +3947,10 @@ export interface PostDeckItemsBookItemAskResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3898,7 +3964,7 @@ export interface PostDeckItemsBookItemAskResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -4061,6 +4127,10 @@ export interface PostDeckItemsBookItemAnswerResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4074,7 +4144,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -4232,6 +4302,10 @@ export interface PostDeckItemsBookReorderResponse {
       review_note?: string | null
       /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
       review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4245,7 +4319,7 @@ export interface PostDeckItemsBookReorderResponse {
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
       held_by?: ("assignee" | "owner" | "reviewer")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -4314,6 +4388,10 @@ export interface PostDeckProposalsBookRowsRequest {
   if_passed?: string | null
   /** the fields of the row, as of `POST /deck/items`; its state is provisional whatever is given */
   fields: Record<string, unknown>
+  /** as of `POST /deck/items` */
+  depends?: number[] | null
+  /** as of `POST /deck/items` */
+  needed_by?: number | null
   at?: string | null
 }
 
@@ -4413,6 +4491,10 @@ export interface PostDeckProposalsBookRowsResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4426,7 +4508,7 @@ export interface PostDeckProposalsBookRowsResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -4902,6 +4984,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4915,7 +5001,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5067,6 +5153,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5080,7 +5170,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5240,6 +5330,10 @@ export interface GetAgentMessagesDeckItemsResponse {
           review_note?: string | null
           /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
           review_passed_at?: string | null
+          /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+          no_depends?: boolean
+          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          run_at?: string | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5253,7 +5347,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
           held_by?: ("assignee" | "owner" | "reviewer")[]
           labels: string[]
-          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
           marks: string[]
           /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
           rank?: number | null
@@ -5615,6 +5709,10 @@ export interface GetDeckOperatorYourTurnResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5628,7 +5726,7 @@ export interface GetDeckOperatorYourTurnResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5801,6 +5899,10 @@ export interface GetDeckOperatorYourTurnResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5814,7 +5916,7 @@ export interface GetDeckOperatorYourTurnResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5978,6 +6080,10 @@ export interface GetDeckOperatorYourTurnResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5991,7 +6097,7 @@ export interface GetDeckOperatorYourTurnResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -6171,6 +6277,10 @@ export interface GetDeckOperatorYourTurnResponse {
             review_note?: string | null
             /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
             review_passed_at?: string | null
+            /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+            no_depends?: boolean
+            /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+            run_at?: string | null
             /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
             state_at?: string | null
             /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6184,7 +6294,7 @@ export interface GetDeckOperatorYourTurnResponse {
             /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
             held_by?: ("assignee" | "owner" | "reviewer")[]
             labels: string[]
-            /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+            /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
             marks: string[]
             /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
             rank?: number | null
@@ -6403,6 +6513,10 @@ export interface GetDeckOperatorChangesResponse {
         review_note?: string | null
         /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
         review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6416,7 +6530,7 @@ export interface GetDeckOperatorChangesResponse {
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
         held_by?: ("assignee" | "owner" | "reviewer")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -6596,6 +6710,10 @@ export interface GetDeckOperatorItemsResponse {
           review_note?: string | null
           /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
           review_passed_at?: string | null
+          /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+          no_depends?: boolean
+          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          run_at?: string | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6609,7 +6727,7 @@ export interface GetDeckOperatorItemsResponse {
           /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
           held_by?: ("assignee" | "owner" | "reviewer")[]
           labels: string[]
-          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
           marks: string[]
           /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
           rank?: number | null
@@ -6771,6 +6889,10 @@ export interface GetDeckOperatorItemsResponse {
               review_note?: string | null
               /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
               review_passed_at?: string | null
+              /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+              no_depends?: boolean
+              /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+              run_at?: string | null
               /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
               state_at?: string | null
               /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6784,7 +6906,7 @@ export interface GetDeckOperatorItemsResponse {
               /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
               held_by?: ("assignee" | "owner" | "reviewer")[]
               labels: string[]
-              /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+              /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
               marks: string[]
               /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
               rank?: number | null
@@ -7246,6 +7368,10 @@ export interface PostDeckOperatorAnswerResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7259,7 +7385,7 @@ export interface PostDeckOperatorAnswerResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7553,6 +7679,10 @@ export interface PostDeckOperatorConfirmResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7566,7 +7696,7 @@ export interface PostDeckOperatorConfirmResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7775,6 +7905,10 @@ export interface PostDeckOperatorItemsResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7788,7 +7922,7 @@ export interface PostDeckOperatorItemsResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7938,6 +8072,10 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7951,7 +8089,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -8102,6 +8240,10 @@ export interface PostDeckOperatorItemsBookItemReviewResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8115,7 +8257,7 @@ export interface PostDeckOperatorItemsBookItemReviewResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -8270,6 +8412,10 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     review_note?: string | null
     /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
     review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8283,7 +8429,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
     held_by?: ("assignee" | "owner" | "reviewer")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -8464,6 +8610,10 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       review_note?: string | null
       /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
       review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8477,7 +8627,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
       held_by?: ("assignee" | "owner" | "reviewer")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null

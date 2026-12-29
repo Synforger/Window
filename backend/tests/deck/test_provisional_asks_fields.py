@@ -41,7 +41,7 @@ def test_a_provisional_theme_is_asked_for_no_day_but_a_deadline_for_its_due(data
 def test_the_operator_makes_a_provisional_row_with_none_of_them_and_a_row_moved_from_an_outside_list_is_not_asked(database) -> None:
     ids = build_tree(database)
     assert item_service.create_item(database, HUMAN, task(parent_id=ids["project"], state=State.PROVISIONAL, assignee=None, done_condition=None)).state is State.PROVISIONAL
-    moved = item_service.upsert_by_source(database, ALPHA, "outside", "1", {"level": "task", "parent_id": ids["project"], "title": "moved"})
+    moved = item_service.upsert_by_source(database, ALPHA, "outside", "1", {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "moved"})
     assert moved.item.state is State.PROVISIONAL
 
 

@@ -77,7 +77,7 @@ def build_destination(path: Path) -> DeckDatabase:
     item_service.create_item(database, HUMAN, task(parent_id=made_project, title="Release notes", assignee="agent_a:normal"))
     same_words = item_service.create_item(database, HUMAN, task(parent_id=made_project, title="Something else", assignee="agent_b:tiers/AP")).id or 0
     legacy_standing.ensure_standing_rows(database, DECK_TAB, tab_name="deck", tier_id="deck")
-    item_service.upsert_by_source(database, DECK_TAB, "outside-list", "42", {"level": "task", "parent_id": made_project, "title": "Home mirror", "assignee": "deck",
+    item_service.upsert_by_source(database, DECK_TAB, "outside-list", "42", {"level": "task", "no_depends": True, "parent_id": made_project, "title": "Home mirror", "assignee": "deck",
                                                                            "done_condition": "x", "start_planned": "2026-12-12", "due": "2026-12-24"})
     with database.transaction() as connection:
         connection.execute("UPDATE items SET request_text = 'where do the books live?' WHERE id = ?", (same_words,))

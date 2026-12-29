@@ -48,7 +48,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -273,6 +273,23 @@ _REQUIRED_MEANING = {
     "origin": "この行の出どころ。 会議やスレッドの URL (操作者の言葉から作る行は Deck が会話のリンクを自分で入れるので、 --request <操作者の原文> を付ければ要りません)",
     "for_whom": "この成果を受け取る人 (上長・客先・チームの名前)",
 }
+# What to write for what a task needs first, and for a declaration and a line that contradict each other.
+_DEPENDS_WORDS = {
+    "missing_field:depends": ("先に要る行があれば `--depends <番号>[,<番号>]`、 無ければ `--no-depends` を付けてください "
+                              "(結果が無いと始められない行と、 同じ file を触るので同時に進められない行を書きます)"),
+    "depends_and_no_depends": "`--depends` と `--no-depends` は一緒に使えません",
+    "no_depends_with_lines": "先に要る行の線が残っています。 `show <番号>` の線の番号を `unlink <線の番号>` で切ってから `--no-depends` にしてください",
+    "no_depends_only_task_or_project": "`--no-depends` を書けるのはタスクとプロジェクトだけです",
+    "needed_by_only_task": "`--needed-by` は、 タスクを、 別のタスクのために作る時にだけ使えます",
+    "needed_by_sets_parent": "`--needed-by` の行は、 元のタスクと同じ親に置きます。 `--parent` を外してください",
+    "not_found:needed_by": "`--needed-by` に書いた行がこの帳面にありません。 `list` で番号を確かめてください",
+}
+
+
+def _depends_words(codes: list[str]) -> str:
+    """` (…)` that says what to write for a refusal about what a row needs first, else nothing."""
+    words = [_DEPENDS_WORDS[code] for code in dict.fromkeys(codes) if code in _DEPENDS_WORDS]
+    return f" ({'。 '.join(words)})" if words else ""
 # The option of a field of a question that is not its name with `-`, with what goes in it.
 _QUESTION_OPTIONS = {
     "now_state": "--now <今どうなっているか。 操作者が読める普通の文で>",

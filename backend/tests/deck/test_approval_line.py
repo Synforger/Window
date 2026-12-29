@@ -208,7 +208,7 @@ def test_a_tab_keeps_a_due_day_inside_every_deadline_above_it_and_its_own(databa
 
 def test_a_row_mended_from_an_outside_list_takes_the_titles_of_the_list_and_is_not_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = {"level": "task", "parent_id": ids["project"], "title": "from the list", "assignee": "alpha", "done_condition": "x",
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "from the list", "assignee": "alpha", "done_condition": "x",
               "start_planned": "2026-12-08", "due": "2026-12-15", "state": "todo"}
     made = item_service.upsert_by_source(database, ALPHA, "vikunja", "1", fields)
     mended = item_service.upsert_by_source(database, ALPHA, "vikunja", "1", {**fields, "title": "renamed there", "state": "cancelled",

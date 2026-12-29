@@ -182,7 +182,7 @@ def test_an_order_that_misses_or_adds_a_row_is_refused(database: DeckDatabase) -
 
 
 def source_fields(parent: int, **more) -> dict:
-    return {"level": "task", "parent_id": parent, "title": "from the list", "assignee": "alpha", "done_condition": "listed done",
+    return {"level": "task", "no_depends": True, "parent_id": parent, "title": "from the list", "assignee": "alpha", "done_condition": "listed done",
             "start_planned": "2026-12-08", "due": "2026-12-15", "state": "todo", **more}
 
 
@@ -269,7 +269,7 @@ def test_a_source_key_needs_both_parts_and_may_not_be_among_the_fields(database:
 def test_a_new_row_of_a_source_that_is_not_sound_is_refused_and_not_kept(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert codes(lambda: item_service.upsert_by_source(
-        database, ALPHA, "vikunja", "9", {"level": "task", "parent_id": ids["project"], "title": "t", "state": "todo"})) == [
+        database, ALPHA, "vikunja", "9", {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "t", "state": "todo"})) == [
         "missing_field:assignee", "missing_field:done_condition", "missing_field:due", "missing_field:start_planned"]
     assert len(read_service.list_items(database)) == 3
 

@@ -177,7 +177,7 @@ def ask_decision(env, fields: dict, *, tab: str = "ses_deck", book: str = "perso
     task under the holding project that the tab makes for it when none is named), the writing tab its counterpart). → the answer of the door."""
     if under is None:
         under = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
-            "level": "task", "parent_id": holding_project(env, tab, book), "title": "Decisions", "assignee": "me",
+            "level": "task", "no_depends": True, "parent_id": holding_project(env, tab, book), "title": "Decisions", "assignee": "me",
             "done_condition": "answered", "start_planned": "2099-01-01", "due": "2099-12-27"}}).json()["item"]["id"]
     asked = {name: value for name, value in fields.items() if name not in ("recommendation", "candidates")}
     made = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
@@ -198,7 +198,7 @@ def make_tree(env) -> dict[str, int]:
         "level": "project", "for_whom": "the team", "origin": "https://example.test/talk", "parent_id": goal_id, "title": "Project", "owner": "me", "deliverable": "a repo",
         "done_condition": "merged", "purpose": "to ship", "start_planned": "2099-12-01", "due": "2099-12-25"}}).json()["item"]["id"]
     task = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "parent_id": project, "title": "Task", "assignee": "me", "done_condition": "it works",
+        "level": "task", "no_depends": True, "parent_id": project, "title": "Task", "assignee": "me", "done_condition": "it works",
         "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS}}).json()["item"]["id"]
     return {"goal": goal_id, "project": project, "task": task}
 
