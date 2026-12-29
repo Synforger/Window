@@ -2424,7 +2424,7 @@ endpoints:
       tab:      { type: string }
       book:     { type: string, nullable: true, description: "book names separated by commas (= book=a,b); left out, the tab's default book" }
       assignee: { type: string, nullable: true, description: "only rows of this assignee: `operator`, a tier id, or `me` for the asking tab's tier" }
-      level:    { type: string, nullable: true, enum: [milestone, goal, project, task, subtask] }
+      level:    { type: string, nullable: true, enum: [milestone, goal, project, task] }
       state:    { type: string, nullable: true, description: "`open` (= not done and not cancelled; the default), `all`, or one state" }
       parent:   { type: integer, nullable: true, description: "only the rows just under this row (needs one book)" }
       label:    { type: string, nullable: true }
@@ -2441,7 +2441,7 @@ endpoints:
             properties: &deck_row
               id:                    { type: integer }
               book:                  { type: string }
-              level:                 { type: string, enum: [milestone, goal, project, task, subtask] }
+              level:                 { type: string, enum: [milestone, goal, project, task] }
               parent_id:             { type: integer, nullable: true }
               title:                 { type: string }
               description:           { type: string, nullable: true }
@@ -2454,7 +2454,7 @@ endpoints:
               deliverable:           { type: string, nullable: true }
               done_condition:        { type: string, nullable: true }
               done_evidence:         { type: string, nullable: true }
-              state:                 { type: string, enum: [provisional, todo, doing, waiting, review, someday, done, cancelled] }
+              state:                 { type: string, enum: [provisional, todo, doing, waiting, someday, done, cancelled] }
               cancel_reason:         { type: string, nullable: true }
               start_planned:         { type: string, nullable: true, description: "YYYY-MM-DD" }
               start_actual:          { type: string, nullable: true, description: "YYYY-MM-DD" }
@@ -2479,30 +2479,27 @@ endpoints:
               source_id:             { type: string, nullable: true }
               created_at:            { type: string }
               updated_at:            { type: string }
-              request_text:          { type: string, nullable: true, description: "the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it" }
+              request_text:          { type: string, nullable: true, description: "the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it" }
               next_step:             { type: string, nullable: true, description: "the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none" }
               work_path:             { type: string, nullable: true, description: "where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none" }
               question_due:          { type: string, nullable: true, description: "YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing" }
-              done_check:            { type: string, nullable: true, description: "how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none" }
+              done_check:            { type: string, nullable: true, description: "how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none" }
               since_last:            { type: string, nullable: true, description: "what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept" }
               now_state:             { type: string, nullable: true, description: "how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is" }
               outcomes:              { type: array, items: { type: string }, description: "for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null" }
               origin:                { type: string, nullable: true, description: "where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept" }
               for_whom:              { type: string, nullable: true, description: "who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none" }
-              why:                   { type: object, description: "the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`)", properties: { origin: { type: string, nullable: true }, purpose: { type: string, nullable: true }, for_whom: { type: string, nullable: true }, from_above: { type: array, items: { type: string } }, for_whom_is_operator: { type: boolean } } }
-              next_check:            { type: string, nullable: true, description: "YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait" }
+              why:                   { type: object, description: "the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`)", properties: { origin: { type: string, nullable: true }, purpose: { type: string, nullable: true }, for_whom: { type: string, nullable: true }, from_above: { type: array, items: { type: string } }, for_whom_is_operator: { type: boolean } } }
+              next_check:            { type: string, nullable: true, description: "YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait" }
               due_follows:           { type: string, nullable: true, description: "what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate" }
               overview:              { type: string, nullable: true, description: "the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要" }
               operator_waits:        { type: array, items: { type: integer }, description: "the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read" }
-              reviewer:              { type: string, nullable: true, description: "who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews" }
-              review_note:           { type: string, nullable: true, description: "what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out" }
-              review_passed_at:      { type: string, nullable: true, description: "when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`)" }
               no_depends:            { type: boolean, description: "the writer declared that nothing is needed first; drawing a `depends` line takes it back" }
               run_at:                { type: string, nullable: true, description: "when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it" }
               state_at:              { type: string, nullable: true, description: "when the last line of the record that moved the row into its state was written; only on the rows of a book read" }
               due_kind:              { type: string, nullable: true, enum: [sure, estimate], description: "`sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read" }
               due_follow:            { type: object, nullable: true, description: "what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read", properties: { kind: { type: string, enum: [deadline, event, after, operator] }, target: { type: string, nullable: true }, title: { type: string, nullable: true } } }
-              held_by:               { type: array, items: { type: string, enum: [assignee, owner, reviewer] }, description: "only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds" }
+              held_by:               { type: array, items: { type: string, enum: [assignee, owner] }, description: "only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds" }
               labels:                { type: array, items: { type: string } }
               marks:                 { type: array, items: { type: string }, description: "the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday)" }
               rank:                  { type: integer, nullable: true, description: "the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row)" }
@@ -2641,7 +2638,7 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
-      - "only the leaves are added (a leaf is the lowest row that holds a value), so a task whose subtasks hold values is not counted twice"
+      - "only the leaves are added (a leaf is the lowest row that holds a value), so a row whose rows below hold values is not counted twice"
     implementation: backend/routes/deck.py
 
   - method: GET
@@ -2668,14 +2665,14 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
-      - "a row is the tab's when its assignee is the tab's tier id, it is a task under a project whose owner is the tab's tier id, or it is in review and its reviewer is the tab's tier id, and it is neither done nor cancelled nor provisional; each row says which (`held_by`); the tab's id is not looked at, so a restarted or forked tab sees the same rows; a child tab (a tab with a parent) counts under the agent of its parent, so it sees the rows of its parent's tier"
+      - "a row is the tab's when its assignee is the tab's tier id, or it is a task under a project whose owner is the tab's tier id, and it is neither done nor cancelled nor provisional; each row says which (`held_by`); the tab's id is not looked at, so a restarted or forked tab sees the same rows; a child tab (a tab with a parent) counts under the agent of its parent, so it sees the rows of its parent's tier"
       - "the rows of a book keep that book's one order and the books follow in the order given"
       - "`missing_summary` lists the bundles that are the tab's by the same test as `/deck/proposals` (its tier's, or put forward by its own tab) and have a blank summary, a bundle at a time with its book, number, name and the number of rows still to decide; the provisional rows that are in no bundle are not a bundle and are not listed"
     implementation: backend/routes/deck.py
 
   - method: GET
     path: /deck/order
-    description: "the open tasks and subtasks of the books in the one order of what to do (= `tabs deck order`)"
+    description: "the open tasks of the books in the one order of what to do (= `tabs deck order`)"
     request_query:
       tab:  { type: string }
       book: { type: string, nullable: true }
@@ -2686,7 +2683,7 @@ endpoints:
         ok:    { type: boolean }
         books: { type: array, items: { type: string } }
         items: { type: array, items: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] } }
-        provisional_count: { type: integer, description: "how many provisional tasks and subtasks the books hold; they wait for the operator's confirmation and are not in `items`" }
+        provisional_count: { type: integer, description: "how many provisional tasks the books hold; they wait for the operator's confirmation and are not in `items`" }
       required: [ok, books, items, provisional_count]
     response_kind: json
     auth: localhost
@@ -2785,11 +2782,11 @@ endpoints:
       - "the title and every text of the fields are judged by the guard as a message to the book's place (peers.py --to-place) before anything is written, but a field that holds only the client's own fixed words (the done condition tabs deck ask writes) is left out: a refusal is 403 deck_refused with the reason and, in params.hits, the lines that hit; a check that cannot run is 503 deck_check_failed, and with none configured on a machine whose messages the guard judges 503 deck_check_missing"
       - "a row that the rules refuse (a field its level must hold, a loop, a parent of the wrong level) is 400 or 409 deck_refused with `codes`; nothing is written"
       - "a row of the operator's (assignee operator) with no counterpart_tab gets the writing tab as its counterpart_tab"
-      - "the approval line, in three boxes: a tab writes by itself and is not asked what is progress, a due day inside every deadline above it (`due_after_deadline`, `due_after_parent_deadline` otherwise), tasks and subtasks added to a project, the order of tasks, the title and condition of a subtask, and a new assignee (box 1); it writes and the operator is told when it changes the title, the done condition or the deliverable of a task or a project it was not asked for, cancels a task or a project, or puts the projects of a goal in a new order: the line of the record is marked `review` and shows in `GET /deck/operator/changes` (box 2); and a write that answers to neither is refused as 403 deck_refused `needs_approval:<field or move>` unless it carries the operator's words (`operator_said` or `operator_quote`): making a goal or a project (`needs_approval:make_goal`, `needs_approval:make_project`; made `provisional` it is a proposal and goes), the title or the done condition of a goal, the title and the done condition of a row the operator asked for or made, putting, moving or taking off a deadline (`needs_approval:deadline`), cancelling a row the operator asked for or made (`needs_approval:cancel`), and the order of the goals (`needs_approval:reorder`) (box 3). The refusal's words name `--operator-said` and `tabs deck ask`"
+      - "the approval line, in three boxes: a tab writes by itself and is not asked what is progress, a due day inside every deadline above it (`due_after_deadline`, `due_after_parent_deadline` otherwise), tasks added to a project, the order of tasks, and a new assignee (box 1); it writes and the operator is told when it changes the title, the done condition or the deliverable of a task or a project it was not asked for, cancels a task or a project, or puts the projects of a goal in a new order: the line of the record is marked `review` and shows in `GET /deck/operator/changes` (box 2); and a write that answers to neither is refused as 403 deck_refused `needs_approval:<field or move>` unless it carries the operator's words (`operator_said` or `operator_quote`): making a goal or a project (`needs_approval:make_goal`, `needs_approval:make_project`; made `provisional` it is a proposal and goes), the title or the done condition of a goal, the title and the done condition of a row the operator asked for or made, putting, moving or taking off a deadline (`needs_approval:deadline`), cancelling a row the operator asked for or made (`needs_approval:cancel`), and the order of the goals (`needs_approval:reorder`) (box 3). The refusal's words name `--operator-said` and `tabs deck ask`"
       - "a row of the operator's that is made or given to the operator keeps the writing tab as its counterpart_tab whatever else the tab has on hand: no fork of the tab's conversation is made, and the tab goes on with its work (the answer reaches it as `<deck-notice kind=\"answered\">`)"
       - "an owner or an assignee written as a tier without its agent (`normal`, `tiers/...`) gets the agent of the writing tab; a name no tab answers to (an owner, an assignee or a counterpart_tab that is none of `me`, `operator`, a tier id, a tab's id or name) is 400 deck_refused `unknown_assignee:<field>` and nothing is written"
-      - "a project, task or request (level `subtask`) needs a start (`missing_field:start_planned`) and a due day (`missing_field:due`) when any row above it (its parent, that one's parent, up to the goal) holds a start, a due day or a deadline, and must sit inside the span above it: its start not before the latest start above (400 deck_refused `start_before_parent_start`) nor after the earliest deadline above (`start_after_parent_deadline`), its due day not before the latest start above (`due_before_parent_start`) nor after the earliest deadline above (`due_after_parent_deadline`); a request held by the operator (a question) needs no start; a row that is there is asked only by a write that touches its start, due day or deadline, and a due day after the due day of the row above is only marked"
-      - "a task sits under a project, a goal or a milestone, or under none (no `parent_id`: it stands right under its tier); a task under a milestone holds no due day after the milestone's (`task_after_milestone`); a request sits under a task; a project sits under a goal (`parent_must_be:project_or_goal_or_milestone`, `parent_must_be:task`, `parent_must_be:goal` otherwise)"
+      - "a project or a task needs a start (`missing_field:start_planned`) and a due day (`missing_field:due`) when any row above it (its parent, that one's parent, up to the goal) holds a start, a due day or a deadline, and must sit inside the span above it: its start not before the latest start above (400 deck_refused `start_before_parent_start`) nor after the earliest deadline above (`start_after_parent_deadline`), its due day not before the latest start above (`due_before_parent_start`) nor after the earliest deadline above (`due_after_parent_deadline`); a request held by the operator (a question) needs no start; a row that is there is asked only by a write that touches its start, due day or deadline, and a due day after the due day of the row above is only marked"
+      - "a task sits under a project, a goal or a milestone, or under none (no `parent_id`: it stands right under its tier); a task under a milestone holds no due day after the milestone's (`task_after_milestone`); a project sits under a goal (`parent_must_be:project_or_goal_or_milestone`, `parent_must_be:goal` otherwise)"
       - "the estimate of a row (`estimate_head_pct`, `estimate_children_pct`, `estimate_hours`) is the sum of the estimates under it while a row under it holds one: when an estimate under a row is put or changed (or a row moves under another), each row above it, up to the project or the task, is written with the sum, with a line of the record that keeps the value that went and says `auto: children_sum`; a write that changes an estimate of a row while a row under it holds one is refused as 400 deck_refused `estimate_from_children` (the same at the command and at the screen's door)"
       - "the tab to tell after the write (an answer that was waited for, or the tier a row was made for: an assignee that is a tier other than the writer's own and not the operator) is told in one message and, when it cannot be told now, kept (a mark kept in the book, sent again at the start and by a patrol)"
       - "`request_text` is written only here, when the row is made (from a row of an outside list that is mended it is left as it was when it is the same words, and refused as `request_text_fixed` when it differs)"
@@ -2823,66 +2820,12 @@ endpoints:
       - "an assignee changed to a tier other than the writer's own (not the operator) tells that tier's tab in one message, as a made row does"
       - "`request_text` is not changed by any write: naming it is 400 or 409 deck_refused `request_text_fixed`"
       - "the parties and the approval line are asked as the make door asks (`needs_approval:title`, `needs_approval:done_condition`, `needs_approval:deadline`; the title and condition of a row the operator asked for or made, a goal's too); the other changes of words are written and told to the operator (`review`)"
-      - "the parties are written as the make door takes them (a tier without its agent gets the writing tab's agent; a name no tab answers to is 400 deck_refused `unknown_assignee:<field>`), and a change of the due day or the deadline of a task or subtask under a dated row is asked as the make door asks (`missing_field:due`, `due_after_parent_deadline`)"
-    implementation: backend/routes/deck.py
-
-  - method: POST
-    path: /deck/items/{book}/{item}/submit
-    description: "the tier that holds a task or request puts it out to its reviewer: it goes from doing into review (= `tabs deck submit`)"
-    request_body:
-      type: object
-      properties:
-        tab:      { type: string }
-        show:     { type: string, nullable: true, description: "what to look at: one sentence and a link" }
-        reviewer: { type: string, nullable: true, description: "a tier id, `operator`, or the id or name of a tab (its tier); left out: the reviewer the row holds" }
-        at:       { type: string, nullable: true }
-      required: [tab]
-    response:
-      type: object
-      properties:
-        ok:   { type: boolean }
-        item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
-        told: { type: array, items: { type: string }, description: "the reviewer the backend tells (none for the operator, who sees it on their turn)" }
-      required: [ok, item, told]
-    response_kind: json
-    auth: localhost
-    caller: agent
-    invariants:
-      - "only the tier that holds the row (`not_your_row`), only from doing (`move_not_allowed`), only with a reviewer that is not that tier (`missing_field:reviewer`, `reviewer_is_assignee`) and words that hold a sentence and a link (`missing_field:review_note`, `review_note_without_link`, `review_note_without_sentence`)"
-      - "putting a row out empties `review_passed_at`"
-    implementation: backend/routes/deck.py
-
-  - method: POST
-    path: /deck/items/{book}/{item}/review
-    description: "the reviewer of a row in review passes it or sends it back (= `tabs deck pass`, `tabs deck fix`)"
-    request_body:
-      type: object
-      properties:
-        tab:     { type: string }
-        verdict: { type: string, enum: [pass, fix] }
-        reason:  { type: string, nullable: true, description: "why it is sent back (asked of `fix`)" }
-        at:      { type: string, nullable: true }
-        operator_said:  { type: boolean, nullable: true, description: "write on what the operator last typed in the tab's conversation" }
-        operator_quote: { type: string, nullable: true, description: "write on the operator's own words that the tab quotes" }
-      required: [tab, verdict]
-    response:
-      type: object
-      properties:
-        ok:   { type: boolean }
-        item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
-        told: { type: array, items: { type: string }, description: "the holder of the row the backend tells" }
-      required: [ok, item, told]
-    response_kind: json
-    auth: localhost
-    caller: agent
-    invariants:
-      - "only the reviewer's tier and the operator (`not_the_reviewer`; a tab writes for the operator only with their words), only a row in review (`not_in_review`)"
-      - "both return the row to doing; `pass` writes `review_passed_at`, `fix` keeps its reason in the record"
+      - "the parties are written as the make door takes them (a tier without its agent gets the writing tab's agent; a name no tab answers to is 400 deck_refused `unknown_assignee:<field>`), and a change of the due day or the deadline of a task under a dated row is asked as the make door asks (`missing_field:due`, `due_after_parent_deadline`)"
     implementation: backend/routes/deck.py
 
   - method: POST
     path: /deck/items/{book}/{item}/state
-    description: "a tab moves a row to a state, with the reason of a cancel or the proof of a done; a task or subtask is done only with its actuals, which the backend counts from the cost records for each one left out (= `tabs deck done`, `wait`, `cancel`, `someday`, `todo`)"
+    description: "a tab moves a row to a state, with the reason of a cancel or the proof of a done; a task is done only with its actuals (a task of the operator's is asked for none), which the backend counts from the cost records for each one left out (= `tabs deck done`, `wait`, `cancel`, `someday`, `todo`)"
     request_body:
       type: object
       properties:
@@ -2907,18 +2850,19 @@ endpoints:
         ok:   { type: boolean }
         item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
         told: { type: array, items: { type: string }, description: "the tabs (their ids) the backend has to tell of this write: a row whose wait ended" }
-        log_written: { type: boolean, description: "for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder (the row's, or its task's for a subtask), which is done only for a row that has one" }
+        asked_open: { type: array, description: "for a cancel: the open rows that were made for this row (`needed_by`, the do of an answer), which stay as they are", items: { type: object, properties: { id: { type: integer }, title: { type: string } }, required: [id, title] } }
+        log_written: { type: boolean, description: "for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder, which is done only for a row that has one" }
       required: [ok, item, told]
     response_kind: json
     auth: localhost
     caller: agent
     invariants:
       - "a state moves only along the table of moves: a provisional row leaves by the operator's hand alone (a tab may cancel it); a task is done only with its proof by its assignee's tier; a row that needs a human answer only by a human write; a project by its owner's tier; a goal by the operator; a cancel needs its reason; a standing row is never closed"
-      - "a task or subtask moves to doing only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) and to done only with its three actuals (actual_head_pct, actual_children_pct, actual_hours), each written before this call (a number, 0 included); a lacking one is refused as `missing_field:<name>`. At a move to done the backend first fills each actual that is lacking from the cost of the conversations of the tab that took the row up (and of the child tabs it opened) between the `started` line and the done, writing a line of the record with `auto: cost_record` in the same transaction as the move, so that a done refused for any reason leaves neither the values nor the lines; a value that was given is never changed, and when a value cannot be counted nothing is written for it and the refusal adds `actuals_not_filled:<reason>` (`no_stretch`, `no_price_table`, `no_yardstick`, `no_record`, `unpriced_answers:<n>`, `unplaced_records:<n>`). Only the move is asked: a row already in doing or done is not asked again when its other fields are changed. A provisional row, a question of the operator's (a subtask held by the operator) and a standing row are not asked, and the operator's own door asks the same"
+      - "a task moves to doing only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) and to done only with its three actuals (actual_head_pct, actual_children_pct, actual_hours), each written before this call (a number, 0 included); a lacking one is refused as `missing_field:<name>`. At a move to done the backend first fills each actual that is lacking from the cost of the conversations of the tab that took the row up (and of the child tabs it opened) between the `started` line and the done, writing a line of the record with `auto: cost_record` in the same transaction as the move, so that a done refused for any reason leaves neither the values nor the lines; a value that was given is never changed, and when a value cannot be counted nothing is written for it and the refusal adds `actuals_not_filled:<reason>` (`no_stretch`, `no_price_table`, `no_yardstick`, `no_record`, `unpriced_answers:<n>`, `unplaced_records:<n>`). Only the move is asked: a row already in doing or done is not asked again when its other fields are changed. A provisional row, a question of the operator's (a subtask held by the operator) and a standing row are not asked, and the operator's own door asks the same"
       - "a done that ends the last wait of another row tells the tab that holds it, once"
       - "a tab's write that puts a row into a wait keeps the line to the row it waits on: an open row named by its number in `waiting_on` or `wait_condition` with no `depends` line to it is refused as 400 deck_refused `wait_line_missing:<row>`, and a `waiting_on` that names another tier or tab on a row with no `depends` line to an open row as `wait_line_missing`; a wait on the operator, on a person or an outside event, the operator's own write, a row that waits already and a named row no line can reach (another level, or a loop) are not asked. The same holds for `POST /deck/items` and `PATCH /deck/items/{book}/{item}`"
       - "a move to someday drops the due day the row holds (the record keeps the line of the value that went); a row that holds a deadline is refused as `someday_has_no_dates`. A move from someday to todo or doing is asked for a due day as a made row is asked (`missing_field:due` when any row above it holds a deadline or a due day, `due_after_parent_deadline` after the earliest deadline above it), and takes the day in `due`"
-      - "a subtask is cancelled by the assignee of its task (and by the operator); a task or a project is cancelled by a tab on its own and told to the operator (`review`), but a row the operator asked for or made only with `operator_said` (`needs_approval:cancel`), and a tab it was given to returns it to the one who asked instead (403 deck_refused `not_the_requester`); a row still `provisional` is cancelled by any tab as before"
+      - "a task or a project is cancelled by a tab on its own and told to the operator (`review`), but a row the operator asked for or made only with `operator_said` (`needs_approval:cancel`), and a tab it was given to returns it to the one who asked instead (403 deck_refused `not_the_requester`); a row still `provisional` is cancelled by any tab as before"
       - "a row moves to doing or done only when every row of the same book it depends on is done or cancelled: each one still open is refused as 409 deck_refused `dependency_open:<its id>`; a dependency on another Deck file is not checked, and a move to todo, waiting, someday or cancelled is not stopped by one. The operator's own door asks the same"
     implementation: backend/routes/deck.py
 
@@ -2942,7 +2886,7 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
-      - "a task or subtask that is not doing is taken up only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) written before this call; a lacking one is refused as `missing_field:<name>` and nothing is written (`tabs deck start` writes the ones its options give first). A row that is already doing is not asked"
+      - "a task that is not doing is taken up only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) written before this call; a lacking one is refused as `missing_field:<name>` and nothing is written (`tabs deck start` writes the ones its options give first). A row that is already doing is not asked"
       - "a row that is already doing is not moved but the `started` line is added all the same, so that a conversation taking over leaves a point to cut the actuals at"
     implementation: backend/routes/deck.py
 
@@ -2995,7 +2939,7 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
-      - "only a project and a task have a folder: a goal or a subtask is refused as 400 deck_refused `work_not_for_level` (a subtask writes in its task's)"
+      - "only a project and a task have a folder: a goal is refused as 400 deck_refused `work_not_for_level`"
       - "only a tab of the tier that holds the row (the assignee of a task, the owner of a project) makes or moves its folder: another is refused as 403 deck_refused `not_your_row`, also for a row that has a folder already"
       - "a `name` given for a row that has a folder moves the folder (with its `log.md` and the folders of the rows inside it) to `<number>-<name>/` beside it and writes the paths again, a line of the record for each; the same name changes nothing, a name that is already a folder is refused as 409 `work_target_exists`, and the folder is put back when a path cannot be written"
       - "the tier whose folder it is is the assignee of a task and the owner of a project; one that names no tier of this machine is refused as `work_holder_not_here`; a title with a word that is not ASCII gives no name (`work_name_required`) and a name that is not of the form is refused (`work_name_invalid`)"
@@ -3004,7 +2948,7 @@ endpoints:
 
   - method: POST
     path: /deck/items/{book}/{item}/log
-    description: "a tab adds one entry of the work done on a row: a line of its record (what happened, what was decided, the next step; the sheet shows them newest first), and, when the row has a folder (or `name` is given, which makes it), the same in its `log.md` with a heading with the time (Japan time); a subtask's goes to its task's `log.md`, headed with `<book>#<number>`. A row with no folder and no `name` writes the record only (= `tabs deck log`)"
+    description: "a tab adds one entry of the work done on a row: a line of its record (what happened, what was decided, the next step; the sheet shows them newest first), and, when the row has a folder (or `name` is given, which makes it), the same in its `log.md` with a heading with the time (Japan time). A row with no folder and no `name` writes the record only (= `tabs deck log`)"
     request_body:
       type: object
       properties:
@@ -3027,7 +2971,7 @@ endpoints:
     caller: agent
     invariants:
       - "the entry is added at the end of the file and nothing before it is changed; the time is the time of the write"
-      - "a goal, or a subtask whose parent is not a task, has no folder, so its entry is in the record only; only a tab of the tier that holds the row writes (`not_your_row`)"
+      - "a goal has no folder, so its entry is in the record only; only a tab of the tier that holds the row writes (`not_your_row`)"
     implementation: backend/routes/deck.py
 
   - method: POST
@@ -3066,7 +3010,7 @@ endpoints:
 
   - method: POST
     path: /deck/items/{book}/{item}/answer
-    description: "the tab that holds a question of the operator's writes the answer the operator gave it in the conversation (= `tabs deck answer`): the task that waits on the operator goes back to doing with the answer in its `answer` and its wait emptied; a request made for the operator (the form questions had before) is done"
+    description: "the tab that holds a question of the operator's writes the answer the operator gave it in the conversation (= `tabs deck answer`): the task that waits on the operator goes back to doing with the answer in its `answer` and its wait emptied"
     request_body:
       type: object
       properties:
@@ -3078,7 +3022,7 @@ endpoints:
         operator_does: { type: string, nullable: true, description: "what the operator will do with their own hands after this answer (= `tabs deck answer --operator-does`): the title of a do made under the task in the same write as the answer; only on a task's question (`operator_does_only_on_a_task`), and it needs `does_due` and `does_done_condition`" }
         does_due: { type: string, nullable: true, description: "the day the do is due (= `--due`)" }
         does_done_condition: { type: string, nullable: true, description: "what makes the do done (= `--done-condition`)" }
-        does_check: { type: string, nullable: true, description: "how the machine sees the do is done (= `--check \"<kind> <arguments>\"`, the `done_check` of a request)" }
+        does_check: { type: string, nullable: true, description: "how the machine sees the do is done (= `--check \"<kind> <arguments>\"`, the `done_check` of a task of the operator's)" }
       required: [tab, answer]
     response:
       type: object
@@ -3218,7 +3162,7 @@ endpoints:
         proposals: { type: array, items: { type: integer }, description: "the ids of the proposals the rows went into, one for each tier that holds rows among them (the same name and three texts in each); empty when none moved" }
         moved:    { type: array, items: { type: integer }, description: "the rows that were put back" }
         already:  { type: array, items: { type: integer }, description: "the rows that were provisional already (left as they are)" }
-        kept:     { type: array, items: { type: integer }, description: "the open questions of the operator's (a task that waits on them, a request made for them): they stay on the operator's turn with their due days, not put back" }
+        kept:     { type: array, items: { type: integer }, description: "the open questions of the operator's (a task that waits on them): they stay on the operator's turn with their due days, not put back" }
       required: [ok, proposal, proposals, moved, already, kept]
     response_kind: json
     auth: localhost
@@ -3379,7 +3323,7 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
-      - "a dependency joins tasks and subtasks only and never closes a loop of any length (409 deck_refused); the same two rows tied again give the line that is there"
+      - "a dependency joins rows of one level (a task to a task, a project to a project) and never closes a loop of any length (409 deck_refused); the same two rows tied again give the line that is there"
     implementation: backend/routes/deck.py
 
   - method: DELETE
@@ -3953,7 +3897,7 @@ endpoints:
 
   - method: GET
     path: /deck/operator/your-turn
-    description: "the rows of every book that wait for the operator (a task that waits on the operator, or a request whose assignee is `operator`, the form a question had before), each with its way from the goal and in the one order of what to do; and the answered ones, which stay with their answer"
+    description: "the rows of every book that wait for the operator (a task that waits on the operator, and a task of theirs whose turn it is), each with its way from the goal and in the one order of what to do; and the answered ones, which stay with their answer"
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
     response:
@@ -3971,8 +3915,8 @@ endpoints:
               order_key: { type: array, items: { anyOf: [{ type: integer }, { type: string }] }, description: "[blocked (0 or 1), no deadline within 3 days (0 or 1), the place (`rank`) in its own book, the due day (9999-12-31 when none), the book, the id]: compared part by part, it puts the rows of every book in the one order of what to do, and the screen puts rows read at different times together by it" }
               waiting_since: { type: string, nullable: true, description: "when the row began to wait for the operator, read from its record (the last line that put `waiting_on` on the operator, gave the row to them, or made it for them; the row's own `created_at` when the record says none): the screen's order of who has waited longest" }
               milestones: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string }, due: { type: string, nullable: true } }, required: [id, title] }, description: "the milestones not yet closed that the project above the row works toward (the nearest project of its `path`), by their day: the screen groups the questions by them" }
-              kind: { type: string, enum: [question, do, review], description: "what the row asks of the operator: `question` (a task that waits on them, or a request that holds a recommendation: they answer it), `review` (a row in review whose reviewer is the operator: they pass it or send it back) or `do` (a request with no recommendation: they do it with their own hands and press \"did it\"); a row of an older machine carries none and is a question unless it is a request with no recommendation" }
-              recheck: { type: boolean, description: "true when the tab that made this request is checking whether it is still needed: the request is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card \"the maker is checking\" and keeps the row in the list. False when the due day was moved, or for a row that is not a request" }
+              kind: { type: string, enum: [question, do], description: "what the row asks of the operator: `question` (a task that waits on them: they answer it) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press \"did it\")" }
+              recheck: { type: boolean, description: "true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card \"the maker is checking\" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's" }
               last_touch: { type: object, nullable: true, properties: { at: { type: string }, words: { type: string } }, required: [at, words], description: "the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it" }
             required: [item, path, order_key]
           description: "not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine"
@@ -3985,7 +3929,7 @@ endpoints:
               path: { type: array, items: { type: object, properties: { id: { type: integer }, level: { type: string }, title: { type: string }, permanent_key: { type: string, nullable: true, description: "the key of a standing row, null for any other row" }, assignee: { type: string, nullable: true, description: "who the row is given to (a tier id, `operator`, a person); the screen finds the tier of a row from the rows above it" }, owner: { type: string, nullable: true, description: "the row's owner (a tier id for a project)" } }, required: [id, level, title] } }
               dos: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string }, state: { type: string } }, required: [id, title, state] }, description: "the dos that stand under the answered task and are not closed (what the operator still does after this answer), in the order they were made" }
             required: [item, path]
-          description: "answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a request done (counted from its last move to done) and a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`"
+          description: "answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`"
         news:
           type: array
           items:
@@ -3996,7 +3940,7 @@ endpoints:
               writer_id: { type: string, description: "the tab that closed the row" }
               item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
             required: [event_id, at, writer_id, item]
-          description: "the rows the operator asked for (they keep the words of the request, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off)"
+          description: "the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off)"
         proposals:
           type: array
           items:
@@ -4059,7 +4003,7 @@ endpoints:
     auth: tailnet
     caller: operator
     invariants:
-      - "a row is the operator's when it is a task whose waiting_on is `operator` (the question is in its wait_condition, the day in question_due, which is the day of the row's order), or a request whose assignee is `operator`; the other rows are not here"
+      - "a row is the operator's when it is a task whose waiting_on is `operator` (the question is in its wait_condition, the day in question_due, which is the day of the row's order), or a task assigned to the operator that is open, no proposal and not put away, with everything it needs closed; the other rows are not here"
       - "a book that cannot be opened is left out and named in the log; the others are read"
     implementation: backend/routes/deck_operator.py
 
@@ -4155,7 +4099,7 @@ endpoints:
                   required: [id, kind, item_id]
               health_advice: { type: object, additionalProperties: { type: string }, description: "by row id: the health Deck advises for a goal or project where it differs from what the owner set" }
               obstacles: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "by row id of a goal or project that has late tasks (open, past their due) under it: their titles, by the ids of the tasks" }
-              working_children: { type: object, additionalProperties: { type: integer }, description: "by row id of an open subtask: how many child tabs that took it up (a `started` line of its record) are working now; a subtask with none is left out" }
+              working_children: { type: object, additionalProperties: { type: integer }, description: "by row id of an open task: how many child tabs that took it up (a `started` line of its record) are working now; a task with none is left out" }
             required: [name, kind, items, links, health_advice, obstacles, working_children]
         machines:
           type: array
@@ -4551,7 +4495,7 @@ endpoints:
 
   - method: POST
     path: /deck/operator/answer
-    description: "the operator answers a row that waits for them: their words, or the row's recommendation; a task that waits on them goes back to doing with the answer, a request is done, and the counterpart tab is told once"
+    description: "the operator answers a row that waits for them: their words, or the row's recommendation; a task that waits on them goes back to doing with the answer, and the counterpart tab is told once"
     request_body:
       type: object
       properties:
@@ -4625,7 +4569,7 @@ endpoints:
 
   - method: POST
     path: /deck/operator/items/{book}/{item}/message
-    description: "the operator writes in the open sheet of a row and sends: the words go to the tab of the row, wherever it is, as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`, and a task or a request keeps them as a talk that waits for the tab's answer"
+    description: "the operator writes in the open sheet of a row and sends: the words go to the tab of the row, wherever it is, as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`, and a task keeps them as a talk that waits for the tab's answer"
     request_body:
       type: object
       properties:
@@ -4678,7 +4622,7 @@ endpoints:
     caller: operator
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard: no door of the tabs shows a talk"
-      - "a row that is not in the book is 404 deck_not_found; a row that is no task or request has an empty list"
+      - "a row that is not in the book is 404 deck_not_found; a row that is no task has an empty list"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -4701,7 +4645,7 @@ endpoints:
     caller: operator
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard"
-      - "blank words are 400 deck_message_empty, a row that is not there 404 deck_row_gone, a row that is no task or request 409 deck_no_talks, a tab that is not there 404 deck_tab_gone; words the guard refuses are refused and no talk is kept"
+      - "blank words are 400 deck_message_empty, a row that is not there 404 deck_row_gone, a row that is no task 409 deck_no_talks, a tab that is not there 404 deck_tab_gone; words the guard refuses are refused and no talk is kept"
       - "a keeping that comes after the turn that read the words is over takes that turn's answer from the tab's record"
     implementation: backend/routes/deck_operator.py
 
@@ -4949,29 +4893,6 @@ endpoints:
     caller: operator
     invariants:
       - "the writer is a human; no judgement by the guard"
-    implementation: backend/routes/deck_operator.py
-
-  - method: POST
-    path: /deck/operator/items/{book}/{item}/review
-    description: "the operator passes a row in review or sends it back, whoever its reviewer is"
-    request_body:
-      type: object
-      properties:
-        verdict: { type: string, enum: [pass, fix] }
-        reason:  { type: string, nullable: true, description: "why it is sent back (asked of `fix`)" }
-      required: [verdict]
-    response:
-      type: object
-      properties:
-        ok:   { type: boolean }
-        item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
-        told: { type: array, items: { type: string } }
-      required: [ok, item, told]
-    response_kind: json
-    auth: tailnet
-    caller: operator
-    invariants:
-      - "only a row in review (`not_in_review`); `fix` needs a reason (`missing_field:reason`)"
     implementation: backend/routes/deck_operator.py
 
   - method: POST

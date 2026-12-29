@@ -1,4 +1,4 @@
-"""What a request's `done_check` may say and how it is judged, pure: the kinds of check there are (`vm_stopped`, `process_gone`, `port_closed`, `branch_gone`),
+"""What the `done_check` of a task of the operator's may say and how it is judged, pure: the kinds of check there are (`vm_stopped`, `process_gone`, `port_closed`, `branch_gone`),
 how a line is read into a check (`parse_check`), what a write of the field is refused for (`check_problems`), the command each kind runs (`command_of`: a list, never a
 shell line) and what its output means (`judge_*`). The line is never run as written: only a kind from the list, with the number of arguments it takes, is run, so a
 tab that may write a row cannot make the machine run anything it likes. Used by `rules/required_fields.py`, `doors/check_probe.py` and `service/check_service.py`.
@@ -9,7 +9,6 @@ import shlex
 from dataclasses import dataclass
 
 from backend.deck.item import Item
-from backend.deck.vocabulary import OPERATOR, Level
 
 VM_STOPPED = "vm_stopped"
 PROCESS_GONE = "process_gone"
@@ -73,12 +72,11 @@ def parse_check(text: str) -> DoneCheck | str:
 
 
 def check_problems(item: Item) -> list[str]:
-    """`invalid_check:<reason>` for a `done_check` that is not one of the kinds with its arguments, and for one on a row that is not a request made for the operator
-    (a subtask whose assignee is the operator). Empty for a row with no check."""
+    """`invalid_check:<reason>` for a `done_check` that is not one of the kinds with its arguments, and for one on a row that is not a task of the operator's. Empty for a row with no check."""
     if item.done_check is None:
         return []
-    if item.level is not Level.SUBTASK or item.assignee != OPERATOR:
-        return ["invalid_check:operator_request_only"]
+    if not item.is_operators_task:
+        return ["invalid_check:operator_task_only"]
     found = parse_check(item.done_check)
     return [f"invalid_check:{found}"] if isinstance(found, str) else []
 

@@ -20,7 +20,7 @@ from backend.deck.rules.approval_line import (
 from backend.deck.rules.dates import format_time, parse_time
 from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_problems
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
-from backend.deck.rules.notices import answer_notice, assigned_notice, dependents_of, did_notice, review_asked_notice, review_dropped_notice, unblocked_notices
+from backend.deck.rules.notices import assigned_notice, dependents_of, did_notice, unblocked_notices
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
 from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
@@ -34,7 +34,7 @@ from backend.deck.service import link_service, wait_line_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
-from backend.deck.service.item_insert import checked_insert
+from backend.deck.service.item_insert import MADE_FOR_KEY, checked_insert
 from backend.deck.service.label_service import attach_listed
 from backend.deck.service.milestone_question_service import refresh_within
 from backend.deck.service.proposal_attach import attach_row
@@ -53,8 +53,9 @@ KEPT_PROVISIONAL_KEY = "kept_provisional"
 # What a mouth may not set when it makes a row from the fields it received: the row's own bookkeeping and the keys the service
 # fills in (a standing row of an older book is not made here, an outside list's key through `upsert_by_source`).
 NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "permanent_key", "source_name", "source_id",
-                             "work_path", "question_due", "since_last", "now_state", "outcomes", "review_note", "review_passed_at",
-                             "run_at"})
+                             "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at"})
+# The level a row made for another was recorded with before a request became a task beside it.
+REQUEST_RECORD_LEVEL = "subtask"
 
 
 def item_from_fields(fields: Mapping[str, Any]) -> Item:
@@ -245,7 +246,7 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
     day it was written there)."""
     if not source_name.strip() or not source_id.strip():
         raise Refused(["source_needs_name_and_id"])
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "review_note", "review_passed_at", "run_at")]
+    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "run_at")]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     now = database.stamp(at)
@@ -256,22 +257,6 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
             made = checked_insert(connection, now, writer, Item(source_name=source_name, source_id=source_id, **_coerce_values(made_from)), from_outside_list=True)
             return _inserted(made, writer)
         return _mend(connection, now, writer, existing, dict(fields))
-
-
-def answer_item(database: DeckDatabase, writer: Writer, item_id: int, answer: str, *, at: str | None = None) -> ChangeResult:
-    """Record the answer to a row and close it, in one write: the operator deciding on the screen, or the tab that holds the
-    question writing what the operator said in its conversation. A row that needs a human answer is refused to a tab unless the
-    writer quotes the operator (`Writer.answers_human_row`). The words a tab carries are kept in the row as its proof."""
-    now = database.stamp(at)
-    with database.transaction() as connection:
-        changes = {"answer": answer}
-        if writer.operator_said and not writer.is_human:
-            changes["done_evidence"] = evidence_with_said(_load(connection, item_id)[0].done_evidence, writer.operator_said)
-        answered = _update(connection, now, writer, item_id, changes)
-        if answered.item.state is State.DONE:
-            return answered
-        closed = _move(connection, now, writer, item_id, State.DONE, None, None, None)
-        return ChangeResult(closed.item, (*answered.notices, *closed.notices))
 
 
 def reorder_children(database: DeckDatabase, writer: Writer, parent_id: int | None, ordered_ids: Sequence[int], *,
@@ -387,6 +372,8 @@ def _load(connection: sqlite3.Connection, item_id: int) -> tuple[Item, Item | No
 
 def _coerce_values(changes: Mapping[str, Any]) -> dict[str, Any]:
     """The values of `changes` as an `Item` holds them (a health given as text, a list of candidates)."""
+    if changes.get("level") == REQUEST_RECORD_LEVEL:
+        raise Refused([f"level_removed:{REQUEST_RECORD_LEVEL}"])
     try:
         return _typed(changes)
     except ValueError as error:
@@ -405,8 +392,6 @@ def _typed(changes: Mapping[str, Any]) -> dict[str, Any]:
     for name in ("needs_human", "no_depends"):
         if name in values:
             values[name] = bool(values[name])
-    if "reviewer" in values:
-        values["reviewer"] = (values["reviewer"] or "").strip() or None
     return values
 
 
@@ -418,8 +403,6 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     parent = above[0] if above else None
     _refuse(unknown_or_fixed_fields(changes))
     values = _coerce_values(changes)
-    if "reviewer" in values and values["reviewer"] != before.reviewer:
-        values.update(_with_another_reviewer(before, values["reviewer"]))
     after = before.with_changes(**values)
     if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):
         values["counterpart_tab"] = tab
@@ -447,26 +430,14 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
         event_log.append(connection, item_id, now, writer, kind, {**details, REVIEW_KEY: True} if told & details.keys() else details)
     if any(getattr(before, name) != getattr(after, name) for name in ESTIMATE_FIELDS):
         roll_up_from(connection, now, writer, after.parent_id)
-    notices = [notice for notice in (answer_notice(before, after, parent), assigned_notice(before, after, writer),
-                                     review_asked_notice(before, after, writer), review_dropped_notice(before, after, writer)) if notice]
-    return ChangeResult(after, tuple(notices))
-
-
-def _with_another_reviewer(before: Item, reviewer: str | None) -> dict[str, Any]:
-    """What goes with a change of the reviewer: a pass was that reviewer's and is emptied; with nobody left to review, what was to be
-    looked at is emptied too and a row that was in review is at work again."""
-    values: dict[str, Any] = {"review_passed_at": None}
-    if reviewer is None:
-        values["review_note"] = None
-        if before.state is State.REVIEW:
-            values["state"] = State.DOING
-    return values
+    assigned = assigned_notice(before, after, writer)
+    return ChangeResult(after, (assigned,) if assigned else ())
 
 
 def _requester_for_words(connection: sqlite3.Connection, before: Item, after: Item, writer: Writer) -> Requester | None:
     """Who asked for the row `before` when a tab changes its title, its condition or its deliverable (the words of a row the operator
     asked for or made are asked, the others' are told); the record is read only then."""
-    changed = any(getattr(before, name) != getattr(after, name) for name in (*GUARDED_TEXT_FIELDS, *PROJECT_REVIEWED_FIELDS, "reviewer"))
+    changed = any(getattr(before, name) != getattr(after, name) for name in (*GUARDED_TEXT_FIELDS, *PROJECT_REVIEWED_FIELDS))
     if not changed or has_grounds(writer):
         return None
     return requester_of(event_log.read(connection, before.id))
@@ -509,7 +480,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
             or (wait_problems(before, after) if to_state is State.WAITING and not writer.is_human else [])
             or parent_date_problems(None if brought_back else judged, after, above)
             or (_theme_due_problems(after, above) if confirming else [])
-            or _cancel_problems(connection, judged, above, writer, to_state, from_outside_list)
+            or _cancel_problems(connection, judged, writer, to_state, from_outside_list)
             or _open_below_closed(connection, before, to_state))
     item_rows.replace(connection, after)
     state_details: dict[str, Any] = {"from": before.state.value, "to": to_state.value}
@@ -532,7 +503,17 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     notices = _resolve_dependents(connection, now, writer, after) if to_state in CLOSED_STATES else []
     if to_state is State.DONE and (did := did_notice(before, after, writer)) is not None:
         notices.append(did)
-    return ChangeResult(after, tuple(notices))
+    asked = _open_rows_made_for(connection, item_id) if to_state is State.CANCELLED else []
+    return ChangeResult(after, tuple(notices), asked_open=tuple(asked))
+
+
+def _open_rows_made_for(connection: sqlite3.Connection, item_id: int) -> list[Item]:
+    """The open rows the record says were made for the row `item_id` (`--needed-by`, the do of an answer, a request of the old form under it)."""
+    made = [event.item_id for event in event_log.read(connection)
+            if event.kind is EventKind.CREATED and (event.payload.get(MADE_FOR_KEY) == item_id or (
+                event.payload.get("level") == REQUEST_RECORD_LEVEL and event.payload.get("parent_id") == item_id))]
+    found = [item_rows.get(connection, number) for number in dict.fromkeys(made)]
+    return [row for row in found if row is not None and row.state not in CLOSED_STATES]
 
 
 def _back_mark_of(connection: sqlite3.Connection, item: Item) -> State | None:
@@ -567,13 +548,13 @@ def confirm_back_within(connection: sqlite3.Connection, now: str, writer: Writer
     _restore_marked(connection, now, writer, before, back, confirmed=True)
 
 
-def _cancel_problems(connection: sqlite3.Connection, before: Item, above: Sequence[Item], writer: Writer, to_state: State,
+def _cancel_problems(connection: sqlite3.Connection, before: Item, writer: Writer, to_state: State,
                      from_outside_list: bool) -> list[str]:
     """What stops a tab from cancelling the row (`rules/approval_line.py`); the record that says who asked is read only for a cancel.
     A row of an outside list that the list itself cancelled is not asked."""
     if to_state is not State.CANCELLED or has_grounds(writer) or from_outside_list:
         return []
-    return cancel_problems(before, above, writer, requester_of(event_log.read(connection, before.id)))
+    return cancel_problems(before, writer, requester_of(event_log.read(connection, before.id)))
 
 
 def _open_below_standing(connection: sqlite3.Connection, item: Item, to_state: State) -> list[Item]:

@@ -138,28 +138,25 @@ async def _make_row(ticket: str, row: ticket_index.IndexRow, folder: Path) -> tu
     if book is None:
         raise _Left("no_book")
     database = await asyncio.to_thread(database_of, book)
-    standing = await asyncio.to_thread(_standing_rows_of, database, standing_name(caller.tier_id))
-    if row.status == WAITING_OPERATOR and standing[1] is None:
-        raise _Left("no_waiting_task")
-    if row.status != WAITING_OPERATOR and standing[0] is None:
+    standing = await asyncio.to_thread(_standing_project_of, database, standing_name(caller.tier_id))
+    if standing is None:
         raise _Left("no_project")
     entries = await asyncio.to_thread(ticket_file.read, folder, ticket)
     facts = facts_of({"id": ticket, "status": row.status, "due": row.due}, entries)
-    draft = draft_of(facts, tier_id=caller.tier_id, owner_tab=owner, project_id=standing[0], waiting_task_id=standing[1])
+    draft = draft_of(facts, tier_id=caller.tier_id, owner_tab=owner, project_id=standing)
     await check_write(book.place, judged_text(draft.fields, parties=database.parties))
     made = await asyncio.to_thread(item_service.upsert_by_source, database, CLIENT_WRITER, SOURCE_NAME, ticket, draft.fields)
     deck_wake.changed(book.name)
     return book.name, made.item.id or 0
 
 
-def _standing_rows_of(database: DeckDatabase, tab_name: str) -> tuple[int | None, int | None]:
-    """The numbers of the standing project and waiting task of the tab that a book made before still holds and that are still open
-    (none for a tab that has none, or whose standing rows were closed: Deck makes no such row now, so its tickets stay open: a task needs a
-    project above it, and a closed row is never a parent)."""
+def _standing_project_of(database: DeckDatabase, tab_name: str) -> int | None:
+    """The number of the standing project of the tab that a book made before still holds and that is still open (None for a tab that has none, or
+    whose standing rows were closed: Deck makes no such row now, so its tickets stay open: a task needs a project above it, and a closed row is
+    never a parent)."""
     with database.reading() as connection:
         project = item_rows.find_by_permanent_key(connection, permanent_names.tab_project_key(tab_name))
-        waiting = item_rows.find_by_permanent_key(connection, permanent_names.waiting_task_key(tab_name))
-    return _open_number(project), _open_number(waiting)
+    return _open_number(project)
 
 
 def _open_number(row: Item | None) -> int | None:

@@ -1078,7 +1078,7 @@ deadline が 3 日以内の物 (止めている行は、 止められている�
 (「いつか」に置いた問い) は最後です。 画面は帳面ごとに読み直した時も、 残した帳面の行と合わせて同じ `order_key` で並べ直します。
 `open` の各行は、 画面の「並び」と「まとめ」のために `waiting_since` と `milestones` も持ちます (上の「並び・まとめ」)。
 `answered` は答えてから 7 日以内の行だけで (新しい順。 答えを持つタスクと、 済になった依頼)、 `proposals` は下の「提案」の束です。 7 日は、 依頼なら最後に済へ動いた記録の行の時刻 (無ければ行の最後の変更)、 タスクなら答えを書いた `answered` の行の時刻から数え、 返事には `book_kinds` (宣言した帳面の名 → `company` か `personal`。 `boundary` があれば company。 画面の分け方の 2 つ目の選びが読みます。 `book` で読む帳面を絞っても全部の帳面が入ります) が付き、 道筋 `path` の各行には `assignee` と `owner` が付きます (画面が行の段を道筋から探すため)。
-行が閉じてから残す日数 (`backend/deck/rules/fork_keeping.py` の `FORK_KEEP_DAYS`) と同じ定数・同じ数え方で、 「答えた」に出ている行は会話へ移れます (`backend/deck/rules/answered_window.py`)。
+行が閉じてから残す日数 (`backend/deck/rules/fork_keeping.py` の `FORK_KEEP_DAYS`) と同じ定数・同じ数え方で、 「答えた」に出ている行は会話へ移れます。
 
 ## 提案
 

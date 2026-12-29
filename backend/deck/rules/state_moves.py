@@ -3,11 +3,10 @@ move, the parent and the writer, and answers with the codes of what is wrong, an
 
 The moves: a provisional row leaves toward `todo`, `doing`, `waiting` and `someday` only by the operator's hand or on the operator's own words; a tab may still cancel it, and
 its holder may close it as done with the proof, kept provisional (the work was done while the row waited for the operator: `kept_provisional`), a task is done
-only with its proof, a do is closed by its maker on the operator's words or on a command the operator ran after the row was made, a row that needs a human answer is done only by a human write or one that quotes the operator, a project is closed by its owner, a
-task by its assignee, a request whose `done_check` holds by Deck's own look at the machine (`Writer.is_check`), a theme's state is moved and a milestone is closed by the operator's screen only (`operator_only:goal`,
+only with its proof, a task of the operator's is closed by its maker on the operator's words or on a command the operator ran after the row was made, a row that needs a human answer is done only by a human write or one that quotes the operator, a project is closed by its owner, a
+task by its assignee, a task whose `done_check` holds by Deck's own look at the machine (`Writer.is_check`), a theme's state is moved and a milestone is closed by the operator's screen only (`operator_only:goal`,
 `operator_only:milestone`; one still provisional is only a proposal, so a tab may cancel it), a row that still names whom it waits on is not done, a row whose dependency is
-not closed is neither taken up nor done, a row is put into `review` and drawn back from it by the tier that holds it (or the operator; the reviewer's pass
-and send-back are `service/submission_service.py`'s, not a move), a row is cancelled only with a reason, a task or subtask enters `doing` only with
+not closed is neither taken up nor done, a row is cancelled only with a reason, a task enters `doing` only with
 its estimates and `done` only with its actuals, and a standing row is closed only when no open row is left below it.
 Going back to provisional has its own rule, `back_problems`: a row that is not closed goes back on the operator's words, by any tab that carries them, and
 nothing but its state changes (`back_holder` says whose bundle it goes into). Used by `service/item_service.py`.
@@ -18,19 +17,16 @@ from typing import Sequence
 
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
-from backend.deck.rules.operator_do import is_operator_do
 from backend.deck.rules.prerequisites import is_met
 from backend.deck.rules.required_fields import entry_value_problems, is_blank, item_problems
-from backend.deck.rules.submission_rules import submit_problems
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
 from backend.deck.writer import Writer
 
 ALLOWED_MOVES: dict[State, frozenset[State]] = {
     State.PROVISIONAL: frozenset({State.TODO, State.DOING, State.WAITING, State.SOMEDAY, State.DONE, State.CANCELLED}),
     State.TODO: frozenset({State.DOING, State.WAITING, State.SOMEDAY, State.DONE, State.CANCELLED}),
-    State.DOING: frozenset({State.TODO, State.WAITING, State.REVIEW, State.DONE, State.CANCELLED}),
+    State.DOING: frozenset({State.TODO, State.WAITING, State.DONE, State.CANCELLED}),
     State.WAITING: frozenset({State.TODO, State.DOING, State.SOMEDAY, State.DONE, State.CANCELLED}),
-    State.REVIEW: frozenset({State.DOING, State.DONE, State.CANCELLED}),  # done: only once passed (`review_not_passed`)
     State.SOMEDAY: frozenset({State.TODO, State.DOING, State.CANCELLED}),
     State.DONE: frozenset({State.DOING}),
     State.CANCELLED: frozenset({State.TODO}),
@@ -42,7 +38,7 @@ ALLOWED_MOVES: dict[State, frozenset[State]] = {
 KEPT_PROVISIONAL_CLOSES = frozenset({State.DONE, State.CANCELLED})
 
 # The states a row may be put back to provisional from (a row that is done or cancelled is closed, and one that is provisional is there already).
-BACKABLE_STATES = frozenset({State.TODO, State.DOING, State.WAITING, State.REVIEW, State.SOMEDAY})
+BACKABLE_STATES = frozenset({State.TODO, State.DOING, State.WAITING, State.SOMEDAY})
 
 
 def move_problems(before: Item, after: Item, parent: Item | None, writer: Writer, prerequisites: Sequence[Item] = (),
@@ -66,29 +62,22 @@ def move_problems(before: Item, after: Item, parent: Item | None, writer: Writer
     problems = _permission_problems(before, after, writer)
     if problems:
         return problems
-    if before.state is State.REVIEW and after.state is State.DOING:
-        # drawing back what was put out is not taking the row up anew: its dependencies and estimates were asked when it was taken up
-        return item_problems(after, parent)
     return [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry_value_problems(after)]
 
 
 def _permission_problems(before: Item, after: Item, writer: Writer) -> list[str]:
     if (found := _operator_only_problems(before, after, writer)):
         return found
-    if writer.operator_ran_at is not None and not is_operator_do(before):
+    if writer.operator_ran_at is not None and not before.is_operators_task:
         return ["operator_ran_only_on_a_do"]
     if before.state is State.PROVISIONAL and after.state not in KEPT_PROVISIONAL_CLOSES and not writer.answers_for_human:
         return ["operator_only:confirm_provisional"]
-    if after.state is State.REVIEW:
-        return submit_problems(before, writer)
-    if before.state is State.REVIEW and after.state is State.DOING and not writer.answers_for_human:
-        return submit_problems(before, writer)
     if after.state is State.DONE and before.needs_human and not writer.answers_human_row and not writer.is_check:
         return ["human_answer_required"]
     if after.state is State.DONE and not writer.is_human and not writer.is_check:
         if not _may_close(before, writer):
             return [f"not_the_closer:{before.level.value}"]
-        if is_operator_do(before) and not writer.answers_for_human:
+        if before.is_operators_task and not writer.answers_for_human:
             return _hand_problems(before, writer)
     return []
 
@@ -128,17 +117,15 @@ def _dependency_problems(after: Item, prerequisites: Sequence[Item]) -> list[str
 
 
 def _may_close(item: Item, writer: Writer) -> bool:
-    """Whether a tab may mark `item` done: the owner for a project, the assignee for a task. A subtask: its assignee, or the
-    tab that holds a question of the operator's (`counterpart_tab`). A theme and a milestone are the operator's."""
+    """Whether a tab may mark `item` done: the owner for a project, the assignee for a task, and for a task of the operator's the tab that made it
+    (`counterpart_tab`). A theme and a milestone are the operator's."""
     if item.level is Level.PROJECT:
         return writer.tier is not None and writer.tier == item.owner
-    if item.level is Level.TASK:
-        return writer.tier is not None and writer.tier == item.assignee
-    if item.level is Level.SUBTASK:
-        if writer.tier is not None and writer.tier == item.assignee:
-            return True
-        return item.assignee == OPERATOR and item.counterpart_tab is not None and writer.id == item.counterpart_tab
-    return False
+    if item.level is not Level.TASK:
+        return False
+    if writer.tier is not None and writer.tier == item.assignee:
+        return True
+    return item.is_operators_task and item.counterpart_tab is not None and writer.id == item.counterpart_tab
 
 
 def back_problems(item: Item, writer: Writer) -> list[str]:

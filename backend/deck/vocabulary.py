@@ -1,34 +1,37 @@
-"""The words Deck's tables and rules share: the five levels, the states, the kinds of a link, of a writer and of an event.
+"""The words Deck's tables and rules share: the levels, the states, the kinds of a link, of a writer and of an event.
 They are stored as these strings. Used by every file of `backend/deck/`.
 """
 from __future__ import annotations
 
 from enum import StrEnum
 
+# What a command or a write that names the removed request or review is told: the form that took its place.
+REMOVED_FORM_WORDS = ("種類『依頼』と状態『レビュー』は無くなりました。 頼みも確認も、 相手が担当のタスクにします: "
+                      "`tabs deck add task <題> --assignee <相手|operator> --needed-by <元のタスク> --done-condition <済の条件> --no-depends` "
+                      "(済は担当が `tabs deck done`、 操作者は画面の「やった」)")
+
 # The assignee that stands for the operator (the person who uses Deck), next to a tier's id or another person's name.
 OPERATOR = "operator"
 
 
 class Level(StrEnum):
-    """The levels of a row: a goal (a theme) holds themes, milestones, projects and tasks, a project tasks, a task subtasks. A milestone is on an axis of its own: a day by which something is to be done,
+    """The levels of a row: a goal (a theme) holds themes, milestones, projects and tasks, a project tasks. A milestone is on an axis of its own: a day by which something is to be done,
     that lower milestones are tied to by a line (`LinkKind.MILESTONE`) and a project by its `parent_id` (the first milestone) or by a line (the later ones). A project sits under a theme or a milestone."""
 
     MILESTONE = "milestone"
     GOAL = "goal"
     PROJECT = "project"
     TASK = "task"
-    SUBTASK = "subtask"
 
 
 class State(StrEnum):
     """Where a row stands. `PROVISIONAL` is a row that only the operator can confirm; `SOMEDAY` is one with no date and no
-    condition, kept so that it is not lost; `REVIEW` is a task or request whose holder put it out for its reviewer to look at."""
+    condition, kept so that it is not lost."""
 
     PROVISIONAL = "provisional"
     TODO = "todo"
     DOING = "doing"
     WAITING = "waiting"
-    REVIEW = "review"
     SOMEDAY = "someday"
     DONE = "done"
     CANCELLED = "cancelled"
@@ -111,19 +114,16 @@ class Mark(StrEnum):
 
 
 class Holding(StrEnum):
-    """How a row comes to be a tab's in `mine`: it is assigned to the tab's tier, it is a task under a project the tier owns, or it is in
-    review and the tier is its reviewer."""
+    """How a row comes to be a tab's in `mine`: it is assigned to the tab's tier, or it is a task under a project the tier owns."""
 
     ASSIGNEE = "assignee"
     OWNER = "owner"
-    REVIEWER = "reviewer"
 
 
 class NoticeKind(StrEnum):
     """Why a tab is told something: its row was blocked and no longer is, the operator's row got an answer, it was given a
     row, or the operator decided a proposal of its or took it back, or rows of its no longer fit the rules (`off_rule`, told once when Deck is deployed), or the operator saw the changes it wrote on its own (with a sentence)
-    or put them back, or the machine closed a request it made for the operator because its `done_check` held (`checked`), or a request it made is still open the day after its due (`recheck`: is it still needed), or the operator pressed "did it" on a thing it made for them (`did`), or a row it holds waits and the day it was to be looked at has passed (`next_check`), or what a due day of a row it holds was fitted to has moved (`due_follow`),
-    or a row was put out for it to review (`review_asked`), or the reviewer of a row it holds passed it (`review_passed`) or sent it back (`review_fix`)."""
+    or put them back, or the machine closed a task it made for the operator because its `done_check` held (`checked`), or one it made is still open the day after its due (`recheck`: is it still needed), or the operator pressed "did it" on a thing it made for them (`did`), or a row it holds waits and the day it was to be looked at has passed (`next_check`), or what a due day of a row it holds was fitted to has moved (`due_follow`)."""
 
     UNBLOCKED = "unblocked"
     ANSWERED = "answered"
@@ -139,9 +139,6 @@ class NoticeKind(StrEnum):
     NEXT_CHECK = "next_check"
     DUE_FOLLOW = "due_follow"
     DIGEST = "digest"
-    REVIEW_ASKED = "review_asked"
-    REVIEW_PASSED = "review_passed"
-    REVIEW_FIX = "review_fix"
 
 
 # The states a row leaves its work behind in.

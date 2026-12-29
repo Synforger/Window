@@ -47,10 +47,10 @@ class OffRule:
 
 
 def holder_of(item: Item) -> str:
-    """The tier that holds an open row: the owner of a project or a milestone, the assignee of a task or a subtask (the operator's own rows and goals are held by no tab)."""
+    """The tier that holds an open row: the owner of a project or a milestone, the assignee of a task (the operator's own rows and goals are held by no tab)."""
     if item.level in (Level.PROJECT, Level.MILESTONE):
         return item.owner or ""
-    if item.level in (Level.TASK, Level.SUBTASK):
+    if item.level is Level.TASK:
         return "" if item.assignee in (None, OPERATOR) else item.assignee or ""
     return ""
 

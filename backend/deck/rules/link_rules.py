@@ -1,4 +1,4 @@
-"""Which lines between rows are allowed: a dependency joins two rows of the same level (a task or a request to a task or a request, a project to a project), never closes a loop,
+"""Which lines between rows are allowed: a dependency joins two rows of the same level (a task to a task, a project to a project), never closes a loop,
 and may point at another Deck file by its name; related and duplicate may join any two rows; a milestone line joins a project or a milestone to a milestone (`rules/milestone_nesting.py`), not to the milestone a project already sits under by `parent_id` (`milestone_already_parent`);
 a theme line joins a theme, a project or a milestone to a theme (`rules/theme_links.py`). Pure. Used by `service/link_service.py`.
 """
@@ -12,9 +12,7 @@ from backend.deck.rules.milestone_nesting import nesting_problems
 from backend.deck.rules.theme_links import theme_link_problems
 from backend.deck.vocabulary import Level, LinkKind
 
-DEPENDING_LEVELS = frozenset({Level.TASK, Level.SUBTASK, Level.PROJECT})
-# The levels that depend on each other: a request on a task and a task on a request, a project on a project, and not across.
-_DEPENDING_GROUPS = (frozenset({Level.TASK, Level.SUBTASK}), frozenset({Level.PROJECT}))
+DEPENDING_LEVELS = frozenset({Level.TASK, Level.PROJECT})
 
 
 def link_problems(kind: LinkKind, item: Item, other: Item | None, external_db: str | None, existing: Sequence[Link], rows: Sequence[Item] = ()) -> list[str]:
@@ -23,7 +21,7 @@ def link_problems(kind: LinkKind, item: Item, other: Item | None, external_db: s
     if (other is None) == (external_db is None):
         return ["need_other_or_external"]
     if external_db is not None:
-        return [] if kind is LinkKind.DEPENDS and item.level in DEPENDING_LEVELS else ["external_only_depends_of_task_subtask_or_project"]
+        return [] if kind is LinkKind.DEPENDS and item.level in DEPENDING_LEVELS else ["external_only_depends_of_task_or_project"]
     if other.id == item.id:
         return ["link_to_itself"]
     if kind is LinkKind.MILESTONE:
@@ -37,8 +35,8 @@ def link_problems(kind: LinkKind, item: Item, other: Item | None, external_db: s
     if kind is not LinkKind.DEPENDS:
         return []
     if item.level not in DEPENDING_LEVELS or other.level not in DEPENDING_LEVELS:
-        return ["depends_only_task_subtask_or_project"]
-    if not any(item.level in group and other.level in group for group in _DEPENDING_GROUPS):
+        return ["depends_only_task_or_project"]
+    if item.level is not other.level:
         return ["depends_same_level"]
     if item.id is not None and other.id is not None and makes_loop(existing, item.id, other.id):
         return ["dependency_loop"]

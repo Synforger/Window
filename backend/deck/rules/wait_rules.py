@@ -1,6 +1,6 @@
-"""The day a waiting row is looked at next (`next_check`). A project, a task and a request that enters `waiting`, or is given whom it waits on, says on which day it is
-looked at again: a wait with no day is a row nobody comes back to. The question of a task that waits on the operator is asked with its own day (`question_due`) and a request
-the operator is to do holds its due day, so neither is asked. Pure. Used by `rules/why_end_rules.py` (what a tab's write is refused for), `service/follow_service.py` (the rows that
+"""The day a waiting row is looked at next (`next_check`). A project and a task that enters `waiting`, or is given whom it waits on, says on which day it is
+looked at again: a wait with no day is a row nobody comes back to. The question of a task that waits on the operator is asked with its own day (`question_due`) and a task of
+the operator's holds its due day, so neither is asked. Pure. Used by `rules/why_end_rules.py` (what a tab's write is refused for), `service/follow_service.py` (the rows that
 wait with no day now), `service/follow_check_service.py` (the days that have passed) and `rules/marks.py` (the mark of a day that has passed).
 """
 from __future__ import annotations
@@ -9,19 +9,18 @@ from datetime import date
 
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_date
-from backend.deck.rules.operator_do import is_operator_do
 from backend.deck.rules.question_rules import holds_asked_question
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import Level, State
 
 # The levels whose wait has a day to come back on.
-WAIT_LEVELS = frozenset({Level.PROJECT, Level.TASK, Level.SUBTASK})
+WAIT_LEVELS = frozenset({Level.PROJECT, Level.TASK})
 
 
 def is_asked_a_day(item: Item) -> bool:
-    """Whether a wait of `item` is one that needs a next check: a row of a level that waits, that is no standing row, no request for the operator to do and no question put to the
+    """Whether a wait of `item` is one that needs a next check: a row of a level that waits, that is no standing row, no task of the operator's and no question put to the
     operator (that has its own day)."""
-    return (item.level in WAIT_LEVELS and item.permanent_key is None and not is_operator_do(item)
+    return (item.level in WAIT_LEVELS and item.permanent_key is None and not item.is_operators_task
             and not holds_asked_question(item) and is_blank(item.question_due))
 
 

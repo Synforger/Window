@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import Sequence
 
 from fastapi import HTTPException
@@ -45,17 +46,13 @@ SENTENCES = {
     NoticeKind.DIGEST: "",
     NoticeKind.SEEN: "操作者があなたの変更『{detail}』(帳面 {book}) を見ました",
     NoticeKind.REVERTED: "操作者があなたの変更『{detail}』(帳面 {book}) を元へ戻しました",
-    NoticeKind.CHECKED: "あなたが操作者に出した依頼 {item} (帳面 {book}) は、 確かめが当たったので機械が済にしました。 証拠: {detail}",
+    NoticeKind.CHECKED: "あなたが操作者に出したタスク {item} (帳面 {book}) は、 確かめが当たったので機械が済にしました。 証拠: {detail}",
     NoticeKind.DID: "操作者が『{detail}』をやったと押しました",
-    NoticeKind.REVIEW_ASKED: ("Deck の行 {item} (帳面 {book}) があなたの段にレビューを頼んでいます。 見てから `tabs deck pass {item}` で通すか、 "
-                              "`tabs deck fix {item} --reason \"<直してほしい事>\"` で返してください"),
-    NoticeKind.REVIEW_PASSED: "Deck の行 {item} (帳面 {book}) のレビューが通りました。 進行中に戻っていて、 済にできます",
-    NoticeKind.REVIEW_FIX: "Deck の行 {item} (帳面 {book}) のレビューが直してで返り、 進行中に戻りました。 理由: {detail}",
     NoticeKind.NEXT_CHECK: ("あなたの段が持つ Deck の行 {item} (帳面 {book}) は待ちのままで、 次に当てる日 {detail} を過ぎました。 待っている相手に当て直し、 `tabs deck set <番号> --next-check <次の日>` で日を直すか、 "
                             "待ちが済んだなら `tabs deck todo <番号>` か `done` で動かしてください"),
     NoticeKind.DUE_FOLLOW: ("あなたの段が持つ Deck の行 {item} (帳面 {book}) の期日は、 合わせた先が動きました: {detail}。 期日を合わせ直すか (`tabs deck set <番号> --due <日>`)、 "
                             "合わせた先を直してください (`--due-follows`)"),
-    NoticeKind.RECHECK: ("あなたが操作者に出した依頼 {item} (帳面 {book}) は、 期日 {detail} の翌日になっても開いたままです。 まだ要りますか。 "
+    NoticeKind.RECHECK: ("あなたが操作者に出したタスク {item} (帳面 {book}) は、 期日 {detail} の翌日になっても開いたままです。 まだ要りますか。 "
                          "要らなければ閉じ (済か取りやめ)、 要るなら期日を直してください。 直るまで操作者の画面の札には「作った側が当て直し中」と出ます"),
 }
 
@@ -71,8 +68,9 @@ NOTED_SENTENCES = {
     NoticeKind.REVERTED: "操作者が変更『{detail}』を戻した: {note}",
     NoticeKind.DID: "操作者が『{detail}』をやったと押しました: {note}",
 }
-# What a `review_fix` with no reason says: the reviewer was taken off while the row was in review.
-REVIEW_DROPPED_SENTENCE = "Deck の行 {item} (帳面 {book}) はレビューの相手が外れ、 進行中に戻りました"
+# What stands in the detail of a `did` before the numbers of the rows the same press freed for the same tab, and what is then said of them.
+FREED_BREAK = "\x1f"
+FREED_SENTENCE = "。 これを待っていた行 {rows} は続けてよい状態です"
 
 
 def _off_rule_text(notice: Notice, book: str) -> str:
@@ -101,16 +99,14 @@ def notice_text(notice: Notice, book: str) -> str:
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
-    detail, has_note, note = notice.detail.partition(NOTE_BREAK)
-    if notice.kind is NoticeKind.REVIEW_FIX and not notice.detail:
-        sentence = REVIEW_DROPPED_SENTENCE.format(item=notice.item_id, book=book)
-    elif notice.kind is NoticeKind.REVIEW_FIX:
-        # the whole reason, whatever lines it has
-        sentence = SENTENCES[notice.kind].format(item=notice.item_id, book=book, detail=notice.detail)
-    elif has_note and notice.kind in NOTED_SENTENCES:
+    said, _, freed = notice.detail.partition(FREED_BREAK)
+    detail, has_note, note = said.partition(NOTE_BREAK)
+    if has_note and notice.kind in NOTED_SENTENCES:
         sentence = NOTED_SENTENCES[notice.kind].format(detail=detail, note=note)
     else:
         sentence = SENTENCES[notice.kind].format(item=notice.item_id, book=book, detail=detail)
+    if freed:
+        sentence += FREED_SENTENCE.format(rows=freed)
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
         return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
                 f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます\n</{TAG}>")
@@ -154,12 +150,25 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
 def tell(book: str, database: DeckDatabase, notices: Sequence[Notice]) -> list[str]:
     """Keep the notices as owed and send each in the background (a send may wake a tab, which takes a while). → who they name
     (the `to` of each). Called from the event loop."""
-    kept = pending_notice_service.keep_notices(database, notices)
+    kept = pending_notice_service.keep_notices(database, _one_message_for_a_press(notices))
     for pending in kept:
         task = asyncio.get_running_loop().create_task(send_one(book, database, pending))
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
     return [pending.notice.to for pending in kept]
+
+
+def _one_message_for_a_press(notices: Sequence[Notice]) -> list[Notice]:
+    """The notices with each `unblocked` that would reach the tab a `did` reaches folded into that `did`, so that one press is one message."""
+    folded = list(notices)
+    for did in [notice for notice in folded if notice.kind is NoticeKind.DID]:
+        tab = tab_for(did.to)
+        freed = [notice for notice in folded if notice.kind is NoticeKind.UNBLOCKED and tab is not None and tab_for(notice.to) == tab]
+        if not freed:
+            continue
+        rows = ", ".join(str(notice.item_id) for notice in freed)
+        folded = [replace(did, detail=f"{did.detail}{FREED_BREAK}{rows}") if notice is did else notice for notice in folded if notice not in freed]
+    return folded
 
 
 async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *, unreachable: set[str] | None = None) -> bool:

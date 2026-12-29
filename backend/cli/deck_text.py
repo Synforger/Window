@@ -13,8 +13,8 @@ MARK_WORDS = {
     "wait_has_condition": "待ちの条件が書いてある", "waits_on_operator": "待っている相手が操作者の答え待ち", "next_check_passed": "次に当てる日を過ぎた", "wait_stale": "待ちが 5 日動いていない", "someday_stale": "「いつか」が 14 日動いていない",
     "depends_unwritten": "依存 未記入",
 }
-HOLDING_WORDS = {"assignee": "担当", "owner": "持ち主", "reviewer": "レビューの相手"}
-STATE_WORDS = {"provisional": "仮", "todo": "未着手", "doing": "進行中", "waiting": "待ち", "review": "レビュー待ち", "someday": "いつか", "done": "済", "cancelled": "取りやめ"}
+HOLDING_WORDS = {"assignee": "担当", "owner": "持ち主"}
+STATE_WORDS = {"provisional": "仮", "todo": "未着手", "doing": "進行中", "waiting": "待ち", "someday": "いつか", "done": "済", "cancelled": "取りやめ"}
 # What `tabs deck answer` says it did (`cli/deck.py` `WROTE`): the one write whose `log.md` entry is the question and its answer.
 ANSWER_VERB = "答えを書きました"
 # What a row put back to provisional is told by in `mine`: it is shown in the state it was put back from, and only its shape waits for the operator.
@@ -26,7 +26,7 @@ FROM_ABOVE = " (上の行から)"
 OPERATOR_WORD = "操作者"
 # What a due day is fitted to, said in a line of `show`.
 FOLLOW_WORDS = {"deadline": "締切", "event": "予定の時刻", "after": "先の行の期日", "operator": "操作者の言葉"}
-LEVEL_WORDS = {"goal": "テーマ", "project": "プロジェクト", "task": "タスク", "subtask": "依頼"}
+LEVEL_WORDS = {"goal": "テーマ", "project": "プロジェクト", "task": "タスク"}
 
 
 def row_line(row: dict[str, Any]) -> str:
@@ -285,7 +285,9 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         return f"{verb}: {body['work_path']}  ({row_line(body['item'])})"
     if "item" in body:
         logged = f"  (置き場の log.md に「{'問いと答え' if verb == ANSWER_VERB else '済'}」の 1 件を足しました)" if body.get("log_written") else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}"
+        asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
+        still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

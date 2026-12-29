@@ -54,7 +54,7 @@ def list_children(database: DeckDatabase, parent_id: int | None) -> list[Item]:
 
 def list_assigned(database: DeckDatabase, assignee: str, *, today: date | None = None) -> list[Item]:
     """The rows whose assignee is `assignee` and that are neither done nor cancelled, in the one order of what to do
-    (tasks and subtasks first, in their order; a goal or a project after them)."""
+    (tasks first, in their order; a goal or a project after them)."""
     with database.reading() as connection:
         mine = item_rows.list_assigned_open(connection, assignee)
         everything = item_rows.list_for_waits(connection)
@@ -64,8 +64,7 @@ def list_assigned(database: DeckDatabase, assignee: str, *, today: date | None =
 
 def list_mine(database: DeckDatabase, tier_id: str, *, today: date | None = None) -> list[tuple[Item, tuple[Holding, ...]]]:
     """The rows a tier holds that are neither done nor cancelled nor provisional (those wait for the operator: `count_provisional_mine`; a row put
-    back to provisional is not one of them: it carries a mark and is held as the row it was, `list_back_marked_mine`), each with how it holds it: the rows assigned to it (`list_assigned`), the tasks under a project it owns and the rows in review it is the
-    reviewer of, a row that is several having each word. In the one order of what to do."""
+    back to provisional is not one of them: it carries a mark and is held as the row it was, `list_back_marked_mine`), each with how it holds it: the rows assigned to it (`list_assigned`), the tasks under a project it owns, a row that is both having each word. In the one order of what to do."""
     held, everything, links = _held_by(database, tier_id)
     marked = _back_marks(database)
     ordered = _in_the_one_order([item for item, _ in held if item.state is not State.PROVISIONAL or item.id in marked],
@@ -96,21 +95,20 @@ def _back_marks(database: DeckDatabase) -> dict[int, State]:
 
 
 def count_provisional_open(database: DeckDatabase) -> int:
-    """How many provisional tasks and subtasks the file has: the rows `ordered_items` leaves out."""
+    """How many provisional tasks the file has: the rows `ordered_items` leaves out."""
     return sum(1 for item in list_items(database) if item.state is State.PROVISIONAL and item.level in RANKED_LEVELS)
 
 
 def _held_by(database: DeckDatabase, tier_id: str) -> tuple[list[tuple[Item, tuple[Holding, ...]]], list[Item], list[Link]]:
-    """The rows `tier_id` holds, each with how (assigned, owner, reviewer of a row in review, or several), then every row and every line of the file."""
+    """The rows `tier_id` holds, each with how (assigned, owner, or both), then every row and every line of the file."""
     with database.reading() as connection:
         assigned = item_rows.list_assigned_open(connection, tier_id)
         owned = item_rows.list_open_tasks_under_owner(connection, tier_id)
-        to_review = item_rows.list_in_review_of(connection, tier_id)
         everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     holding: dict[int, set[Holding]] = {}
     found: dict[int, Item] = {}
-    for kind, rows in ((Holding.ASSIGNEE, assigned), (Holding.OWNER, owned), (Holding.REVIEWER, to_review)):
+    for kind, rows in ((Holding.ASSIGNEE, assigned), (Holding.OWNER, owned)):
         for item in rows:
             found[item.id or 0] = item
             holding.setdefault(item.id or 0, set()).add(kind)
@@ -124,7 +122,7 @@ def _in_the_one_order(rows: list[Item], ranked: list[Item]) -> list[Item]:
 
 
 def ordered_items(database: DeckDatabase, *, today: date | None = None) -> list[Item]:
-    """The open tasks and subtasks of the whole file in the one order of what to do."""
+    """The open tasks of the whole file in the one order of what to do."""
     with database.reading() as connection:
         everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
@@ -198,8 +196,8 @@ def late_task_titles(database: DeckDatabase, *, today: date | None = None) -> di
     return {item_id: titles for item_id, titles in found.items() if titles}
 
 
-def working_children_of_subtasks(database: DeckDatabase, is_working_child: Callable[[str], bool]) -> dict[int, int]:
-    """For each open subtask, how many child tabs that took it up are working now (`is_working_child` says it of a conversation)."""
+def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool]) -> dict[int, int]:
+    """For each open task, how many child tabs that took it up are working now (`is_working_child` says it of a conversation)."""
     return working_children(list_items(database), events_of(database), is_working_child)
 
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from backend.deck.item import Item
 from backend.deck.sample.sample_deck import OPERATOR_WRITER, SAMPLE_TODAY
 from backend.deck.sample.ticking_clock import TickingClock
-from backend.deck.service import item_service, label_service, link_service, read_service
+from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import OPERATOR, Level, LinkKind, State, WriterKind
@@ -43,9 +43,9 @@ TASKS_PER_TAB = 5
 OVERDUE_FIRST_DAY = -6
 DAYS_BETWEEN_DUES = 4
 QUESTIONS_PER_TAB = 3
-SUBTASKS_PER_TASK = 3
+STEPS_PER_TASK = 3
 # The tasks of a tab that have subtasks, that are taken up, that wait, and that carry a label (by their number among the tab's tasks).
-TASKS_WITH_SUBTASKS = (1, 3)
+TASKS_WITH_STEPS = (1, 3)
 TASK_TAKEN_UP = 1
 TASK_WAITING = 2
 # How many days from the day the notebook is made the waiting task is looked at next.
@@ -135,10 +135,11 @@ def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str
             item_service.update_item(database, writer, task, {"next_check": _day(NEXT_CHECK_DAYS_AHEAD)})
             item_service.move_state(database, writer, task, State.WAITING)
             item_service.update_item(database, writer, task, {"wait_condition": "相手の返事が来たら"})
-        if number in TASKS_WITH_SUBTASKS:
-            for step in range(1, SUBTASKS_PER_TASK + 1):
-                _make(database, writer, level=Level.SUBTASK, parent_id=task, assignee=tier, start_planned=due, due=due,
-                      title=f"依頼 {step}: 手順の細かい 1 つ ({name})", done_condition="手順が済んでいる")
+        if number in TASKS_WITH_STEPS:
+            for step in range(1, STEPS_PER_TASK + 1):
+                made = _make(database, writer, level=Level.TASK, parent_id=project, assignee=tier, start_planned=due, due=due,
+                             title=f"手順 {step}: 手順の細かい 1 つ ({name})", done_condition="手順が済んでいる")
+                link_service.add_link(database, writer, task, LinkKind.RELATED, made)
         if number == TASK_LABELLED:
             label_service.add_to_list(database, writer, "backend", "work on the backend")
             label_service.add_label(database, writer, task, "backend")
@@ -155,14 +156,15 @@ def _make_questions(database: DeckDatabase, writer: Writer, agent: str, short: s
                         candidates=("案 A", "案 B", "どちらでもない"), done_condition="答えが書かれている")
         row = legacy_standing.add_decision_without_parent(database, writer, tab_name=f"{agent} {short}", tier_id=writer.tier or "", item=question)
         if number == 1:
-            item_service.answer_item(database, OPERATOR_WRITER, row.id or 0, "案 A")
+            question_service.answer_question(database, OPERATOR_WRITER, row.id or 0, "案 A")
         made.append(row.id or 0)
     return made
 
 
 def _tie_tasks(database: DeckDatabase, writer: Writer) -> None:
     """A chain of dependencies over the first working tasks, each on the one before, across tabs."""
-    ids = [item.id or 0 for item in read_service.list_items(database) if item.level is Level.TASK and item.permanent_key is None]
+    ids = [item.id or 0 for item in read_service.list_items(database)
+           if item.level is Level.TASK and item.permanent_key is None and not item.waiting_on and item.answer is None]
     for later, earlier in zip(ids[1:CHAIN_LENGTH], ids[:CHAIN_LENGTH - 1]):
         link_service.add_link(database, writer, later, LinkKind.DEPENDS, earlier)
 

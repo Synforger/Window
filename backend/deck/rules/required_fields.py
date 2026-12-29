@@ -1,9 +1,9 @@
 """What a row must hold, by level, and where each level may sit. Pure: it takes a row
 and its parent and answers with the codes of what is wrong, an empty list when nothing is. A row in the state
 `provisional` (and a cancelled one) may leave the required fields empty; the rest is still checked. A row put away as
-`someday` holds no due or deadline. A task or subtask is asked for its three estimates when it enters `doing` and for its
-three actuals when it enters `done` (`entry_value_problems`), not while it stays there; a standing row and a question of the
-operator's are not asked. A task is made, and moved, under a project, a theme or a milestone, and a project under a theme or a milestone (`given_parent_problems`); a theme is made, and
+`someday` holds no due or deadline. A task is asked for its three estimates when it enters `doing` and for its
+three actuals and its proof when it enters `done` (`entry_value_problems`), not while it stays there; a standing row and a task of the
+operator's are asked for none of them, and a task a tab gives the operator holds a due day (`operator_due_problems`). A task is made, and moved, under a project, a theme or a milestone, and a project under a theme or a milestone (`given_parent_problems`); a theme is made, and
 confirmed, with an owner (`given_owner_problems`), while an old theme with none stays as it is and may still be written and moved. Used by
 `service/item_service.py`, `service/item_insert.py` and `rules/state_moves.py`.
 """
@@ -15,18 +15,16 @@ from backend.deck.item import ACTUAL_FIELDS, DATE_FIELDS, ESTIMATE_FIELDS, Item
 from backend.deck.rules.dates import is_valid_date
 from backend.deck.rules.done_check_rules import check_problems
 from backend.deck.rules.due_follows import follow_problems
-from backend.deck.rules.submission_rules import shape_problems
 from backend.deck.vocabulary import OPERATOR, Level, State
 
 # The levels a row of each level may sit under (by `parent_id`): a theme and a milestone under a theme (the first of its themes; the later ones are lines of
 # `LinkKind.THEME`), a project under a theme or a milestone (its first one; the later ones are lines of `LinkKind.THEME` and `LinkKind.MILESTONE`), a task under a
-# project, a theme or a milestone (one parent, by `parent_id`; a task is never tied to a milestone by a line, which would count a task of a project twice), a subtask under a task.
+# project, a theme or a milestone (one parent, by `parent_id`; a task is never tied to a milestone by a line, which would count a task of a project twice).
 PARENT_LEVELS: dict[Level, tuple[Level, ...]] = {
     Level.MILESTONE: (Level.GOAL,),
     Level.GOAL: (Level.GOAL,),
     Level.PROJECT: (Level.GOAL, Level.MILESTONE),
     Level.TASK: (Level.PROJECT, Level.GOAL, Level.MILESTONE),
-    Level.SUBTASK: (Level.TASK,),
 }
 # The levels that may have no parent at all: a milestone and a theme stand on their own; a project and a task with no parent are the old rows, which stay as they are
 # and may still be written and moved (`given_parent_problems` refuses a new one and a move to no parent).
@@ -34,7 +32,7 @@ PARENTLESS_LEVELS = frozenset({Level.MILESTONE, Level.GOAL, Level.PROJECT, Level
 # The levels a new row, and a row moved to another parent, must give a parent.
 MUST_HAVE_PARENT = frozenset({Level.PROJECT, Level.TASK})
 # The states in which the required fields are asked for.
-CHECKED_STATES = frozenset({State.TODO, State.DOING, State.WAITING, State.REVIEW, State.SOMEDAY, State.DONE})
+CHECKED_STATES = frozenset({State.TODO, State.DOING, State.WAITING, State.SOMEDAY, State.DONE})
 
 
 def is_blank(value: object) -> bool:
@@ -59,7 +57,6 @@ def item_problems(item: Item, parent: Item | None) -> list[str]:
     problems += _level_only_problems(item)
     problems += check_problems(item)
     problems += follow_problems(item)
-    problems += shape_problems(item)
     if item.state is State.CANCELLED and is_blank(item.cancel_reason):
         problems.append("cancel_reason_required")
     if item.state is State.SOMEDAY and (item.due or item.deadline):
@@ -70,7 +67,7 @@ def item_problems(item: Item, parent: Item | None) -> list[str]:
         problems += [f"missing_field:{name}" for name in _required_names(item)]
         if item.deadline and is_blank(item.due):
             problems.append("deadline_needs_due")
-        if item.level is Level.TASK and item.state is State.DONE and is_blank(item.done_evidence):
+        if item.level is Level.TASK and not item.is_operators_task and item.state is State.DONE and is_blank(item.done_evidence):
             problems.append("evidence_required")
     return problems
 
@@ -123,15 +120,21 @@ def _level_only_problems(item: Item) -> list[str]:
         problems.append("goal_has_no_estimate")
     if item.level is Level.MILESTONE and any(getattr(item, name) is not None for name in (*ESTIMATE_FIELDS, *ACTUAL_FIELDS)):
         problems.append("milestone_has_no_estimate")
-    if item.no_depends and item.level not in (Level.PROJECT, Level.TASK, Level.SUBTASK):
+    if item.no_depends and item.level not in (Level.PROJECT, Level.TASK):
         problems.append("no_depends_only_task_or_project")
-    if item.counterpart_tab is not None and not (_is_operator_subtask(item) or item.level is Level.TASK):
-        problems.append("counterpart_only_operator_subtask_or_task")
+    if item.counterpart_tab is not None and item.level is not Level.TASK:
+        problems.append("counterpart_only_task")
     return problems
 
 
-def _is_operator_subtask(item: Item) -> bool:
-    return item.level is Level.SUBTASK and item.assignee == OPERATOR
+def operator_due_problems(before: Item | None, after: Item) -> list[str]:
+    """`missing_field:due` for a write of a tab that gives the operator a task, or takes the day off one, and leaves it with no due day: the day the
+    tab is asked again whether it is still needed. A task of the operator's that already had none is not stopped."""
+    if not after.is_operators_task or after.state in (State.SOMEDAY, State.DONE, State.CANCELLED) or not is_blank(after.due):
+        return []
+    if before is not None and before.is_operators_task and is_blank(before.due):
+        return []
+    return ["missing_field:due"]
 
 
 def _required_names(item: Item) -> list[str]:
@@ -146,16 +149,14 @@ def _required_names(item: Item) -> list[str]:
         names = ["owner", "due", "done_condition"]
     else:
         names = ["assignee", "done_condition"]
-        if _is_operator_subtask(item):
-            names += [] if item.state is State.SOMEDAY else ["due"]
     return [name for name in names if is_blank(getattr(item, name))]
 
 
 def entry_value_problems(item: Item) -> list[str]:
-    """The `missing_field:<name>` codes of a task or subtask that enters `doing` without an estimate or enters `done` without an
-    actual. Asked when the state is entered (a move, a row made in `doing`), never of a row that stays where it is. A value of 0 is
-    a value: only a value never written is missing. A standing row and a subtask that asks the operator are not asked."""
-    if item.level not in (Level.TASK, Level.SUBTASK) or item.permanent_key is not None or _is_operator_subtask(item):
+    """The `missing_field:<name>` codes of a task that enters `doing` without an estimate or enters `done` without an actual. Asked when the state is
+    entered (a move, a row made in `doing`), never of a row that stays where it is. A value of 0 is a value: only a value never written is missing.
+    A standing row and a task of the operator's are not asked."""
+    if item.level is not Level.TASK or item.permanent_key is not None or item.is_operators_task:
         return []
     wanted = ESTIMATE_FIELDS if item.state is State.DOING else ACTUAL_FIELDS if item.state is State.DONE else ()
     return [f"missing_field:{name}" for name in wanted if getattr(item, name) is None]

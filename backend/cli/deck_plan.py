@@ -14,7 +14,7 @@ from typing import Any
 from backend.cli.body_file import BodyFileUnreadable, read_body_file
 from backend.deck.item import ACTUAL_FIELDS, EDITABLE_FIELDS, ESTIMATE_FIELDS
 from backend.deck.rules.dates import parse_date
-from backend.deck.vocabulary import LinkKind
+from backend.deck.vocabulary import REMOVED_FORM_WORDS, LinkKind
 
 # What an option may be given: the fields of a row (their names with `-`), written as `--due 2026-12-24`; `--needs-human` takes none.
 # The option that names a field is the name of the field with `-`, except the check a request is done by, which is `--check` (`--check` of `proposals` is a switch of its own).
@@ -41,6 +41,10 @@ RENAMED_DOLLAR_OPTIONS = {
     "--head": "--head-pct", "--children": "--children-pct",
 }
 SWITCH_FIELDS = {"needs_human", "no_depends"}
+# The words and the option of the forms that were removed: each is answered with the form that took its place.
+REMOVED_WORDS = ("submit", "pass", "fix")
+REMOVED_OPTIONS = ("--reviewer",)
+REMOVED_LEVEL = "subtask"
 # `add` takes the first words of a request (the field `request_text`, which no later write changes); `ask` takes `--box3`, which
 # stands the question as one only a human answers (`needs_human`).
 SAID_OPTION = "--operator-said"
@@ -105,6 +109,8 @@ def _options(words: list[str], valued: set[str], switches: set[str] = frozenset(
             if index >= len(words):
                 raise BadWords(f"{word} の値がありません")
             given[word], index = _text(words[index]), index + 1
+        elif word in REMOVED_OPTIONS:
+            raise BadWords(REMOVED_FORM_WORDS)
         elif word in RENAMED_DOLLAR_OPTIONS and RENAMED_DOLLAR_OPTIONS[word] in valued:
             raise BadWords(f"{word} は使えません (量はその口座の 7 日枠の % で書きます)。 % の引数 {RENAMED_DOLLAR_OPTIONS[word]} で書いてください")
         elif word.startswith("--"):
@@ -247,8 +253,10 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
     valued, switches = _field_flags(creating=True)
     plain, given, on = _options(rest, {"--book", "--source", "--at", "--parent", REQUEST_OPTION, QUOTE_OPTION, PROPOSAL_OPTION, LABEL_OPTION, DEPENDS_OPTION, NEEDED_BY_OPTION,
                                       *PROPOSAL_WORDS, *valued}, {*switches, SAID_OPTION})
-    if len(plain) != 2 or plain[0] not in ("goal", "project", "task", "subtask", "milestone"):
-        raise BadWords("使い方: tabs deck add <goal|project|task|subtask|milestone> <題> [--parent <番号>] [--request <頼みの原文>] [--book <名>] [--overview <テーマの概要>] "
+    if plain[:1] == [REMOVED_LEVEL]:
+        raise BadWords(REMOVED_FORM_WORDS)
+    if len(plain) != 2 or plain[0] not in ("goal", "project", "task", "milestone"):
+        raise BadWords("使い方: tabs deck add <goal|project|task|milestone> <題> [--parent <番号>] [--request <頼みの原文>] [--book <名>] [--overview <テーマの概要>] "
                        "[--label <名>[,<名>...]] "
                        "[--proposal <束の名> --summary <何をする提案か> --reason <なぜ> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>] ...")
     _proposal_only(given, *PROPOSAL_WORDS)
@@ -338,24 +346,8 @@ def _wait(rest: list[str], tab: str, session: str | None) -> Plan:
     return _state("wait", rest, tab, session)
 
 
-def _submit(rest: list[str], tab: str, session: str | None) -> Plan:
-    """`submit <番号> [--reviewer <相手>] --show "<1 文とリンク>"`: put the row out to its reviewer (a missing `--show` is for the backend to refuse)."""
-    plain, given, _ = _options(rest, {"--book", "--at", "--reviewer", "--show"})
-    if len(plain) != 1:
-        raise BadWords('使い方: tabs deck submit <番号> [--reviewer <段|operator>] --show "<見てほしい事の 1 文とリンク>" [--book <名>]')
-    given, (item,) = _rows(given, plain[0])
-    return Plan("POST", _item_path(item, given, "/submit"), {"tab": tab, **_given(given, reviewer="--reviewer", show="--show", at="--at")})
-
-
-def _verdict(word: str, rest: list[str], tab: str) -> Plan:
-    """`pass <番号>` and `fix <番号> --reason "<1 文>"`: the reviewer's answer, with the operator's words when a tab writes it for them."""
-    valued = {"--book", "--at", QUOTE_OPTION, *(("--reason",) if word == "fix" else ())}
-    plain, given, on = _options(rest, valued, {SAID_OPTION})
-    if len(plain) != 1:
-        reason = " --reason <直してほしい事の 1 文>" if word == "fix" else ""
-        raise BadWords(f"使い方: tabs deck {word} <番号>{reason} [--operator-said | --operator-quote <原文>] [--book <名>]")
-    given, (item,) = _rows(given, plain[0])
-    return Plan("POST", _item_path(item, given, "/review"), {"tab": tab, "verdict": word, **_given(given, reason="--reason", at="--at"), **_words(given, on)})
+def _removed(rest: list[str], tab: str, session: str | None) -> Plan:
+    raise BadWords(REMOVED_FORM_WORDS)
 
 
 def _start(rest: list[str], tab: str, session: str | None) -> Plan:
@@ -647,9 +639,7 @@ _HANDLERS = {
     "milestone": _milestone,
     "set": _set,
     "start": _start,
-    "submit": _submit,
-    "pass": lambda rest, tab, session: _verdict("pass", rest, tab),
-    "fix": lambda rest, tab, session: _verdict("fix", rest, tab),
+    **{word: _removed for word in REMOVED_WORDS},
     "actual": _actual,
     "answer": _answer,
     "ask": _ask,

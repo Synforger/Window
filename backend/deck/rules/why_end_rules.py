@@ -19,7 +19,7 @@ from backend.deck.vocabulary import Level, State
 # The fields a purpose is compared with, so that a change of one of them judges the purpose again.
 PURPOSE_COMPARED = ("purpose", "title", "deliverable", "done_condition")
 # The levels whose done condition must name what is put where and who receives it.
-END_LEVELS = frozenset({Level.PROJECT, Level.TASK, Level.SUBTASK})
+END_LEVELS = frozenset({Level.PROJECT, Level.TASK})
 
 
 def write_problems(before: Item | None, after: Item, *, company_book: bool) -> list[str]:
@@ -46,9 +46,9 @@ def write_problems(before: Item | None, after: Item, *, company_book: bool) -> l
 
 
 def done_problems(after: Item, evidence: str | None) -> list[str]:
-    """`evidence_without_place` for a task that is done with a proof (`evidence`, the one written with the move) that names no URL, path, commit or pull request. A request, a do and
+    """`evidence_without_place` for a task that is done with a proof (`evidence`, the one written with the move) that names no URL, path, commit or pull request. A task of the operator's and
     every other level are not asked."""
-    if after.level is not Level.TASK or after.permanent_key is not None or evidence is None or names_a_place(evidence):
+    if after.level is not Level.TASK or after.is_operators_task or after.permanent_key is not None or evidence is None or names_a_place(evidence):
         return []
     return ["evidence_without_place"]
 

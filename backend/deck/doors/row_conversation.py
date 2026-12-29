@@ -1,7 +1,7 @@
 """Finds the conversation a row of the operator's is talked about in when the operator presses "to the conversation", the one door of
 that press. No fork is made: the conversation is the tab that asked the question when it is there (a sleeping one is woken), else the tab of the tier that holds the row (the tier of the task the row is under,
 else the row's owner), which is opened as `tabs open` opens a tier tab when it was closed. The tab that asked the question is left to its work: the screen only
-moves to it, and the operator reads what the row says on the card above and in `tabs deck show` / `tabs deck record`, which the tab reads when the operator comes. When the row is an open question (a task that waits on the operator, or a request made for them) and its
+moves to it, and the operator reads what the row says on the card above and in `tabs deck show` / `tabs deck record`, which the tab reads when the operator comes. When the row is an open question (a task that waits on the operator) or a task of theirs, and its
 tab is gone, the tier tab takes the row over (it becomes the row's counterpart; no message is sent, since the operator's input field already holds the sentence that names the row, and the tab reads the row with `tabs deck show`); a row that is no open question (answered, done or
 cancelled) is not handed over: the tier tab is only opened. The door answers as soon as the tab is decided; starting its claude goes on in the background
 (`tab_opener.py`). A row whose tab is one of another machine is neither opened nor handed over here: the screen is given the page of its
@@ -23,11 +23,11 @@ from backend.deck.doors.row_places import peers_of, tiers_holding
 from backend.deck.doors.tier_holder import holder_tab
 from backend.deck.item import Item
 from backend.deck.relay import talk_carry
-from backend.deck.rules.operator_do import is_open_do
 from backend.deck.rules.question_rules import is_open_question
 from backend.deck.rules.talk_party import machine_and_tab
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.vocabulary import CLOSED_STATES, State
 
 
 async def open_row_conversation(declaration: BookDeclaration, database: DeckDatabase, item_id: int) -> dict:
@@ -46,7 +46,8 @@ async def open_row_conversation(declaration: BookDeclaration, database: DeckData
             return {**await tab_opener.open_tab(tab), "taken_over": False}
     source = await _holder_tab(declaration, database, item)
     opened = await tab_opener.open_tab(source)
-    if not (is_open_question(item) or is_open_do(item)):
+    open_to_the_operator = item.is_operators_task and item.state not in CLOSED_STATES and item.state is not State.PROVISIONAL
+    if not (is_open_question(item) or open_to_the_operator):
         return {**opened, "taken_over": False}
     await asyncio.to_thread(item_service.update_item, database, OPERATOR_WRITER, item_id, {"counterpart_tab": source})
     return {**opened, "taken_over": True}

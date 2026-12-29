@@ -9,7 +9,6 @@ from backend.deck.item import Item
 from backend.deck.rules.follow_moves import (
     FOLLOW_KEY, NEXT_CHECK_KEY, followed_row, followed_value, last_seen, moved_detail, next_check_was_told,
 )
-from backend.deck.rules.operator_do import is_operator_do
 from backend.deck.rules.request_recheck import Creator
 from backend.deck.rules.wait_rules import is_asked_a_day, next_check_has_passed
 from backend.deck.service import read_service
@@ -29,7 +28,7 @@ def mark_passed_next_checks(database: DeckDatabase, *, at: str | None = None) ->
     for item in read_service.list_items(database):
         day = item.next_check
         holder = holder_of(item)
-        if day is None or not holder or is_operator_do(item) or not is_asked_a_day(item) or not next_check_has_passed(item, today):
+        if day is None or not holder or item.is_operators_task or not is_asked_a_day(item) or not next_check_has_passed(item, today):
             continue
         if next_check_was_told(day, events.get(item.id or 0, ())) or not _put_mark(database, item, {NEXT_CHECK_KEY: day}, at, lambda record: next_check_was_told(day, record)):
             continue

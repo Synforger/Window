@@ -1,5 +1,5 @@
 """One book as the list reads it: its name, whether it is the company's or a personal one (`kind`, by its declaration), its rows, the lines between them, the health Deck advises, the late tasks under a goal or a project
-and the child tabs working on a subtask. Reads only. Used by `routes/deck_operator.py` (the list of the screen) and by
+and the child tabs working on a task. Reads only. Used by `routes/deck_operator.py` (the list of the screen) and by
 `peer_given.py` (the same picture, for the other machine's screen).
 """
 from __future__ import annotations
@@ -28,4 +28,4 @@ def book_picture(book: BookDeclaration, database: DeckDatabase) -> dict[str, Any
             "health_advice": {str(item_id): health.value for item_id, health in read_service.health_advice(database).items()},
             "obstacles": {str(item_id): titles for item_id, titles in read_service.late_task_titles(database).items()},
             "working_children": {str(item_id): count for item_id, count
-                                 in read_service.working_children_of_subtasks(database, _is_working_child).items()}}
+                                 in read_service.working_children_of_tasks(database, _is_working_child).items()}}
