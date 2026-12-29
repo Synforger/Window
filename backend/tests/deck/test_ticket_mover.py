@@ -114,7 +114,7 @@ def test_with_the_setting_on_and_no_marker_each_open_ticket_becomes_one_row_and_
         "waiting", DECK_TIER_ID, "Waiting for the sample deck")
     question = rows[ids["asked"]]
     assert (question["level"], question["state"], question["assignee"], question["counterpart_tab"], question["recommendation"],
-            question["candidates"]) == ("subtask", "todo", "operator", "ses_client", "one line", ["one line", "two lines"])
+            question["candidates"]) == ("task", "waiting", CLIENT_TIER_ID, "ses_client", "one line", ["one line", "two lines"])
     assert (rows[ids["bare"]]["state"], rows[ids["bare"]]["candidates"]) == ("provisional", [])
 
     for name in ("open", "waiting", "asked", "bare"):

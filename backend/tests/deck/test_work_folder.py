@@ -63,7 +63,7 @@ def _old_task(env, parent: int | None, title: str) -> int:
 
 def _subtask(env, parent: int) -> int:
     made = env.client.post("/deck/items", json={**WRITER, "fields": {
-        "level": "subtask", "parent_id": parent, "title": "Part", "assignee": "me", "done_condition": "part done", "start_planned": "2099-12-01",
+        "level": "task", "no_depends": True, "parent_id": parent, "title": "Part", "assignee": "me", "done_condition": "part done", "start_planned": "2099-12-01",
         "due": "2099-12-20"}})
     return made.json()["item"]["id"]
 

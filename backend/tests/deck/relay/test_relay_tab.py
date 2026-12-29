@@ -105,7 +105,7 @@ def _refused_and_still_open(env, response, item: int, status: int) -> None:
 def test_a_tab_closes_a_do_of_the_other_machine_on_a_command_the_operator_ran_here_and_only_the_time_is_carried(machines, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     ids = make_tree(machines)
-    row = make_do(machines, ids["task"])
+    row = make_do(machines, ids["project"])
     carried: list = []
     send = machines.machines.call
     monkeypatch.setattr("backend.peers.peer_call._call_peer", lambda url, payload, timeout: carried.append(payload) or send(url, payload, timeout))
@@ -127,7 +127,7 @@ def test_a_tab_closes_a_do_of_the_other_machine_on_a_command_the_operator_ran_he
 
 def test_a_machine_of_an_older_version_refuses_a_close_on_a_command_and_does_not_close_the_row(machines, monkeypatch):
     ids = make_tree(machines)
-    row = make_do(machines, ids["task"])
+    row = make_do(machines, ids["project"])
     record_commands(machines, monkeypatch, (LATER, "true"))
     with monkeypatch.context() as older_keeper:
         older_keeper.setattr(relay_take, "words_of", lambda raw: None if isinstance(raw, dict) and raw.get("kind") == "ran" else words_of(raw))

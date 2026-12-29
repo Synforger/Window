@@ -12,7 +12,7 @@ TEXTS = {"reason": "the map is missing", "summary": "puts the map screen under t
 def _question(env, counterpart: str) -> int:
     """A question of the operator's in the book the other machine keeps, under a task held by the Deck tier, with `counterpart` as its tab."""
     ids = make_tree(env)
-    fields = {"level": "subtask", "parent_id": ids["task"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01", "recommendation": "a", "candidates": ["a", "b"],
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01", "recommendation": "a", "candidates": ["a", "b"],
               "done_condition": "decided", "counterpart_tab": counterpart}
     made = env.screen.post("/deck/operator/items", json={"book": "personal", "fields": fields})
     assert made.status_code == 200, made.text

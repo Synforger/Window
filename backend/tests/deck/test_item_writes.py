@@ -103,7 +103,7 @@ def test_a_write_that_changes_nothing_adds_nothing(database: DeckDatabase) -> No
 def test_the_level_the_parent_the_state_and_the_position_do_not_change_by_update(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert codes(lambda: item_service.update_item(database, ALPHA, ids["task"], {
-        "level": "subtask", "parent_id": 1, "state": "done", "position": 3, "created_at": "x"})) == [
+        "level": "task", "no_depends": True, "parent_id": 1, "state": "done", "position": 3, "created_at": "x"})) == [
         "field_not_editable:level", "field_not_editable:parent_id", "field_not_editable:state", "field_not_editable:position",
         "field_not_editable:created_at"]
 
@@ -177,7 +177,7 @@ def test_a_row_of_an_outside_list_is_made_when_there_is_none_with_that_key(datab
 
 def test_an_outside_row_made_with_no_state_is_provisional_and_one_that_is_there_keeps_its_state(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = {"level": "task", "parent_id": ids["project"], "title": "asked there", "assignee": OPERATOR, "done_condition": "answered"}
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "asked there", "assignee": OPERATOR, "done_condition": "answered"}
     made = item_service.upsert_by_source(database, ALPHA, "vikunja", "7", fields).item
     assert made.state is State.PROVISIONAL and made.due is None
     assert item_service.upsert_by_source(database, ALPHA, "vikunja", "7", {**fields, "title": "again"}).item.state is State.PROVISIONAL
@@ -237,7 +237,7 @@ def test_the_level_and_the_parent_of_a_row_that_is_there_cannot_change_by_the_ke
     assert codes(lambda: item_service.upsert_by_source(
         database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "project"})) == ["field_not_editable:level"]
     assert codes(lambda: item_service.upsert_by_source(
-        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "subtask"})) == ["level_removed:subtask"]
+        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "task", "no_depends": True})) == ["level_removed:subtask"]
 
 
 def test_a_source_key_needs_both_parts_and_may_not_be_among_the_fields(database: DeckDatabase) -> None:

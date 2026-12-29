@@ -11,7 +11,7 @@ from backend.tests.deck.deck_env import deck_env, make_tree, wait_for  # noqa: F
 
 
 def _request(deck_env, ids: dict, **fields) -> int:
-    body = {"level": "subtask", "parent_id": ids["task"], "title": "Stop the VM", "assignee": "operator", "due": "2099-12-10",
+    body = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Stop the VM", "assignee": "operator", "due": "2099-12-10",
             "done_condition": "the VM is stopped", **fields}
     made = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": body})
     assert made.status_code == 200, made.text
@@ -95,7 +95,7 @@ def test_the_card_stops_saying_so_when_the_maker_moves_the_due_day_and_a_request
     row = _request(deck_env, ids)
     _made_late(deck_env, row)
     mine = deck_env.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
-        "level": "subtask", "parent_id": ids["task"], "title": "Mine", "assignee": "operator", "due": "2099-12-10", "recommendation": "a",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Mine", "assignee": "operator", "due": "2099-12-10", "recommendation": "a",
         "candidates": ["a", "b"], "done_condition": "decided"}}).json()["item"]["id"]
     _made_late(deck_env, mine)
     assert _look(not_met) == 1 and len(_told(deck_env, "recheck")) == 1
@@ -117,7 +117,7 @@ def test_a_check_written_through_the_door_is_judged_and_kept_on_the_row(deck_env
 def test_a_request_the_operator_made_with_no_tab_to_tell_is_closed_and_nobody_is_told(deck_env):
     ids = make_tree(deck_env)
     made = deck_env.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
-        "level": "subtask", "parent_id": ids["task"], "title": "Mine", "assignee": "operator", "due": "2099-12-10", "recommendation": "a",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Mine", "assignee": "operator", "due": "2099-12-10", "recommendation": "a",
         "candidates": ["a", "b"], "done_condition": "decided", "done_check": "port_closed 8443"}})
     assert made.status_code == 200, made.text
     row = made.json()["item"]["id"]

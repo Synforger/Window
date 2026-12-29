@@ -42,7 +42,7 @@ def _question(deck_env, *, tier_id: str = DECK_TIER_ID, counterpart: str | None 
     ids = make_tree(deck_env)
     changed = deck_env.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"assignee": tier_id}})
     assert changed.status_code == 200, changed.text
-    fields = {"level": "subtask", "parent_id": ids["task"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01",
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Which one?", "assignee": "operator", "due": "2099-12-01",
               "recommendation": "a", "candidates": ["a", "b"], "done_condition": "decided"}
     if counterpart is not None:
         fields["counterpart_tab"] = counterpart

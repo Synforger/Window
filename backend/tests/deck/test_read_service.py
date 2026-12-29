@@ -19,7 +19,7 @@ NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
 def test_the_question_of_a_tab_is_its_rows_that_are_not_done_or_cancelled_in_the_one_order(sample) -> None:
     database, rows = sample
     mine = read_service.list_assigned(database, "deck", today=TODAY)
-    assert [item.id for item in mine] == [rows.task_blocking, rows.subtask_own, rows.standing_waiting_task]
+    assert [item.id for item in mine] == [rows.task_blocking, rows.task_own_step, rows.standing_waiting_task]
     assert all(item.state not in (State.DONE, State.CANCELLED) for item in mine)
     assert rows.task_done not in [item.id for item in mine] and rows.task_cancelled not in [item.id for item in mine]
 
@@ -27,8 +27,8 @@ def test_the_question_of_a_tab_is_its_rows_that_are_not_done_or_cancelled_in_the
 def test_the_rows_of_the_operator_are_the_ones_to_answer_and_an_answered_one_is_not_among_them(sample) -> None:
     database, rows = sample
     waiting = [item.id for item in read_service.list_assigned(database, OPERATOR, today=TODAY)]
-    assert set(waiting) == {rows.subtask_question, rows.decision_without_parent}
-    assert rows.subtask_answered not in waiting
+    assert set(waiting) == {rows.task_question, rows.decision_without_parent}
+    assert rows.task_answered not in waiting
 
 
 def test_a_tab_with_nothing_to_do_gets_an_empty_list(sample) -> None:
@@ -126,13 +126,13 @@ def test_a_goal_and_a_project_name_the_late_open_tasks_under_them_and_a_task_nam
 def test_a_subtask_counts_the_child_tabs_that_took_it_up_and_are_working_now_and_a_cancelled_one_counts_none(sample) -> None:
     database, rows = sample
     writer = tab("deck", "tab-deck")
-    item_service.update_item(database, writer, rows.subtask_own, dict(ESTIMATES))
+    item_service.update_item(database, writer, rows.task_own_step, dict(ESTIMATES))
     for session_id in ("child-1", "child-2", "tier-tab"):
-        item_service.start_item(database, writer, rows.subtask_own, session_id)
+        item_service.start_item(database, writer, rows.task_own_step, session_id)
     is_working_child = lambda session_id: session_id == "child-1"  # noqa: E731
-    assert read_service.working_children_of_subtasks(database, is_working_child) == {rows.subtask_own: 1}
+    assert read_service.working_children_of_subtasks(database, is_working_child) == {rows.task_own_step: 1}
     assert read_service.working_children_of_subtasks(database, lambda session_id: False) == {}
-    item_service.move_state(database, writer, rows.subtask_own, "cancelled", reason="not needed")
+    item_service.move_state(database, writer, rows.task_own_step, "cancelled", reason="not needed")
     assert read_service.working_children_of_subtasks(database, lambda session_id: True) == {}
 
 

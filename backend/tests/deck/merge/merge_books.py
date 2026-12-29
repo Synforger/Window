@@ -36,13 +36,13 @@ def build_source(path: Path, book: str = "personal") -> tuple[DeckDatabase, Samp
         connection.execute("UPDATE items SET owner = ? WHERE id = ?", (OLD_DECK, rows.project_deck))
         connection.execute("UPDATE items SET assignee = ? WHERE id = ?", (OLD_DECK, rows.task_blocking))
         connection.execute("UPDATE items SET assignee = 'agent_a:normal' WHERE id = ?", (rows.task_plain,))
-        connection.execute("UPDATE items SET counterpart_tab = 'agent_b:tiers/AP' WHERE id = ?", (rows.subtask_answered,))
+        connection.execute("UPDATE items SET counterpart_tab = 'agent_b:tiers/AP' WHERE id = ?", (rows.task_answered,))
         connection.execute("UPDATE items SET permanent_key = 'project:daily:agent_b AP/Deck' WHERE id = ?", (rows.standing_project,))
         connection.execute("UPDATE items SET next_step = ?, description = ?, due_follows = ? WHERE id = ?",
                            (f"after {book}#{rows.task_blocking} and {book}#9999 and other#{rows.task_blocking}", f"see {book}#{rows.task_done}", f"after:{rows.task_blocking}",
                             rows.task_blocked))
         connection.execute("UPDATE items SET done_evidence = ? WHERE id = ?", (f"commit abc1234 ({book}#{rows.task_plain})", rows.task_done))
-        connection.execute("UPDATE items SET request_text = 'Where do the books live?' WHERE id = ?", (rows.subtask_question,))
+        connection.execute("UPDATE items SET request_text = 'Where do the books live?' WHERE id = ?", (rows.task_question,))
         connection.execute("UPDATE items SET request_text = ? WHERE id = ?", (f"Spend on the seat? ({book}#{rows.task_done})", rows.decision_without_parent))
         connection.execute("INSERT INTO events (item_id, at, writer_kind, writer_id, kind, payload) VALUES (?, '2026-12-05T01:00:00Z', 'human', 'operator', 'reviewed', ?)",
                            (rows.task_blocked, json.dumps({"event_id": first_event})))
@@ -53,7 +53,7 @@ def build_source(path: Path, book: str = "personal") -> tuple[DeckDatabase, Samp
         bundle = connection.execute("INSERT INTO proposals (name, tab, reason, created_at, tier) VALUES ('2026-12-10', 'tab-deck', 'why', '2026-12-10T00:00:00Z', ?)", (OLD_DECK,)).lastrowid
         connection.execute("INSERT INTO proposal_entries (proposal_id, kind, item_id, changes, created_at) VALUES (?, 'change', ?, ?, '2026-12-10T00:00:00Z')",
                            (bundle, rows.task_plain, json.dumps({"parent_id": rows.project_deck, "done_condition": f"as {book}#{rows.task_done}"})))
-        connection.execute("INSERT INTO pending_notices (kind, to_party, item_id, detail, created_at) VALUES ('answered', ?, ?, 'open', '2026-12-11T00:00:00Z')", (OLD_DECK, rows.subtask_answered))
+        connection.execute("INSERT INTO pending_notices (kind, to_party, item_id, detail, created_at) VALUES ('answered', ?, ?, 'open', '2026-12-11T00:00:00Z')", (OLD_DECK, rows.task_answered))
         connection.execute("INSERT INTO pending_notices (kind, to_party, item_id, detail, created_at, delivered_at) VALUES ('unblocked', 'tab-client', ?, 'done', '2026-12-11T00:00:00Z', '2026-12-11T00:01:00Z')",
                            (rows.task_blocked,))
         connection.execute("INSERT INTO views (page_key, kind, filters, sort, hidden_columns, closed_mode, show_requests, show_provisional, show_cancelled, updated_at) "
@@ -61,7 +61,7 @@ def build_source(path: Path, book: str = "personal") -> tuple[DeckDatabase, Samp
         connection.execute("INSERT INTO views (page_key, kind, filters, sort, hidden_columns, closed_mode, show_requests, show_provisional, show_cancelled, updated_at) "
                            "SELECT ?, 'table', '{}', '[]', '[]', 'all', 1, 1, 1, '2026-12-01T00:00:00Z'", (f"book:{book}",))
         connection.executemany("INSERT INTO push_marks (key, sent_at) VALUES (?, '2026-12-11T00:00:00Z')",
-                               [("baseline",), (f"turn:{book}:{rows.subtask_question}",), (f"done:{book}:{rows.task_done}",), (f"proposal:{book}:{bundle}",), (f"changed:{book}:tab-deck:2026-12-12",)])
+                               [("baseline",), (f"turn:{book}:{rows.task_question}",), (f"done:{book}:{rows.task_done}",), (f"proposal:{book}:{bundle}",), (f"changed:{book}:tab-deck:2026-12-12",)])
         connection.execute("INSERT INTO calendar_entries (calendar_id, entry_id, title, starts_at, ends_at, all_day, deck_only, span_start, span_end, created_at, updated_at) "
                            "VALUES ('own', 'e-1', 'Dentist', '2026-12-20T09:00', '2026-12-20T10:00', 0, 1, 0, 1, '2026-12-01', '2026-12-01')")
         connection.execute("INSERT INTO calendar_entries (calendar_id, entry_id, title, starts_at, ends_at, all_day, deck_only, span_start, span_end, created_at, updated_at) "

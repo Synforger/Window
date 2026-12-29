@@ -47,7 +47,7 @@ def test_a_question_is_refused_under_a_row_that_is_not_a_task_and_a_second_one_w
     for level in ("goal", "project"):
         assert (_error(_ask(deck_env, ids[level])), _codes(_ask(deck_env, ids[level]))) == ((409, "deck_refused"), ["ask_under_not_task"])
     request = ask_decision(deck_env, {"title": "Old", "due": "2099-12-01", "recommendation": "a", "candidates": ["a"], "done_condition": "x"},
-                           under=ids["task"]).json()["item"]["id"]
+                           project=ids["project"]).json()["item"]["id"]
     assert _codes(_ask(deck_env, request)) == ["ask_under_not_task"]
     assert _ask(deck_env, ids["task"]).status_code == 200
     again = _ask(deck_env, ids["task"], question="Again?")
@@ -68,7 +68,7 @@ def test_a_question_without_what_it_holds_is_refused_and_nothing_is_written(deck
 def test_your_turn_lists_the_question_of_a_task_with_its_day_beside_a_request_and_the_old_form_is_not_moved(deck_env):
     ids = make_tree(deck_env)
     request = ask_decision(deck_env, {"title": "Old form", "due": "2099-12-05", "recommendation": "a", "candidates": ["a", "b"], "done_condition": "x"},
-                           under=ids["task"]).json()["item"]["id"]
+                           project=ids["project"]).json()["item"]["id"]
     _ask(deck_env, make_task(deck_env, ids), due="2099-12-02")
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     rows = {entry["item"]["id"]: entry for entry in turn["open"]}
@@ -82,7 +82,7 @@ def test_your_turn_lists_the_question_of_a_task_with_its_day_beside_a_request_an
 def make_task(env, ids: dict[str, int]) -> int:
     """A second task of the project, so that a question and a request stand under different tasks."""
     return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Other", "assignee": "me", "done_condition": "x",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Other", "assignee": "me", "done_condition": "x",
         "start_planned": "2099-12-01", "due": "2099-12-20"}}).json()["item"]["id"]
 
 
@@ -218,7 +218,7 @@ def test_an_answer_with_operator_does_makes_the_do_under_the_task_in_the_same_wr
 
 def test_a_request_for_the_operator_made_by_a_tab_with_a_recommendation_or_candidates_is_refused_as_a_question_and_a_do_is_closed_on_their_words(deck_env, monkeypatch):
     ids = make_tree(deck_env)
-    fields = {"level": "subtask", "parent_id": ids["task"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works"}
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works"}
     refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**fields, "recommendation": "yes", "candidates": ["yes", "no"]}})
     assert _error(refused) == (400, "deck_refused") and _codes(refused) == ["operator_request_is_a_do"]
     row = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": fields}).json()["item"]["id"]

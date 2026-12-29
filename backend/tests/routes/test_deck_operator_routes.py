@@ -8,7 +8,7 @@ from backend.tests.deck.deck_env import ask_decision, deck_env, holding_project,
 
 def _ask(env, ids, *, needs_human=False, title="Where?") -> int:
     return ask_decision(env, {"title": title, "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], "done_condition": "decided",
-                              "needs_human": needs_human, "conclusion": "one sentence"}, under=ids["task"]).json()["item"]["id"]
+                              "needs_human": needs_human, "conclusion": "one sentence"}, project=ids["project"]).json()["item"]["id"]
 
 
 def test_your_turn_lists_the_operators_subtasks_with_their_way_from_the_goal_and_the_answered_ones_stay(deck_env):
@@ -59,7 +59,7 @@ def test_a_row_that_is_not_the_operators_is_not_answered_and_an_empty_answer_is_
 def test_only_the_operator_confirms_a_provisional_row_and_it_shows_in_your_turn_until_then(deck_env):
     ids = make_tree(deck_env)
     maybe = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Maybe", "state": "provisional",
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Maybe", "state": "provisional",
         "assignee": "agent_a:tiers/AP/tiers/Deck", "done_condition": "x"}}).json()["item"]["id"]
     made_before_the_rule(deck_env, "Maybe", "assignee", "done_condition")
     (bundle,) = deck_env.screen.get("/deck/operator/your-turn").json()["proposals"]
@@ -167,7 +167,7 @@ def test_the_screen_is_told_which_books_are_the_companys_and_which_personal_by_t
 def test_this_machines_proposals_of_the_company_book_and_the_personal_book_are_both_in_your_turn(deck_env):
     for book, tab in (("personal", "ses_deck"), ("company", "ses_company")):
         deck_env.client.post(f"/deck/proposals/{book}/rows", json={"tab": tab, "proposal": "p1", "summary": f"In {book}", "reason": "r", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
-            "level": "task", "parent_id": holding_project(deck_env, tab, book), "title": f"T {book}", "assignee": "me", "done_condition": "x",
+            "level": "task", "no_depends": True, "parent_id": holding_project(deck_env, tab, book), "title": f"T {book}", "assignee": "me", "done_condition": "x",
             "start_planned": "2099-01-01", "due": "2099-12-01"}})
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     assert sorted((bundle["book"], bundle["summary"]) for bundle in turn["proposals"]) == [("company", "In company"), ("personal", "In personal")]
