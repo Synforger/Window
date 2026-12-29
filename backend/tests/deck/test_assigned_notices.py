@@ -58,7 +58,7 @@ def test_a_row_given_to_another_tier_by_a_change_tells_it_once(database: DeckDat
 
 def test_a_row_of_an_outside_list_tells_the_tier_when_it_is_made_and_when_the_assignee_is_mended(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = dict(level="task", parent_id=ids["project"], title="from outside", assignee="beta", done_condition="x")
+    fields = dict(level="task", no_depends=True, parent_id=ids["project"], title="from outside", assignee="beta", done_condition="x")
     made = item_service.upsert_by_source(database, ALPHA, "list", "1", fields)
     assert made.created and made.notices == (given(made.item.id, "beta", "from outside"),)
     assert item_service.upsert_by_source(database, ALPHA, "list", "1", {**fields, "title": "renamed"}).notices == ()

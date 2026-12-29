@@ -1,5 +1,5 @@
 // A book with the new kinds of rows as the backend gives them: themes inside themes (`theme_ids`), milestones inside milestones and under themes (`milestone_ids`), a PJ in two themes and under a milestone, a PJ under none,
-// a task that stands in a theme with no PJ, labels on the tasks, and a request. Written by hand in the shape of `GET /deck/operator/items`; the ids say the kind (1x theme, 2x milestone, 3x PJ, 4x task, 5x request).
+// a task that stands in a theme with no PJ, and labels on the tasks. Written by hand in the shape of `GET /deck/operator/items`; the ids say the kind (1x theme, 2x milestone, 3x PJ, 4x task).
 
 import { TIER_CLIENT, TIER_DECK, row } from '../sampleBoard.js'
 
@@ -23,7 +23,6 @@ export const DOORS = 42
 export const PLAIN = 43
 export const SIGN = 44
 export const KEEP_SERVERS = 45
-export const MIGRATION = 51
 
 export const KINDS_ITEMS = [
   theme(ENRICH, 1, 'Enrich life', [], { theme_counts: { open: 6, late: 1 } }),
@@ -39,7 +38,6 @@ export const KINDS_ITEMS = [
   task(PLAIN, DECK_TABLE, 3, 'Plain task', { assignee: 'operator' }),
   task(SIGN, CLIENT_APP, 1, 'Sign the app', { assignee: TIER_CLIENT, state: 'done' }),
   task(KEEP_SERVERS, UPKEEP, 1, 'Keep the servers', { assignee: TIER_DECK, due: '2026-12-30' }),
-  row(MIGRATION, 'subtask', WRITE_TABLE, 1, 'Write the migration', { assignee: TIER_DECK, state: 'doing' }),
 ]
 
 export const KINDS_BOOK = { name: 'personal', items: KINDS_ITEMS, links: [], health_advice: {} }

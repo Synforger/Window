@@ -34,7 +34,7 @@ function boxesOf(lines) {
   return boxes
 }
 
-/** @param {{ chart: ReturnType<typeof import('./ganttData.js').ganttChart>, contexts: object[], onToggle: (line: import('./ganttLines.js').GanttLine) => void, zoom?: number, today: string, t: Function }} props `onToggle` presses the fold of a heading or of the requests of a task */
+/** @param {{ chart: ReturnType<typeof import('./ganttData.js').ganttChart>, contexts: object[], onToggle: (line: import('./ganttLines.js').GanttLine) => void, zoom?: number, today: string, t: Function }} props `onToggle` presses the fold of a heading */
 export default function GanttChart({ chart, contexts, onToggle, zoom = 1, today, t }) {
   const { range, lines, links } = chart
   return (

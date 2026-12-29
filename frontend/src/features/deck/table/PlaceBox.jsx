@@ -9,7 +9,7 @@ import { kindOf } from './rowRelations.js'
 /** The boxes a way shows at most before its middle folds into "…". */
 const SHOWN_AT_MOST = 3
 
-const TONE_OF_KIND = { theme: 'goal', milestone: 'milestone', project: 'project', task: 'task', request: 'subtask' }
+const TONE_OF_KIND = { theme: 'goal', milestone: 'milestone', project: 'project', task: 'task' }
 const toneOf = (item) => TONE_OF_KIND[kindOf(item)] ?? 'goal'
 
 /** One box with the boxes under it inside it; the last box is the leaf, drawn as a small pill. */

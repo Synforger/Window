@@ -37,7 +37,7 @@ def test_a_tab_that_asks_keeps_its_question_whatever_it_has_on_hand_and_no_fork_
 def test_a_row_given_to_the_operator_by_a_write_is_kept_by_the_tab_the_same_way(deck_env):
     ids = make_tree(deck_env)
     made = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "subtask", "parent_id": ids["task"], "title": "Later a question", "assignee": "me", "done_condition": "decided",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Later a question", "assignee": "me", "done_condition": "decided",
         "start_planned": "2099-12-01", "due": "2099-12-01"}}).json()
     changed = deck_env.client.patch(f"/deck/items/personal/{made['item']['id']}", json={"tab": "ses_deck", "changes": {
         "assignee": "operator", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"]}}).json()

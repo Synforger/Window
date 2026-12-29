@@ -14,7 +14,7 @@ import { ANSWERED_ROW, CHANGED_ROW, NEWS_ROW, PROPOSAL_ROW } from './turnRows.js
 export const DECIDING_STATE = 'deciding'
 export const CHANGED_STATE = 'changed'
 
-const PLACE_KINDS = ['theme', 'milestone', 'project', 'task']
+const PLACE_KINDS = ['theme', 'milestone', 'project']
 
 const timeOf = (at) => Date.parse(at ?? '') || 0
 const newestFirst = (at) => [-timeOf(at)]
@@ -48,7 +48,7 @@ function landingOf(bundle, entry, bookRows, resolver) {
   const where = { book: bundle.book, machine: bundle.machine || null }
   if (actionOf(entry) !== 'move') return resolver.placesOf({ item: { ...entry.item, ...where }, path: entry.path })
   const to = entry.changes.parent_id.to
-  if (!to) return { theme: [], milestone: [], project: [], task: [] }
+  if (!to) return { theme: [], milestone: [], project: [] }
   const way = routeOf([entry], bookRows).flatMap(({ goal, projects }) => [goal, ...projects]).filter((step) => step && step.id !== to.id)
   const row = { ...to, ...where }
   const above = resolver.placesOf({ item: row, path: way })

@@ -24,7 +24,6 @@ export function presetViewOf({ kind, split, display }) {
     sort: display.tableSort.map((part) => ({ ...part })),
     columns: display.columns ? [...display.columns] : null,
     closed_mode: display.closedMode,
-    show_requests: display.showRequests,
     show_provisional: display.showProvisional,
     show_cancelled: display.showCancelled,
     label_split: display.labelSplit,
@@ -35,13 +34,12 @@ export function presetViewOf({ kind, split, display }) {
     done_order: display.doneOrder,
     machine_order: display.machineOrder,
     open_levels: { ...display.openLevels },
-    requests_as_cards: display.showSubtasks,
   }
 }
 
 /**
- * What a preset's view puts back: the kind of the seat, the split and the choices of the face (with the kinds opened at first and the requests as cards); null when it is not a view.
- * @returns {{ kind: string, split: object, display: ReturnType<typeof readTableView> & { openLevels: Record<string, boolean>, showSubtasks: boolean } } | null}
+ * What a preset's view puts back: the kind of the seat, the split and the choices of the face (with the kinds opened at first); null when it is not a view.
+ * @returns {{ kind: string, split: object, display: ReturnType<typeof readTableView> & { openLevels: Record<string, boolean> } } | null}
  */
 export function appliedOfPreset(view) {
   if (!view || typeof view !== 'object' || !KINDS.includes(view.kind)) return null
@@ -51,11 +49,10 @@ export function appliedOfPreset(view) {
     split: splitOf(view.filters),
     display: {
       ...readTableView({
-        rowKind: view.row_kind, closedMode: view.closed_mode, showCancelled: view.show_cancelled, showProvisional: view.show_provisional, showRequests: view.show_requests,
+        rowKind: view.row_kind, closedMode: view.closed_mode, showCancelled: view.show_cancelled, showProvisional: view.show_provisional,
         labelSplit: view.label_split, showLoose: view.show_loose, insideOrder: view.inside_order, placeOrder: view.place_order, labelOrder: view.label_order, doneOrder: view.done_order, machineOrder: view.machine_order, columns: view.columns, tableSort: view.sort, tableGroup: view.group, groupChosen: true,
       }),
       openLevels: Object.fromEntries(Object.entries(DEFAULT_OPEN_LEVELS).map(([level, open]) => [level, typeof levels[level] === 'boolean' ? levels[level] : open])),
-      showSubtasks: view.requests_as_cards === true,
     },
   }
 }

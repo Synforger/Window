@@ -3,9 +3,8 @@ presses it (`scenarios/_regression/deck-talk.spec.js`, through `helpers/deck-sam
 
     python load_talk_deck_sample.py <notebook file> <tab of the first question> <tab of the second question> ...
 
-A goal, a project and a task, and under the task one question of the operator's for each tab named: the row's `counterpart_tab` is that tab (the form a
-question had before it moved to the task, which stays until it is answered). A second task of the project asks the operator one question itself (the form
-a question has now: the task waits on them), as the third tab named asks it. A notebook that already has rows is left as it is.
+A goal and a project, and in the project one task for each tab named, which asks the operator a question as that tab asks it: the row's `counterpart_tab` is
+that tab. One more task asks its question as the third tab named. A notebook that already has rows is left as it is.
 """
 from __future__ import annotations
 
@@ -15,12 +14,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from backend.deck.item import Item  # noqa: E402
 from backend.deck.sample.row_maker import row_maker  # noqa: E402
 from backend.deck.sample.ticking_clock import TickingClock  # noqa: E402
 from backend.deck.service import question_service, read_service  # noqa: E402
 from backend.deck.store.deck_database import DeckDatabase  # noqa: E402
-from backend.deck.vocabulary import OPERATOR, Level, WriterKind  # noqa: E402
+from backend.deck.vocabulary import Level, WriterKind  # noqa: E402
 from backend.deck.writer import Writer  # noqa: E402
 
 TIER = "agent_e2e:tiers/AP/tiers/Deck"  # the tier the tasks are held by (the head tab of the scenario works in it)
@@ -39,11 +37,13 @@ def build_talk_sample(database: DeckDatabase, tabs: list[str]) -> None:
     goal = make(OPERATOR_WRITER, level=Level.GOAL, owner=TIER, title="会話へ行ける", deadline=_day(20), deadline_with="自分", due=_day(18), done_condition="押せば会話に移る")
     project = make(OPERATOR_WRITER, level=Level.PROJECT, origin="https://example.test/talk", parent_id=goal, title="会話の口", owner=TIER, deliverable="口", done_condition="動く",
                    purpose="話せる", due=_day(14))
-    task = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title="押したら移る", assignee=TIER, done_condition="移る", due=_day(5))
+    make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title="押したら移る", assignee=TIER, done_condition="移る", due=_day(5))
     for number, tab in enumerate(tabs, start=1):
         writer = Writer(WriterKind.TAB, tab, tier=TIER)
-        make(writer, level=Level.SUBTASK, parent_id=task, title=f"問い {number}", assignee=OPERATOR, counterpart_tab=tab, needs_human=False,
-             due=_day(1), conclusion=f"問い {number} の結論", recommendation="はい", candidates=("はい", "いいえ"), done_condition="操作者の答えが行に書かれる")
+        asked = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=f"問い {number}", assignee=TIER, done_condition="操作者の答えが行に書かれる", due=_day(5))
+        question_service.ask_item(database, writer, asked, question=f"問い {number}", recommendation="はい", candidates=("はい", "いいえ"), due=_day(1),
+                                  conclusion=f"問い {number} の結論", since_last="前に見てもらってから、形が決まった", now_state="答えを待って止まっている",
+                                  outcomes=("この形で進む", "別の形を考える"))
     if len(tabs) >= ASKING_TAB_NUMBER:
         asking = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title="席を買う", assignee=TIER, done_condition="買う", due=_day(6))
         question_service.ask_item(database, Writer(WriterKind.TAB, tabs[ASKING_TAB_NUMBER - 1], tier=TIER), asking, question="どの席を買いますか", recommendation="小さい方",

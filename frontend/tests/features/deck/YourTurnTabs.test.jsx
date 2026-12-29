@@ -92,7 +92,7 @@ describe('the tab column', () => {
 describe('the waiting line and the tier', () => {
   it('says what a waiting row waits for, under its title', async () => {
     await show([WAITING_TALK])
-    expect(cell('Where do the guards write?', 'deck-row-waiting').textContent).toBe('Waiting: the line for the guard is done')
+    expect(cell('Where do the guards write?', 'deck-row-question').textContent).toContain('the line for the guard is done')
     expect(cell('Where do the guards write?', 'deck-row-state').textContent).toBe('Waiting')
   })
 
@@ -109,7 +109,7 @@ describe('the "?"', () => {
     fireEvent.click(screen.getByTestId('deck-turn-help'))
     const body = screen.getByTestId('deck-help-panel')
     expect(body.getAttribute('data-screen')).toBe('turn')
-    expect(body.querySelectorAll('[data-testid="deck-list-level"]')).toHaveLength(10)
+    expect(body.querySelectorAll('[data-testid="deck-list-level"]')).toHaveLength(8)
     expect(body.textContent).toContain('Decide by the recommendation')
     expect(body.textContent).toContain('▸')
     fireEvent.click(screen.getByTestId('deck-turn-help'))

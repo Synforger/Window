@@ -21,8 +21,8 @@ def test_the_sample_has_a_dependency_a_wait_on_another_file_a_question_an_answer
     database, rows = sample
     kinds = {(link.kind, link.other_id is None) for link in read_service.links_of(database, rows.task_blocked)}
     assert kinds == {(LinkKind.DEPENDS, False), (LinkKind.DEPENDS, True)}
-    assert read_service.get_item(database, rows.subtask_question).assignee == OPERATOR
-    assert read_service.get_item(database, rows.subtask_answered).answer == "items"
+    assert read_service.get_item(database, rows.task_question).waiting_on == OPERATOR
+    assert read_service.get_item(database, rows.task_answered).answer == "items"
     assert read_service.get_item(database, rows.task_from_source).source_name == "outside-list"
     assert read_service.labels_of(database, rows.task_blocking) == ["backend"]
 

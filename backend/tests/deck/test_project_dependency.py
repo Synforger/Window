@@ -36,7 +36,7 @@ def test_a_project_and_a_task_do_not_wait_on_each_other(database: DeckDatabase) 
     ids = build_tree(database)
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.DEPENDS, ids["task"])) == ["depends_same_level"]
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["task"], LinkKind.DEPENDS, ids["project"])) == ["depends_same_level"]
-    assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.DEPENDS, ids["goal"])) == ["depends_only_task_subtask_or_project"]
+    assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.DEPENDS, ids["goal"])) == ["depends_only_task_or_project"]
     other = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="other")).id or 0
     assert link_service.add_link(database, ALPHA, other, LinkKind.DEPENDS, ids["task"]).other_id == ids["task"]
 

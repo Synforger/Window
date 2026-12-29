@@ -34,8 +34,8 @@ export function useTablePage(page, view, { milestones = false, loose = false } =
   }, [ownBooks, theirMachines, page.book, page.rootId])
   const hasRows = allBooks.some((book) => book.items.length > 0) || machines.some(({ books: theirs }) => theirs.some((book) => book.items.length > 0))
   const flags = useMemo(
-    () => ({ closedMode: view.closedMode, showCancelled: view.showCancelled, showProvisional: view.showProvisional, showRequests: view.showRequests }),
-    [view.closedMode, view.showCancelled, view.showProvisional, view.showRequests],
+    () => ({ closedMode: view.closedMode, showCancelled: view.showCancelled, showProvisional: view.showProvisional }),
+    [view.closedMode, view.showCancelled, view.showProvisional],
   )
   const tables = useMemo(
     () => (headings.show ? groupByMachine(books, (book) => book.machine, headings.order) : [{ machine: null, items: books }]).map(({ machine, items }) => ({

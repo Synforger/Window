@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { COLUMNS, DEFAULT_TABLE_VIEW, GANTT_FIRST_GROUPS, groupFits, isSaidByPage, readColumns, readGroups, readSort, readTableView, shownColumns, viewForKind } from '../../../../src/features/deck/table/viewShape.js'
 
 describe('the choices of the table', () => {
-  it('start from a table of tasks that orders by state and then day, has no heading, hides done rows, shows requests and cuts a PJ by label', () => {
+  it('start from a table of tasks that orders by dependencies, has no heading, hides done rows and cuts a PJ by label', () => {
     expect(readTableView(null)).toEqual(DEFAULT_TABLE_VIEW)
-    expect(DEFAULT_TABLE_VIEW).toMatchObject({ rowKind: 'task', closedMode: 'hide', showRequests: true, labelSplit: true, columns: null, tableGroup: [], tableSort: [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }] })
+    expect(DEFAULT_TABLE_VIEW).toMatchObject({ rowKind: 'task', closedMode: 'hide', labelSplit: true, columns: null, tableGroup: [], tableSort: [{ column: 'depends', direction: 'asc' }] })
   })
 
   it('take an older choice that showed done and cancelled rows together as both shown in the flow', () => {

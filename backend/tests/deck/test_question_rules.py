@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from backend.deck.event import Event
-from backend.deck.rules.question_rules import answer_is_shown, answer_problems, ask_problems, asked_due, is_open_question, waits_on_operator
-from backend.deck.vocabulary import EventKind, State, WriterKind
-from backend.tests.deck.builders import asked_form, subtask, task
+from backend.deck.link import Link
+from backend.deck.rules.question_rules import answer_is_shown, answer_problems, ask_problems, asked_due, is_open_question, waits_for_a_do, waits_on_operator
+from backend.deck.vocabulary import EventKind, LinkKind, State, WriterKind
+from backend.tests.deck.builders import asked_form, project, task
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
 ASKED = dict(question="Which?", recommendation="A", candidates=("A", "B"), due="2099-12-01", **asked_form(("A", "B")))
@@ -22,28 +23,34 @@ def _answered_line(at: datetime, to: str | None = "A") -> Event:
 def test_a_task_waits_on_the_operator_when_its_waiting_on_names_them_whatever_the_case_or_spaces() -> None:
     assert waits_on_operator(task(state=State.WAITING, waiting_on=" Operator "))
     assert not waits_on_operator(task(state=State.WAITING, waiting_on="the client"))
-    assert not waits_on_operator(subtask(waiting_on="operator"))
+    assert not waits_on_operator(project(waiting_on="operator"))
 
 
-def test_an_open_question_is_a_task_that_waits_on_the_operator_or_a_request_made_for_them_and_nothing_closed_or_provisional() -> None:
+def test_an_open_question_is_a_task_that_waits_on_the_operator_and_nothing_closed_or_provisional() -> None:
     assert is_open_question(task(state=State.WAITING, waiting_on="operator"))
-    assert is_open_question(subtask(assignee="operator", state=State.TODO, recommendation="yes", candidates=("yes", "no")))
-    assert not is_open_question(subtask(assignee="operator", state=State.TODO))
+    assert not is_open_question(task(assignee="operator", state=State.TODO, recommendation="yes", candidates=("yes", "no"))), "a task of theirs with the words of the old form is a do"
     assert not is_open_question(task(state=State.DONE, waiting_on="operator"))
-    assert not is_open_question(subtask(assignee="operator", state=State.PROVISIONAL, recommendation="yes"))
-    assert not is_open_question(subtask(assignee="operator", state=State.CANCELLED, recommendation="yes"))
+    assert not is_open_question(task(state=State.PROVISIONAL, waiting_on="operator"))
     assert not is_open_question(task(state=State.DOING))
 
 
-def test_the_day_a_question_is_due_is_its_own_for_a_task_and_the_rows_for_a_request() -> None:
+def test_a_task_that_waits_only_for_a_task_of_the_operator_is_not_a_question() -> None:
+    waiting, theirs = task(id=3, state=State.WAITING, waiting_on="operator"), task(id=4, assignee="operator", state=State.TODO)
+    line = Link(LinkKind.DEPENDS, 3, 4)
+    assert waits_for_a_do(waiting, [line], {3: waiting, 4: theirs})
+    assert not waits_for_a_do(waiting.with_changes(question_due="2099-01-01"), [line], {3: waiting, 4: theirs}), "a question was put on it"
+    assert not waits_for_a_do(waiting, [line], {3: waiting, 4: theirs.with_changes(state=State.DONE)})
+    assert not waits_for_a_do(waiting, [], {3: waiting, 4: theirs})
+
+
+def test_the_day_a_question_is_due_is_its_own_for_a_task_and_the_rows_own_without_one() -> None:
     assert asked_due(task(due="2099-01-01", question_due="2099-02-02")) == "2099-02-02"
     assert asked_due(task(due="2099-01-01")) == "2099-01-01"
-    assert asked_due(subtask(due="2099-03-03", question_due="2099-02-02")) == "2099-03-03"
 
 
 def test_a_question_asks_only_a_task_that_waits_on_nobody_and_holds_all_it_must() -> None:
     assert ask_problems(task(state=State.DOING), **ASKED) == []
-    assert ask_problems(subtask(), **ASKED) == ["ask_under_not_task"]
+    assert ask_problems(project(), **ASKED) == ["ask_under_not_task"]
     assert ask_problems(task(state=State.WAITING, waiting_on="operator"), **ASKED) == ["already_asking"]
     assert ask_problems(task(state=State.WAITING, waiting_on="CI"), **ASKED) == ["already_waiting:CI"]
     assert ask_problems(task(state=State.DONE), **ASKED) == ["not_askable:done"]

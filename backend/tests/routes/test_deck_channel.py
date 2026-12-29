@@ -13,7 +13,7 @@ from backend.tests.deck.deck_env import ask_decision, deck_env, make_tree  # noq
 
 def _ask(env, ids) -> int:
     return ask_decision(env, {"title": "Secret title", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], "done_condition": "decided"},
-                        under=ids["task"]).json()["item"]["id"]
+                        project=ids["project"]).json()["item"]["id"]
 
 
 def test_the_picture_gives_a_revision_for_each_declared_book_and_how_many_rows_wait_for_the_operator(deck_env) -> None:

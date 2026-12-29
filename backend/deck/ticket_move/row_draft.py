@@ -1,6 +1,6 @@
-"""The Deck row a ticket becomes: its kind, state and fields. A ticket waiting for the operator becomes a question under the
-standing task `判断待ち` of its holder's tier (a book that holds none leaves the ticket open), in the operator's hands; any
-other open ticket becomes a task of that tier under its standing project (the door leaves a ticket open when the book holds none). Pure: the ids of the parents are given. Used by `doors/ticket_mover.py` and the tests.
+"""The Deck row a ticket becomes: its kind, state and fields. Every open ticket becomes a task of its holder's tier under its standing project
+(the door leaves a ticket open when the book holds none); a ticket waiting for the operator becomes one that waits on them with its question.
+Pure: the id of the project is given. Used by `doors/ticket_mover.py` and the tests.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 
 from backend.deck.rules.judged_text import ASK_DONE_CONDITION
 from backend.deck.ticket_move.ticket_facts import WAITING, WAITING_OPERATOR, TicketFacts
+from backend.deck.vocabulary import OPERATOR
 
 #: How much of a ticket's words go into the row. A row is read on a phone in one screen, and the whole ticket stays readable with
 #: `tabs ticket show` (a closed ticket is kept), so the row carries its head and the ticket's id.
@@ -35,14 +36,11 @@ class RowDraft:
     fields: dict[str, Any]
 
 
-def draft_of(facts: TicketFacts, *, tier_id: str, owner_tab: str, project_id: int | None, waiting_task_id: int | None) -> RowDraft:
-    """The draft for `facts`, held by the tier `tier_id` of the tab `owner_tab`, whose standing project and standing task for
-    decisions are the rows `project_id` and `waiting_task_id`. A task needs `project_id` (the door leaves such a ticket open when the book holds no standing
-    project); a question needs `waiting_task_id` (the door leaves such a ticket open when the book has none)."""
+def draft_of(facts: TicketFacts, *, tier_id: str, owner_tab: str, project_id: int | None) -> RowDraft:
+    """The draft for `facts`, held by the tier `tier_id` of the tab `owner_tab`, whose standing project is the row `project_id` (the door leaves
+    a ticket open when the book holds no standing project)."""
     if facts.status == WAITING_OPERATOR:
-        if waiting_task_id is None:
-            raise ValueError("a question needs the task it is put under")
-        return _ask_draft(facts, owner_tab, waiting_task_id)
+        return _ask_draft(facts, tier_id, owner_tab, project_id)
     waiting = facts.status == WAITING
     fields: dict[str, Any] = {
         "level": "task", "parent_id": project_id, "title": facts.title, "assignee": tier_id,
@@ -67,7 +65,7 @@ def candidates_of(question: str) -> list[str]:
     return labels if len(labels) >= CANDIDATES_MIN else []
 
 
-def _ask_draft(facts: TicketFacts, owner_tab: str, waiting_task_id: int) -> RowDraft:
+def _ask_draft(facts: TicketFacts, tier_id: str, owner_tab: str, project_id: int | None) -> RowDraft:
     ask = facts.ask
     question = ask.question if ask and ask.question else facts.body
     candidates = candidates_of(question)
@@ -75,10 +73,11 @@ def _ask_draft(facts: TicketFacts, owner_tab: str, waiting_task_id: int) -> RowD
     due = (ask.due if ask else None) or facts.due
     complete = bool(recommendation and candidates and due)
     fields: dict[str, Any] = {
-        "level": "subtask", "parent_id": waiting_task_id, "title": facts.title, "assignee": "operator", "counterpart_tab": owner_tab,
+        "level": "task", "parent_id": project_id, "title": facts.title, "assignee": tier_id, "counterpart_tab": owner_tab,
         "description": _description(facts, question), "done_condition": ASK_DONE_CONDITION,
-        "state": "todo" if complete else "provisional", **({"recommendation": recommendation} if recommendation else {}),
-        **({"candidates": candidates} if candidates else {}), **({"due": due} if due else {})}
+        "state": "waiting" if complete else "provisional", "waiting_on": OPERATOR, "wait_condition": facts.title,
+        **({"recommendation": recommendation} if recommendation else {}),
+        **({"candidates": candidates} if candidates else {}), **({"due": due, "question_due": due} if due else {})}
     return RowDraft(KIND_ASK if complete else KIND_PROVISIONAL_ASK, fields)
 
 

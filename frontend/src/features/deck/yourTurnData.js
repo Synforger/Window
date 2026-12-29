@@ -2,7 +2,7 @@
 // answered row, take a confirmed row out. No screen and no network here.
 //
 // The shape is the one of `GET /deck/operator/your-turn` (contracts/_generated/http-endpoints.ts):
-// `{open, answered, proposals}`. `open` and `answered` are lists of `{item, path}` where `path` is the goal, project and task above a subtask.
+// `{open, answered, proposals}`. `open` and `answered` are lists of `{item, path}` where `path` is the goal and project above the row.
 // An `open` entry also holds `order_key`: the key the backend puts the rows of every book in the one order of what to do by.
 // The screen sorts the open rows by it, so rows read from different books at different times stand where the backend would put them.
 // `proposals` are what the tabs put forward: bundles, each `{id, book, name, tab, reason, created_at, entries}` (see proposalData.js).
@@ -19,7 +19,6 @@ export const EMPTY_TURN = Object.freeze({ open: [], answered: [], proposals: [],
 
 export const QUESTION = 'question'
 export const DO = 'do'
-export const REVIEW = 'review'
 
 /** What a row of `open` asks of the operator: the backend says (`kind`); a row of a machine that does not say is a question (before the dos, every row that waited for the operator was one). */
 export const kindOf = (entry) => (entry.kind === DO ? DO : QUESTION)

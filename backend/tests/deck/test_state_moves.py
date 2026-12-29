@@ -6,10 +6,9 @@ import pytest
 from backend.deck.rules.state_moves import ALLOWED_MOVES, move_problems
 from backend.deck.vocabulary import State, WriterKind
 from backend.deck.writer import Writer
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, goal, milestone, operator_subtask, project, subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, goal, milestone, operator_task, project, tab, task
 
 PROJECT = project(id=2)
-TASK = task(id=3)
 
 
 def move(before, to: State, writer, parent=PROJECT, **changes):
@@ -42,8 +41,6 @@ def test_a_task_is_not_done_without_its_proof() -> None:
 def test_a_row_that_still_names_whom_it_waits_on_is_not_done(writer) -> None:
     waiting = task(state=State.WAITING, waiting_on="the operator's unlock", **ACTUALS)
     assert move(waiting, State.DONE, writer, done_evidence="x") == ["waiting_on_left"]
-    sub = subtask(state=State.WAITING, waiting_on="the client", **ACTUALS)
-    assert move(sub, State.DONE, writer, parent=TASK) == ["waiting_on_left"]
 
 
 def test_a_row_whose_wait_is_emptied_is_done_and_the_wait_only_blocks_the_move_to_done() -> None:
@@ -92,23 +89,20 @@ def test_only_the_operator_closes_a_milestone_and_a_tab_still_cancels_a_provisio
 
 
 def test_a_row_that_needs_a_human_answer_is_done_only_by_a_human_write() -> None:
-    row = operator_subtask(needs_human=True)
-    assert move(row, State.DONE, tab("alpha", "tab-alpha"), parent=TASK) == ["human_answer_required"]
-    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("tidy the notes"), parent=TASK) == ["human_answer_required"]
-    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("pay it", quoted=True), parent=TASK) == []
-    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("  ", quoted=True), parent=TASK) == ["human_answer_required"]
-    assert move(row, State.DONE, HUMAN, parent=TASK) == []
+    row = operator_task(needs_human=True)
+    assert move(row, State.DONE, tab("alpha", "tab-alpha")) == ["human_answer_required"]
+    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("tidy the notes")) == ["human_answer_required"]
+    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("pay it", quoted=True)) == []
+    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("  ", quoted=True)) == ["human_answer_required"]
+    assert move(row, State.DONE, HUMAN) == []
 
 
-def test_the_tab_that_holds_a_question_closes_it_when_no_human_answer_is_needed() -> None:
-    row = operator_subtask()
-    assert move(row, State.DONE, tab("alpha", "tab-alpha"), parent=TASK) == []
-    assert move(row, State.DONE, tab("alpha", "tab-other"), parent=TASK) == ["not_the_closer:subtask"]
-
-
-def test_a_subtask_is_closed_by_its_assignee() -> None:
-    assert move(subtask(**ACTUALS), State.DONE, tab("alpha"), parent=TASK) == []
-    assert move(subtask(**ACTUALS), State.DONE, tab("beta"), parent=TASK) == ["not_the_closer:subtask"]
+def test_the_tab_that_made_a_task_of_the_operator_closes_it_on_their_words_and_no_other_tab_does() -> None:
+    row = operator_task()
+    assert move(row, State.DONE, tab("alpha", "tab-alpha")) == ["operator_words_required:do"]
+    assert move(row, State.DONE, tab("alpha", "tab-alpha").with_operator_said("done")) == []
+    assert move(row, State.DONE, tab("alpha", "tab-other").with_operator_said("done")) == ["not_the_closer:task"]
+    assert move(row, State.DONE, HUMAN) == [], "the operator closes it with no proof and no actual"
 
 
 def test_a_provisional_row_leaves_only_by_the_operators_hand() -> None:
@@ -149,7 +143,7 @@ def test_a_cancel_needs_a_reason() -> None:
 def test_a_standing_row_with_an_open_row_below_is_not_closed(to: State) -> None:
     row = task(permanent_key="task:waiting:alpha", state=State.DOING)
     after = row.with_changes(state=to, done_evidence="x", cancel_reason="r")
-    assert move_problems(row, after, PROJECT, HUMAN, open_below=[subtask()]) == ["permanent_cannot_close"]
+    assert move_problems(row, after, PROJECT, HUMAN, open_below=[task()]) == ["permanent_cannot_close"]
 
 
 @pytest.mark.parametrize("to", [State.DONE, State.CANCELLED])
@@ -170,27 +164,23 @@ def test_a_row_may_be_put_away_for_someday_and_taken_up_again() -> None:
     assert move(task(due="2026-12-20"), State.SOMEDAY, tab("alpha")) == ["someday_has_no_dates"]
 
 
-@pytest.mark.parametrize("row", [task, subtask])
-def test_a_task_or_subtask_is_not_taken_up_without_its_three_estimates(row) -> None:
+def test_a_task_is_not_taken_up_without_its_three_estimates() -> None:
     owner = tab("alpha")
-    parent = PROJECT if row is task else TASK
-    assert move(row(), State.DOING, owner, parent=parent) == [f"missing_field:{name}" for name in ESTIMATES]
+    assert move(task(), State.DOING, owner) == [f"missing_field:{name}" for name in ESTIMATES]
     for name in ESTIMATES:
         left = {key: value for key, value in ESTIMATES.items() if key != name}
-        assert move(row(**left), State.DOING, owner, parent=parent) == [f"missing_field:{name}"]
-    assert move(row(**ESTIMATES), State.DOING, owner, parent=parent) == []
+        assert move(task(**left), State.DOING, owner) == [f"missing_field:{name}"]
+    assert move(task(**ESTIMATES), State.DOING, owner) == []
 
 
-@pytest.mark.parametrize("row", [task, subtask])
-def test_a_task_or_subtask_is_not_done_without_its_three_actuals(row) -> None:
+def test_a_task_is_not_done_without_its_three_actuals() -> None:
     owner = tab("alpha")
-    parent = PROJECT if row is task else TASK
     done = dict(state=State.DOING, done_evidence="commit")
-    assert move(row(**done), State.DONE, owner, parent=parent) == [f"missing_field:{name}" for name in ACTUALS]
+    assert move(task(**done), State.DONE, owner) == [f"missing_field:{name}" for name in ACTUALS]
     for name in ACTUALS:
         left = {key: value for key, value in ACTUALS.items() if key != name}
-        assert move(row(**done, **left), State.DONE, owner, parent=parent) == [f"missing_field:{name}"]
-    assert move(row(**done, **ACTUALS), State.DONE, owner, parent=parent) == []
+        assert move(task(**done, **left), State.DONE, owner) == [f"missing_field:{name}"]
+    assert move(task(**done, **ACTUALS), State.DONE, owner) == []
 
 
 def test_a_value_of_zero_is_a_value_for_the_estimates_and_the_actuals() -> None:
@@ -199,11 +189,12 @@ def test_a_value_of_zero_is_a_value_for_the_estimates_and_the_actuals() -> None:
     assert move(task(state=State.DOING, done_evidence="commit", **zeros), State.DONE, tab("alpha")) == []
 
 
-def test_a_standing_row_and_a_question_of_the_operator_are_asked_for_no_estimate_and_no_actual() -> None:
+def test_a_standing_row_and_a_task_of_the_operator_are_asked_for_no_estimate_and_no_actual() -> None:
     assert move(task(permanent_key="task:waiting:alpha"), State.DOING, tab("alpha")) == []
-    question = operator_subtask()
-    assert move(question, State.DOING, tab("alpha", "tab-alpha"), parent=TASK) == []
-    assert move(question.with_changes(state=State.DOING), State.DONE, tab("alpha", "tab-alpha"), parent=TASK) == []
+    theirs = operator_task()
+    maker = tab("alpha", "tab-alpha")
+    assert move(theirs, State.DOING, maker) == []
+    assert move(theirs.with_changes(state=State.DOING), State.DONE, maker.with_operator_said("done")) == []
 
 
 def test_a_row_that_is_still_provisional_or_is_cancelled_is_asked_for_no_estimate() -> None:

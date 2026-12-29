@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { blockersOf, bookFacts, progressOf, questionsOf, totalsOf } from '../../../src/features/deck/listStats.js'
+import { blockersOf, bookFacts, progressOf, totalsOf } from '../../../src/features/deck/listStats.js'
 import { row } from './sampleBoard.js'
 
 const estimate = (head, children, hours) => ({ estimate_head_pct: head, estimate_children_pct: children, estimate_hours: hours })
@@ -67,21 +67,5 @@ describe('what holds a task back', () => {
     const waiting = { ...at(6), state: 'waiting', wait_condition: 'the review', waiting_on: 'Apple' }
     expect(blockersOf(waiting, linked)).toEqual([{ kind: 'row', title: 'With subtasks', holder: null }, { kind: 'wait', text: 'the review / Apple' }])
     expect(blockersOf({ ...at(7), state: 'waiting' }, linked)).toEqual([{ kind: 'book', book: 'company' }])
-  })
-})
-
-describe('what the subtasks ask of the operator', () => {
-  const node = (id, extra) => ({ item: row(id, 'subtask', 3, id, `Q${id}`, extra) })
-
-  it('counts the open subtasks of the operator and gives the first one\'s title, not the answered, provisional or other people\'s', () => {
-    const children = [
-      node(1, { assignee: 'agent_a:tiers/AP' }),
-      node(2, { assignee: 'operator', state: 'done' }),
-      node(3, { assignee: 'operator', state: 'provisional' }),
-      node(4, { assignee: 'operator' }),
-      node(5, { assignee: 'operator', state: 'waiting' }),
-    ]
-    expect(questionsOf(children)).toEqual({ count: 2, first: 'Q4' })
-    expect(questionsOf([])).toEqual({ count: 0, first: null })
   })
 })

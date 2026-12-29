@@ -1,4 +1,4 @@
-// The cells after the title of a row of "your turn", one for each column the table shows (where the row belongs: the themes, milestones, PJ and task; its state, due day, ⚑ deadline, the tab that asks and who holds it; then the
+// The cells after the title of a row of "your turn", one for each column the table shows (where the row belongs: the themes, milestones and PJ; its state, due day, ⚑ deadline, the tab that asks and who holds it; then the
 // way to the conversation), an empty cell where there is no value, so a value keeps its place from row to row. The cells of the places are the task table's (table/KindCells.jsx).
 
 import { Fragment } from 'react'
@@ -7,7 +7,7 @@ import { machineLabel } from './agentNames.js'
 import { PlacesCell } from './table/KindCells.jsx'
 import { tierLabel } from './tierId.js'
 
-const PLACE_COLUMNS = new Set(['theme', 'milestone', 'project', 'task'])
+const PLACE_COLUMNS = new Set(['theme', 'milestone', 'project'])
 const FORK_MARK = '⑂'
 
 function TabCell({ counterpart, t }) {

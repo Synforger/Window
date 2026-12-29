@@ -1,11 +1,12 @@
 // The order of the table's rows: the columns an order is made of (any number, strongest first, each rising or falling), what a press on a heading does to them, the steps of the face that add, take out, turn and
 // move a column of the order, and the comparison of two rows by them. A column the table does not have in this page is left out of the order. No screen, no request.
 
+import { dependsOrder } from '../dependsOrder.js'
 import { isAbove } from './rowRelations.js'
-import { ASC, DESC, HAND, KIND_COLUMNS, SORT_COLUMNS } from './viewShape.js'
+import { ASC, DEPENDS, DESC, HAND, KIND_COLUMNS, SORT_COLUMNS } from './viewShape.js'
 
-/** The states from the one that needs the eye first: moving, ready to be closed, waiting, in review, not started, put aside, proposed, done, cancelled. */
-export const STATE_ORDER = ['doing', 'done_ready', 'waiting', 'review', 'todo', 'someday', 'provisional', 'done', 'cancelled']
+/** The states from the one that needs the eye first: moving, ready to be closed, waiting, not started, put aside, proposed, done, cancelled. */
+export const STATE_ORDER = ['doing', 'done_ready', 'waiting', 'todo', 'someday', 'provisional', 'done', 'cancelled']
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const isEmpty = (value) => value === null || value === undefined || value === ''
@@ -85,7 +86,7 @@ export function comparatorOf(sort) {
  * @param {string[]} columns the columns the table draws after its title
  * @param {string} rowKind the kind of row the table lists
  */
-export const sortableColumns = (columns, rowKind) => [HAND, 'name', ...columns.filter((column) => SORT_COLUMNS.includes(column) && (!KIND_COLUMNS.includes(column) || isAbove(column, rowKind)))]
+export const sortableColumns = (columns, rowKind) => [HAND, DEPENDS, 'name', ...columns.filter((column) => SORT_COLUMNS.includes(column) && (!KIND_COLUMNS.includes(column) || isAbove(column, rowKind)))]
 
 /** The parts of `sort` that put the rows in order in this table (the others stand in the choice for a table that has their columns). */
 export const effectiveSort = (sort, columns, rowKind) => {
@@ -93,7 +94,21 @@ export const effectiveSort = (sort, columns, rowKind) => {
   return sort.filter((part) => usable.includes(part.column))
 }
 
-/** The rows in the order `sort` asks for (a copy), by the columns the table can be put in order by. */
-export function sortRows(rows, sort, columns, rowKind) {
-  return [...rows].sort(comparatorOf(effectiveSort(sort, columns, rowKind)))
+/**
+ * The rows of one heading in the order `sort` asks for (a copy), by the columns the table can be put in order by. Where the order of dependencies is in it, the columns before it cut the rows into runs of rows level
+ * with each other; inside a run a row stands under what it waits for (`links`, each naming its book), and the rows that wait for nothing stand by their due day, then by the columns after it.
+ */
+export function sortRows(rows, sort, columns, rowKind, links = []) {
+  const working = effectiveSort(sort, columns, rowKind)
+  const at = working.findIndex((part) => part.column === DEPENDS)
+  if (at < 0) return [...rows].sort(comparatorOf(working))
+  const stronger = working.slice(0, at)
+  const inside = comparatorOf([{ column: 'due', direction: working[at].direction }, ...working.slice(at + 1)])
+  const runs = new Map()
+  for (const row of [...rows].sort(comparatorOf(stronger))) {
+    const level = JSON.stringify(stronger.map(({ column }) => keyOf(row, column) ?? null))
+    if (!runs.has(level)) runs.set(level, [])
+    runs.get(level).push(row)
+  }
+  return [...runs.values()].flatMap((run) => dependsOrder(run, links, inside))
 }

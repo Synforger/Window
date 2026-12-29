@@ -78,8 +78,8 @@ def test_a_milestone_line_joins_a_project_or_a_milestone_to_a_milestone_and_noth
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.MILESTONE, ids["goal"])) == [refused]
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["goal"], LinkKind.MILESTONE, event)) == [refused]
     assert codes(lambda: link_service.add_link(database, ALPHA, event, LinkKind.MILESTONE, ids["project"])) == [refused]
-    assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.MILESTONE, external_db="other")) == ["external_only_depends_of_task_subtask_or_project"]
-    assert codes(lambda: link_service.add_link(database, ALPHA, event, LinkKind.DEPENDS, made(database, title="again"))) == ["depends_only_task_subtask_or_project"]
+    assert codes(lambda: link_service.add_link(database, ALPHA, ids["project"], LinkKind.MILESTONE, external_db="other")) == ["external_only_depends_of_task_or_project"]
+    assert codes(lambda: link_service.add_link(database, ALPHA, event, LinkKind.DEPENDS, made(database, title="again"))) == ["depends_only_task_or_project"]
 
 
 def test_a_line_to_a_milestone_is_cut_like_any_line(database: DeckDatabase) -> None:

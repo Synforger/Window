@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { FIRST_ROWS, calendarRows, dayKey, firstRows, hasDayIn, isLateOn, isListed, isOnCalendar, isQuestion, shownRange } from '../../../src/features/deck/calendarRows.js'
+import { FIRST_ROWS, calendarRows, dayKey, firstRows, hasDayIn, isLateOn, isListed, isOnCalendar, shownRange } from '../../../src/features/deck/calendarRows.js'
 import { parseTierId } from '../../../src/features/deck/tierId.js'
-import { ITEMS_RESPONSE, TIER_CLIENT, TIER_DECK, TODAY, row } from './sampleBoard.js'
+import { DAYS_RESPONSE, TIER_CLIENT, TIER_DECK, TODAY, row } from './sampleBoard.js'
 
-const books = ITEMS_RESPONSE.books
+const books = DAYS_RESPONSE.books
 const NO_CUT = { tier: null }
 const titles = (rows) => rows.map((found) => found.item.title)
 const listed = (view) => calendarRows(books, view)
@@ -33,9 +33,8 @@ describe('which rows are tasks of the days', () => {
     expect(hasDayIn(row(1, 'task', null, 1, 'a'), range)).toBe(false)
   })
 
-  it('takes a task or a subtask being done whatever its day, and no goal or project for that', () => {
+  it('takes a task being done whatever its day, and no goal or project for that', () => {
     expect(isListed(row(1, 'task', null, 1, 'a', { state: 'doing' }), range)).toBe(true)
-    expect(isListed(row(1, 'subtask', null, 1, 'a', { state: 'doing' }), range)).toBe(true)
     expect(isListed(row(1, 'project', null, 1, 'a', { state: 'doing' }), range)).toBe(false)
     expect(isListed(row(1, 'task', null, 1, 'a', { state: 'todo' }), range)).toBe(false)
   })
@@ -90,28 +89,16 @@ describe('the tasks as one line', () => {
     expect(count).toBe(6)
   })
 
-  it('leaves the open questions of the operator out of the days and counts them apart, the answered ones and the ones the days do not reach not counted', () => {
-    const month = calendarRows(books, { range: shownRange('month', TODAY), ...NO_CUT })
-    expect(titles(month.sections[0].rows)).not.toContain('Where do the books live?')
-    expect(titles(month.sections[0].rows)).not.toContain('Spend on the extra seat?')
-    expect(month.questionCount).toBe(2)
-    expect(calendarRows(books, { range: { from: '2026-12-15', to: '2026-12-15' }, ...NO_CUT }).questionCount).toBe(1)
-    expect(calendarRows(books, { range: { from: '2027-03-01', to: '2027-03-07' }, ...NO_CUT }).questionCount).toBe(0)
-  })
-
-  it('takes a subtask only a human can finish as a question, and a task given to the operator as an ordinary task', () => {
-    expect(isQuestion(row(1, 'subtask', 1, 1, 'a', { assignee: 'operator' }))).toBe(true)
-    expect(isQuestion(row(1, 'subtask', 1, 1, 'a', { assignee: TIER_DECK, needs_human: true }))).toBe(true)
-    expect(isQuestion(row(1, 'task', null, 1, 'a', { assignee: 'operator' }))).toBe(false)
+  it('lists a task given to the operator as any task', () => {
     expect(isOnCalendar(row(1, 'task', null, 1, 'a', { assignee: 'operator' }))).toBe(true)
-    expect(isOnCalendar(row(1, 'subtask', 1, 1, 'a', { assignee: 'operator' }))).toBe(false)
+    expect(isListed(row(1, 'task', null, 1, 'a', { assignee: 'operator', needs_human: true, due: '2026-12-13' }), shownRange('week', TODAY))).toBe(true)
   })
 
   it('shows only the rows being done for days that hold no day of any row, and no section for a book with no row', () => {
     const far = listed({ range: shownRange('week', '2027-03-01'), ...NO_CUT })
     expect(titles(far.sections[0].rows)).toEqual(['Write the migration'])
     expect(far.count).toBe(1)
-    expect(calendarRows([{ name: 'empty', items: [] }], { range: shownRange('week', TODAY), ...NO_CUT })).toEqual({ sections: [], count: 0, questionCount: 0 })
+    expect(calendarRows([{ name: 'empty', items: [] }], { range: shownRange('week', TODAY), ...NO_CUT })).toEqual({ sections: [], count: 0 })
   })
 
   it('leaves a provisional row out of the tasks of the days unless it is asked for', () => {

@@ -8,7 +8,7 @@ from backend.deck.doors.outlook import read_outlook
 from backend.deck.item import Item
 from backend.deck.rules.outlook_window import Window, figures_by_account
 from backend.deck.rules.totals import Amounts
-from backend.deck.vocabulary import Level, State
+from backend.deck.vocabulary import State
 from backend.tests.deck.builders import goal, project, task
 
 WINDOWS = {"personal": Window(date(2026, 12, 5), date(2026, 12, 12)), "work": Window(date(2026, 12, 7), date(2026, 12, 14))}
@@ -42,10 +42,9 @@ def test_a_window_is_half_open_so_the_day_it_resets_belongs_to_the_next_one() ->
     assert figures_by_account(items, WINDOWS, accounts_of)["personal"].planned.hours == 2.0
 
 
-def test_a_leaf_with_no_due_takes_the_due_of_the_row_above_and_a_row_with_subtasks_counts_as_them() -> None:
-    parent = task(due="2026-12-08", estimate_hours=10.0)
-    items = [*tree(parent), Item(id=10, level=Level.SUBTASK, parent_id=3, title="a", assignee="alpha", estimate_hours=1.0),
-             Item(id=11, level=Level.SUBTASK, parent_id=3, title="b", assignee="alpha", estimate_hours=2.0)]
+def test_a_leaf_with_no_due_takes_the_due_of_the_row_above() -> None:
+    items = tree(task(due=None, estimate_hours=1.0), task(due=None, estimate_hours=2.0))
+    items[1] = items[1].with_changes(due="2026-12-08")
     found = figures_by_account(items, WINDOWS, accounts_of)["personal"]
     assert found.planned.hours == 3.0 and found.rows == 2
 

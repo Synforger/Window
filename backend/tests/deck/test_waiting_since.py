@@ -5,10 +5,10 @@ from __future__ import annotations
 from backend.deck.doors.your_turn import read_your_turn
 from backend.deck.event import Event
 from backend.deck.rules.waiting_since import waiting_since
-from backend.deck.service import item_service, link_service
+from backend.deck.service import item_service, link_service, question_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, State, WriterKind
-from backend.tests.deck.builders import HUMAN, build_tree, milestone, tab
+from backend.tests.deck.builders import HUMAN, build_tree, milestone, tab, asked_form
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -42,9 +42,8 @@ def test_your_turn_gives_each_open_question_its_waiting_time_and_the_milestones_
     item_service.move_state(database, HUMAN, old, State.DONE)
     link_service.add_link(database, ALPHA, ids["project"], LinkKind.MILESTONE, event)
     link_service.add_link(database, ALPHA, ids["project"], LinkKind.MILESTONE, old)
-    asked = item_service.create_item(database, ALPHA, item_service.item_from_fields({
-        "level": "subtask", "parent_id": ids["task"], "title": "Where?", "assignee": OPERATOR, "due": "2026-12-12", "recommendation": "yes", "candidates": ["yes", "no"],
-        "counterpart_tab": "tab-alpha", "done_condition": "decided", "start_planned": "2026-12-01"})).id
+    asked = ids["task"]
+    question_service.ask_item(database, ALPHA, asked, question="Where?", recommendation="yes", candidates=["yes", "no"], due="2026-12-12", **asked_form(["yes", "no"]))
     (entry,) = read_your_turn([("personal", database)])["open"]
     assert entry["item"]["id"] == asked and isinstance(entry["waiting_since"], str) and entry["waiting_since"]
     assert entry["milestones"] == [{"id": event, "title": "Release day", "due": "2026-12-24"}]

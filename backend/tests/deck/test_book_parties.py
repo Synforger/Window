@@ -57,7 +57,7 @@ def _task(deck_env, assignee: str, book: str = "company", tab: str = "ses_compan
         "done_condition": "merged", "purpose": "to ship", "start_planned": "2099-12-01", "due": "2099-12-25"}})
     assert project.status_code == 200, project.json()
     return deck_env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
-        "level": "task", "parent_id": project.json()["item"]["id"], "title": title, "assignee": assignee, "done_condition": "it works",
+        "level": "task", "no_depends": True, "parent_id": project.json()["item"]["id"], "title": title, "assignee": assignee, "done_condition": "it works",
         "start_planned": "2099-12-01", "due": "2099-12-20", "estimate_head_pct": 1, "estimate_children_pct": 0, "estimate_hours": 1}})
 
 

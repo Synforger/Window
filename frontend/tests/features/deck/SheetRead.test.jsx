@@ -29,7 +29,7 @@ const ROWS = [
   row(1, 'goal', null, 1, 'Ship Deck'),
   row(2, 'project', 1, 1, 'Deck core', { owner: TIER_DECK }),
   row(3, 'task', 2, 1, 'Doors for the tabs', { state: 'doing', assignee: TIER_DECK }),
-  row(4, 'subtask', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13', needs_human: true }),
+  row(4, 'task', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13', needs_human: true }),
   row(5, 'task', 2, 2, 'Finished task', { state: 'done', done_at: '2026-12-21T12:01:00+09:00', done_evidence: 'It runs.\n\nclient #7 (abc1234) and `task check` and scripts/x.py', assignee: TIER_DECK }),
 ]
 const read = () => act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
@@ -91,10 +91,10 @@ describe('the way to a row and the rows under it', () => {
 
   it('lists the rows under a task with who holds each, and opens one in its own sheet', async () => {
     await open(3)
-    const request = screen.getByTestId('deck-sheet-request')
-    expect(request.textContent).toBe('Agree to the permission')
-    expect(within(screen.getByTestId('deck-sheet-requests')).getByRole('list').textContent).toContain('You')
-    fireEvent.click(request)
+    const below = screen.getByTestId('deck-sheet-below-row')
+    expect(below.textContent).toBe('Agree to the permission')
+    expect(within(screen.getByTestId('deck-sheet-below')).getByRole('list').textContent).toContain('You')
+    fireEvent.click(below)
     expect(getSheet().target).toEqual({ kind: 'row', book: 'personal', id: 4 })
   })
 })
@@ -198,9 +198,9 @@ describe('the form of the open sheet', () => {
 })
 
 describe('what a task waits for', () => {
-  it('says it is not waiting and goes on when the rows below are done, naming the operator\'s part', async () => {
+  it('writes none for a task that does not wait, whatever stands under it', async () => {
     await open(3)
-    expect(screen.getByTestId('deck-sheet-fields').querySelector('[data-field="wait"]').textContent).toContain('Not waiting. It goes on when the rows below (your part) are done.')
+    expect(screen.getByTestId('deck-sheet-fields').querySelector('[data-field="wait"]')).toBeNull()
   })
 })
 

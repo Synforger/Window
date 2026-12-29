@@ -1,5 +1,5 @@
 """How long a closed row stays on screen: `FORK_KEEP_DAYS` after the row was done or cancelled (the same seven days the "answered" rows of your turn
-and the done column of the kanban stay), counted from `closed_at`. Pure over the row and its record. Used by `rules/answered_window.py` and `rules/question_rules.py`.
+and the done column of the kanban stay), counted from `closed_at`. Pure over the row and its record. Used by `rules/question_rules.py`.
 """
 from __future__ import annotations
 

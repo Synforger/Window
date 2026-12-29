@@ -47,7 +47,7 @@ def _project(env, title: str = "Ship the log") -> int:
 
 def _task(env, parent: int, title: str = "Build the log") -> int:
     made = env.client.post("/deck/items", json={**WRITER, "fields": {
-        "level": "task", "parent_id": parent, "title": title, "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01",
+        "level": "task", "no_depends": True, "parent_id": parent, "title": title, "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01",
         "due": "2099-12-20", **ESTIMATES, **ACTUALS}})
     return made.json()["item"]["id"]
 
@@ -59,13 +59,6 @@ def _old_task(env, parent: int | None, title: str) -> int:
                due="2099-12-20", **ESTIMATES, **ACTUALS)
     with database.transaction() as connection:
         return insert_with_record(connection, database.stamp(), HUMAN, row).id or 0
-
-
-def _subtask(env, parent: int) -> int:
-    made = env.client.post("/deck/items", json={**WRITER, "fields": {
-        "level": "subtask", "parent_id": parent, "title": "Part", "assignee": "me", "done_condition": "part done", "start_planned": "2099-12-01",
-        "due": "2099-12-20"}})
-    return made.json()["item"]["id"]
 
 
 def _work(env, item: int, **body):
@@ -221,12 +214,9 @@ def test_a_path_that_points_at_no_folder_is_mended_by_a_name(deck_env, agent_fol
     assert mended.json()["work_path"] == f"{DECK_TIER}/work/{task}-found/" and (agent_folder / mended.json()["work_path"] / "log.md").is_file()
 
 
-def test_a_goal_and_a_subtask_have_no_folder_of_their_own(deck_env, agent_folder) -> None:
-    project = _project(deck_env)
-    task = _task(deck_env, project)
-    for row in (_goal(deck_env), _subtask(deck_env, task)):
-        refused = _work(deck_env, row)
-        assert refused.status_code == 400 and _codes(refused) == ["work_not_for_level"]
+def test_a_goal_has_no_folder_of_its_own(deck_env, agent_folder) -> None:
+    refused = _work(deck_env, _goal(deck_env))
+    assert refused.status_code == 400 and _codes(refused) == ["work_not_for_level"]
     assert not (agent_folder / DECK_TIER / "work").exists()
 
 
@@ -249,7 +239,7 @@ def test_no_write_sets_the_path_of_a_folder(deck_env, agent_folder) -> None:
     task = _task(deck_env, _project(deck_env))
     refused = deck_env.client.patch(f"/deck/items/personal/{task}", json={**WRITER, "changes": {"work_path": "elsewhere/"}})
     assert refused.status_code == 400 and _codes(refused) == ["field_not_editable:work_path"]
-    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {"level": "task", "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
+    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {"level": "task", "no_depends": True, "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
 
 
 def test_an_entry_is_added_at_the_end_with_the_lines_it_has(deck_env, agent_folder) -> None:
@@ -294,17 +284,6 @@ def test_an_entry_given_a_time_is_kept_at_that_time_in_the_record_and_in_the_log
     assert [(note["what"], datetime.fromisoformat(note["at"])) for note in _record(deck_env, kept)["notes"]] == [("in the folder", datetime.fromisoformat(at))]
 
 
-def test_the_entry_of_a_subtask_goes_to_its_task_headed_with_its_number_and_is_a_line_of_its_own_record(deck_env, agent_folder) -> None:
-    task = _task(deck_env, _project(deck_env))
-    subtask = _subtask(deck_env, task)
-    _work(deck_env, task)
-    _log(deck_env, subtask, what="part is going")
-    entries = _record(deck_env, task)["work_log"]
-    assert [entry["what"] for entry in entries] == [f"personal#{subtask}: part is going"]
-    assert _record(deck_env, subtask)["work_log"] == []
-    assert [note["what"] for note in _record(deck_env, subtask)["notes"]] == ["part is going"]
-
-
 def test_an_entry_of_a_goal_is_refused_because_it_is_the_operators_and_no_tab_holds_it(deck_env, agent_folder) -> None:
     assert _codes(_log(deck_env, _goal(deck_env), what="x")) == ["not_your_row"]
 
@@ -328,17 +307,6 @@ def test_closing_a_row_with_no_folder_makes_none(deck_env, agent_folder) -> None
     done = deck_env.client.post(f"/deck/items/personal/{task}/state", json={**WRITER, "to": "done", "evidence": "commit abc123 https://example.test/proof"})
     assert done.status_code == 200 and done.json()["log_written"] is False
     assert not (agent_folder / DECK_TIER / "work").exists()
-
-
-def test_closing_a_subtask_writes_in_its_task_s_log_only_when_the_task_has_a_folder(deck_env, agent_folder) -> None:
-    task = _task(deck_env, _project(deck_env))
-    subtask = _subtask(deck_env, task)
-    body = {**WRITER, "to": "done", "evidence": "answered"}
-    deck_env.client.post(f"/deck/items/personal/{subtask}/actual", json={**WRITER, "head_pct": 1.0, "children_pct": 1.0, "hours": 1.0})
-    _work(deck_env, task)
-    done = deck_env.client.post(f"/deck/items/personal/{subtask}/state", json=body)
-    assert done.status_code == 200 and done.json()["log_written"] is True
-    assert [entry["what"] for entry in _record(deck_env, task)["work_log"]] == [f"personal#{subtask}: 済: answered"]
 
 
 def test_a_log_that_is_a_link_to_the_outside_is_neither_read_nor_written(deck_env, agent_folder, tmp_path) -> None:

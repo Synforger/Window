@@ -31,23 +31,22 @@ describe('the rows of the help', () => {
     for (const screen of SCREENS) {
       const levels = helpRows(words(en), screen).find((row) => row.id === 'levels')
       expect(levels.tags).toBe(true)
-      expect(levels.body).toContain('theme yellow, milestone pink, project blue, task green, request grey-violet')
+      expect(levels.body).toContain('theme yellow, milestone pink, project blue, task green')
     }
   })
 
-  it('define the six levels (theme, milestone, PJ, task, request, label) in a table of the level, what it is and who closes it, on every screen of Deck, with the request named as a request', () => {
+  it('define the five levels (theme, milestone, PJ, task, label) in a table of the level, what it is and who closes it, on every screen of Deck', () => {
     for (const screen of SCREENS) {
-      for (const [lang, request] of [[ja, '依頼'], [en, 'Request']]) {
+      for (const lang of [ja, en]) {
         const defs = helpRows(words(lang), screen).find((row) => row.id === 'level_defs')
         expect(defs.table.head, `${screen} head`).toHaveLength(3)
-        expect(defs.table.lines, `${screen} lines`).toHaveLength(6)
+        expect(defs.table.lines, `${screen} lines`).toHaveLength(5)
         expect(defs.table.lines.every((line) => line.length === 3)).toBe(true)
-        expect(defs.table.lines[4][0]).toBe(request)
         expect(defs.body).not.toMatch(/サブ|[Ss]ubtask/)
       }
     }
-    expect(helpRows(words(ja), 'table').find((row) => row.id === 'level_defs').table.lines.map((line) => line[0])).toEqual(['テーマ', 'マイルストーン', 'PJ', 'タスク', '依頼', 'ラベル'])
-    expect(helpRows(words(ja), 'table').find((row) => row.id === 'level_defs').table.lines.map((line) => line[2])).toEqual(['操作者 (しまう)', '操作者', '持ち主', '担当', '受けたタブ', '―'])
+    expect(helpRows(words(ja), 'table').find((row) => row.id === 'level_defs').table.lines.map((line) => line[0])).toEqual(['テーマ', 'マイルストーン', 'PJ', 'タスク', 'ラベル'])
+    expect(helpRows(words(ja), 'table').find((row) => row.id === 'level_defs').table.lines.map((line) => line[2])).toEqual(['操作者 (しまう)', '操作者', '持ち主', '担当', '―'])
   })
 
   it('tell the table what its columns, headings, order, done rows and writes are, and the gantt what its bars, red and two kinds of dependence are', () => {

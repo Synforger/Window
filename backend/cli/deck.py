@@ -11,15 +11,19 @@
                                              the open rows in the one order (the provisional ones are left out and counted on the last line, 仮 N 件) / those with a mark of the review / the marks
     tabs deck list [--book a,b] [--assignee me|operator|<tier>] [--level L] [--state open|all|<state>] [--parent N] [--label X]
     tabs deck show|record|totals <id> [--book B]    one row in full / its record / its totals
-    tabs deck add <goal|project|task|subtask> <title> [--parent N] [--book B] [--source <name>:<id>] [--at <time>] [--label <name>[,<name>...]] [--<field> <value>]...
-                                             make a row (or mend the row of an outside list with --source). A `subtask` is a request: a step of a task that
-                                             another tab takes (the word is kept in the command; the screens and the answers say 依頼). A task sits under a
+    tabs deck add <goal|project|task> <title> [--parent N] [--book B] [--source <name>:<id>] [--at <time>] [--label <name>[,<name>...]] [--<field> <value>]...
+                  [--depends N[,N] | --no-depends] [--needed-by N]
+                                             make a row (or mend the row of an outside list with --source). A request is a task assigned to the one who is asked:
+                                             --needed-by <task> puts the new task beside that one (under its parent, with its due day and start unless written here)
+                                             and makes that one depend on it; a task with no parent is given one with --parent. A tab says of every task it makes what
+                                             it needs first: the rows (--depends: what cannot start without their result, and what touches the same files) or that
+                                             there are none (--no-depends); neither is refused `missing_field:depends`. A task sits under a
                                              project, a theme or a milestone (--parent is required: no parent, or a parent that is none of them, is refused with
                                              `missing_field:parent` / `parent_must_be:project_or_goal_or_milestone`; a task with a deliverable goes under a project, a task of upkeep
                                              or operation with no end goes straight under a theme, a task with a day and no deliverable (an application) goes straight under the milestone
                                              that holds the day, and its due day may not be after the milestone's: `task_after_milestone`). A project is made under a theme or a milestone (--parent is required: none is refused
                                              `missing_field:parent`, any other row `parent_must_be:goal_or_milestone`); its later themes and milestones go by `link <id> theme <theme>` /
-                                             `link <id> milestone <milestone>`. A theme and a milestone take their first theme as --parent (none is allowed). A theme is made with an owner (--owner me|operator|<tier>: none is refused `missing_field:owner`; an old theme with none may still be written and moved). A project, task or request
+                                             `link <id> milestone <milestone>`. A theme and a milestone take their first theme as --parent (none is allowed). A theme is made with an owner (--owner me|operator|<tier>: none is refused `missing_field:owner`; an old theme with none may still be written and moved). A project or a task
                                              under a theme holds a due day (--due; only a theme holds none), and under a row that holds a start, a due day or a deadline it holds a start
                                              (--start-planned) and a due day inside the span above it. An
                                              estimate on a row that has rows with estimates under it is their sum, written by itself, and is not set by
@@ -28,7 +32,7 @@
                                              --candidates a,b, --needs-human ... A value `@file` is the file's text.
                                              --overview <text> on a goal (a theme) is its overview (概要: what there is under it and what it was put up to aim at); a theme holds no due
                                              day or deadline to be made
-                                             --request <text|@file> keeps the first words of a request as they were said (written
+                                             --request <text|@file> keeps the first words of what was asked as they were said (written
                                              once, with the row; no later write changes it). A row made (add) with --request (or on the operator's words) is given its origin by
                                              Deck: the link to this conversation and the time. A row made from a meeting or a thread takes --origin <URL>, and so does a row that is
                                              there already (set gives none, even on the operator's words); a project is refused
@@ -36,22 +40,23 @@
                                              A row with a due day says whether it is sure or an estimate (`show`: 期日の種類): a due day written on the operator's words is sure (`--due-follows operator`
                                              is put by Deck), a day fitted to something names it: --due-follows deadline:<row> | event:<id of an event> | after:<row> | operator. A due day with none is an estimate,
                                              drawn dotted or faint on the screens; when what a sure day follows moves, the tier that holds the row is told. `show` also says when the state was last written
-                                             (状態の時刻). A task and a request show the origin, purpose and for-whom of the row above, and write their own only when they differ. A project's
+                                             (状態の時刻). A task shows the origin, purpose and for-whom of the row above, and writes its own only when they differ. A project's
                                              purpose that only says its title, deliverable or done condition again is refused (these refusals are for a tab's writes only: what the operator writes on the screen is not refused) (`purpose_restates:<fields>`), and so is a done
                                              condition that is only a form ("the operator says it is done", "everything below is done": `done_condition_formal`; say what is put where
                                              and who receives it). Rows made before these rules are never refused for them: `mine` lists them under 決まりに合わない行
-                                             What the operator does with their own hands (a request made for them) is made with no --recommendation and no --candidates
-                                             (`operator_request_is_a_do`): `add subtask <title> --parent <task> --assignee operator --done-condition C --due D [--check ...]`.
-                                             It stays on their your turn under "do" until they press "did it", the --check holds, or you close it with `done <id>`
-                                             and the operator's words (--operator-said | --operator-quote), or, when they ran the step in this conversation with `!` after
-                                             the row was made, with `--operator-ran --evidence "<what you checked and saw>"` (Deck reads and keeps only the time of the
-                                             command, never the command or its output); a decision to put to them is `ask`
-    tabs deck set <id> [--book B] --<field> <value>...    change fields
-    ... --check "<kind> <arguments>"          on a request made for the operator (`add subtask --assignee operator`, `set`): how the machine sees it is done, so that
+                                             What the operator does or checks with their own hands is a task assigned to them (--assignee operator, with --due and
+                                             --done-condition and no --recommendation or --candidates: `operator_task_takes_no_question`); it takes no estimate, actual
+                                             or proof. It is on their your turn under "do" once everything it needs is closed, until they press "did it", the --check holds,
+                                             or you close it with `done <id>` and the operator's words (--operator-said | --operator-quote), or, when they ran the step in this
+                                             conversation with `!` after the row was made, with `--operator-ran --evidence "<what you checked and saw>"` (Deck reads and keeps
+                                             only the time of the command, never the command or its output); a decision to put to them is `ask`
+    tabs deck set <id> [--book B] --<field> <value>... [--depends N[,N] | --no-depends]
+                                             change fields; --depends draws the lines to the rows it needs first, --no-depends says there are none
+    ... --check "<kind> <arguments>"          on a task of the operator's (`add task --assignee operator`, `set`): how the machine sees it is done, so that
                                              Deck closes it by itself when it holds and tells you (read, never run as a command; a line that is not one of the kinds is
                                              refused, `invalid_check:<reason>`): `vm_stopped <name or UUID>` (`utmctl status` says stopped), `process_gone <pid file>` (no file, or no
                                              such process), `port_closed <port>` (nothing listens), `branch_gone <repo path> <branch>` (no such branch in the repo's own references, local or origin's trace).
-                                             Put an argument that has a space in quotes. The backend of the machine that holds the book looks every ten minutes. A request that is
+                                             Put an argument that has a space in quotes. The backend of the machine that holds the book looks every ten minutes. One that is
                                              still open the day after its due is asked about once in a message to its maker (`recheck`): close it or move its due
     tabs deck add ... | set <id> --<field> ... | cancel <id> --reason <text>   each with  --proposal <name> --summary <text> --reason <text> --context <text|@file>
                                              put it forward as a proposal for the operator to decide instead of writing it. A bundle that is
@@ -71,24 +76,15 @@
                                              or cancel of a row the operator asked for or made, a goal or a project made, a goal's words, the order of goals); the
                                              other words and cancels it writes and the operator is told: put the first kind forward with `ask`
     tabs deck start <id> [--session S] [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
-                                             take a row up (this conversation is written in the record). A task or request is taken
+                                             take a row up (this conversation is written in the record). A task is taken
                                              up only with its three estimates: written before with `set`, or given here
     tabs deck done <id> --evidence <text|@file> [--actual-head-pct %] [--actual-children-pct %] [--actual-hours H]
-                                             close a task or request (the proof of a task names a place: a URL, a path, the hash of a commit or the number of a pull request,
+                                             close a task (its proof names a place: a URL, a path, the hash of a commit or the number of a pull request,
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when
-                                             they are counted from the cost records of the tab that took the row up; a row (a request: its task) that has a
+                                             they are counted from the cost records of the tab that took the row up; a row that has a
                                              folder gets the entry `済: <the first line of the proof>` in its `log.md`
-    tabs deck submit <id> [--reviewer <tier>|operator] --show "<one sentence and a link>"
-                                             put a task or request out to its reviewer: only the tier that holds it, from `doing`, into `review` (`missing_field:reviewer`
-                                             without one, `reviewer_is_assignee` for the tier itself; `missing_field:review_note` without --show, `review_note_without_link` /
-                                             `review_note_without_sentence` for words that hold no link or nothing but one). --reviewer is also given with `add` and `set`
-                                             (only the operator, the reviewer or the tier that asked for the row takes one off or changes it: `reviewer_locked`)
-    tabs deck pass <id>  /  fix <id> --reason "<one sentence>"    each with  [--operator-said | --operator-quote <text|@file>]
-                                             the reviewer's answer: the row goes back to `doing`; `pass` lets it be done (a row with a reviewer and no pass is not:
-                                             `review_not_passed`; it may be cancelled), `fix` keeps the reason in the record. Only the reviewer's tier and the operator
-                                             (`not_the_reviewer`); a tab writes a pass of the operator's with their words. `start` draws back a row put out (no pass)
     tabs deck wait <id> --next-check D [--waiting-on W] [--wait-condition C] [--depends N[,N]] [--no-row R]
-                                             put a project, task or request to wait: it says on which day it is looked at again (`missing_field:next_check` without it; a question put to the operator
+                                             put a project or a task to wait: it says on which day it is looked at again (`missing_field:next_check` without it; a question put to the operator
                                              with `ask` has its own day). When the day has passed and the row still waits, its holder is told once for that day and `mine` and `review` mark it
                                              (`next_check_passed`); the day is emptied when the row leaves `waiting`. A row that waits made before the rule is listed under 決まりに合わない行
                                              A wait keeps the line to the row it waits on: `--depends` draws it in the same write. It is refused when an open row named by its
@@ -106,7 +102,7 @@
     tabs deck log <id> --what <what happened> [--decided <decision>] [--next <next step>] [--name <short name>]
                                              write one entry of the work done (what happened, what was decided, the next step): always as a line of the row's record, which the sheet shows
                                              as 作業の記録, newest first, whether the row has a folder or not; a row that has a folder (or is given --name, which makes it) also gets it at the end
-                                             of its `log.md`, a request's in its task's, headed with its number. A row with no folder and no --name makes none (no short name is asked of a title)
+                                             of its `log.md`. A row with no folder and no --name makes none (no short name is asked of a title)
     tabs deck ask <title> --under <task id> --due D --since-last S --now N --outcome "<candidate>: <what happens>" (once for each candidate)
                     --recommendation R --conclusion C --candidates a,b [--rewrite] [--box3]
                                              put a decision in front of the operator (it shows on their `your turn`) under the task it is a
@@ -119,10 +115,10 @@
                                              what they would see happen if they chose it) and --recommendation with --conclusion (what you recommend, and why); a missing one
                                              is refused (`missing_field:<name>`). --rewrite writes a question the task asks now again in this form
     tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <text|@file>] [--operator-does <title> --due D --done-condition C [--check "<kind> ..."]]
-                                             write the answer the operator gave you in this conversation; the task goes back to work (a request
-                                             made for the operator in the old form of a question is closed). With --operator-does the same write also makes, under the
-                                             task, the do the operator said they will do later (a request assigned to the operator with no recommendation, you as its counterpart);
-                                             it needs --due and --done-condition, and the task is not left waiting for it. A question that only a human answers (--box3) takes it only with
+                                             write the answer the operator gave you in this conversation; the task goes back to work. With
+                                             --operator-does the same write also makes, beside the task and related to it, the do the operator said they will do
+                                             later (a task assigned to the operator, you as its counterpart); it needs --due and --done-condition, and the task does not
+                                             wait for it (draw `link <task> depends <do>` when it must). A question that only a human answers (--box3) takes it only with
                                              --operator-quote <the words they answered with>: Deck finds them in the record of the conversation
                                              (you cannot make them up) and keeps them with the row as the proof. Use it when the operator
                                              decided something other than the recommendation
@@ -139,17 +135,18 @@
                                              needs_approval:back_to_provisional). A tab that carries the operator's words puts back the rows of any tier
                                              whose book it reads, each into the bundle of the tier that holds it (same name and texts); a done or cancelled row and a standing row refuse the
                                              whole call, naming every row and code. A row that is provisional already and a question put by `ask` (it stays on the operator's turn
-                                             with its due day) are left as they are and told; a request assigned to the operator goes back
+                                             with its due day) are left as they are and told; a task of the operator's goes back
     tabs deck actual <id> [--head-pct %] [--children-pct %] [--hours H]
     tabs deck link <id> depends|related|duplicate <other id> | --external <book>   /   unlink <line id>
-                                             a dependency joins rows of the same level only (a task or a request to a task or a request, a project to a project: `depends_same_level` otherwise);
+                                             a dependency joins rows of the same level only (a task to a task, a project to a project: `depends_same_level` otherwise; a task that
+                                             waits for a project depends on the last task in it);
                                              a row that waits on a project waits until it is done, as it does for a task
     tabs deck link <project id|milestone id> milestone <milestone id>
                                              tie a project to a milestone it works toward, or a milestone to the milestone above it (to any number of them; the lower day may not be
                                              after the upper day: `milestone_after_upper`, and no loop: `milestone_cycle`). Only the operator closes a milestone (`operator_only:milestone`): when
                                              every project tied to it and every task directly under it is done or cancelled, Deck asks the operator whether to close it. A task is never tied by a line (`milestone_line_project_or_milestone_to_milestone`): its one parent is the milestone
     tabs deck link <theme id|project id|milestone id> theme <theme id>
-                                             sit the row under one more theme (its first theme is its --parent). A task and a request take no such line (`theme_link_not_for_task`);
+                                             sit the row under one more theme (its first theme is its --parent). A task takes no such line (`theme_link_not_for_task`);
                                              a theme never ends up under itself (`theme_cycle`). A theme has no state: only the operator's screen moves it (`operator_only:goal`)
     tabs deck milestone add <title> --due D --done-condition C [--owner <tier>] [--proposal <name> --summary S --reason R --context C | --operator-said]
                                              make a milestone: a day by which something is to be done, on an axis of its own (held by no goal). When several projects work toward
@@ -194,8 +191,7 @@ JSON_SWITCH = "--json"
 WROTE = {"add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
          "todo": "未着手にしました", "someday": "いつかにしました", "cancel": "取りやめにしました", "withdraw": "提案を取り下げました", "provisional": "仮へ戻しました", "decide": "提案を決めました", "answer": deck_text.ANSWER_VERB,
          "ask": "操作者に訊きました", "actual": "実績を書きました", "label": "ラベルを付けました", "work": "置き場を用意しました", "log": "経緯に 1 件足しました", "unlabel": "ラベルを外しました",
-         "link": "線を引きました", "unlink": "線を切りました", "reorder": "並べ替えました", "calendar": "予定を足しました",
-         "submit": "レビューに出しました", "pass": "通しました", "fix": "直してで返しました"}
+         "link": "線を引きました", "unlink": "線を切りました", "reorder": "並べ替えました", "calendar": "予定を足しました"}
 READERS: dict[str, Callable[[dict[str, Any]], str]] = {
     "books": deck_text.books_text,
     "mine": lambda body: deck_text.waiting_rows_text(body, "担当の行はありません"),
@@ -206,7 +202,7 @@ READERS: dict[str, Callable[[dict[str, Any]], str]] = {
     "record": deck_text.record_text, "totals": deck_text.totals_text, "outlook": deck_text.outlook_text,
     "calendar": deck_text.calendar_text, "labels": deck_labels.labels_text,
 }
-USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|submit|pass|fix|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|provisional> ... (使い方の全部: backend/cli/deck.py)"
+USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|provisional> ... (使い方の全部: backend/cli/deck.py)"
 
 #: The backend's call: (path, form, method, timeout, body) → (HTTP status, JSON body); status 0 when nothing answered
 Call = Callable[..., tuple[int, object]]

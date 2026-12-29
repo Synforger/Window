@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { buildTable } from '../../../../src/features/deck/table/tableRows.js'
 import { parseTierId } from '../../../../src/features/deck/tierId.js'
 import { TIER_DECK, row as itemRow } from '../sampleBoard.js'
-import { BETA, DECK_TABLE, ENRICH, KINDS_BOOK, KINDS_ITEMS, LONELY, PLATFORM, RELEASE, TODAY, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
+import { BETA, DECK_TABLE, ENRICH, KINDS_BOOK, KINDS_ITEMS, LONELY, PLAIN, PLATFORM, RELEASE, TODAY, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
 
-const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false, showRequests: true }
+const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false }
 const BY_NAME = [{ column: 'name', direction: 'asc' }]
 const build = (extra = {}) => buildTable({ books: [KINDS_BOOK], rootId: null, rowKind: 'task', groups: [], sort: BY_NAME, columns: null, scope: null, flags: FLAGS, labelSplit: true, today: TODAY, ...extra })
 
@@ -12,17 +12,17 @@ const build = (extra = {}) => buildTable({ books: [KINDS_BOOK], rootId: null, ro
 function outline(nodes, depth = 0) {
   return nodes.flatMap((node) => {
     const pad = '  '.repeat(depth)
-    if (node.type === 'line') return [`${pad}${node.row.item.title}${node.places > 1 ? ` [${node.places}]` : ''}`, ...node.requests.map((request) => `${pad}  - ${request.item.title}`)]
+    if (node.type === 'line') return [`${pad}${node.row.item.title}${node.places > 1 ? ` [${node.places}]` : ''}`]
     const word = node.value?.title ?? node.value ?? 'none'
     return [`${pad}# ${word} (${node.count})`, ...outline(node.nodes, depth + 1)]
   })
 }
 
 describe('the rows a table lists', () => {
-  it('are the tasks of a book at first, the done ones left out, and the requests stand under their task', () => {
+  it('are the tasks of a book at first, the done ones left out', () => {
     const table = build()
     expect(table.rowKind).toBe('task')
-    expect(outline(table.nodes)).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table', '  - Write the migration'])
+    expect(outline(table.nodes)).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
     expect(table.count).toBe(4)
     expect(table.hiddenCount).toEqual({ done: 1, cancelled: 0 })
   })
@@ -34,7 +34,7 @@ describe('the rows a table lists', () => {
   })
 
   it('are the rows under the row a page stands in, whatever their kind of parent', () => {
-    expect(outline(build({ rootId: UPKEEP }).nodes)).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table', '  - Write the migration'])
+    expect(outline(build({ rootId: UPKEEP }).nodes)).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
     expect(outline(build({ rootId: ENRICH, rowKind: 'project' }).nodes)).toEqual(['Client app', 'Deck table'])
     expect(outline(build({ rootId: RELEASE, rowKind: 'project' }).nodes)).toEqual(['Deck table'])
     expect(outline(build({ rootId: LONELY }).nodes)).toEqual([])
@@ -42,6 +42,28 @@ describe('the rows a table lists', () => {
 
   it('show the done rows when the face says so, and count what it leaves out', () => {
     expect(outline(build({ flags: { ...FLAGS, closedMode: 'flow' } }).nodes)).toContain('Sign the app')
+  })
+})
+
+describe('the order of dependencies in a table', () => {
+  const sort = [{ column: 'depends', direction: 'asc' }]
+  // the plain task has no day: it waits for the table, the table for the doors
+  const links = [{ kind: 'depends', item_id: WRITE_TABLE, other_id: PLAIN }]
+  const books = [{ ...KINDS_BOOK, links }]
+
+  it('puts a row under what it waits for, the others by their due day', () => {
+    expect(outline(build({ books, sort }).nodes)).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
+  })
+
+  it('does not count what stands under another heading', () => {
+    // under the headings of the holders the table and the plain task stand apart, so the table takes its place by its own day
+    const rows = outline(build({ books, sort, groups: ['assignee'] }).nodes).filter((line) => !line.startsWith('#'))
+    expect(rows).toEqual(['  Doors for the presets', '  Write the table', '  Keep the servers', '  Plain task'])
+  })
+
+  it('reads the lines of each book for its own rows: a row of the same number in another book is not tied', () => {
+    const other = { name: 'company', items: [itemRow(PLAIN, 'task', null, 1, 'Other plain', { book: 'company', due: '2026-12-01' })], links: [] }
+    expect(outline(build({ books: [...books, other], sort }).nodes)).toEqual(['Other plain', 'Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
   })
 })
 
@@ -79,9 +101,9 @@ describe('each row', () => {
     expect(only('milestone', BETA).progress).toMatchObject({ done: 0, total: 1 })
   })
 
-  it('has the progress Deck derived for a PJ and the count of its requests for a task', () => {
+  it('has the progress Deck derived for a PJ and none for a task', () => {
     expect(only('project', DECK_TABLE).progress.total).toBe(3)
-    expect(only('task', WRITE_TABLE).progress).toMatchObject({ done: 0, total: 1, doing: 1 })
+    expect(only('task', WRITE_TABLE).progress).toBeNull()
   })
 })
 
@@ -106,7 +128,7 @@ describe('the headings of a table', () => {
   it('stack: the second kind of heading goes inside each heading of the first', () => {
     const lines = outline(build({ groups: ['milestone', 'state'] }).nodes)
     expect(lines).toEqual([
-      '# Release 1.0 (3)', '  # Beta (3)', '    # doing (1)', '      Doors for the presets', '    # todo (2)', '      Plain task', '      Write the table', '        - Write the migration',
+      '# Release 1.0 (3)', '  # Beta (3)', '    # doing (1)', '      Doors for the presets', '    # todo (2)', '      Plain task', '      Write the table',
       '# todo (1)', '  Keep the servers',
     ])
   })
@@ -114,7 +136,7 @@ describe('the headings of a table', () => {
   it('head by the holder, the tiers first and the operator after them, and by the band of the due day', () => {
     const byHolder = build({ groups: ['assignee'] }).nodes
     expect(byHolder.map((node) => node.sample.holder)).toEqual(['agent_a:tiers/AP/tiers/Deck', ' operator'])
-    expect(outline(build({ groups: ['due'] }).nodes)).toEqual(['# late (1)', '  Doors for the presets', '# week (1)', '  Write the table', '    - Write the migration', '# later (1)', '  Keep the servers', '# none (1)', '  Plain task'])
+    expect(outline(build({ groups: ['due'] }).nodes)).toEqual(['# late (1)', '  Doors for the presets', '# week (1)', '  Write the table', '# later (1)', '  Keep the servers', '# none (1)', '  Plain task'])
   })
 
   it('cut the tasks of a PJ by label, the ones with none last, and put the task with two labels whole under both, the PJ counting it once', () => {
@@ -125,7 +147,6 @@ describe('the headings of a table', () => {
       '  # frontend (2)',
       '    Doors for the presets [2]',
       '    Write the table',
-      '      - Write the migration',
       '  # none (1)',
       '    Plain task',
       'Keep the servers',
@@ -133,7 +154,7 @@ describe('the headings of a table', () => {
   })
 
   it('do not cut by label when the face takes the cut off, and cut once when a label heading is already asked for', () => {
-    expect(outline(build({ groups: ['project'], labelSplit: false }).nodes)).toEqual(['# Deck table (3)', '  Doors for the presets', '  Plain task', '  Write the table', '    - Write the migration', 'Keep the servers'])
+    expect(outline(build({ groups: ['project'], labelSplit: false }).nodes)).toEqual(['# Deck table (3)', '  Doors for the presets', '  Plain task', '  Write the table', 'Keep the servers'])
     expect(outline(build({ groups: ['project', 'label'] }).nodes).filter((line) => line.includes('# backend'))).toHaveLength(1)
     expect(outline(build({ groups: ['label', 'project'] }).nodes).filter((line) => line.includes('# backend'))).toHaveLength(1)
     expect(outline(build({ groups: ['project', 'state', 'label'] }).nodes).filter((line) => line.includes('# backend'))).toHaveLength(1)

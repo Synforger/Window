@@ -27,7 +27,7 @@ import { resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetFolds } from '../../../src/features/deck/foldState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
 import { chooseSplit } from '../../../src/features/deck/splitState.js'
-import { CALENDAR_RESPONSE, ITEMS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT, TIER_DECK } from './sampleBoard.js'
+import { CALENDAR_RESPONSE, DAYS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT, TIER_DECK } from './sampleBoard.js'
 
 const widthOfTheView = (px) => vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(px)
 const EVENTS = 'Review / (no title)'
@@ -36,7 +36,7 @@ const BOTH = `${EVENTS} / ${TASK_DAYS}`
 const titles = () => screen.queryAllByTestId('deck-cal-title').map((node) => node.textContent)
 
 beforeEach(() => {
-  api.fetchItems.mockResolvedValue(ITEMS_RESPONSE)
+  api.fetchItems.mockResolvedValue(DAYS_RESPONSE)
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
   api.fetchCalendar.mockResolvedValue(CALENDAR_RESPONSE)
 })
@@ -91,22 +91,21 @@ describe('the tasks of the week', () => {
     render(<WeekView />)
     await gridText(BOTH)
     expect(titles()).toEqual(['Tables and rules', 'Write the migration'])
-    expect(screen.getAllByTestId('deck-cal-row').map((node) => node.getAttribute('data-level'))).toEqual(['task', 'subtask'])
+    expect(screen.getAllByTestId('deck-cal-row').map((node) => node.getAttribute('data-level'))).toEqual(['task', 'task'])
     expect(screen.getByTestId('deck-cal-tasks-title').textContent).toBe('Tasks (2)')
     expect(screen.getByTestId('deck-cal-tasks-note').textContent).toBe('Rows due or with a deadline this week, and rows being done')
   })
 
-  it('leave out the questions to the operator, draw no fold, and name the rows above a row under its title', async () => {
+  it('draw no fold, and name the rows above a row under its title', async () => {
     widthOfTheView(1280)
     render(<WeekView />)
     await gridText(BOTH)
     expect(screen.queryByTestId('deck-list-your-turn')).toBeNull()
-    expect(screen.queryByText('Where do the books live?')).toBeNull()
     expect(screen.queryAllByTestId('deck-list-fold')).toHaveLength(0)
     expect(screen.queryAllByTestId('deck-list-count')).toHaveLength(0)
     const rowOf = (title) => screen.getAllByTestId('deck-cal-title').find((node) => node.textContent === title).closest('[data-testid="deck-cal-row"]')
     expect(within(rowOf('Tables and rules')).getByTestId('deck-cal-path').textContent).toBe('Ship Deck › Deck core')
-    expect(within(rowOf('Write the migration')).getByTestId('deck-cal-path').textContent).toBe('Ship Deck › Deck core › Tables and rules')
+    expect(within(rowOf('Write the migration')).getByTestId('deck-cal-path').textContent).toBe('Ship Deck › Deck core')
     expect(rowOf('Write the migration').parentElement.className).toBe('deck-cal-book')
   })
 
@@ -122,7 +121,7 @@ describe('the tasks of the week', () => {
 
   it('say that nothing is due when nothing is, and a book with no row shows no section', async () => {
     widthOfTheView(1280)
-    api.fetchItems.mockResolvedValue({ ...ITEMS_RESPONSE, books: [{ ...ITEMS_RESPONSE.books[0], items: [] }] })
+    api.fetchItems.mockResolvedValue({ ...DAYS_RESPONSE, books: [{ ...DAYS_RESPONSE.books[0], items: [] }] })
     render(<WeekView />)
     expect((await screen.findByTestId('deck-cal-tasks-empty')).textContent).toBe('No tasks in this range')
     expect(screen.getByTestId('deck-cal-tasks-title').textContent).toBe('Tasks (0)')

@@ -57,7 +57,7 @@ def test_a_row_made_without_a_request_cannot_be_given_one_later(database: DeckDa
 
 def test_a_row_of_an_outside_list_is_mended_with_the_same_request_and_refused_with_another(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = dict(level="task", parent_id=ids["project"], title="from outside", assignee="alpha", done_condition="x", request_text=SAID)
+    fields = dict(level="task", no_depends=True, parent_id=ids["project"], title="from outside", assignee="alpha", done_condition="x", request_text=SAID)
     first = item_service.upsert_by_source(database, ALPHA, "list", "1", fields)
     assert first.created and first.item.request_text == SAID
     again = item_service.upsert_by_source(database, ALPHA, "list", "1", {**fields, "title": "renamed"})

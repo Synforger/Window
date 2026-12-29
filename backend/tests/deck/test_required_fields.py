@@ -4,17 +4,17 @@ from __future__ import annotations
 import pytest
 
 from backend.deck.rules.confirm_rules import confirm_problems
-from backend.deck.rules.required_fields import entry_value_problems, given_owner_problems, given_parent_problems, item_problems, with_operator_owner
+from backend.deck.rules.required_fields import (entry_value_problems, given_owner_problems, given_parent_problems, item_problems, operator_due_problems,
+                                                with_operator_owner)
 from backend.deck.vocabulary import Level, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, goal, milestone, operator_subtask, project, subtask, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, goal, milestone, operator_task, project, task
 
 
 def test_a_complete_row_of_each_level_passes() -> None:
     assert item_problems(goal(), None) == []
     assert item_problems(project(), goal(id=1)) == []
     assert item_problems(task(), project(id=2)) == []
-    assert item_problems(subtask(), task(id=3)) == []
-    assert item_problems(operator_subtask(), task(id=3)) == []
+    assert item_problems(operator_task(), project(id=2)) == []
 
 
 def test_a_goal_without_its_achieved_state_is_refused() -> None:
@@ -50,15 +50,14 @@ def test_a_task_without_a_required_field_is_refused(name: str) -> None:
     assert f"missing_field:{name}" in item_problems(task(**{name: None}), project(id=2))
 
 
-@pytest.mark.parametrize("name", ["assignee", "done_condition"])
-def test_a_subtask_without_a_required_field_is_refused(name: str) -> None:
-    assert f"missing_field:{name}" in item_problems(subtask(**{name: None}), task(id=3))
-
-
-def test_a_subtask_of_the_operator_needs_a_due_and_a_done_condition_and_no_recommendation_or_candidates() -> None:
-    assert "missing_field:due" in item_problems(operator_subtask(due=None), task(id=3))
-    assert "missing_field:done_condition" in item_problems(operator_subtask(done_condition=None), task(id=3))
-    assert item_problems(operator_subtask(recommendation=None, candidates=()), task(id=3)) == []
+def test_a_task_of_the_operator_needs_a_done_condition_and_a_tab_that_makes_it_gives_it_a_due() -> None:
+    assert "missing_field:done_condition" in item_problems(operator_task(done_condition=None), project(id=2))
+    assert operator_due_problems(None, operator_task(due=None)) == ["missing_field:due"]
+    assert operator_due_problems(None, operator_task()) == []
+    assert operator_due_problems(operator_task(due=None), operator_task(due=None)) == [], "one that had none is not stopped"
+    assert operator_due_problems(operator_task(), operator_task(due=None)) == ["missing_field:due"]
+    assert operator_due_problems(None, operator_task(state=State.SOMEDAY, due=None)) == []
+    assert item_problems(operator_task(due=None), project(id=2)) == [], "a row of the old form or of the operator's screen may hold none"
 
 
 def test_levels_must_sit_under_their_own_parent_level() -> None:
@@ -67,8 +66,6 @@ def test_levels_must_sit_under_their_own_parent_level() -> None:
     assert item_problems(milestone(parent_id=9), goal(id=9)) == []
     assert "parent_must_be:goal" in item_problems(milestone(parent_id=9), project(id=9))
     assert "parent_must_be:project_or_goal_or_milestone" in item_problems(task(), task(id=3))
-    assert "parent_must_be:task" in item_problems(subtask(), project(id=2))
-    assert "parent_must_be:task" in item_problems(subtask(parent_id=None), None)
 
 
 def test_a_task_is_given_a_project_or_a_theme_as_its_parent() -> None:
@@ -85,7 +82,6 @@ def test_the_other_levels_are_given_their_parent_as_item_problems_says() -> None
     assert given_parent_problems(project(parent_id=None), None) == ["missing_field:parent"]
     assert given_parent_problems(project(), task(id=3)) == ["parent_must_be:goal_or_milestone"]
     assert item_problems(project(parent_id=None), None) == []
-    assert given_parent_problems(subtask(), task(id=3)) == []
 
 
 def test_a_task_made_before_the_parent_was_required_stays_sound_under_a_goal_or_under_nothing() -> None:
@@ -104,13 +100,13 @@ def test_a_provisional_row_may_leave_the_required_fields_empty() -> None:
 def test_a_provisional_row_is_still_kept_to_its_place_and_dates() -> None:
     bare = task(state=State.PROVISIONAL, due="12/13")
     assert item_problems(bare, project(id=2)) == ["invalid_date:due"]
-    assert "parent_must_be:task" in item_problems(subtask(state=State.PROVISIONAL, parent_id=None), None)
+    assert "parent_must_be:project_or_goal_or_milestone" in item_problems(task(state=State.PROVISIONAL), task(id=3))
 
 
-def test_a_done_task_needs_its_proof_and_a_done_subtask_does_not() -> None:
+def test_a_done_task_needs_its_proof_and_a_done_task_of_the_operator_does_not() -> None:
     assert "evidence_required" in item_problems(task(state=State.DONE, **ACTUALS), project(id=2))
     assert item_problems(task(state=State.DONE, done_evidence="commit 1", **ACTUALS), project(id=2)) == []
-    assert item_problems(subtask(state=State.DONE, **ACTUALS), task(id=3)) == []
+    assert item_problems(operator_task(state=State.DONE), project(id=2)) == []
 
 
 def test_a_cancelled_row_needs_its_reason() -> None:
@@ -123,8 +119,8 @@ def test_a_row_put_away_for_someday_holds_no_date() -> None:
     assert item_problems(task(state=State.SOMEDAY, due=None), project(id=2)) == []
 
 
-def test_a_subtask_of_the_operator_put_away_for_someday_needs_no_due() -> None:
-    assert item_problems(operator_subtask(state=State.SOMEDAY, due=None), task(id=3)) == []
+def test_a_task_of_the_operator_put_away_for_someday_needs_no_due() -> None:
+    assert item_problems(operator_task(state=State.SOMEDAY, due=None), project(id=2)) == []
 
 
 def test_a_malformed_date_is_refused_and_a_real_one_passes() -> None:
@@ -136,9 +132,10 @@ def test_a_malformed_date_is_refused_and_a_real_one_passes() -> None:
 def test_fields_that_belong_to_other_levels_are_refused() -> None:
     assert "health_only_goal_or_project" in item_problems(task(health="late"), project(id=2))
     assert "goal_has_no_estimate" in item_problems(goal(estimate_hours=3.0), None)
-    assert "counterpart_only_operator_subtask_or_task" in item_problems(subtask(counterpart_tab="tab-x"), task(id=3))
-    assert "counterpart_only_operator_subtask_or_task" in item_problems(project(counterpart_tab="tab-x"), goal(id=1))
-    assert "counterpart_only_operator_subtask_or_task" not in item_problems(task(counterpart_tab="tab-x"), project(id=2))
+    assert "counterpart_only_task" in item_problems(project(counterpart_tab="tab-x"), goal(id=1))
+    assert "counterpart_only_task" not in item_problems(task(counterpart_tab="tab-x"), project(id=2))
+    assert "no_depends_only_task_or_project" in item_problems(goal(no_depends=True), None)
+    assert item_problems(project(no_depends=True), goal(id=1)) == []
 
 
 def test_a_negative_amount_is_refused() -> None:
@@ -157,16 +154,14 @@ def test_the_standing_goal_needs_no_date() -> None:
 
 
 @pytest.mark.parametrize("name", ESTIMATES)
-def test_a_task_or_subtask_entering_doing_is_asked_for_its_estimates(name: str) -> None:
+def test_a_task_entering_doing_is_asked_for_its_estimates(name: str) -> None:
     left = {**ESTIMATES, name: None}
     assert entry_value_problems(task(state=State.DOING, **left)) == [f"missing_field:{name}"]
-    assert entry_value_problems(subtask(state=State.DOING, **left)) == [f"missing_field:{name}"]
 
 
 @pytest.mark.parametrize("name", ACTUALS)
-def test_a_task_or_subtask_entering_done_is_asked_for_its_actuals(name: str) -> None:
+def test_a_task_entering_done_is_asked_for_its_actuals(name: str) -> None:
     left = {**ACTUALS, name: None}
-    assert entry_value_problems(subtask(state=State.DONE, **left)) == [f"missing_field:{name}"]
     assert entry_value_problems(task(state=State.DONE, done_evidence="x", **left)) == [f"missing_field:{name}"]
 
 
@@ -177,14 +172,13 @@ def test_the_values_are_asked_for_only_on_entering_doing_or_done(state: State) -
 
 def test_a_row_that_stays_in_doing_or_done_is_not_asked_again_for_the_values_so_its_other_fields_may_be_mended() -> None:
     assert item_problems(task(state=State.DOING), project(id=2)) == []
-    assert item_problems(subtask(state=State.DOING), task(id=3)) == []
     assert item_problems(task(state=State.DONE, done_evidence="x"), project(id=2)) == []
 
 
 def test_a_standing_row_a_question_of_the_operator_a_project_and_a_goal_are_asked_for_no_values() -> None:
     assert entry_value_problems(task(state=State.DOING, permanent_key="task:waiting:alpha")) == []
-    assert entry_value_problems(operator_subtask(state=State.DOING)) == []
-    assert entry_value_problems(operator_subtask(state=State.DONE)) == []
+    assert entry_value_problems(operator_task(state=State.DOING)) == []
+    assert entry_value_problems(operator_task(state=State.DONE)) == []
     assert entry_value_problems(project(state=State.DOING)) == []
     assert entry_value_problems(goal(state=State.DOING)) == []
 

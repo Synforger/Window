@@ -9,7 +9,7 @@ from typing import Any, Mapping
 from backend._common.tab_id import TAB_ID
 
 SEPARATOR = ":"
-#: The words of a record line that hold a tier id: the tier that wrote, and the two sides of a change of the owner, the assignee or the reviewer (`store/event_log.py` turns the same).
+#: The words of a record line that hold a tier id: the tier that wrote, and the two sides of a change of the owner, the assignee or (in an older record) the reviewer (`store/event_log.py` turns the same).
 TIER_WORD = "by_tier"
 TIER_CHANGES = ("owner", "assignee", "reviewer")
 #: What stands before the name of a standing row's tab in its key, and between the agent's id and the folder names in that name

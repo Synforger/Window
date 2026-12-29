@@ -29,7 +29,7 @@ const ROWS = [
   row(1, 'goal', null, 1, 'Ship Deck'),
   row(2, 'project', 1, 1, 'Deck core', { owner: TIER_DECK }),
   row(3, 'task', 2, 1, 'Doors for the tabs', { state: 'doing', assignee: TIER_DECK }),
-  row(4, 'subtask', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13' }),
+  row(4, 'task', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13' }),
 ]
 const line = (id, extra = {}) => ({
   id, words: `question ${id}`, sent_at: '2026-12-29T05:36:00+09:00', via: 'sheet', tab: 'tab-deck', tab_name: 'Deck tab', state: 'answered', reply: `answer ${id}`, replied_at: '2026-12-29T05:40:00+09:00', ...extra,
@@ -104,7 +104,7 @@ describe('the talk of an open sheet', () => {
     expect(within(third).getByTestId('deck-talk-answer').textContent).toContain('Tab')
   })
 
-  it('has only the field for a row with no talk, and reads none for a row that is not a task or a request', async () => {
+  it('has only the field for a row with no talk, and reads none for a row that is not a task', async () => {
     await open(4)
     expect(api.fetchRowTalks).toHaveBeenCalledWith({ book: 'personal', id: 4 }, expect.anything())
     expect(screen.queryByTestId('deck-talk-list')).toBeNull()

@@ -1,6 +1,5 @@
 """Where a row keeps its writing: the short name of its folder, the path of the folder (under the project's folder when the project has
-one, else in the `work/` of the tier that holds the row), and which rows may have one (a project and a task; a subtask writes in its
-task's, a goal in none), and the path a folder has after its short name is changed. Pure. Used by `doors/work_door.py`.
+one, else in the `work/` of the tier that holds the row), and which rows may have one (a project and a task; a goal in none), and the path a folder has after its short name is changed. Pure. Used by `doors/work_door.py`.
 """
 from __future__ import annotations
 
@@ -19,13 +18,10 @@ _NOT_NAME = re.compile(r"[^a-z0-9]+")
 WORK_LEVELS = (Level.PROJECT, Level.TASK)
 
 
-def row_with_folder(item: Item, parent: Item | None) -> Item:
-    """The row whose folder `item` writes in: itself for a project and a task, its task for a subtask (`parent`). Raises `Refused`
-    (`work_not_for_level`) for a goal, and for a subtask whose parent is not a task."""
+def row_with_folder(item: Item) -> Item:
+    """`item` when it may have a folder. Raises `Refused` (`work_not_for_level`) for a goal and a milestone."""
     if item.level in WORK_LEVELS:
         return item
-    if item.level is Level.SUBTASK and parent is not None and parent.level is Level.TASK:
-        return parent
     raise Refused(["work_not_for_level"])
 
 

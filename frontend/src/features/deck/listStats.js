@@ -1,12 +1,10 @@
 // What a goal, a project, a task shows besides its own fields, worked out from every row of the book: how many of the rows below it
-// are done, the estimate and the actual added up from the leaves, what holds a task back, and what a task's subtasks ask of the
-// operator. The sums are the ones of `backend/deck/rules/totals.py`, so the screen and `tabs deck totals` say the same. No screen, no request.
+// are done, the estimate and the actual added up from the leaves, and what holds a task back. The sums are the ones of `backend/deck/rules/totals.py`, so the screen and `tabs deck totals` say the same. No screen, no request.
 
 import { childrenByParent, isClosed } from './boardData.js'
 import { holderOf } from './holderLabel.js'
 import { tierResolver } from './tierId.js'
 
-const OPERATOR = 'operator'
 const ESTIMATE_FIELDS = ['estimate_head_pct', 'estimate_children_pct', 'estimate_hours']
 const ACTUAL_FIELDS = ['actual_head_pct', 'actual_children_pct', 'actual_hours']
 
@@ -17,7 +15,7 @@ export function bookFacts(book) {
   return { groups: childrenByParent(book.items), byId: new Map(book.items.map((item) => [item.id, item])), links: book.links || [], tierOf: tierResolver(book.items) }
 }
 
-/** The numbers under `item` that `names` hold, from the lowest rows that hold a value (a row with estimated subtasks counts as them, not twice); null when none is held. */
+/** The numbers under `item` that `names` hold, from the lowest rows that hold a value (a row with estimated rows below counts as them, not twice); null when none is held. */
 function leafSum(item, groups, names) {
   const below = (groups.get(item.id) || []).map((child) => leafSum(child, groups, names)).filter(Boolean)
   if (below.length > 0) return below.reduce((sum, part) => sum.map((value, at) => value + part[at]))
@@ -64,10 +62,4 @@ export function blockersOf(item, { byId, links, tierOf }) {
   }
   const waiting = item.state === 'waiting' ? [item.wait_condition, item.waiting_on].filter(Boolean).join(' / ') : ''
   return waiting ? [...held, { kind: 'wait', text: waiting }] : held
-}
-
-/** The subtasks the operator has to answer among `children` (nodes of the list): how many, and the title of the first. */
-export function questionsOf(children) {
-  const asked = children.filter(({ item }) => item.assignee === OPERATOR && !isClosed(item) && item.state !== 'provisional')
-  return { count: asked.length, first: asked[0]?.item.title ?? null }
 }

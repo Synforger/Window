@@ -68,7 +68,7 @@ export function saveCurrentAs(screen, name) {
 }
 
 /** The first form of the seat: the table of tasks, no filter, the choices the face starts from. */
-const SEAT_FIRST_FORM = Object.freeze({ kind: TABLE, split: NO_SPLIT, display: Object.freeze({ ...DEFAULT_TABLE_VIEW, showSubtasks: false, openLevels: DEFAULT_OPEN_LEVELS }) })
+const SEAT_FIRST_FORM = Object.freeze({ kind: TABLE, split: NO_SPLIT, display: Object.freeze({ ...DEFAULT_TABLE_VIEW, openLevels: DEFAULT_OPEN_LEVELS }) })
 
 /** What gives the first form while a page of a row stands open (null: the seat's own). */
 let firstFormOfPage = null

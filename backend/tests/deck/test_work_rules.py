@@ -41,13 +41,11 @@ def test_a_folder_is_under_the_project_s_or_in_the_work_of_the_tier() -> None:
     assert work_path_of(tier_folder="tiers/AP", parent_path="tiers/AP/work/12-p/", item_id=13, name="t") == "tiers/AP/work/12-p/13-t/"
 
 
-def test_only_a_project_a_task_and_the_subtask_of_a_task_have_a_folder() -> None:
+def test_only_a_project_and_a_task_have_a_folder() -> None:
     goal, project, task = Item(id=1, level=Level.GOAL), Item(id=2, level=Level.PROJECT), Item(id=3, level=Level.TASK)
-    subtask = Item(id=4, level=Level.SUBTASK, parent_id=3)
-    assert row_with_folder(project, None) is project and row_with_folder(task, project) is task
-    assert row_with_folder(subtask, task) is task
-    assert codes(lambda: row_with_folder(goal, None)) == ["work_not_for_level"]
-    assert codes(lambda: row_with_folder(subtask, project)) == ["work_not_for_level"]
+    assert row_with_folder(project) is project and row_with_folder(task) is task
+    assert codes(lambda: row_with_folder(goal)) == ["work_not_for_level"]
+    assert codes(lambda: row_with_folder(Item(id=4, level=Level.MILESTONE))) == ["work_not_for_level"]
 
 
 def test_an_entry_is_a_heading_in_japan_time_and_a_line_for_each_thing_said() -> None:

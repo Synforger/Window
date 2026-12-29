@@ -62,8 +62,8 @@ describe('the column of a task', () => {
 describe('the board of the sample', () => {
   const board = boardOf(PERSONAL_ITEMS)
 
-  it('has the five columns in the order not started, in progress, waiting, in review, done, with how many cards each holds', () => {
-    expect(board.columns).toEqual([{ state: 'todo', count: 6 }, { state: 'doing', count: 0 }, { state: 'waiting', count: 1 }, { state: 'review', count: 0 }, { state: 'done', count: 1 }])
+  it('has the four columns in the order not started, in progress, waiting, done, with how many cards each holds', () => {
+    expect(board.columns).toEqual([{ state: 'todo', count: 6 }, { state: 'doing', count: 0 }, { state: 'waiting', count: 1 }, { state: 'done', count: 1 }])
   })
 
   it('has a band for each goal that holds a card, with a lane for each of its projects in the hand\'s order', () => {
@@ -71,9 +71,9 @@ describe('the board of the sample', () => {
     expect(board.bands[0].lanes.map((lane) => [lane.project.title, lane.count])).toEqual([['Deck core', 5], ['Deploy', 3]])
   })
 
-  it('has five cells in each lane, the cards in the order the list draws them and the provisional one among the not started', () => {
+  it('has one cell for each column in each lane, the cards in the order the list draws them and the provisional one among the not started', () => {
     const core = laneNamed(board, 'Deck core')
-    expect(core.cells.map((cell) => cell.state)).toEqual(['todo', 'doing', 'waiting', 'review', 'done'])
+    expect(core.cells.map((cell) => cell.state)).toEqual(['todo', 'doing', 'waiting', 'done'])
     expect(titlesIn(core, 'todo')).toEqual(['Tables and rules', 'Doors for the tabs', 'Maybe a map screen', 'Check the sample'])
     expect(titlesIn(core, 'done')).toEqual(['Write the plan'])
     expect(titlesIn(laneNamed(board, 'Deploy'), 'waiting')).toEqual(['Phone signing'])
@@ -85,11 +85,10 @@ describe('the board of the sample', () => {
     expect(board.bands.map((band) => band.goal.title)).not.toContain('Standing: deck tab')
   })
 
-  it('gives each card the band it stands in, its column, the project it stands in, its subtasks put together and the operator\'s questions among them', () => {
+  it('gives each card the band it stands in, its column and the project it stands in', () => {
     const [card] = laneNamed(board, 'Deck core').cells[0].cards
-    expect(card).toMatchObject({ key: 'personal:5', band: 'personal:2', column: 'todo', subCount: 3, asked: { count: 1, first: 'Where do the books live?' } })
+    expect(card).toMatchObject({ key: 'personal:5', band: 'personal:2', column: 'todo' })
     expect(card.project.title).toBe('Deck core')
-    expect(laneNamed(board, 'Deck core').cells[0].cards[1]).toMatchObject({ subCount: 0, asked: { count: 0 } })
   })
 })
 
@@ -144,9 +143,9 @@ describe('the sections of a project\'s band', () => {
 
   it('are one for each label by name and last the tasks with none, a task under two labels whole under each', () => {
     expect(shape(sectionsOf(boardOf(items)))).toEqual([
-      ['backend', 3, [['Backend one'], ['Both*2'], [], [], ['Backend done']]],
-      ['screens', 1, [[], ['Both*2'], [], [], []]],
-      [null, 1, [['Plain'], [], [], [], []]],
+      ['backend', 3, [['Backend one'], ['Both*2'], [], ['Backend done']]],
+      ['screens', 1, [[], ['Both*2'], [], []]],
+      [null, 1, [['Plain'], [], [], []]],
     ])
   })
 
@@ -154,8 +153,8 @@ describe('the sections of a project\'s band', () => {
     const board = boardOf(items)
     const lane = laneNamed(board, 'P')
     expect(lane.count).toBe(4)
-    expect(lane.cells.map((cell) => cell.cards.length)).toEqual([2, 1, 0, 0, 1])
-    expect(board.columns.map((column) => column.count)).toEqual([2, 1, 0, 0, 1])
+    expect(lane.cells.map((cell) => cell.cards.length)).toEqual([2, 1, 0, 1])
+    expect(board.columns.map((column) => column.count)).toEqual([2, 1, 0, 1])
     expect(lane.cells.flatMap((cell) => cell.cards).every((card) => card.places === undefined)).toBe(true)
   })
 
@@ -168,6 +167,34 @@ describe('the sections of a project\'s band', () => {
 
   it('keep the done cards of a section with the one done last first', () => {
     const more = [...items, row(7, 'task', 2, 5, 'Backend done later', { labels: ['backend'], state: 'done', done_at: '2026-12-12T09:00:00+09:00' })]
-    expect(shape(sectionsOf(boardOf(more)))[0][2][4]).toEqual(['Backend done later', 'Backend done'])
+    expect(shape(sectionsOf(boardOf(more)))[0][2][3]).toEqual(['Backend done later', 'Backend done'])
+  })
+})
+
+describe('the cards in the order of dependencies', () => {
+  const items = [
+    row(1, 'goal', null, 1, 'G'), row(2, 'project', 1, 1, 'P'),
+    row(3, 'task', 2, 1, 'Waits for the late one', { due: '2026-12-13', labels: ['a'] }), row(4, 'task', 2, 2, 'Late one', { due: '2026-12-30', labels: ['a'] }),
+    row(5, 'task', 2, 3, 'Soon one', { due: '2026-12-14' }), row(6, 'task', 2, 4, 'Waits for one being done', { due: '2026-12-12' }), row(7, 'task', 2, 5, 'Being done', { state: 'doing', due: '2026-12-31' }),
+  ]
+  const links = [{ kind: 'depends', item_id: 3, other_id: 4 }, { kind: 'depends', item_id: 6, other_id: 7 }]
+  const boardWith = (options) => {
+    const books = [{ name: 'personal', items, links, health_advice: {} }]
+    return kanbanBoard(books, taskEntries(books, null), TODAY, options)
+  }
+
+  it('stand under what they wait for in their own cell, the rest by their due day: what waits in another cell is not counted', () => {
+    const lane = laneNamed(boardWith({ byDepends: true, labelSplit: false }), 'P')
+    expect(titlesIn(lane, 'todo')).toEqual(['Waits for one being done', 'Soon one', 'Late one', 'Waits for the late one'])
+  })
+
+  it('are put in that order inside each section of a label too', () => {
+    const [first, none] = laneNamed(boardWith({ byDepends: true }), 'P').sections
+    expect(first.cells[0].cards.map((card) => card.item.title)).toEqual(['Late one', 'Waits for the late one'])
+    expect(none.cells[0].cards.map((card) => card.item.title)).toEqual(['Waits for one being done', 'Soon one'])
+  })
+
+  it('keep the order of the list when that order is not asked for', () => {
+    expect(titlesIn(laneNamed(boardWith({ labelSplit: false }), 'P'), 'todo')).toEqual(['Waits for the late one', 'Late one', 'Soon one', 'Waits for one being done'])
   })
 })

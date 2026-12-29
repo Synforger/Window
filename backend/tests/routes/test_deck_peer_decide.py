@@ -52,7 +52,7 @@ def _forward(env, tab: str = "ses_deck") -> tuple[int, list[int]]:
     rows = []
     for title in ("Map screen", "Legend"):
         put = env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": "map", **TEXTS, "fields": {
-            "level": "task", "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
+            "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
         assert put.status_code == 200, put.text
         rows.append(put.json()["item"]["id"])
     return put.json()["proposal"], rows
@@ -104,7 +104,7 @@ def test_one_entry_is_decided_and_a_proposal_is_taken_back_with_the_sentence_the
 def test_a_row_of_no_proposal_is_confirmed_by_the_carried_decision(machines):
     ids = make_tree(machines)
     put = machines.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Loose", "assignee": "me", "state": "provisional", "owner": "me",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Loose", "assignee": "me", "state": "provisional", "owner": "me",
         "due": "2099-12-10", "done_condition": "it works", "estimate_head_pct": 0.1}})
     assert put.status_code == 200, put.text
     item = put.json()["item"]["id"]
@@ -118,7 +118,7 @@ def test_a_refusal_of_the_other_machine_comes_back_as_it_gave_it_row_by_row_and_
     whole = {"assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}
     for title in ("Fine", "Bare"):
         put = machines.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", **TEXTS, "fields": {
-            "level": "task", "parent_id": ids["project"], "title": title, **whole}})
+            "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, **whole}})
         assert put.status_code == 200, put.text
         made[title] = put.json()
     made_before_the_rule(machines, "Bare", "assignee")

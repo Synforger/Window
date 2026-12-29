@@ -17,7 +17,7 @@ from backend.deck.doors.open_books import database_of
 from backend.deck.doors.tier_holder import holder_tab
 from backend.deck.notice import Notice
 from backend.deck.service import check_service, follow_check_service, milestone_question_service
-from backend.deck.service.check_service import Look, RequestNotice
+from backend.deck.service.check_service import Look, MakerNotice
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.book_declaration import BookDeclaration
@@ -39,13 +39,13 @@ async def look_in_books(look: Look = check_probe.look) -> int:
     return seen
 
 
-def _look_in_book(database: DeckDatabase, look: Look) -> list[RequestNotice]:
+def _look_in_book(database: DeckDatabase, look: Look) -> list[MakerNotice]:
     milestone_question_service.refresh(database)
-    return [*check_service.close_met_requests(database, look), *check_service.mark_owed_rechecks(database), *follow_check_service.mark_passed_next_checks(database),
+    return [*check_service.close_met_tasks(database, look), *check_service.mark_owed_rechecks(database), *follow_check_service.mark_passed_next_checks(database),
             *follow_check_service.mark_moved_follows(database)]
 
 
-async def _tell(declaration: BookDeclaration, database: DeckDatabase, request: RequestNotice) -> None:
+async def _tell(declaration: BookDeclaration, database: DeckDatabase, request: MakerNotice) -> None:
     """Keep and send the notice to the maker of the request, and the notices the close made for other tabs."""
     to = await _maker_of(declaration, request)
     own = [Notice(request.kind, to, request.item_id, request.detail)] if to else []
@@ -54,7 +54,7 @@ async def _tell(declaration: BookDeclaration, database: DeckDatabase, request: R
         notice_sender.tell(declaration.name, database, notices)
 
 
-async def _maker_of(declaration: BookDeclaration, request: RequestNotice) -> str:
+async def _maker_of(declaration: BookDeclaration, request: MakerNotice) -> str:
     """What the notice is addressed to: the tab that made the request while it is there (a tab of this machine, or of the other machine), else its tier (the sender finds that tier's tab), placing the tier's tab when it has none;
     empty for a request nobody made but the operator, which nobody is told of."""
     creator = request.creator

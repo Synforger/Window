@@ -33,16 +33,15 @@
 
 /* The list: a band for each goal, a card for each project with its tasks inside, a row for each task. */
 /* The one place the colour of each level is set (the tree, the table, the sheet a row opens and the pages): the name tag and the thin line at the left of the row take the same one (a tag's text is
-   its `-ink`, dark on a filled tag; a subtask tag is an outline in the colour itself). Text is 4.5:1 against its ground, the line 3:1. */
+   its `-ink`, dark on a filled tag). Text is 4.5:1 against its ground, the line 3:1. */
 .deck-list, .deck-sheet, .deck-table-pane, .deck-page {
   --deck-level-goal: #e0b341; --deck-level-goal-ink: #1a1a1c;
   --deck-level-project: #4fa3e0; --deck-level-project-ink: #0d1b26;
   --deck-level-task: #3fb27f; --deck-level-task-ink: #0b1f16;
-  --deck-level-subtask: #a79ccf;
   --deck-level-milestone: #e0679d; --deck-level-milestone-ink: #2a0f1b;
   /* The space between a tag (level, state, tier, label) and the word or tag beside it, wherever a row, a heading or a card sets them in a line: one value, so that no part sets its own. */
   --deck-tag-gap: 8px;
-  /* The width of each column at the right of a task row and a subtask row. */
+  /* The width of each column at the right of a task row. */
   --deck-col-state: 76px; --deck-col-due: 90px; --deck-col-deadline: 76px; --deck-col-marks: 160px; --deck-col-tier: 116px;
   /* The list's own width, not the screen's, decides when the columns go to two lines (see `@container` below). */
   container-type: inline-size;
@@ -51,19 +50,18 @@
 .deck-list-way { opacity: .55; }
 /* A goal holds no tier of its own, so it is always the way when the list is narrowed: its band stays as it is. */
 .deck-goal.deck-list-way { opacity: 1; }
-.deck-goal, .deck-project, .deck-task, .deck-subtask { position: relative; }
+.deck-goal, .deck-project, .deck-task { position: relative; }
 .deck-list-fold {
   flex: 0 0 24px; height: 28px; padding: 0; background: none; border: none; color: var(--dim, #8a8f98); font-size: 14px; cursor: pointer;
 }
 .deck-list-fold-none { cursor: default; }
 .deck-list-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 
-/* The name tag of a level: its colour and shape differ, so a goal, a project, a task and a subtask are told apart at a glance. */
+/* The name tag of a level: its colour and shape differ, so a goal, a project and a task are told apart at a glance. */
 .deck-level { flex: none; display: inline-block; padding: 1px 6px; font-size: 10px; font-weight: 700; line-height: 1.4; border-radius: 4px; }
 .deck-level-goal { color: var(--deck-level-goal-ink); background: var(--deck-level-goal); }
 .deck-level-project { color: var(--deck-level-project-ink); background: var(--deck-level-project); }
 .deck-level-task { color: var(--deck-level-task-ink); background: var(--deck-level-task); }
-.deck-level-subtask { color: var(--deck-level-subtask); border: 1px dashed var(--deck-level-subtask); }
 .deck-level-milestone { color: var(--deck-level-milestone-ink); background: var(--deck-level-milestone); }
 /* A tag of a tier or a name can be longer than the frame it stands in: it shrinks to the frame and cuts its text with an ellipsis (its `title` holds the whole). */
 .deck-tag {
@@ -134,31 +132,16 @@
     grid-template-areas: "state due deadline" "marks marks tier" "condition condition condition";
   }
 }
-/* The colours belong to the four levels, so a state is told by a sign and a shape (▶ doing, ⏸ waiting, ◎ in review, ✓ done), and red is only a day
+/* The colours belong to the four levels, so a state is told by a sign and a shape (▶ doing, ⏸ waiting, ✓ done), and red is only a day
    that has passed or a deadline. The ⏸ is followed by U+FE0E, which asks for its text form, so a phone does not draw it as a blue emoji box. */
 .deck-row-state-doing::before { content: '▶ '; font-size: 10px; }
 .deck-row-state-waiting::before { content: '\23F8\FE0E '; font-size: 10px; }
-.deck-row-state-review::before { content: '◎ '; }
 .deck-row-state-done::before { content: '✓ '; }
 .deck-row-deadline { color: #e5534b; }
 .deck-row-due-late { color: #e5534b; }
 .deck-list .deck-row-due-soon { color: inherit; font-weight: 700; }
 .deck-row-label { margin-right: 6px; }
 
-/* The region of a task's subtasks is one level inside the task, as a project is inside a goal: a grey-violet line at its left (the level's colour),
-   a dashed outline round the rest, and in it the head line and the rows. */
-.deck-subs {
-  flex: 1 1 100%; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 30px; padding: 4px 8px;
-  font-size: 12px; color: #9aa0a8; border: 1px dashed var(--deck-level-subtask); border-left: 3px solid var(--deck-level-subtask); border-radius: 0 6px 6px 0;
-}
-.deck-subs-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--deck-tag-gap); }
-.deck-subs-fold { flex: none; width: auto; height: auto; padding: 0; font-size: 12px; color: inherit; }
-.deck-you { color: var(--accent); font-weight: 700; }
-.deck-subs-question { min-width: 0; overflow-wrap: anywhere; }
-.deck-subtask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--deck-tag-gap); padding: 4px 0 4px 6px; border-left: 3px solid var(--deck-level-subtask); }
-.deck-subtask .deck-task-main { flex: 1 1 180px; }
-.deck-subs .deck-subtask { padding-left: 0; border-left: none; }
-.deck-subtask .deck-list-title { font-size: 13px; font-weight: 500; }
 .deck-mark { padding: 0 6px; font-size: 11px; color: var(--text); border: 1px solid currentColor; border-radius: 8px; }
 .deck-mark-late { color: #e5534b; }
 

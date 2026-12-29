@@ -89,7 +89,7 @@ def test_an_open_standing_row_is_off_the_rules_for_its_holder_until_it_is_closed
 def _legacy_bundle(deck_env) -> int:
     ids = make_tree(deck_env)
     put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Legacy", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Legacy", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
     assert put.status_code == 200, put.text
     made_before_the_rule(deck_env, "Legacy", "assignee")
     return put.json()["item"]["id"]
@@ -125,7 +125,7 @@ def test_an_entry_decided_alone_with_a_sentence_tells_the_tab_while_others_are_l
     rows = []
     for title in ("One", "Two"):
         put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
-            "level": "task", "parent_id": ids["project"], "title": title, "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
+            "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
         rows.append(put.json())
     entry = deck_env.screen.get("/deck/operator/your-turn").json()["proposals"][0]["entries"][0]["id"]
     decided = deck_env.screen.post(f"/deck/operator/proposals/personal/{rows[0]['proposal']}/entries/{entry}/confirm", json={"note": "this one first"})

@@ -19,7 +19,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.store.open_book import open_book
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import HUMAN, goal, operator_subtask, project, subtask, tab, task
+from backend.tests.deck.builders import HUMAN, goal, operator_task, project, step, tab, task
 
 DECK = "agent_a:tiers/AP/tiers/Deck"
 BELOW = f"{DECK}/tiers/Pages"
@@ -28,17 +28,17 @@ BOOKS = ("personal", "company")
 
 
 def fill(database: DeckDatabase) -> dict[str, int]:
-    """The rows of one book: the tier's own (a goal, a project, tasks, a subtask, the standing rows and a decision), a tier below it,
+    """The rows of one book: the tier's own (a goal, a project, tasks, the standing rows and a decision), a tier below it,
     the tier next door, and a task of the tier next door that is assigned to the tier."""
     ids: dict[str, int] = {}
     standing = legacy_standing.ensure_standing_rows(database, tab(DECK), tab_name="deck", tier_id=DECK)
     ids.update(daily_goal=standing.goal_id, standing_project=standing.project_id, waiting=standing.waiting_task_id)
     ids["decision"] = legacy_standing.add_decision_without_parent(
-        database, tab(DECK), tab_name="deck", tier_id=DECK, item=operator_subtask()).id or 0
+        database, tab(DECK), tab_name="deck", tier_id=DECK, item=operator_task()).id or 0
     ids["goal"] = item_service.create_item(database, HUMAN, goal(owner=DECK)).id or 0
     ids["project"] = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], owner=DECK)).id or 0
     ids["todo"] = item_service.create_item(database, HUMAN, task(parent_id=ids["project"], assignee=DECK, state=State.TODO)).id or 0
-    ids["child"] = item_service.create_item(database, HUMAN, subtask(parent_id=ids["todo"], assignee="somebody")).id or 0
+    ids["child"] = item_service.create_item(database, HUMAN, step(parent_id=ids["project"], assignee="somebody")).id or 0
     ids["below"] = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], owner=BELOW)).id or 0
     ids["below_task"] = item_service.create_item(database, HUMAN, task(parent_id=ids["below"], assignee=BELOW)).id or 0
     ids["next_goal"] = item_service.create_item(database, HUMAN, goal(owner=NEXT_DOOR)).id or 0

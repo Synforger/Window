@@ -1,5 +1,5 @@
 // The tree of one open proposal, drawn with the parts of the list: the rows the bundle puts forward, moves or cancels each under the way from the
-// goal (a goal's band, a project's card, a task's row, a subtask's row, with the same lines of their levels' colours and the same columns at the
+// goal (a goal's band, a project's card, a task's row, with the same lines of their levels' colours and the same columns at the
 // right, and the done condition as one more), and faint beside them the rows that are in that place now. The rows are the book's own, which the
 // screen has already read; a row of the proposal that is not among them is drawn from what the proposal carries. Used by ProposalCard.jsx.
 

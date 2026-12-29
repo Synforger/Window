@@ -1,5 +1,5 @@
 """The sum of the estimates and of the actuals under a row: only the leaves are added, a leaf being the lowest
-row that holds a value, so a task that has estimated subtasks counts as its subtasks and not twice. A goal holds no value
+row that holds a value, so a project that has estimated tasks counts as its tasks and not twice. A goal holds no value
 of its own. The estimate a row holds while rows under it hold one is this same sum (`estimate_below`, written by
 `rules/estimate_rollup.py`), so the stored value and the total shown never differ. Pure. Used by `service/read_service.py` and
 `rules/estimate_rollup.py`.

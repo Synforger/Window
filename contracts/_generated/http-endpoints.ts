@@ -1282,7 +1282,7 @@ export interface GetDeckItemsResponse {
   items: ({
       id: number
       book: string
-      level: "milestone" | "goal" | "project" | "task" | "subtask"
+      level: "milestone" | "goal" | "project" | "task"
       parent_id?: number | null
       title: string
       description?: string | null
@@ -1298,7 +1298,7 @@ export interface GetDeckItemsResponse {
       deliverable?: string | null
       done_condition?: string | null
       done_evidence?: string | null
-      state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
       cancel_reason?: string | null
       /** YYYY-MM-DD */
       start_planned?: string | null
@@ -1328,7 +1328,7 @@ export interface GetDeckItemsResponse {
       source_id?: string | null
       created_at?: string
       updated_at?: string
-      /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
@@ -1336,7 +1336,7 @@ export interface GetDeckItemsResponse {
       work_path?: string | null
       /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
       question_due?: string | null
-      /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
       done_check?: string | null
       /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
       since_last?: string | null
@@ -1348,7 +1348,7 @@ export interface GetDeckItemsResponse {
       origin?: string | null
       /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
       for_whom?: string | null
-      /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
       why?: {
         origin?: string | null
         purpose?: string | null
@@ -1356,7 +1356,7 @@ export interface GetDeckItemsResponse {
         from_above?: string[]
         for_whom_is_operator?: boolean
       }
-      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
@@ -1364,12 +1364,10 @@ export interface GetDeckItemsResponse {
       overview?: string | null
       /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
       operator_waits?: number[]
-      /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-      reviewer?: string | null
-      /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-      review_note?: string | null
-      /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-      review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1380,10 +1378,10 @@ export interface GetDeckItemsResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-      held_by?: ("assignee" | "owner" | "reviewer")[]
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -1439,7 +1437,7 @@ export interface GetDeckItemsBookItemResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -1455,7 +1453,7 @@ export interface GetDeckItemsBookItemResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -1485,7 +1483,7 @@ export interface GetDeckItemsBookItemResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -1493,7 +1491,7 @@ export interface GetDeckItemsBookItemResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -1505,7 +1503,7 @@ export interface GetDeckItemsBookItemResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -1513,7 +1511,7 @@ export interface GetDeckItemsBookItemResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -1521,12 +1519,10 @@ export interface GetDeckItemsBookItemResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1537,10 +1533,10 @@ export interface GetDeckItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -1675,7 +1671,7 @@ export interface GetDeckMineResponse {
   items: ({
       id: number
       book: string
-      level: "milestone" | "goal" | "project" | "task" | "subtask"
+      level: "milestone" | "goal" | "project" | "task"
       parent_id?: number | null
       title: string
       description?: string | null
@@ -1691,7 +1687,7 @@ export interface GetDeckMineResponse {
       deliverable?: string | null
       done_condition?: string | null
       done_evidence?: string | null
-      state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
       cancel_reason?: string | null
       /** YYYY-MM-DD */
       start_planned?: string | null
@@ -1721,7 +1717,7 @@ export interface GetDeckMineResponse {
       source_id?: string | null
       created_at?: string
       updated_at?: string
-      /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
@@ -1729,7 +1725,7 @@ export interface GetDeckMineResponse {
       work_path?: string | null
       /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
       question_due?: string | null
-      /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
       done_check?: string | null
       /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
       since_last?: string | null
@@ -1741,7 +1737,7 @@ export interface GetDeckMineResponse {
       origin?: string | null
       /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
       for_whom?: string | null
-      /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
       why?: {
         origin?: string | null
         purpose?: string | null
@@ -1749,7 +1745,7 @@ export interface GetDeckMineResponse {
         from_above?: string[]
         for_whom_is_operator?: boolean
       }
-      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
@@ -1757,12 +1753,10 @@ export interface GetDeckMineResponse {
       overview?: string | null
       /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
       operator_waits?: number[]
-      /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-      reviewer?: string | null
-      /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-      review_note?: string | null
-      /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-      review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1773,10 +1767,10 @@ export interface GetDeckMineResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-      held_by: ("assignee" | "owner" | "reviewer")[]
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by: ("assignee" | "owner")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -1873,7 +1867,7 @@ export interface GetDeckOrderResponse {
   items: ({
       id: number
       book: string
-      level: "milestone" | "goal" | "project" | "task" | "subtask"
+      level: "milestone" | "goal" | "project" | "task"
       parent_id?: number | null
       title: string
       description?: string | null
@@ -1889,7 +1883,7 @@ export interface GetDeckOrderResponse {
       deliverable?: string | null
       done_condition?: string | null
       done_evidence?: string | null
-      state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
       cancel_reason?: string | null
       /** YYYY-MM-DD */
       start_planned?: string | null
@@ -1919,7 +1913,7 @@ export interface GetDeckOrderResponse {
       source_id?: string | null
       created_at?: string
       updated_at?: string
-      /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
@@ -1927,7 +1921,7 @@ export interface GetDeckOrderResponse {
       work_path?: string | null
       /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
       question_due?: string | null
-      /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
       done_check?: string | null
       /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
       since_last?: string | null
@@ -1939,7 +1933,7 @@ export interface GetDeckOrderResponse {
       origin?: string | null
       /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
       for_whom?: string | null
-      /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
       why?: {
         origin?: string | null
         purpose?: string | null
@@ -1947,7 +1941,7 @@ export interface GetDeckOrderResponse {
         from_above?: string[]
         for_whom_is_operator?: boolean
       }
-      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
@@ -1955,12 +1949,10 @@ export interface GetDeckOrderResponse {
       overview?: string | null
       /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
       operator_waits?: number[]
-      /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-      reviewer?: string | null
-      /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-      review_note?: string | null
-      /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-      review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1971,10 +1963,10 @@ export interface GetDeckOrderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-      held_by?: ("assignee" | "owner" | "reviewer")[]
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -2022,7 +2014,7 @@ export interface GetDeckOrderResponse {
       /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
       talk_url?: string
     })[]
-  /** how many provisional tasks and subtasks the books hold; they wait for the operator's confirmation and are not in `items` */
+  /** how many provisional tasks the books hold; they wait for the operator's confirmation and are not in `items` */
   provisional_count: number
 }
 
@@ -2041,7 +2033,7 @@ export interface GetDeckReviewResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -2057,7 +2049,7 @@ export interface GetDeckReviewResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -2087,7 +2079,7 @@ export interface GetDeckReviewResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -2095,7 +2087,7 @@ export interface GetDeckReviewResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -2107,7 +2099,7 @@ export interface GetDeckReviewResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -2115,7 +2107,7 @@ export interface GetDeckReviewResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -2123,12 +2115,10 @@ export interface GetDeckReviewResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2139,10 +2129,10 @@ export interface GetDeckReviewResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -2218,8 +2208,12 @@ export interface PostDeckItemsRequest {
   tab: string
   /** the book to write; left out, the tab's default book */
   book?: string | null
-  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
+  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
   fields: Record<string, unknown>
+  /** rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`) */
+  depends?: number[] | null
+  /** the task the new one is made for: the new task goes under its parent (a parent of its own only when that task has none; else `needed_by_sets_parent`), takes its due day and start when none is given, and that task depends on the new one, all in the same write (`needed_by_only_task`, `not_found:needed_by`) */
+  needed_by?: number | null
   /** `<name>:<id>`, cut at the first colon: the key of the row in an outside list. A row with that key is mended in the fields given (its state is kept unless `state` is given); there is none, it is made, and with no `state` given it is made `provisional` */
   source?: string | null
   /** names on the list of the book (`GET /deck/labels`) to tie to the row in the same write as it is made, each with the line of the record `POST /deck/items/{book}/{item}/labels` writes; a name that is not on the list is refused as 403 deck_refused `label_not_listed:<name>` and no row is made, a blank one `empty_label`; not with `source` (`labels_not_with_source`) */
@@ -2241,7 +2235,7 @@ export interface PostDeckItemsResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -2257,7 +2251,7 @@ export interface PostDeckItemsResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -2287,7 +2281,7 @@ export interface PostDeckItemsResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -2295,7 +2289,7 @@ export interface PostDeckItemsResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -2307,7 +2301,7 @@ export interface PostDeckItemsResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -2315,7 +2309,7 @@ export interface PostDeckItemsResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -2323,12 +2317,10 @@ export interface PostDeckItemsResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2339,10 +2331,10 @@ export interface PostDeckItemsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -2397,6 +2389,8 @@ export interface PatchDeckItemsBookItemRequest {
   tab: string
   /** only the fields that change; the level, the parent, the state, the position and the key of an outside list are not fields to change */
   changes: Record<string, unknown>
+  /** rows the row needs done first, drawn as `depends` lines in the same write; `changes.no_depends` true with lines is refused (`no_depends_with_lines`, `depends_and_no_depends`) */
+  depends?: number[] | null
   /** the time the record keeps */
   at?: string | null
   /** write on the operator's own words: the backend reads what the operator last typed in the tab's conversation (the reader `tabs send --operator-said` uses; `no_operator_words` when it holds none) and the write carries it. What waits for the operator (box 3 of the approval line: a deadline, the goals, the words and the cancel of a row the operator asked for) is refused as 403 deck_refused `needs_approval:<field or move>` without words */
@@ -2411,7 +2405,7 @@ export interface PatchDeckItemsBookItemResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -2427,7 +2421,7 @@ export interface PatchDeckItemsBookItemResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -2457,7 +2451,7 @@ export interface PatchDeckItemsBookItemResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -2465,7 +2459,7 @@ export interface PatchDeckItemsBookItemResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -2477,7 +2471,7 @@ export interface PatchDeckItemsBookItemResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -2485,7 +2479,7 @@ export interface PatchDeckItemsBookItemResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -2493,12 +2487,10 @@ export interface PatchDeckItemsBookItemResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2509,10 +2501,10 @@ export interface PatchDeckItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -2560,347 +2552,6 @@ export interface PatchDeckItemsBookItemResponse {
     /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
     talk_url?: string
   }
-}
-
-/** POST /deck/items/{book}/{item}/submit request body */
-export interface PostDeckItemsBookItemSubmitRequest {
-  tab: string
-  /** what to look at: one sentence and a link */
-  show?: string | null
-  /** a tier id, `operator`, or the id or name of a tab (its tier); left out: the reviewer the row holds */
-  reviewer?: string | null
-  at?: string | null
-}
-
-/** POST /deck/items/{book}/{item}/submit response */
-export interface PostDeckItemsBookItemSubmitResponse {
-  ok: boolean
-  item: {
-    id: number
-    book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
-    parent_id?: number | null
-    title: string
-    description?: string | null
-    purpose?: string | null
-    /** the tier id of the tab that owns a project */
-    owner?: string | null
-    /** `operator`, a tier id or a person's name */
-    assignee?: string | null
-    /** of a row of the operator's, or of a task that waits on the operator: the tab that holds the question, talks with the operator and writes the answer */
-    counterpart_tab?: string | null
-    waiting_on?: string | null
-    wait_condition?: string | null
-    deliverable?: string | null
-    done_condition?: string | null
-    done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
-    cancel_reason?: string | null
-    /** YYYY-MM-DD */
-    start_planned?: string | null
-    /** YYYY-MM-DD */
-    start_actual?: string | null
-    /** YYYY-MM-DD */
-    due?: string | null
-    /** YYYY-MM-DD */
-    deadline?: string | null
-    deadline_with?: string | null
-    health?: "on_track" | "at_risk" | "late" | null
-    /** the place among the rows of the same parent */
-    position: number
-    estimate_head_pct?: number | null
-    estimate_children_pct?: number | null
-    estimate_hours?: number | null
-    actual_head_pct?: number | null
-    actual_children_pct?: number | null
-    actual_hours?: number | null
-    needs_human?: boolean
-    conclusion?: string | null
-    recommendation?: string | null
-    candidates?: string[]
-    answer?: string | null
-    permanent_key?: string | null
-    source_name?: string | null
-    source_id?: string | null
-    created_at?: string
-    updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
-    request_text?: string | null
-    /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
-    next_step?: string | null
-    /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
-    work_path?: string | null
-    /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
-    question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
-    done_check?: string | null
-    /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
-    since_last?: string | null
-    /** how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is */
-    now_state?: string | null
-    /** for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null */
-    outcomes?: string[]
-    /** where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept */
-    origin?: string | null
-    /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
-    for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
-    why?: {
-      origin?: string | null
-      purpose?: string | null
-      for_whom?: string | null
-      from_above?: string[]
-      for_whom_is_operator?: boolean
-    }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
-    next_check?: string | null
-    /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
-    due_follows?: string | null
-    /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
-    overview?: string | null
-    /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
-    operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
-    /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
-    state_at?: string | null
-    /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
-    due_kind?: "sure" | "estimate" | null
-    /** what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read */
-    due_follow?: {
-      kind?: "deadline" | "event" | "after" | "operator"
-      target?: string | null
-      title?: string | null
-    } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
-    labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
-    marks: string[]
-    /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
-    rank?: number | null
-    /** when the record last moved the row into done (the time of that line, not `updated_at`, which any later change moves); null for a row that is not done */
-    done_at?: string | null
-    /** only a project: where it stands by the rows just under it, worked out and never kept (`state` is what the owner wrote and stays as it is): `todo` nothing under it has begun, `doing` one has begun, waits or is done, `done_ready` nothing under it is open and at least one is done, so its owner may close it; a cancelled row is not counted; null for any other level; only on the rows of a book read */
-    derived_state?: "todo" | "doing" | "done_ready" | null
-    /** only a project and a milestone. A milestone's is `{projects, tasks}` and nothing else: `projects` counts the projects tied to it (and to the milestones under it), `tasks` the tasks put directly under it by `parent_id` (and directly under the milestones under it), each as `done` of `total`; a task inside a project is not in `tasks` (the project counts it, so nothing is counted twice); a cancelled row is in neither number, a provisional or `someday` row counts as not done. A project's: the rows just under it (its tasks), a cancelled row left out, so `total` is `done + doing + waiting + review + todo`; a provisional or `someday` row is in `todo`, a row in review is in `review`, a project that is not closed counts as what its own tasks came to; `estimate_pct` and `actual_pct` are the head's and the children's shares of the 7-day window added up from the leaves in and under the row (null where nothing is estimated, or done); null for any other level; only on the rows of a book read */
-    progress?: {
-      done?: number
-      total?: number
-      doing?: number
-      waiting?: number
-      review?: number
-      todo?: number
-      estimate_pct?: number | null
-      actual_pct?: number | null
-      projects?: {
-        done?: number
-        total?: number
-      }
-      tasks?: {
-        done?: number
-        total?: number
-      }
-    } | null
-    /** only a project and a milestone: how it is going, judged and never set by hand; `level` is `late` when an open row (itself included) is past its due day or deadline, `at_risk` when its end day is 3 days away or less while rows under it are open, when a waiting row's next-check day has passed, or when what is left of the estimate in hours does not fit in the days to its end day (8 hours a day), else `on_track`; `why` is a sentence for each reason, empty for `on_track`; null for any other level; only on the rows of a book read */
-    situation?: {
-      level?: "on_track" | "at_risk" | "late"
-      why?: string[]
-    } | null
-    /** only a theme: it has no state, no progress and no situation, only how many rows under it are open (not done or cancelled) and how many of those are past their due day or deadline, counting every row under it (by its parent, by theme lines, and through milestones to their projects) once; null for any other level */
-    theme_counts?: {
-      open: number
-      late: number
-    } | null
-    /** the themes the row sits under: for a theme, a project and a milestone the one of its `parent_id` first and then its theme lines (`kind` theme) in the order they were made; for a task the theme it sits directly under; empty for the rest */
-    theme_ids?: number[]
-    /** the milestones a project or a milestone works toward directly (its milestone lines, `item_id` the row); empty for the rest */
-    milestone_ids?: number[]
-    /** only in a row of another machine's Deck that the screen's `GET /deck/operator/your-turn` and `GET /deck/operator/items` carry: the machine it is kept on, as this machine's configuration names it (a row of this machine has none) */
-    machine?: string
-    /** only with `machine`: the page of the row in the other machine's client (`<url>/?deck=item&book=<book>&id=<id>`), which the screen opens for "open there" */
-    open_url?: string
-    /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
-    talk_url?: string
-  }
-  /** the reviewer the backend tells (none for the operator, who sees it on their turn) */
-  told: string[]
-}
-
-/** POST /deck/items/{book}/{item}/review request body */
-export interface PostDeckItemsBookItemReviewRequest {
-  tab: string
-  verdict: "pass" | "fix"
-  /** why it is sent back (asked of `fix`) */
-  reason?: string | null
-  at?: string | null
-  /** write on what the operator last typed in the tab's conversation */
-  operator_said?: boolean | null
-  /** write on the operator's own words that the tab quotes */
-  operator_quote?: string | null
-}
-
-/** POST /deck/items/{book}/{item}/review response */
-export interface PostDeckItemsBookItemReviewResponse {
-  ok: boolean
-  item: {
-    id: number
-    book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
-    parent_id?: number | null
-    title: string
-    description?: string | null
-    purpose?: string | null
-    /** the tier id of the tab that owns a project */
-    owner?: string | null
-    /** `operator`, a tier id or a person's name */
-    assignee?: string | null
-    /** of a row of the operator's, or of a task that waits on the operator: the tab that holds the question, talks with the operator and writes the answer */
-    counterpart_tab?: string | null
-    waiting_on?: string | null
-    wait_condition?: string | null
-    deliverable?: string | null
-    done_condition?: string | null
-    done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
-    cancel_reason?: string | null
-    /** YYYY-MM-DD */
-    start_planned?: string | null
-    /** YYYY-MM-DD */
-    start_actual?: string | null
-    /** YYYY-MM-DD */
-    due?: string | null
-    /** YYYY-MM-DD */
-    deadline?: string | null
-    deadline_with?: string | null
-    health?: "on_track" | "at_risk" | "late" | null
-    /** the place among the rows of the same parent */
-    position: number
-    estimate_head_pct?: number | null
-    estimate_children_pct?: number | null
-    estimate_hours?: number | null
-    actual_head_pct?: number | null
-    actual_children_pct?: number | null
-    actual_hours?: number | null
-    needs_human?: boolean
-    conclusion?: string | null
-    recommendation?: string | null
-    candidates?: string[]
-    answer?: string | null
-    permanent_key?: string | null
-    source_name?: string | null
-    source_id?: string | null
-    created_at?: string
-    updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
-    request_text?: string | null
-    /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
-    next_step?: string | null
-    /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
-    work_path?: string | null
-    /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
-    question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
-    done_check?: string | null
-    /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
-    since_last?: string | null
-    /** how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is */
-    now_state?: string | null
-    /** for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null */
-    outcomes?: string[]
-    /** where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept */
-    origin?: string | null
-    /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
-    for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
-    why?: {
-      origin?: string | null
-      purpose?: string | null
-      for_whom?: string | null
-      from_above?: string[]
-      for_whom_is_operator?: boolean
-    }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
-    next_check?: string | null
-    /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
-    due_follows?: string | null
-    /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
-    overview?: string | null
-    /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
-    operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
-    /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
-    state_at?: string | null
-    /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
-    due_kind?: "sure" | "estimate" | null
-    /** what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read */
-    due_follow?: {
-      kind?: "deadline" | "event" | "after" | "operator"
-      target?: string | null
-      title?: string | null
-    } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
-    labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
-    marks: string[]
-    /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
-    rank?: number | null
-    /** when the record last moved the row into done (the time of that line, not `updated_at`, which any later change moves); null for a row that is not done */
-    done_at?: string | null
-    /** only a project: where it stands by the rows just under it, worked out and never kept (`state` is what the owner wrote and stays as it is): `todo` nothing under it has begun, `doing` one has begun, waits or is done, `done_ready` nothing under it is open and at least one is done, so its owner may close it; a cancelled row is not counted; null for any other level; only on the rows of a book read */
-    derived_state?: "todo" | "doing" | "done_ready" | null
-    /** only a project and a milestone. A milestone's is `{projects, tasks}` and nothing else: `projects` counts the projects tied to it (and to the milestones under it), `tasks` the tasks put directly under it by `parent_id` (and directly under the milestones under it), each as `done` of `total`; a task inside a project is not in `tasks` (the project counts it, so nothing is counted twice); a cancelled row is in neither number, a provisional or `someday` row counts as not done. A project's: the rows just under it (its tasks), a cancelled row left out, so `total` is `done + doing + waiting + review + todo`; a provisional or `someday` row is in `todo`, a row in review is in `review`, a project that is not closed counts as what its own tasks came to; `estimate_pct` and `actual_pct` are the head's and the children's shares of the 7-day window added up from the leaves in and under the row (null where nothing is estimated, or done); null for any other level; only on the rows of a book read */
-    progress?: {
-      done?: number
-      total?: number
-      doing?: number
-      waiting?: number
-      review?: number
-      todo?: number
-      estimate_pct?: number | null
-      actual_pct?: number | null
-      projects?: {
-        done?: number
-        total?: number
-      }
-      tasks?: {
-        done?: number
-        total?: number
-      }
-    } | null
-    /** only a project and a milestone: how it is going, judged and never set by hand; `level` is `late` when an open row (itself included) is past its due day or deadline, `at_risk` when its end day is 3 days away or less while rows under it are open, when a waiting row's next-check day has passed, or when what is left of the estimate in hours does not fit in the days to its end day (8 hours a day), else `on_track`; `why` is a sentence for each reason, empty for `on_track`; null for any other level; only on the rows of a book read */
-    situation?: {
-      level?: "on_track" | "at_risk" | "late"
-      why?: string[]
-    } | null
-    /** only a theme: it has no state, no progress and no situation, only how many rows under it are open (not done or cancelled) and how many of those are past their due day or deadline, counting every row under it (by its parent, by theme lines, and through milestones to their projects) once; null for any other level */
-    theme_counts?: {
-      open: number
-      late: number
-    } | null
-    /** the themes the row sits under: for a theme, a project and a milestone the one of its `parent_id` first and then its theme lines (`kind` theme) in the order they were made; for a task the theme it sits directly under; empty for the rest */
-    theme_ids?: number[]
-    /** the milestones a project or a milestone works toward directly (its milestone lines, `item_id` the row); empty for the rest */
-    milestone_ids?: number[]
-    /** only in a row of another machine's Deck that the screen's `GET /deck/operator/your-turn` and `GET /deck/operator/items` carry: the machine it is kept on, as this machine's configuration names it (a row of this machine has none) */
-    machine?: string
-    /** only with `machine`: the page of the row in the other machine's client (`<url>/?deck=item&book=<book>&id=<id>`), which the screen opens for "open there" */
-    open_url?: string
-    /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
-    talk_url?: string
-  }
-  /** the holder of the row the backend tells */
-  told: string[]
 }
 
 /** POST /deck/items/{book}/{item}/state request body */
@@ -2938,7 +2589,7 @@ export interface PostDeckItemsBookItemStateResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -2954,7 +2605,7 @@ export interface PostDeckItemsBookItemStateResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -2984,7 +2635,7 @@ export interface PostDeckItemsBookItemStateResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -2992,7 +2643,7 @@ export interface PostDeckItemsBookItemStateResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3004,7 +2655,7 @@ export interface PostDeckItemsBookItemStateResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3012,7 +2663,7 @@ export interface PostDeckItemsBookItemStateResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3020,12 +2671,10 @@ export interface PostDeckItemsBookItemStateResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3036,10 +2685,10 @@ export interface PostDeckItemsBookItemStateResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3089,7 +2738,12 @@ export interface PostDeckItemsBookItemStateResponse {
   }
   /** the tabs (their ids) the backend has to tell of this write: a row whose wait ended */
   told: string[]
-  /** for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder (the row's, or its task's for a subtask), which is done only for a row that has one */
+  /** for a cancel: the open rows that were made for this row (`needed_by`, the do of an answer), which stay as they are */
+  asked_open?: ({
+      id: number
+      title: string
+    })[]
+  /** for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder, which is done only for a row that has one */
   log_written?: boolean
 }
 
@@ -3107,7 +2761,7 @@ export interface PostDeckItemsBookItemStartResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3123,7 +2777,7 @@ export interface PostDeckItemsBookItemStartResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -3153,7 +2807,7 @@ export interface PostDeckItemsBookItemStartResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -3161,7 +2815,7 @@ export interface PostDeckItemsBookItemStartResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3173,7 +2827,7 @@ export interface PostDeckItemsBookItemStartResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3181,7 +2835,7 @@ export interface PostDeckItemsBookItemStartResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3189,12 +2843,10 @@ export interface PostDeckItemsBookItemStartResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3205,10 +2857,10 @@ export interface PostDeckItemsBookItemStartResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3273,7 +2925,7 @@ export interface PostDeckItemsBookItemActualResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3289,7 +2941,7 @@ export interface PostDeckItemsBookItemActualResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -3319,7 +2971,7 @@ export interface PostDeckItemsBookItemActualResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -3327,7 +2979,7 @@ export interface PostDeckItemsBookItemActualResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3339,7 +2991,7 @@ export interface PostDeckItemsBookItemActualResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3347,7 +2999,7 @@ export interface PostDeckItemsBookItemActualResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3355,12 +3007,10 @@ export interface PostDeckItemsBookItemActualResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3371,10 +3021,10 @@ export interface PostDeckItemsBookItemActualResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3443,7 +3093,7 @@ export interface PostDeckItemsBookItemWorkResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3459,7 +3109,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -3489,7 +3139,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -3497,7 +3147,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3509,7 +3159,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3517,7 +3167,7 @@ export interface PostDeckItemsBookItemWorkResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3525,12 +3175,10 @@ export interface PostDeckItemsBookItemWorkResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3541,10 +3189,10 @@ export interface PostDeckItemsBookItemWorkResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3616,7 +3264,7 @@ export interface PostDeckItemsBookItemLogResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3632,7 +3280,7 @@ export interface PostDeckItemsBookItemLogResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -3662,7 +3310,7 @@ export interface PostDeckItemsBookItemLogResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -3670,7 +3318,7 @@ export interface PostDeckItemsBookItemLogResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3682,7 +3330,7 @@ export interface PostDeckItemsBookItemLogResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3690,7 +3338,7 @@ export interface PostDeckItemsBookItemLogResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3698,12 +3346,10 @@ export interface PostDeckItemsBookItemLogResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3714,10 +3360,10 @@ export interface PostDeckItemsBookItemLogResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3797,7 +3443,7 @@ export interface PostDeckItemsBookItemAskResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3813,7 +3459,7 @@ export interface PostDeckItemsBookItemAskResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -3843,7 +3489,7 @@ export interface PostDeckItemsBookItemAskResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -3851,7 +3497,7 @@ export interface PostDeckItemsBookItemAskResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -3863,7 +3509,7 @@ export interface PostDeckItemsBookItemAskResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -3871,7 +3517,7 @@ export interface PostDeckItemsBookItemAskResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -3879,12 +3525,10 @@ export interface PostDeckItemsBookItemAskResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3895,10 +3539,10 @@ export interface PostDeckItemsBookItemAskResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -3963,7 +3607,7 @@ export interface PostDeckItemsBookItemAnswerRequest {
   does_due?: string | null
   /** what makes the do done (= `--done-condition`) */
   does_done_condition?: string | null
-  /** how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a request) */
+  /** how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's) */
   does_check?: string | null
 }
 
@@ -3973,7 +3617,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -3989,7 +3633,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -4019,7 +3663,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -4027,7 +3671,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -4039,7 +3683,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -4047,7 +3691,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -4055,12 +3699,10 @@ export interface PostDeckItemsBookItemAnswerResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4071,10 +3713,10 @@ export interface PostDeckItemsBookItemAnswerResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -4144,7 +3786,7 @@ export interface PostDeckItemsBookReorderResponse {
   items: ({
       id: number
       book: string
-      level: "milestone" | "goal" | "project" | "task" | "subtask"
+      level: "milestone" | "goal" | "project" | "task"
       parent_id?: number | null
       title: string
       description?: string | null
@@ -4160,7 +3802,7 @@ export interface PostDeckItemsBookReorderResponse {
       deliverable?: string | null
       done_condition?: string | null
       done_evidence?: string | null
-      state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
       cancel_reason?: string | null
       /** YYYY-MM-DD */
       start_planned?: string | null
@@ -4190,7 +3832,7 @@ export interface PostDeckItemsBookReorderResponse {
       source_id?: string | null
       created_at?: string
       updated_at?: string
-      /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
@@ -4198,7 +3840,7 @@ export interface PostDeckItemsBookReorderResponse {
       work_path?: string | null
       /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
       question_due?: string | null
-      /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
       done_check?: string | null
       /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
       since_last?: string | null
@@ -4210,7 +3852,7 @@ export interface PostDeckItemsBookReorderResponse {
       origin?: string | null
       /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
       for_whom?: string | null
-      /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
       why?: {
         origin?: string | null
         purpose?: string | null
@@ -4218,7 +3860,7 @@ export interface PostDeckItemsBookReorderResponse {
         from_above?: string[]
         for_whom_is_operator?: boolean
       }
-      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
@@ -4226,12 +3868,10 @@ export interface PostDeckItemsBookReorderResponse {
       overview?: string | null
       /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
       operator_waits?: number[]
-      /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-      reviewer?: string | null
-      /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-      review_note?: string | null
-      /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-      review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4242,10 +3882,10 @@ export interface PostDeckItemsBookReorderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-      held_by?: ("assignee" | "owner" | "reviewer")[]
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null
@@ -4314,6 +3954,10 @@ export interface PostDeckProposalsBookRowsRequest {
   if_passed?: string | null
   /** the fields of the row, as of `POST /deck/items`; its state is provisional whatever is given */
   fields: Record<string, unknown>
+  /** as of `POST /deck/items` */
+  depends?: number[] | null
+  /** as of `POST /deck/items` */
+  needed_by?: number | null
   at?: string | null
 }
 
@@ -4325,7 +3969,7 @@ export interface PostDeckProposalsBookRowsResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -4341,7 +3985,7 @@ export interface PostDeckProposalsBookRowsResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -4371,7 +4015,7 @@ export interface PostDeckProposalsBookRowsResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -4379,7 +4023,7 @@ export interface PostDeckProposalsBookRowsResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -4391,7 +4035,7 @@ export interface PostDeckProposalsBookRowsResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -4399,7 +4043,7 @@ export interface PostDeckProposalsBookRowsResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -4407,12 +4051,10 @@ export interface PostDeckProposalsBookRowsResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4423,10 +4065,10 @@ export interface PostDeckProposalsBookRowsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -4542,7 +4184,7 @@ export interface PostDeckProposalsBookProvisionalResponse {
   moved: number[]
   /** the rows that were provisional already (left as they are) */
   already: number[]
-  /** the open questions of the operator's (a task that waits on them, a request made for them): they stay on the operator's turn with their due days, not put back */
+  /** the open questions of the operator's (a task that waits on them): they stay on the operator's turn with their due days, not put back */
   kept: number[]
 }
 
@@ -4814,7 +4456,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -4830,7 +4472,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -4860,7 +4502,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -4868,7 +4510,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -4880,7 +4522,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -4888,7 +4530,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -4896,12 +4538,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4912,10 +4552,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -4979,7 +4619,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -4995,7 +4635,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -5025,7 +4665,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -5033,7 +4673,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -5045,7 +4685,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -5053,7 +4693,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -5061,12 +4701,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5077,10 +4715,10 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5152,7 +4790,7 @@ export interface GetAgentMessagesDeckItemsResponse {
       items: ({
           id: number
           book: string
-          level: "milestone" | "goal" | "project" | "task" | "subtask"
+          level: "milestone" | "goal" | "project" | "task"
           parent_id?: number | null
           title: string
           description?: string | null
@@ -5168,7 +4806,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           deliverable?: string | null
           done_condition?: string | null
           done_evidence?: string | null
-          state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+          state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
           cancel_reason?: string | null
           /** YYYY-MM-DD */
           start_planned?: string | null
@@ -5198,7 +4836,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           source_id?: string | null
           created_at?: string
           updated_at?: string
-          /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+          /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
           request_text?: string | null
           /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
           next_step?: string | null
@@ -5206,7 +4844,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           work_path?: string | null
           /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
           question_due?: string | null
-          /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+          /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
           done_check?: string | null
           /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
           since_last?: string | null
@@ -5218,7 +4856,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           origin?: string | null
           /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
           for_whom?: string | null
-          /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+          /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
           why?: {
             origin?: string | null
             purpose?: string | null
@@ -5226,7 +4864,7 @@ export interface GetAgentMessagesDeckItemsResponse {
             from_above?: string[]
             for_whom_is_operator?: boolean
           }
-          /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+          /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
@@ -5234,12 +4872,10 @@ export interface GetAgentMessagesDeckItemsResponse {
           overview?: string | null
           /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
           operator_waits?: number[]
-          /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-          reviewer?: string | null
-          /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-          review_note?: string | null
-          /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-          review_passed_at?: string | null
+          /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+          no_depends?: boolean
+          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          run_at?: string | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5250,10 +4886,10 @@ export interface GetAgentMessagesDeckItemsResponse {
             target?: string | null
             title?: string | null
           } | null
-          /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-          held_by?: ("assignee" | "owner" | "reviewer")[]
+          /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+          held_by?: ("assignee" | "owner")[]
           labels: string[]
-          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
           marks: string[]
           /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
           rank?: number | null
@@ -5527,7 +5163,7 @@ export interface GetDeckOperatorYourTurnResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -5543,7 +5179,7 @@ export interface GetDeckOperatorYourTurnResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -5573,7 +5209,7 @@ export interface GetDeckOperatorYourTurnResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -5581,7 +5217,7 @@ export interface GetDeckOperatorYourTurnResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -5593,7 +5229,7 @@ export interface GetDeckOperatorYourTurnResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -5601,7 +5237,7 @@ export interface GetDeckOperatorYourTurnResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -5609,12 +5245,10 @@ export interface GetDeckOperatorYourTurnResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5625,10 +5259,10 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5698,9 +5332,9 @@ export interface GetDeckOperatorYourTurnResponse {
           title: string
           due?: string | null
         })[]
-      /** what the row asks of the operator: `question` (a task that waits on them, or a request that holds a recommendation: they answer it), `review` (a row in review whose reviewer is the operator: they pass it or send it back) or `do` (a request with no recommendation: they do it with their own hands and press "did it"); a row of an older machine carries none and is a question unless it is a request with no recommendation */
-      kind?: "question" | "do" | "review"
-      /** true when the tab that made this request is checking whether it is still needed: the request is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card "the maker is checking" and keeps the row in the list. False when the due day was moved, or for a row that is not a request */
+      /** what the row asks of the operator: `question` (a task that waits on them: they answer it) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press "did it") */
+      kind?: "question" | "do"
+      /** true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card "the maker is checking" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's */
       recheck?: boolean
       /** the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
       last_touch?: {
@@ -5708,12 +5342,12 @@ export interface GetDeckOperatorYourTurnResponse {
         words: string
       } | null
     })[]
-  /** answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a request done (counted from its last move to done) and a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine` */
+  /** answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine` */
   answered: ({
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -5729,7 +5363,7 @@ export interface GetDeckOperatorYourTurnResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -5759,7 +5393,7 @@ export interface GetDeckOperatorYourTurnResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -5767,7 +5401,7 @@ export interface GetDeckOperatorYourTurnResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -5779,7 +5413,7 @@ export interface GetDeckOperatorYourTurnResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -5787,7 +5421,7 @@ export interface GetDeckOperatorYourTurnResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -5795,12 +5429,10 @@ export interface GetDeckOperatorYourTurnResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5811,10 +5443,10 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -5880,7 +5512,7 @@ export interface GetDeckOperatorYourTurnResponse {
           state: string
         })[]
     })[]
-  /** the rows the operator asked for (they keep the words of the request, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off) */
+  /** the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off) */
   news: ({
       /** the line of the record that moved the row to done: what the operator marks seen (`POST /deck/operator/changes/seen`), as for a change */
       event_id: number
@@ -5890,7 +5522,7 @@ export interface GetDeckOperatorYourTurnResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -5906,7 +5538,7 @@ export interface GetDeckOperatorYourTurnResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -5936,7 +5568,7 @@ export interface GetDeckOperatorYourTurnResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -5944,7 +5576,7 @@ export interface GetDeckOperatorYourTurnResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -5956,7 +5588,7 @@ export interface GetDeckOperatorYourTurnResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -5964,7 +5596,7 @@ export interface GetDeckOperatorYourTurnResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -5972,12 +5604,10 @@ export interface GetDeckOperatorYourTurnResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5988,10 +5618,10 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -6083,7 +5713,7 @@ export interface GetDeckOperatorYourTurnResponse {
           item: {
             id: number
             book: string
-            level: "milestone" | "goal" | "project" | "task" | "subtask"
+            level: "milestone" | "goal" | "project" | "task"
             parent_id?: number | null
             title: string
             description?: string | null
@@ -6099,7 +5729,7 @@ export interface GetDeckOperatorYourTurnResponse {
             deliverable?: string | null
             done_condition?: string | null
             done_evidence?: string | null
-            state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+            state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
             cancel_reason?: string | null
             /** YYYY-MM-DD */
             start_planned?: string | null
@@ -6129,7 +5759,7 @@ export interface GetDeckOperatorYourTurnResponse {
             source_id?: string | null
             created_at?: string
             updated_at?: string
-            /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+            /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
             request_text?: string | null
             /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
             next_step?: string | null
@@ -6137,7 +5767,7 @@ export interface GetDeckOperatorYourTurnResponse {
             work_path?: string | null
             /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
             question_due?: string | null
-            /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+            /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
             done_check?: string | null
             /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
             since_last?: string | null
@@ -6149,7 +5779,7 @@ export interface GetDeckOperatorYourTurnResponse {
             origin?: string | null
             /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
             for_whom?: string | null
-            /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+            /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
             why?: {
               origin?: string | null
               purpose?: string | null
@@ -6157,7 +5787,7 @@ export interface GetDeckOperatorYourTurnResponse {
               from_above?: string[]
               for_whom_is_operator?: boolean
             }
-            /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+            /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
             next_check?: string | null
             /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
             due_follows?: string | null
@@ -6165,12 +5795,10 @@ export interface GetDeckOperatorYourTurnResponse {
             overview?: string | null
             /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
             operator_waits?: number[]
-            /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-            reviewer?: string | null
-            /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-            review_note?: string | null
-            /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-            review_passed_at?: string | null
+            /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+            no_depends?: boolean
+            /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+            run_at?: string | null
             /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
             state_at?: string | null
             /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6181,10 +5809,10 @@ export interface GetDeckOperatorYourTurnResponse {
               target?: string | null
               title?: string | null
             } | null
-            /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-            held_by?: ("assignee" | "owner" | "reviewer")[]
+            /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+            held_by?: ("assignee" | "owner")[]
             labels: string[]
-            /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+            /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
             marks: string[]
             /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
             rank?: number | null
@@ -6315,7 +5943,7 @@ export interface GetDeckOperatorChangesResponse {
       item: {
         id: number
         book: string
-        level: "milestone" | "goal" | "project" | "task" | "subtask"
+        level: "milestone" | "goal" | "project" | "task"
         parent_id?: number | null
         title: string
         description?: string | null
@@ -6331,7 +5959,7 @@ export interface GetDeckOperatorChangesResponse {
         deliverable?: string | null
         done_condition?: string | null
         done_evidence?: string | null
-        state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+        state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
         cancel_reason?: string | null
         /** YYYY-MM-DD */
         start_planned?: string | null
@@ -6361,7 +5989,7 @@ export interface GetDeckOperatorChangesResponse {
         source_id?: string | null
         created_at?: string
         updated_at?: string
-        /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+        /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
@@ -6369,7 +5997,7 @@ export interface GetDeckOperatorChangesResponse {
         work_path?: string | null
         /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
         question_due?: string | null
-        /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+        /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
         done_check?: string | null
         /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
         since_last?: string | null
@@ -6381,7 +6009,7 @@ export interface GetDeckOperatorChangesResponse {
         origin?: string | null
         /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
         for_whom?: string | null
-        /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+        /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
         why?: {
           origin?: string | null
           purpose?: string | null
@@ -6389,7 +6017,7 @@ export interface GetDeckOperatorChangesResponse {
           from_above?: string[]
           for_whom_is_operator?: boolean
         }
-        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+        /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
@@ -6397,12 +6025,10 @@ export interface GetDeckOperatorChangesResponse {
         overview?: string | null
         /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
         operator_waits?: number[]
-        /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-        reviewer?: string | null
-        /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-        review_note?: string | null
-        /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-        review_passed_at?: string | null
+        /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+        no_depends?: boolean
+        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        run_at?: string | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6413,10 +6039,10 @@ export interface GetDeckOperatorChangesResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-        held_by?: ("assignee" | "owner" | "reviewer")[]
+        /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+        held_by?: ("assignee" | "owner")[]
         labels: string[]
-        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+        /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
         marks: string[]
         /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
         rank?: number | null
@@ -6508,7 +6134,7 @@ export interface GetDeckOperatorItemsResponse {
       items: ({
           id: number
           book: string
-          level: "milestone" | "goal" | "project" | "task" | "subtask"
+          level: "milestone" | "goal" | "project" | "task"
           parent_id?: number | null
           title: string
           description?: string | null
@@ -6524,7 +6150,7 @@ export interface GetDeckOperatorItemsResponse {
           deliverable?: string | null
           done_condition?: string | null
           done_evidence?: string | null
-          state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+          state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
           cancel_reason?: string | null
           /** YYYY-MM-DD */
           start_planned?: string | null
@@ -6554,7 +6180,7 @@ export interface GetDeckOperatorItemsResponse {
           source_id?: string | null
           created_at?: string
           updated_at?: string
-          /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+          /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
           request_text?: string | null
           /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
           next_step?: string | null
@@ -6562,7 +6188,7 @@ export interface GetDeckOperatorItemsResponse {
           work_path?: string | null
           /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
           question_due?: string | null
-          /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+          /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
           done_check?: string | null
           /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
           since_last?: string | null
@@ -6574,7 +6200,7 @@ export interface GetDeckOperatorItemsResponse {
           origin?: string | null
           /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
           for_whom?: string | null
-          /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+          /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
           why?: {
             origin?: string | null
             purpose?: string | null
@@ -6582,7 +6208,7 @@ export interface GetDeckOperatorItemsResponse {
             from_above?: string[]
             for_whom_is_operator?: boolean
           }
-          /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+          /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
@@ -6590,12 +6216,10 @@ export interface GetDeckOperatorItemsResponse {
           overview?: string | null
           /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
           operator_waits?: number[]
-          /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-          reviewer?: string | null
-          /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-          review_note?: string | null
-          /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-          review_passed_at?: string | null
+          /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+          no_depends?: boolean
+          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          run_at?: string | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6606,10 +6230,10 @@ export interface GetDeckOperatorItemsResponse {
             target?: string | null
             title?: string | null
           } | null
-          /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-          held_by?: ("assignee" | "owner" | "reviewer")[]
+          /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+          held_by?: ("assignee" | "owner")[]
           labels: string[]
-          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+          /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
           marks: string[]
           /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
           rank?: number | null
@@ -6668,7 +6292,7 @@ export interface GetDeckOperatorItemsResponse {
       health_advice: Record<string, string>
       /** by row id of a goal or project that has late tasks (open, past their due) under it: their titles, by the ids of the tasks */
       obstacles: Record<string, string[]>
-      /** by row id of an open subtask: how many child tabs that took it up (a `started` line of its record) are working now; a subtask with none is left out */
+      /** by row id of an open task: how many child tabs that took it up (a `started` line of its record) are working now; a task with none is left out */
       working_children: Record<string, number>
     })[]
   /** a block for each other machine that gave its picture this time, read each time the screen asks and kept nowhere; read only (the screen offers no write for these rows) */
@@ -6683,7 +6307,7 @@ export interface GetDeckOperatorItemsResponse {
           items: ({
               id: number
               book: string
-              level: "milestone" | "goal" | "project" | "task" | "subtask"
+              level: "milestone" | "goal" | "project" | "task"
               parent_id?: number | null
               title: string
               description?: string | null
@@ -6699,7 +6323,7 @@ export interface GetDeckOperatorItemsResponse {
               deliverable?: string | null
               done_condition?: string | null
               done_evidence?: string | null
-              state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+              state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
               cancel_reason?: string | null
               /** YYYY-MM-DD */
               start_planned?: string | null
@@ -6729,7 +6353,7 @@ export interface GetDeckOperatorItemsResponse {
               source_id?: string | null
               created_at?: string
               updated_at?: string
-              /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+              /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
               request_text?: string | null
               /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
               next_step?: string | null
@@ -6737,7 +6361,7 @@ export interface GetDeckOperatorItemsResponse {
               work_path?: string | null
               /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
               question_due?: string | null
-              /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+              /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
               done_check?: string | null
               /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
               since_last?: string | null
@@ -6749,7 +6373,7 @@ export interface GetDeckOperatorItemsResponse {
               origin?: string | null
               /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
               for_whom?: string | null
-              /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+              /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
               why?: {
                 origin?: string | null
                 purpose?: string | null
@@ -6757,7 +6381,7 @@ export interface GetDeckOperatorItemsResponse {
                 from_above?: string[]
                 for_whom_is_operator?: boolean
               }
-              /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+              /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
               next_check?: string | null
               /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
               due_follows?: string | null
@@ -6765,12 +6389,10 @@ export interface GetDeckOperatorItemsResponse {
               overview?: string | null
               /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
               operator_waits?: number[]
-              /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-              reviewer?: string | null
-              /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-              review_note?: string | null
-              /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-              review_passed_at?: string | null
+              /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+              no_depends?: boolean
+              /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+              run_at?: string | null
               /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
               state_at?: string | null
               /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6781,10 +6403,10 @@ export interface GetDeckOperatorItemsResponse {
                 target?: string | null
                 title?: string | null
               } | null
-              /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-              held_by?: ("assignee" | "owner" | "reviewer")[]
+              /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+              held_by?: ("assignee" | "owner")[]
               labels: string[]
-              /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+              /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
               marks: string[]
               /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
               rank?: number | null
@@ -7158,7 +6780,7 @@ export interface PostDeckOperatorAnswerResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -7174,7 +6796,7 @@ export interface PostDeckOperatorAnswerResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -7204,7 +6826,7 @@ export interface PostDeckOperatorAnswerResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -7212,7 +6834,7 @@ export interface PostDeckOperatorAnswerResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -7224,7 +6846,7 @@ export interface PostDeckOperatorAnswerResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -7232,7 +6854,7 @@ export interface PostDeckOperatorAnswerResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -7240,12 +6862,10 @@ export interface PostDeckOperatorAnswerResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7256,10 +6876,10 @@ export interface PostDeckOperatorAnswerResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7465,7 +7085,7 @@ export interface PostDeckOperatorConfirmResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -7481,7 +7101,7 @@ export interface PostDeckOperatorConfirmResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -7511,7 +7131,7 @@ export interface PostDeckOperatorConfirmResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -7519,7 +7139,7 @@ export interface PostDeckOperatorConfirmResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -7531,7 +7151,7 @@ export interface PostDeckOperatorConfirmResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -7539,7 +7159,7 @@ export interface PostDeckOperatorConfirmResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -7547,12 +7167,10 @@ export interface PostDeckOperatorConfirmResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7563,10 +7181,10 @@ export interface PostDeckOperatorConfirmResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7687,7 +7305,7 @@ export interface PostDeckOperatorItemsResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -7703,7 +7321,7 @@ export interface PostDeckOperatorItemsResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -7733,7 +7351,7 @@ export interface PostDeckOperatorItemsResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -7741,7 +7359,7 @@ export interface PostDeckOperatorItemsResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -7753,7 +7371,7 @@ export interface PostDeckOperatorItemsResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -7761,7 +7379,7 @@ export interface PostDeckOperatorItemsResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -7769,12 +7387,10 @@ export interface PostDeckOperatorItemsResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7785,10 +7401,10 @@ export interface PostDeckOperatorItemsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7850,7 +7466,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -7866,7 +7482,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -7896,7 +7512,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -7904,7 +7520,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -7916,7 +7532,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -7924,7 +7540,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -7932,12 +7548,10 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7948,10 +7562,10 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -7999,171 +7613,6 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
     talk_url?: string
   }
-}
-
-/** POST /deck/operator/items/{book}/{item}/review request body */
-export interface PostDeckOperatorItemsBookItemReviewRequest {
-  verdict: "pass" | "fix"
-  /** why it is sent back (asked of `fix`) */
-  reason?: string | null
-}
-
-/** POST /deck/operator/items/{book}/{item}/review response */
-export interface PostDeckOperatorItemsBookItemReviewResponse {
-  ok: boolean
-  item: {
-    id: number
-    book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
-    parent_id?: number | null
-    title: string
-    description?: string | null
-    purpose?: string | null
-    /** the tier id of the tab that owns a project */
-    owner?: string | null
-    /** `operator`, a tier id or a person's name */
-    assignee?: string | null
-    /** of a row of the operator's, or of a task that waits on the operator: the tab that holds the question, talks with the operator and writes the answer */
-    counterpart_tab?: string | null
-    waiting_on?: string | null
-    wait_condition?: string | null
-    deliverable?: string | null
-    done_condition?: string | null
-    done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
-    cancel_reason?: string | null
-    /** YYYY-MM-DD */
-    start_planned?: string | null
-    /** YYYY-MM-DD */
-    start_actual?: string | null
-    /** YYYY-MM-DD */
-    due?: string | null
-    /** YYYY-MM-DD */
-    deadline?: string | null
-    deadline_with?: string | null
-    health?: "on_track" | "at_risk" | "late" | null
-    /** the place among the rows of the same parent */
-    position: number
-    estimate_head_pct?: number | null
-    estimate_children_pct?: number | null
-    estimate_hours?: number | null
-    actual_head_pct?: number | null
-    actual_children_pct?: number | null
-    actual_hours?: number | null
-    needs_human?: boolean
-    conclusion?: string | null
-    recommendation?: string | null
-    candidates?: string[]
-    answer?: string | null
-    permanent_key?: string | null
-    source_name?: string | null
-    source_id?: string | null
-    created_at?: string
-    updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
-    request_text?: string | null
-    /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
-    next_step?: string | null
-    /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
-    work_path?: string | null
-    /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
-    question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
-    done_check?: string | null
-    /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
-    since_last?: string | null
-    /** how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is */
-    now_state?: string | null
-    /** for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null */
-    outcomes?: string[]
-    /** where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept */
-    origin?: string | null
-    /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
-    for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
-    why?: {
-      origin?: string | null
-      purpose?: string | null
-      for_whom?: string | null
-      from_above?: string[]
-      for_whom_is_operator?: boolean
-    }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
-    next_check?: string | null
-    /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
-    due_follows?: string | null
-    /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
-    overview?: string | null
-    /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
-    operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
-    /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
-    state_at?: string | null
-    /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
-    due_kind?: "sure" | "estimate" | null
-    /** what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read */
-    due_follow?: {
-      kind?: "deadline" | "event" | "after" | "operator"
-      target?: string | null
-      title?: string | null
-    } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
-    labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
-    marks: string[]
-    /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
-    rank?: number | null
-    /** when the record last moved the row into done (the time of that line, not `updated_at`, which any later change moves); null for a row that is not done */
-    done_at?: string | null
-    /** only a project: where it stands by the rows just under it, worked out and never kept (`state` is what the owner wrote and stays as it is): `todo` nothing under it has begun, `doing` one has begun, waits or is done, `done_ready` nothing under it is open and at least one is done, so its owner may close it; a cancelled row is not counted; null for any other level; only on the rows of a book read */
-    derived_state?: "todo" | "doing" | "done_ready" | null
-    /** only a project and a milestone. A milestone's is `{projects, tasks}` and nothing else: `projects` counts the projects tied to it (and to the milestones under it), `tasks` the tasks put directly under it by `parent_id` (and directly under the milestones under it), each as `done` of `total`; a task inside a project is not in `tasks` (the project counts it, so nothing is counted twice); a cancelled row is in neither number, a provisional or `someday` row counts as not done. A project's: the rows just under it (its tasks), a cancelled row left out, so `total` is `done + doing + waiting + review + todo`; a provisional or `someday` row is in `todo`, a row in review is in `review`, a project that is not closed counts as what its own tasks came to; `estimate_pct` and `actual_pct` are the head's and the children's shares of the 7-day window added up from the leaves in and under the row (null where nothing is estimated, or done); null for any other level; only on the rows of a book read */
-    progress?: {
-      done?: number
-      total?: number
-      doing?: number
-      waiting?: number
-      review?: number
-      todo?: number
-      estimate_pct?: number | null
-      actual_pct?: number | null
-      projects?: {
-        done?: number
-        total?: number
-      }
-      tasks?: {
-        done?: number
-        total?: number
-      }
-    } | null
-    /** only a project and a milestone: how it is going, judged and never set by hand; `level` is `late` when an open row (itself included) is past its due day or deadline, `at_risk` when its end day is 3 days away or less while rows under it are open, when a waiting row's next-check day has passed, or when what is left of the estimate in hours does not fit in the days to its end day (8 hours a day), else `on_track`; `why` is a sentence for each reason, empty for `on_track`; null for any other level; only on the rows of a book read */
-    situation?: {
-      level?: "on_track" | "at_risk" | "late"
-      why?: string[]
-    } | null
-    /** only a theme: it has no state, no progress and no situation, only how many rows under it are open (not done or cancelled) and how many of those are past their due day or deadline, counting every row under it (by its parent, by theme lines, and through milestones to their projects) once; null for any other level */
-    theme_counts?: {
-      open: number
-      late: number
-    } | null
-    /** the themes the row sits under: for a theme, a project and a milestone the one of its `parent_id` first and then its theme lines (`kind` theme) in the order they were made; for a task the theme it sits directly under; empty for the rest */
-    theme_ids?: number[]
-    /** the milestones a project or a milestone works toward directly (its milestone lines, `item_id` the row); empty for the rest */
-    milestone_ids?: number[]
-    /** only in a row of another machine's Deck that the screen's `GET /deck/operator/your-turn` and `GET /deck/operator/items` carry: the machine it is kept on, as this machine's configuration names it (a row of this machine has none) */
-    machine?: string
-    /** only with `machine`: the page of the row in the other machine's client (`<url>/?deck=item&book=<book>&id=<id>`), which the screen opens for "open there" */
-    open_url?: string
-    /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
-    talk_url?: string
-  }
-  told: string[]
 }
 
 /** POST /deck/operator/items/{book}/{item}/state request body */
@@ -8182,7 +7631,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
   item: {
     id: number
     book: string
-    level: "milestone" | "goal" | "project" | "task" | "subtask"
+    level: "milestone" | "goal" | "project" | "task"
     parent_id?: number | null
     title: string
     description?: string | null
@@ -8198,7 +7647,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     deliverable?: string | null
     done_condition?: string | null
     done_evidence?: string | null
-    state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+    state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
     cancel_reason?: string | null
     /** YYYY-MM-DD */
     start_planned?: string | null
@@ -8228,7 +7677,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     source_id?: string | null
     created_at?: string
     updated_at?: string
-    /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+    /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
@@ -8236,7 +7685,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     work_path?: string | null
     /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
     question_due?: string | null
-    /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+    /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
     done_check?: string | null
     /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
     since_last?: string | null
@@ -8248,7 +7697,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     origin?: string | null
     /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
     for_whom?: string | null
-    /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+    /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
     why?: {
       origin?: string | null
       purpose?: string | null
@@ -8256,7 +7705,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       from_above?: string[]
       for_whom_is_operator?: boolean
     }
-    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+    /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
@@ -8264,12 +7713,10 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     overview?: string | null
     /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
     operator_waits?: number[]
-    /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-    reviewer?: string | null
-    /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-    review_note?: string | null
-    /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-    review_passed_at?: string | null
+    /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+    no_depends?: boolean
+    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    run_at?: string | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8280,10 +7727,10 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-    held_by?: ("assignee" | "owner" | "reviewer")[]
+    /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+    held_by?: ("assignee" | "owner")[]
     labels: string[]
-    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+    /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
     marks: string[]
     /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
     rank?: number | null
@@ -8376,7 +7823,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
   items: ({
       id: number
       book: string
-      level: "milestone" | "goal" | "project" | "task" | "subtask"
+      level: "milestone" | "goal" | "project" | "task"
       parent_id?: number | null
       title: string
       description?: string | null
@@ -8392,7 +7839,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       deliverable?: string | null
       done_condition?: string | null
       done_evidence?: string | null
-      state: "provisional" | "todo" | "doing" | "waiting" | "review" | "someday" | "done" | "cancelled"
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
       cancel_reason?: string | null
       /** YYYY-MM-DD */
       start_planned?: string | null
@@ -8422,7 +7869,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       source_id?: string | null
       created_at?: string
       updated_at?: string
-      /** the first words of a request as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
@@ -8430,7 +7877,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       work_path?: string | null
       /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
       question_due?: string | null
-      /** how the machine sees a request made for the operator is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
       done_check?: string | null
       /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
       since_last?: string | null
@@ -8442,7 +7889,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       origin?: string | null
       /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
       for_whom?: string | null
-      /** the origin, the purpose and whom the row is for as the screens show them: a task and a request that hold none show the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
       why?: {
         origin?: string | null
         purpose?: string | null
@@ -8450,7 +7897,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         from_above?: string[]
         for_whom_is_operator?: boolean
       }
-      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project, a task or a request into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
@@ -8458,12 +7905,10 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       overview?: string | null
       /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
       operator_waits?: number[]
-      /** who must look at a task or request before it is done (`--reviewer`): a tier id or `operator`, never the tier that holds the row (`reviewer_is_assignee`); null for a row nobody reviews */
-      reviewer?: string | null
-      /** what the reviewer is asked to look at: one sentence and a link, written by `tabs deck submit --show` only; null for a row never put out */
-      review_note?: string | null
-      /** when the reviewer passed the row; null until then, emptied when it is put out again or the reviewer changes. A row with a reviewer and none is not done (`review_not_passed`) */
-      review_passed_at?: string | null
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      run_at?: string | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8474,10 +7919,10 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) `owner` (it is a task under a project the tier owns) and `reviewer` (it is in review and the tier is its reviewer); each that holds */
-      held_by?: ("assignee" | "owner" | "reviewer")[]
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
       labels: string[]
-      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed */
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
       marks: string[]
       /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
       rank?: number | null

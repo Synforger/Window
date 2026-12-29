@@ -19,11 +19,10 @@
 /* The title cell: the title under the line of its level, and the lines that explain it. Spans made into blocks, because the title may be a button and a button holds no block element. */
 .deck-turn-head { display: block; min-width: 0; padding: 0; background: none; border: none; color: var(--text); text-align: left; font: inherit; }
 .deck-turn-head-tap { cursor: pointer; }
-.deck-turn-level { display: block; padding-left: 12px; border-left: 3px solid var(--deck-level-subtask); }
+.deck-turn-level { display: block; padding-left: 12px; border-left: 3px solid var(--border, #333); }
 .deck-turn-level-goal { border-left-color: var(--deck-level-goal); }
 .deck-turn-level-project { border-left-color: var(--deck-level-project); }
 .deck-turn-level-task { border-left-color: var(--deck-level-task); }
-.deck-turn-level-subtask { border-left-color: var(--deck-level-subtask); }
 /* A proposal and a card of changes are not rows of a level: the line is the border's colour, dashed for what is not decided yet. */
 .deck-turn-level-proposal { border-left-color: var(--border, #333); border-left-style: dashed; }
 .deck-turn-level-changed { border-left-color: var(--border, #333); }
@@ -105,8 +104,6 @@ a.deck-turn-link { text-decoration: none; }
 .deck-turn-actions .deck-row-send-form input { flex: 1 1 auto; min-width: 0; }
 .deck-turn-actions .deck-row-send-note { flex: 1 1 100%; margin: 0; font-size: 12px; }
 /* "Pass", the line of what to fix and "Send back" stay on one line, and the line that writes the tab takes the next one. */
-.deck-review-acts { display: flex; flex: 1 1 260px; align-items: baseline; gap: 6px; min-width: 0; max-width: 440px; }
-.deck-turn-actions .deck-review-acts ~ .deck-row-send-form { flex-basis: 100%; }
 .deck-turn-recommend { color: var(--text); }
 .deck-turn-recommend-button { display: block; max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck-turn-recommend-open .deck-turn-recommend-button { overflow: visible; text-overflow: clip; white-space: normal; }

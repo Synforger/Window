@@ -178,18 +178,18 @@ def test_a_standing_row_that_cannot_be_cancelled_is_named_with_its_entry_and_the
                     candidates=("yes", "no"), done_condition="decided")
     legacy_standing.add_decision_without_parent(database, ALPHA, tab_name="deck", tier_id="alpha", item=question)
     fine = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="fine")).id
-    bundle, _ = proposal_service.propose_change(database, ALPHA, rows.waiting_task_id, {"cancel": "not needed"}, proposal="tidy", words=words_of("standing goes"))
+    bundle, _ = proposal_service.propose_change(database, ALPHA, rows.project_id, {"cancel": "not needed"}, proposal="tidy", words=words_of("standing goes"))
     proposal_service.propose_change(database, ALPHA, fine, {"title": "fine renamed"}, proposal="tidy")
     (_, entries), = proposal_service.live_proposals(database)
     entry_of = {item.id: entry.id for entry, item in entries}
     with pytest.raises(Refused) as refused:
         proposal_service.decide(database, HUMAN, bundle.id, book="personal")
     assert refused.value.codes == ["permanent_cannot_close"]
-    assert refused.value.said() == [f"permanent_cannot_close (personal#{rows.waiting_task_id} 項目 {entry_of[rows.waiting_task_id]})"]
+    assert refused.value.said() == [f"permanent_cannot_close (personal#{rows.project_id} 項目 {entry_of[rows.project_id]})"]
     assert read_service.get_item(database, fine).title == "fine"
     proposal_service.decide_entry(database, HUMAN, bundle.id, entry_of[fine])
     assert read_service.get_item(database, fine).title == "fine renamed"
-    assert read_service.get_item(database, rows.waiting_task_id).state is State.DOING
+    assert read_service.get_item(database, rows.project_id).state is not State.CANCELLED
 
 
 def test_one_entry_at_a_time_leaves_the_rest_and_the_last_one_tells_the_tab(database: DeckDatabase) -> None:

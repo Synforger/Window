@@ -63,10 +63,10 @@ def test_what_is_left_of_the_estimate_that_does_not_fit_the_days_to_the_end_day_
 
 
 def test_the_estimate_is_counted_by_the_open_rows_that_hold_nothing_under_them() -> None:
-    from backend.tests.deck.builders import subtask
+    from backend.tests.deck.builders import step
 
-    rows = (open_task(estimate_hours=40.0), subtask(id=20, parent_id=10, due="2026-12-29", estimate_hours=20.0, state=State.DONE),
-            subtask(id=21, parent_id=10, due="2026-12-29", estimate_hours=10.0))
+    rows = (open_task(estimate_hours=40.0), step(id=20, parent_id=10, due="2026-12-29", estimate_hours=20.0, state=State.DONE),
+            step(id=21, parent_id=10, due="2026-12-29", estimate_hours=10.0))
     assert judged(*rows, due="2026-12-25").level is Health.ON_TRACK
 
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from backend.deck.item import Item
 from backend.deck.sample.sample_deck import OPERATOR_WRITER, SAMPLE_TODAY
 from backend.deck.sample.ticking_clock import TickingClock
-from backend.deck.service import item_service, label_service, link_service, read_service
+from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import OPERATOR, Level, LinkKind, State, WriterKind
@@ -43,9 +43,9 @@ TASKS_PER_TAB = 5
 OVERDUE_FIRST_DAY = -6
 DAYS_BETWEEN_DUES = 4
 QUESTIONS_PER_TAB = 3
-SUBTASKS_PER_TASK = 3
-# The tasks of a tab that have subtasks, that are taken up, that wait, and that carry a label (by their number among the tab's tasks).
-TASKS_WITH_SUBTASKS = (1, 3)
+STEPS_PER_TASK = 3
+# The tasks of a tab that have steps (tasks tied to them as related), that are taken up, that wait, and that carry a label (by their number among the tab's tasks).
+TASKS_WITH_STEPS = (1, 3)
 TASK_TAKEN_UP = 1
 TASK_WAITING = 2
 # How many days from the day the notebook is made the waiting task is looked at next.
@@ -96,7 +96,8 @@ def _tab(tier: str) -> Writer:
 
 
 def _make(database: DeckDatabase, writer: Writer, **fields: object) -> int:
-    return item_service.create_item(database, writer, Item(**fields)).id or 0  # type: ignore[arg-type]
+    item = Item(**{"no_depends": fields["level"] is Level.TASK, **fields})  # type: ignore[arg-type]
+    return item_service.create_item(database, writer, item).id or 0
 
 
 def _build(database: DeckDatabase, agent: str, tiers: tuple[tuple[str, str], ...], *, with_goals: bool) -> RealShapeRows:
@@ -119,7 +120,7 @@ def _build(database: DeckDatabase, agent: str, tiers: tuple[tuple[str, str], ...
 
 
 def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str, task_count: int) -> int:
-    """The working tasks of a tab under its standing project, in several states, some overdue, some with subtasks. → the count so far."""
+    """The working tasks of a tab under its standing project, in several states, some overdue, some with steps. → the count so far."""
     name = short.rsplit("/", 1)[-1]
     tier = writer.tier
     for number in range(1, TASKS_PER_TAB + 1):
@@ -134,10 +135,11 @@ def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str
             item_service.update_item(database, writer, task, {"next_check": _day(NEXT_CHECK_DAYS_AHEAD)})
             item_service.move_state(database, writer, task, State.WAITING)
             item_service.update_item(database, writer, task, {"wait_condition": "相手の返事が来たら"})
-        if number in TASKS_WITH_SUBTASKS:
-            for step in range(1, SUBTASKS_PER_TASK + 1):
-                _make(database, writer, level=Level.SUBTASK, parent_id=task, assignee=tier, start_planned=due, due=due,
-                      title=f"依頼 {step}: 手順の細かい 1 つ ({name})", done_condition="手順が済んでいる")
+        if number in TASKS_WITH_STEPS:
+            for step in range(1, STEPS_PER_TASK + 1):
+                made = _make(database, writer, level=Level.TASK, parent_id=project, assignee=tier, start_planned=due, due=due,
+                             title=f"手順 {step}: 手順の細かい 1 つ ({name})", done_condition="手順が済んでいる")
+                link_service.add_link(database, writer, task, LinkKind.RELATED, made)
         if number == TASK_LABELLED:
             label_service.add_to_list(database, writer, "backend", "work on the backend")
             label_service.add_label(database, writer, task, "backend")
@@ -145,7 +147,7 @@ def _make_tasks(database: DeckDatabase, writer: Writer, project: int, short: str
 
 
 def _make_questions(database: DeckDatabase, writer: Writer, agent: str, short: str) -> list[int]:
-    """The questions a tab put to the operator, under its waiting task: the first answered, the last one only a human answers."""
+    """The questions a tab put to the operator, each on a task under its project: the first answered, the last one only a human answers."""
     name = short.rsplit("/", 1)[-1]
     made: list[int] = []
     for number in range(1, QUESTIONS_PER_TAB + 1):
@@ -154,14 +156,15 @@ def _make_questions(database: DeckDatabase, writer: Writer, agent: str, short: s
                         candidates=("案 A", "案 B", "どちらでもない"), done_condition="答えが書かれている")
         row = legacy_standing.add_decision_without_parent(database, writer, tab_name=f"{agent} {short}", tier_id=writer.tier or "", item=question)
         if number == 1:
-            item_service.answer_item(database, OPERATOR_WRITER, row.id or 0, "案 A")
+            question_service.answer_question(database, OPERATOR_WRITER, row.id or 0, "案 A")
         made.append(row.id or 0)
     return made
 
 
 def _tie_tasks(database: DeckDatabase, writer: Writer) -> None:
     """A chain of dependencies over the first working tasks, each on the one before, across tabs."""
-    ids = [item.id or 0 for item in read_service.list_items(database) if item.level is Level.TASK and item.permanent_key is None]
+    ids = [item.id or 0 for item in read_service.list_items(database)
+           if item.level is Level.TASK and item.permanent_key is None and item.start_planned is None and not item.waiting_on and item.answer is None]
     for later, earlier in zip(ids[1:CHAIN_LENGTH], ids[:CHAIN_LENGTH - 1]):
         link_service.add_link(database, writer, later, LinkKind.DEPENDS, earlier)
 
@@ -177,7 +180,7 @@ def _make_stock_taking(database: DeckDatabase, agent: str, tiers: tuple[tuple[st
     _make(database, _tab(first), level=Level.TASK, parent_id=project, title="器の README を書く", assignee=first,
           done_condition="README が在る", start_planned=_day(1), due=_day(5), estimate_hours=3.0, estimate_head_pct=0.04, estimate_children_pct=0.07)
     proposer = _tab(second)
-    provisional_goal = _make(database, proposer, level=Level.GOAL, title="Deck で目標から依頼まで 1 か所で回す", owner=second, done_condition="目標から依頼までが Deck で回っている",
+    provisional_goal = _make(database, proposer, level=Level.GOAL, title="Deck で目標からタスクまで 1 か所で回す", owner=second, done_condition="目標からタスクまでが Deck で回っている",
                              due=_day(50), state=State.PROVISIONAL)
     provisional_project = _make(database, proposer, level=Level.PROJECT, parent_id=provisional_goal, title="Deck を作る", owner=second,
                                 deliverable="Deck の画面と口", done_condition="Deck が使える", purpose="仕事の置き場を 1 か所にする", origin="https://example.test/talks/deck",

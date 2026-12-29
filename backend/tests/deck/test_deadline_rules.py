@@ -9,7 +9,7 @@ import pytest
 from backend.deck.rules.deadline_rules import deadline_problems, parent_date_problems
 from backend.deck.rules.edit_rules import edit_problems
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import HUMAN, goal, milestone, project, subtask, tab, task
+from backend.tests.deck.builders import HUMAN, goal, milestone, project, tab, task
 
 TAB = tab("alpha")
 TAB_ON_WORD = TAB.with_operator_said("move the deadline to the 25th")
@@ -80,7 +80,6 @@ BARE_PARENT = project(id=2, start_planned=None, due=None)
 @pytest.mark.parametrize("parent", [DEADLINE_PARENT, DUE_PARENT], ids=["deadline", "due"])
 def test_a_task_made_under_a_dated_row_needs_a_due_day(parent) -> None:
     assert parent_date_problems(None, task(due=None), [parent]) == ["missing_field:due"]
-    assert parent_date_problems(None, subtask(due=None), [task(id=3, due="2026-12-18"), parent]) == ["missing_field:due"]
     assert parent_date_problems(None, task(due="2026-12-10"), [parent]) == []
 
 
@@ -93,7 +92,6 @@ def test_a_row_under_a_theme_is_asked_for_a_due_day_even_when_nothing_above_hold
     bare_theme = goal(id=1, deadline=None, due=None)
     assert parent_date_problems(None, task(due=None, start_planned=None), [BARE_PARENT, bare_theme]) == ["missing_field:due"]
     assert parent_date_problems(None, task(due=None, start_planned=None), [bare_theme]) == ["missing_field:due"]
-    assert parent_date_problems(None, subtask(due=None, start_planned=None), [task(id=3, due=None, start_planned=None), BARE_PARENT, bare_theme]) == ["missing_field:due"]
     assert parent_date_problems(None, project(due=None, start_planned=None), [bare_theme]) == ["missing_field:due"]
     assert parent_date_problems(None, task(due="2026-12-10", start_planned=None), [BARE_PARENT, bare_theme]) == []
 
@@ -121,7 +119,6 @@ def test_a_milestone_a_project_sits_under_is_no_span_above_it() -> None:
 def test_a_task_under_an_undated_project_of_a_goal_with_a_deadline_needs_a_due_day() -> None:
     above = [BARE_PARENT, GOAL_DEADLINE]
     assert parent_date_problems(None, task(due=None), above) == ["missing_field:due"]
-    assert parent_date_problems(None, subtask(due=None), [task(id=3, due=None), *above]) == ["missing_field:due"]
     assert parent_date_problems(None, task(due="2026-12-10"), above) == []
 
 
@@ -170,12 +167,12 @@ def test_the_rule_of_the_rows_above_is_part_of_the_judgement_of_a_field_change()
 SPAN_PARENT = project(id=2, start_planned="2026-12-10", due="2026-12-20", deadline="2026-12-22", deadline_with="the client")
 
 
-def test_a_row_under_a_row_with_a_start_needs_a_start_and_a_due_day_and_a_request_of_the_operator_needs_no_start() -> None:
+def test_a_row_under_a_row_with_a_start_needs_a_start_and_a_due_day_and_a_task_of_the_operator_needs_no_start() -> None:
     started = project(id=2, start_planned="2026-12-10", due=None)
     assert parent_date_problems(None, task(start_planned=None, due=None), [started]) == ["missing_field:due", "missing_field:start_planned"]
     assert parent_date_problems(None, task(start_planned="2026-12-11", due="2026-12-12"), [started]) == []
-    asked = subtask(assignee="operator", start_planned=None, due="2026-12-12")
-    assert parent_date_problems(None, asked, [task(id=3, start_planned="2026-12-11"), started]) == []
+    asked = task(assignee="operator", start_planned=None, due="2026-12-12")
+    assert parent_date_problems(None, asked, [started]) == []
 
 
 def test_a_project_under_a_goal_with_a_date_is_asked_for_a_start_and_a_due_day_too() -> None:

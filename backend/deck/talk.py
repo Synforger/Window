@@ -8,7 +8,7 @@ from enum import StrEnum
 from backend.deck.vocabulary import Level
 
 #: The levels of the rows that hold a conversation of their own.
-TALK_LEVELS = (Level.TASK, Level.SUBTASK)
+TALK_LEVELS = (Level.TASK,)
 
 
 class TalkVia(StrEnum):

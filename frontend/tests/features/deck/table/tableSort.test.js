@@ -86,12 +86,31 @@ describe('the rows put in order', () => {
 
 describe('the order that takes effect', () => {
   it('is the hand\'s order, the title, the facts and the kinds above the rows, among the columns the table draws', () => {
-    expect(sortableColumns(['milestone', 'project', 'task', 'assignee', 'due', 'marks'], 'theme')).toEqual(['hand', 'name', 'assignee', 'due'])
-    expect(sortableColumns(['theme', 'milestone', 'assignee', 'estimate'], 'project')).toEqual(['hand', 'name', 'theme', 'milestone', 'assignee', 'estimate'])
+    expect(sortableColumns(['milestone', 'project', 'task', 'assignee', 'due', 'marks'], 'theme')).toEqual(['hand', 'depends', 'name', 'assignee', 'due'])
+    expect(sortableColumns(['theme', 'milestone', 'assignee', 'estimate'], 'project')).toEqual(['hand', 'depends', 'name', 'theme', 'milestone', 'assignee', 'estimate'])
   })
 
   it('leaves out the parts of an order that stand for a column the table does not draw, a kind below its rows or the marks', () => {
     const sort = [{ column: 'project', direction: 'asc' }, { column: 'due', direction: 'desc' }, { column: 'estimate', direction: 'asc' }, { column: 'marks', direction: 'asc' }]
     expect(effectiveSort(sort, ['milestone', 'project', 'due'], 'theme')).toEqual([{ column: 'due', direction: 'desc' }])
+  })
+})
+
+describe('the order of dependencies', () => {
+  const task = (id, due, state = 'todo') => line(id, { state, item: { due, state } })
+  const ids = (rows) => rows.map((row) => row.item.id)
+  // 1 waits for 2, which is due last; 3 waits for nothing
+  const rows = [task(1, '2026-12-13'), task(2, '2026-12-30'), task(3, '2026-12-20', 'doing')]
+  const links = [{ kind: 'depends', item_id: 1, other_id: 2 }]
+  const by = (sort) => ids(sortRows(rows, sort, ['due', 'state'], 'task', links))
+
+  it('puts the rows that wait for nothing by their due day, each followed by what waits for it', () => {
+    expect(by([{ column: 'depends', direction: 'asc' }])).toEqual([3, 2, 1])
+    expect(by([{ column: 'depends', direction: 'desc' }])).toEqual([2, 1, 3])
+  })
+
+  it('works inside the runs the columns before it leave level', () => {
+    expect(by([{ column: 'state', direction: 'asc' }, { column: 'depends', direction: 'asc' }])).toEqual([3, 2, 1])
+    expect(by([{ column: 'due', direction: 'asc' }, { column: 'depends', direction: 'asc' }])).toEqual([1, 3, 2])
   })
 })

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from backend.deck.item import Item
 from backend.deck.notice import NOTE_BREAK, Notice
@@ -29,6 +29,9 @@ from backend.deck.writer import Writer
 
 # The fields of a change entry that hold words the rules of why and end judge (a title, a done condition).
 WORDED_FIELDS = ("title", "done_condition")
+
+# What a step of an entry answers.
+Result = TypeVar("Result")
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +234,7 @@ def _decide(database: DeckDatabase, writer: Writer, proposal_id: int, only: int 
         entries.sort(key=lambda found: -_depth(connection, found.item_id))
         settled = 0
         written: list[int] = []
+        told: list[Notice] = []
         faults: dict[str, list[str]] = {}
         for entry in entries:
             item = item_rows.get(connection, entry.item_id)
@@ -241,7 +245,7 @@ def _decide(database: DeckDatabase, writer: Writer, proposal_id: int, only: int 
                     faults.setdefault(code, []).append(f"{book}#{item.id} 項目 {entry.id}")
                 continue
             try:
-                _write_entry(connection, now, writer, entry, item)
+                told += _write_entry(connection, now, writer, entry, item)
             except Refused as error:
                 for code in error.codes:
                     faults.setdefault(code, []).append(f"{book}#{item.id} 項目 {entry.id}")
@@ -255,19 +259,20 @@ def _decide(database: DeckDatabase, writer: Writer, proposal_id: int, only: int 
         left = _live_count(connection, proposal_id)
         detail = f"{_label_of(bundle)}{NOTE_BREAK}{words}" if words else bundle.name
         notices = (Notice(NoticeKind.DECIDED, bundle.tab, _first_item(connection, proposal_id), detail),) if settled and (not left or words) else ()
-        return Decision(bundle, settled, left, notices)
+        return Decision(bundle, settled, left, (*told, *notices))
 
 
-def _write_entry(connection: sqlite3.Connection, now: str, writer: Writer, entry: ProposalEntry, item: Item) -> None:
+def _write_entry(connection: sqlite3.Connection, now: str, writer: Writer, entry: ProposalEntry, item: Item) -> list[Notice]:
     """Write one entry. Its steps (the fields, the parent, the cancel) are each tried even when an earlier one is refused, so that the
-    refusal of the decision names everything the entry lacks; the refused entry is raised as one `Refused` with all its codes."""
+    refusal of the decision names everything the entry lacks; the refused entry is raised as one `Refused` with all its codes. → whom its writes tell
+    (a row freed by a cancel, a tier given a row)."""
     if entry.kind is EntryKind.ADD:
         if back_to_of(entry) is not None:
             _undone_when_refused(connection, lambda: item_service.confirm_back_within(connection, now, writer, item.id or 0))
         else:
             _undone_when_refused(connection, lambda: item_service.move_within(connection, now, writer, item.id or 0, State.TODO))
         proposal_rows.settle(connection, entry.id, now)
-        return
+        return []
     left = changes_left(entry, item)
     fields = {name: value for name, value in left.items() if name in CHANGE_FIELDS and name != "parent_id"}
     steps = []
@@ -278,21 +283,23 @@ def _write_entry(connection: sqlite3.Connection, now: str, writer: Writer, entry
     if CANCEL in left:
         steps.append(lambda: item_service.move_within(connection, now, writer, item.id or 0, State.CANCELLED, left[CANCEL]))
     codes: list[str] = []
+    told: list[Notice] = []
     for step in steps:
         try:
-            _undone_when_refused(connection, step)
+            told += _undone_when_refused(connection, step).notices
         except Refused as error:
             codes += [code for code in error.codes if code not in codes]
     if codes:
         raise Refused(codes)
     proposal_rows.settle(connection, entry.id, now)
+    return told
 
 
-def _undone_when_refused(connection: sqlite3.Connection, step: Callable[[], object]) -> None:
-    """Run `step`; if it is refused, what it had written is undone before the refusal goes on (a savepoint inside the decision's transaction)."""
+def _undone_when_refused(connection: sqlite3.Connection, step: Callable[[], Result]) -> Result:
+    """Run `step`; if it is refused, what it had written is undone before the refusal goes on (a savepoint inside the decision's transaction). → what `step` answers."""
     connection.execute("SAVEPOINT entry_step")
     try:
-        step()
+        return step()
     except Refused:
         connection.execute("ROLLBACK TO entry_step")
         raise
@@ -322,6 +329,7 @@ def withdraw_noted(database: DeckDatabase, writer: Writer, proposal_id: int, *, 
         if writer.kind is not WriterKind.HUMAN and not is_proposer(bundle, first.owner if first is not None else None, writer):
             raise Refused(["not_the_proposer"])
         taken = 0
+        freed: list[Notice] = []
         gone: list[int] = []
         for entry in sorted(entries, key=lambda found: -_depth(connection, found.item_id)):
             item = item_rows.get(connection, entry.item_id)
@@ -332,7 +340,7 @@ def withdraw_noted(database: DeckDatabase, writer: Writer, proposal_id: int, *, 
                 item_service.restore_within(connection, now, writer, item.id or 0, back, bundle.name)
                 proposal_rows.settle(connection, entry.id, now)
             elif entry.kind is EntryKind.ADD:
-                item_service.move_within(connection, now, writer, item.id or 0, State.CANCELLED, f"withdrawn: {bundle.name}")
+                freed += item_service.move_within(connection, now, writer, item.id or 0, State.CANCELLED, f"withdrawn: {bundle.name}").notices
             else:
                 proposal_rows.settle(connection, entry.id, now)
             taken += 1
@@ -340,7 +348,8 @@ def withdraw_noted(database: DeckDatabase, writer: Writer, proposal_id: int, *, 
             _noted(connection, now, writer, bundle, gone, "withdrawn", words)
         told = taken > 0 and (writer.kind is WriterKind.HUMAN or bool(words))
         detail = f"{_label_of(bundle)}{NOTE_BREAK}{words}" if words else _label_of(bundle)
-        return Withdrawal(taken, (Notice(NoticeKind.WITHDRAWN, bundle.tab, _first_item(connection, proposal_id), detail),) if told else ())
+        withdrawn = (Notice(NoticeKind.WITHDRAWN, bundle.tab, _first_item(connection, proposal_id), detail),) if told else ()
+        return Withdrawal(taken, (*freed, *withdrawn))
 
 
 def _live_count(connection: sqlite3.Connection, proposal_id: int) -> int:

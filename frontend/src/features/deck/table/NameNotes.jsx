@@ -1,5 +1,5 @@
 // The small lines the table puts under a title or beside a heading, for what a column of the table does not hold: the late tasks under a theme or a PJ (by their titles), how many child tabs
-// work on a request now, and why a row was cancelled. Each draws nothing when the row has none.
+// work on a row now, and why a row was cancelled. Each draws nothing when the row has none.
 
 import { useBookReads, useTableBook } from './TableContext.js'
 
@@ -16,7 +16,7 @@ export function LateTasks({ item, className = 'deck-table-note-line' }) {
   return <small className={className} title={titles.join('\n')} data-testid="deck-table-late-tasks">{t('deck.table_late_names', { names })}</small>
 }
 
-/** How many child tabs that took the request up are working on it now (a child tab is never written as the holder). */
+/** How many child tabs that took the row up are working on it now (a child tab is never written as the holder). */
 export function WorkingChildren({ item }) {
   const { t } = useTableBook()
   const count = useBookReads(item)?.workingChildren?.[String(item.id)] || 0

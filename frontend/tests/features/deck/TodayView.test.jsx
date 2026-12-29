@@ -22,13 +22,13 @@ import { resetBoard } from '../../../src/features/deck/boardState.js'
 import { resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetFolds } from '../../../src/features/deck/foldState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
-import { CALENDAR_RESPONSE, ITEMS_RESPONSE, OUTLOOK_RESPONSE, PERSONAL_ITEMS, row } from './sampleBoard.js'
+import { CALENDAR_RESPONSE, DAYS_RESPONSE, OUTLOOK_RESPONSE, DAYS_ITEMS, row } from './sampleBoard.js'
 
 const widthOfTheView = (px) => vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(px)
 const titles = () => screen.queryAllByTestId('deck-cal-title').map((node) => node.textContent)
 
 beforeEach(() => {
-  api.fetchItems.mockResolvedValue(ITEMS_RESPONSE)
+  api.fetchItems.mockResolvedValue(DAYS_RESPONSE)
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
   api.fetchCalendar.mockResolvedValue(CALENDAR_RESPONSE)
 })
@@ -79,7 +79,7 @@ describe('today', () => {
       row(34, 'task', 2, 10, 'Cancelled long ago', { state: 'cancelled', due: '2026-12-01' }),
       row(35, 'task', 2, 11, 'Due tomorrow', { due: '2026-12-13', rank: 9 }),
     ]
-    api.fetchItems.mockResolvedValue({ ...ITEMS_RESPONSE, books: [{ ...ITEMS_RESPONSE.books[0], items: [...PERSONAL_ITEMS, ...late] }] })
+    api.fetchItems.mockResolvedValue({ ...DAYS_RESPONSE, books: [{ ...DAYS_RESPONSE.books[0], items: [...DAYS_ITEMS, ...late] }] })
     render(<TodayView />)
     await waitFor(() => expect(titles()).toEqual(['Write the migration', 'Late by its due day', 'Late by its deadline']))
     expect(screen.getByTestId('deck-cal-tasks-title').textContent).toBe('Tasks (3)')
@@ -87,7 +87,7 @@ describe('today', () => {
 
   it('leaves the late rows to the day that is today: another day the grid moves to has its own rows, and says so', async () => {
     widthOfTheView(1280)
-    api.fetchItems.mockResolvedValue({ ...ITEMS_RESPONSE, books: [{ ...ITEMS_RESPONSE.books[0], items: [...PERSONAL_ITEMS, row(31, 'task', 2, 7, 'Late by its due day', { due: '2026-12-10', rank: 7 })] }] })
+    api.fetchItems.mockResolvedValue({ ...DAYS_RESPONSE, books: [{ ...DAYS_RESPONSE.books[0], items: [...DAYS_ITEMS, row(31, 'task', 2, 7, 'Late by its due day', { due: '2026-12-10', rank: 7 })] }] })
     render(<TodayView />)
     await waitFor(() => expect(titles()).toContain('Late by its due day'))
     fireEvent.click(screen.getByTestId('deck-today-next'))
@@ -109,9 +109,9 @@ describe('today', () => {
     render(<TodayView />)
     await waitFor(() => expect(titles()).toHaveLength(1))
     const [only] = screen.getAllByTestId('deck-cal-row')
-    expect(only.getAttribute('data-level')).toBe('subtask')
-    expect(within(only).getByTestId('deck-list-level').textContent).toBe('Request')
-    expect(within(only).getByTestId('deck-cal-path').textContent).toBe('Ship Deck › Deck core › Tables and rules')
+    expect(only.getAttribute('data-level')).toBe('task')
+    expect(within(only).getByTestId('deck-list-level').textContent).toBe('Task')
+    expect(within(only).getByTestId('deck-cal-path').textContent).toBe('Ship Deck › Deck core')
     expect(within(only).getByTestId('deck-list-columns')).toBeTruthy()
     expect(within(only).queryByTestId('deck-list-tier-tag') || within(only).queryByTestId('deck-list-assignee')).toBeTruthy()
   })
