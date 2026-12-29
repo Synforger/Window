@@ -6,8 +6,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Sequence
 
-from backend.accounts.tier_account_settings import read_table
-from backend.deck.doors.outlook import _accounts_of_tier
+from backend.deck.doors.holder_accounts import HolderAccounts
 from backend.deck.doors.tier_id import split_tier_id
 from backend.deck.event import Event
 from backend.deck.item import FIELD_NAMES, Item
@@ -38,7 +37,7 @@ def accounts_json(assignee: str | None) -> dict[str, str | None]:
     """The accounts the tier `assignee` works on: its tab's (`head`) and its child tabs' (`child`); both null when no tier holds the row."""
     if assignee is None or split_tier_id(assignee) is None:
         return {"head": None, "child": None}
-    head, child = _accounts_of_tier(read_table(), assignee)
+    head, child = HolderAccounts.read().of(assignee)
     return {"head": head, "child": child}
 
 
