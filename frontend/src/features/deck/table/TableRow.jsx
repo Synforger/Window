@@ -25,7 +25,7 @@ function Line({ row, places = 1, request, columns, draggable, openKind, onToggle
       data-parent={draggable ? parentKeyOf(item) : undefined}
       data-level={item.level}
     >
-      <RunPickCell row={row} request={request}><MarkCell row={row} draggable={draggable} /></RunPickCell>
+      <RunPickCell row={row}><MarkCell row={row} draggable={draggable} /></RunPickCell>
       <NameCell row={row} request={request} places={places} />
       {columns.map((column) => <RowCell key={column} column={column} row={row} request={request} open={openKind === column} onToggle={() => onToggle(column)} />)}
     </div>
