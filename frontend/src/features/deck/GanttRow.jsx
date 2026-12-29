@@ -25,7 +25,7 @@ export default function GanttRow({ line, today, t }) {
   )
   return (
     <div
-      className={`deck-gantt-row deck-gantt-row-${level}${line.request ? ' deck-gantt-row-request' : ''}`}
+      className={`deck-gantt-row deck-gantt-row-${level}`}
       data-testid="deck-gantt-row"
       data-row-id={item.id}
       data-kind={level}

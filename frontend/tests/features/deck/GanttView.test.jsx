@@ -18,6 +18,7 @@ import { resetSeats } from '../../../src/features/deck/seatState.js'
 import { chooseSplit } from '../../../src/features/deck/splitState.js'
 import { chooseOpen, resetDisplay } from '../../../src/features/deck/displayState.js'
 import { ROW_MARK } from '../../../src/features/deck/stateMarks.js'
+import { HEAD_LENGTH_PX } from '../../../src/features/deck/ganttRoute.js'
 import { readTableView } from '../../../src/features/deck/table/viewShape.js'
 import { setSessions } from '../../../src/state/sessions.js'
 import { readFileSync } from 'node:fs'
@@ -28,7 +29,6 @@ const ITEMS = [
   row(1, 'goal', null, 1, 'Ship', { deadline: '2026-12-31' }),
   row(2, 'project', 1, 1, 'Core'),
   row(3, 'task', 2, 1, 'Write', { state: 'doing', start_planned: '2026-12-08', due: '2026-12-14', deadline: '2026-12-14' }),
-  row(4, 'subtask', 3, 1, 'Sketch', { start_planned: '2026-12-09', due: '2026-12-10', assignee: 'operator' }),
   row(5, 'task', 2, 2, 'Check', { start_planned: '2026-12-15', due: '2026-12-20' }),
   row(6, 'task', 2, 3, 'Wait', { state: 'waiting', start_planned: '2026-12-16', due: '2026-12-22' }),
   row(7, 'task', 2, 4, 'Maybe', { state: 'provisional', start_planned: '2026-12-17', due: '2026-12-19' }),
@@ -66,10 +66,10 @@ describe('the lines', () => {
   const titlesOf = () => screen.getAllByTestId('deck-gantt-title').map((node) => node.textContent)
   const wordsOf = () => screen.getAllByTestId('deck-gantt-title').map((node) => node.querySelector('.deck-table-title-button').textContent)
 
-  it('are the rows of the kind the face lists, in the table\'s order, a request under its task, each with its title in the column at the left', async () => {
+  it('are the rows of the kind the face lists, in the table\'s order, each with its title in the column at the left', async () => {
     await show()
-    expect(kinds()).toEqual(['task', 'subtask', 'task', 'task', 'task', 'task'])
-    expect(titlesOf()).toEqual([`${ROW_MARK.doing}TaskWrite`, `${ROW_MARK.todo}RequestSketch`, `${ROW_MARK.todo}TaskCheck`, `${ROW_MARK.waiting}TaskWait`, `${ROW_MARK.provisional}TaskMaybe`, `${ROW_MARK.todo}TaskDot`])
+    expect(kinds()).toEqual(['task', 'task', 'task', 'task', 'task'])
+    expect(titlesOf()).toEqual([`${ROW_MARK.doing}TaskWrite`, `${ROW_MARK.todo}TaskCheck`, `${ROW_MARK.waiting}TaskWait`, `${ROW_MARK.provisional}TaskMaybe`, `${ROW_MARK.todo}TaskDot`])
     for (const each of screen.getAllByTestId('deck-gantt-row')) expect(each.querySelector(':scope > [data-testid="deck-gantt-title"]')).not.toBeNull()
   })
 
@@ -86,14 +86,9 @@ describe('the lines', () => {
     expect(within(rowOf('Write')).getByTestId('deck-gantt-title').getAttribute('title')).toContain('Write')
   })
 
-  it('leave out the requests when the face makes them no rows', async () => {
-    await show({ showRequests: false })
-    expect(kinds()).toEqual(['task', 'task', 'task', 'task', 'task'])
-  })
-
   it('follow the order the face stacks', async () => {
     await show({ tableSort: [{ column: 'name', direction: 'desc' }] })
-    expect(wordsOf()).toEqual(['Write', 'Sketch', 'Wait', 'Maybe', 'Dot', 'Check'])
+    expect(wordsOf()).toEqual(['Write', 'Wait', 'Maybe', 'Dot', 'Check'])
   })
 
   it('says nothing is drawn when the view leaves no row', async () => {
@@ -121,7 +116,7 @@ describe('the headings', () => {
     await show({ tableGroup: ['project'] })
     expect(screen.getAllByTestId('deck-gantt-body')).toHaveLength(1)
     const body = screen.getByTestId('deck-gantt-body')
-    expect([...body.querySelectorAll('.deck-gantt-row')].map((node) => node.getAttribute('data-testid'))).toEqual(['deck-gantt-heading', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row'])
+    expect([...body.querySelectorAll('.deck-gantt-row')].map((node) => node.getAttribute('data-testid'))).toEqual(['deck-gantt-heading', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row', 'deck-gantt-row'])
   })
 
   it('fold the rows under them with their fold and open them again, the bar of the heading staying', async () => {
@@ -130,7 +125,7 @@ describe('the headings', () => {
     expect(screen.queryAllByTestId('deck-gantt-row')).toHaveLength(0)
     expect(within(screen.getByTestId('deck-gantt-heading')).getByTestId('deck-gantt-bar')).toBeTruthy()
     fireEvent.click(screen.getByTestId('deck-table-fold'))
-    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(6)
+    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(5)
   })
 
   it('cut the tasks of a PJ under a heading for each label when the face asks for it, as the table does', async () => {
@@ -161,9 +156,10 @@ describe('the headings', () => {
     await show({ tableGroup: ['project'] })
     const rowHeight = parseFloat(screen.getByTestId('deck-gantt-chart').style.getPropertyValue('--gantt-row'))
     const points = screen.getByTestId('deck-gantt-link-line').getAttribute('points').split(' ').map((point) => point.split(',').map(Number))
-    // the heading (0), `Write` (1), `Sketch` (2), `Check` (3)
+    // the heading (0), `Write` (1), `Check` (2)
     expect(points[0][1]).toBe(1 * rowHeight + rowHeight / 2)
-    expect(points[points.length - 1][1]).toBe(3 * rowHeight + rowHeight / 2)
+    // `Check` starts the day after `Write` ends, so the line goes down into its bar: its last point is the base of the arrowhead
+    expect(points[points.length - 1][1]).toBe(2 * rowHeight + rowHeight / 2 - HEAD_LENGTH_PX)
   })
 })
 
@@ -176,13 +172,12 @@ describe('the tree', () => {
     await show(TREE)
     expect(screen.getAllByTestId('deck-gantt-heading').map((node) => node.querySelector('.deck-table-group-title').textContent)).toEqual(['ThemeShip', 'PJCore'])
     const depthOf = (node) => node.querySelector('.deck-gantt-title').style.getPropertyValue('--gantt-depth')
-    expect([depthOf(headingOf('Ship')), depthOf(headingOf('Core')), depthOf(rowOf('Write')), depthOf(rowOf('Sketch'))]).toEqual(['0', '1', '2', '3'])
+    expect([depthOf(headingOf('Ship')), depthOf(headingOf('Core')), depthOf(rowOf('Write'))]).toEqual(['0', '1', '2'])
   })
 
   it('draws the line of each level at the left of everything under it, in that level\'s colour: a theme\'s yellow and a PJ\'s blue run down through the rows, the row\'s own line last', async () => {
     await show(TREE)
     expect([guide('Write', 0), guide('Write', 1), guide('Write', 2)]).toEqual(['var(--deck-level-goal)', 'var(--deck-level-project)', 'var(--deck-level-task)'])
-    expect([guide('Sketch', 0), guide('Sketch', 1), guide('Sketch', 2), guide('Sketch', 3)]).toEqual(['var(--deck-level-goal)', 'var(--deck-level-project)', 'var(--deck-level-task)', 'var(--deck-level-subtask)'])
     const ship = headingOf('Ship').querySelector('.deck-gantt-title').style
     expect(ship.getPropertyValue('--guide-0')).toBe('var(--deck-level-goal)')
     expect(ship.getPropertyValue('--guide-1')).toBe('')
@@ -212,45 +207,15 @@ describe('the tree', () => {
     expect(screen.getAllByTestId('deck-gantt-heading')).toHaveLength(2)
     expect(screen.queryAllByTestId('deck-gantt-row')).toHaveLength(0)
     fireEvent.click(within(headingOf('Core')).getByTestId('deck-table-fold'))
-    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(6)
+    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(5)
     cleanup()
     act(() => { chooseOpen('project', true); chooseOpen('goal', false) })
     await show(TREE)
     expect(screen.getAllByTestId('deck-gantt-heading')).toHaveLength(1)
     fireEvent.click(within(headingOf('Ship')).getByTestId('deck-table-fold'))
-    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(6)
+    expect(screen.getAllByTestId('deck-gantt-row')).toHaveLength(5)
     fireEvent.click(within(headingOf('Ship')).getByTestId('deck-table-fold'))
     expect(screen.queryAllByTestId('deck-gantt-row')).toHaveLength(0)
-  })
-})
-
-describe('the requests of a task', () => {
-  const NO_ROWS = { showRequests: false }
-
-  it('stand under their task as rows when the face makes requests rows, with no folded line', async () => {
-    await show()
-    expect(screen.queryByTestId('deck-gantt-requests')).toBeNull()
-    expect(rowOf('Sketch').getAttribute('data-kind')).toBe('subtask')
-  })
-
-  it('are one folded line, "Requests ▸ N", when the face makes them no rows, which opens them when it is pressed', async () => {
-    await show(NO_ROWS)
-    const line = screen.getByTestId('deck-gantt-requests')
-    expect(within(line).getByTestId('deck-gantt-count').textContent).toBe('Requests: 1')
-    expect(within(line).getByTestId('deck-gantt-fold').getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Sketch')).toBeNull()
-    fireEvent.click(within(line).getByTestId('deck-gantt-fold'))
-    expect(rowOf('Sketch').getAttribute('data-kind')).toBe('subtask')
-    expect(within(screen.getByTestId('deck-gantt-requests')).getByTestId('deck-gantt-fold').getAttribute('aria-expanded')).toBe('true')
-  })
-
-  it('says how many wait for the operator on that line, and open at first when the tasks are ticked in the face', async () => {
-    await show(NO_ROWS)
-    expect(within(screen.getByTestId('deck-gantt-requests')).getByTestId('deck-gantt-your-turn').textContent).toContain('1')
-    cleanup()
-    act(() => chooseOpen('task', true))
-    await show(NO_ROWS)
-    expect(rowOf('Sketch')).toBeTruthy()
   })
 })
 
@@ -607,22 +572,64 @@ describe('the lines of dependence', () => {
   })
 
   it('are drawn at the width of the screen when the first one comes after the chart stood with none (a heading opened again)', async () => {
-    // A line from `Sketch` to `Check`, hidden while the heading above both is folded; the layer measures 1820 px, a day of 20 px, not the 8 px of the least width.
+    // A line from `Write` to `Check`, hidden while the heading above both is folded; the layer measures 1820 px, a day of 20 px, not the 8 px of the least width.
     const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function measure() {
       return this.getAttribute?.('data-testid') === 'deck-gantt-links' ? { width: 1820, height: 300, left: 0, top: 0, right: 1820, bottom: 300 } : { width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0 }
     })
     vi.stubGlobal('ResizeObserver', class { constructor(callback) { this.callback = callback } observe() { this.callback() } disconnect() {} })
-    respondWith(ITEMS, [{ id: 3, kind: 'depends', item_id: 5, other_id: 4, external_db: null }])
     await show({ tableGroup: ['project'] })
     fireEvent.click(screen.getByTestId('deck-table-fold'))
     expect(screen.queryByTestId('deck-gantt-link')).toBeNull()
     fireEvent.click(screen.getByTestId('deck-table-fold'))
-    // `Sketch` ends on day 10 of the quarter (12-10 = place 5), so its end is at (5 + 1) x 20 px, in the middle of its row
+    // `Write` ends on 12-14 (place 9 of the quarter), so its end is at (9 + 1) x 20 px, in the middle of its row
     const [first] = screen.getByTestId('deck-gantt-link-line').getAttribute('points').split(' ')
-    const rowAt = [...screen.getByTestId('deck-gantt-body').querySelectorAll('.deck-gantt-row')].indexOf(rowOf('Sketch'))
-    expect(first).toBe(`120,${rowAt * 28 + 14}`)
+    const rowAt = [...screen.getByTestId('deck-gantt-body').querySelectorAll('.deck-gantt-row')].indexOf(rowOf('Write'))
+    expect(first).toBe(`200,${rowAt * 28 + 14}`)
     measured.mockRestore()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a row that waits for one no line reaches it from', () => {
+  const waitsOf = (title) => within(rowOf(title)).queryByTestId('deck-gantt-waits')
+  const twoProjects = () => ITEMS.map((item) => (item.id === 5 ? { ...item, parent_id: 9 } : item))
+
+  it('names it after its title, in the table\'s words, when the two stand under different headings, and draws no line', async () => {
+    respondWith(twoProjects())
+    await show({ tableGroup: ['project'] })
+    expect(waitsOf('Check').textContent).toBe('Waiting for: Write')
+    expect(waitsOf('Check').getAttribute('title')).toBe('Waiting for: Write')
+    expect(waitsOf('Write')).toBeNull()
+    expect(screen.queryByTestId('deck-gantt-link')).toBeNull()
+  })
+
+  it('names nothing where the line is drawn: the two under one heading, or no heading at all', async () => {
+    await show({ tableGroup: ['project'] })
+    expect(screen.getAllByTestId('deck-gantt-link')).toHaveLength(1)
+    expect(screen.queryByTestId('deck-gantt-waits')).toBeNull()
+    cleanup()
+    respondWith(twoProjects())
+    await show()
+    expect(screen.getAllByTestId('deck-gantt-link')).toHaveLength(1)
+    expect(screen.queryByTestId('deck-gantt-waits')).toBeNull()
+  })
+
+  it('names one that has no bar on the chart, and every one it waits for in the one line', async () => {
+    const items = ITEMS.map((item) => (item.id === 3 ? { ...item, start_planned: null, due: null, deadline: null } : item))
+    respondWith(items, [...LINKS, { id: 2, kind: 'depends', item_id: 5, other_id: null, external_db: 'company' }])
+    await show()
+    expect(screen.queryByTestId('deck-gantt-link')).toBeNull()
+    expect(waitsOf('Check').textContent).toBe('Waiting for: Write / Waiting for a row of the book company')
+  })
+
+  it('names nothing that is done or cancelled: it is not waited for any more', async () => {
+    for (const state of ['done', 'cancelled']) {
+      respondWith(twoProjects().map((item) => (item.id === 3 ? { ...item, state } : item)))
+      await show({ tableGroup: ['project'] })
+      expect(screen.queryByTestId('deck-gantt-waits')).toBeNull()
+      cleanup()
+      act(() => resetBoard())
+    }
   })
 })
 
