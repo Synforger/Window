@@ -7,13 +7,15 @@
 //
 // Links written in the chat and the memo go through `openLinkedPath`: on a computer every path but Markdown and HTML
 // opens on the machine the backend runs on, as a double click in Finder would (= a folder in Finder, a file in its
-// default application). Markdown stays in the preview and HTML in the browser as above. An iPhone or iPad keeps all of
-// the above, since its operator may not be near that machine. The file tree and the favorites stay in the client,
-// which is where they browse.
+// default application). Markdown stays in the preview and HTML in the browser as above, unless they are in a handover
+// folder, whose files are shown selected in Finder whatever their type. A screen on another machine than the backend's
+// is told that nothing was opened, and shows the path itself. An iPhone or iPad keeps all of the above, since its
+// operator may not be near that machine. The file tree and the favorites stay in the client, which is where they browse.
 import { setOverlay } from '../../state/ui.js'
 import { apiFetch, apiUrl } from '../../_common/api.js'
 import { openInBrowser } from '../../_common/externalBrowser.js'
 import { isMobileSafari } from '../push-notify/push.js'
+import { isInHandoverFolder } from './handoverFolder.js'
 
 const HTML_RE = /\.html?$/i
 // backend の資料の口が頁にして返す拡張子 (= `backend/documents/convert.py` の PDF / OFFICE / TIFF と同じ)
@@ -55,8 +57,20 @@ async function openWithOs(path) {
 }
 
 // The backend decides how its OS opens a path (= a folder written without the last `/`, a file that would run
-// something), so it is asked first. HTML and Markdown are decided here: a browser opens a new tab only within the tap.
+// something), so it is asked first. HTML and Markdown outside a handover folder are decided here: a browser opens a new
+// tab only within the tap. For the same reason HTML the backend was asked about and did not open goes to the preview,
+// which also offers to save it.
 export async function openLinkedPath(path, { onLeave } = {}) {
-  if (!isHtmlPath(path) && !MARKDOWN_RE.test(path) && !isMobileSafari() && await openWithOs(path)) return
+  const isShownByClient = (isHtmlPath(path) || MARKDOWN_RE.test(path)) && !isInHandoverFolder(path)
+  if (isShownByClient || isMobileSafari()) {
+    openPath(path, { onLeave })
+    return
+  }
+  if (await openWithOs(path)) return
+  if (isHtmlPath(path)) {
+    onLeave?.()
+    setOverlay('previewPath', path)
+    return
+  }
   openPath(path, { onLeave })
 }

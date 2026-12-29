@@ -22,8 +22,10 @@ from backend._internal.path_rules import is_denied, is_write_denied
 from backend.documents import convert, pages, strings
 from backend.documents.store import get_store as get_document_store
 from backend._common.errors import raise_error
+from backend._common.local_door import from_this_machines_own_screen
 from backend._common.page_folders import is_served
 from backend._common.paths import PAGE_STORE_DIR
+from backend.routes.file_download import handover_file
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -239,6 +241,13 @@ RUNS_SUFFIXES = frozenset({
     ".fileloc", ".webloc", ".inetloc", ".mobileconfig", ".shortcut", ".scpt", ".scptd", ".applescript", ".osax",
     ".prefpane", ".saver", ".kext", ".plugin", ".bundle",
 })
+# Files the default application unpacks into their folder when opened: they are only shown in Finder too.
+ARCHIVE_SUFFIXES = frozenset({
+    ".zip", ".tar", ".gz", ".tgz", ".bz2", ".tbz", ".tbz2", ".xz", ".txz", ".zst", ".tzst", ".lz", ".lzma", ".z",
+    ".7z", ".rar", ".cpio", ".cpgz", ".xar", ".xip", ".lzh", ".lha", ".cab",
+})
+# The end of a folder named after a version (= `tool-1.2.10`, `tool-1.2.0-rc1`). No bundle's suffix begins with a digit.
+VERSION_SUFFIX = re.compile(r"\.\d")
 
 
 def _is_text(path: Path) -> bool:
@@ -251,19 +260,24 @@ def _is_text(path: Path) -> bool:
 
 
 def _runs_when_opened(target: Path) -> bool:
-    """Whether opening the path would run something: a suffix in `RUNS_SUFFIXES`, a folder with any suffix, or an
-    executable file without a suffix (= Finder runs such a file in Terminal)."""
+    """Whether opening the path would run something: a suffix in `RUNS_SUFFIXES`, a folder with any suffix but the end of
+    a version, or an executable file without a suffix (= Finder runs such a file in Terminal)."""
     suffix = target.suffix.lower()
-    if suffix in RUNS_SUFFIXES or (target.is_dir() and suffix):
+    if suffix in RUNS_SUFFIXES or (target.is_dir() and suffix and not VERSION_SUFFIX.match(suffix)):
         return True
     return target.is_file() and not suffix and os.access(target, os.X_OK)
 
 
+def _is_archive(target: Path) -> bool:
+    return target.is_file() and target.suffix.lower() in ARCHIVE_SUFFIXES
+
+
 def _os_open_commands(target: Path) -> list[list[str]]:
-    """The commands that open a path as a double click in Finder would, tried in order. A path that would run something
-    is only shown selected in its folder, which is also the fallback when no application opens a file."""
+    """The commands that open a path as a double click in Finder would, tried in order. A file handed over (= what the
+    preview offers to save), an archive and a path that would run something are only shown selected in their folder, which
+    is also the fallback when no application opens a file."""
     reveal = ["open", "-R", str(target)]
-    if _runs_when_opened(target):
+    if handover_file(str(target)) is not None or _is_archive(target) or _runs_when_opened(target):
         return [reveal]
     if target.is_dir():
         return [["open", "-a", "Finder", str(target)]]
@@ -271,16 +285,20 @@ def _os_open_commands(target: Path) -> list[list[str]]:
 
 
 @router.post("/file/os-open")
-def open_with_os(path: str = Body(..., embed=True)) -> dict:
+def open_with_os(request: Request, path: str = Body(..., embed=True)) -> dict:
     """Open a path tapped in the chat or the memo on the machine the backend runs on, as a double click in Finder
-    would: a folder in Finder, a file in its default application. `opened` is false for Markdown and HTML (= the client
-    shows them), for a path that does not exist and when this machine is not a Mac, and the screen then opens the path
-    as before. HOME and the deny list bound it as they bound `/file`. The e2e backend never opens anything on the
-    machine running the tests."""
+    would: a folder in Finder, a file in its default application. A file in a handover folder is shown selected in Finder
+    instead, whatever its type, so that it can be dragged from there. `opened` is false for Markdown and HTML outside such
+    a folder (= the client shows them), for a path that does not exist, when this machine is not a Mac and when the screen
+    is another machine's (= nothing would appear in front of its operator); the screen then opens the path itself. HOME
+    and the deny list bound it as they bound `/file`. The e2e backend never opens anything on the machine running the
+    tests."""
     resolved = _resolve_safe(path)
     if sys.platform != "darwin" or os.environ.get("CPC_E2E") == "1" or not resolved.exists():
         return {"opened": False}
-    if resolved.is_file() and resolved.suffix.lower() in CLIENT_SUFFIXES:
+    if not from_this_machines_own_screen(request):
+        return {"opened": False}
+    if resolved.suffix.lower() in CLIENT_SUFFIXES and resolved.is_file() and handover_file(str(resolved)) is None:
         return {"opened": False}
     for command in _os_open_commands(resolved):
         try:

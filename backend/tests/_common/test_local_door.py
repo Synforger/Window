@@ -8,7 +8,10 @@ from fastapi.testclient import TestClient
 
 import backend.routes.ask as ask_routes
 import backend.routes.hooks as hooks_routes
-from backend._common.local_door import from_this_machine, from_this_machine_or_its_screen, require_this_machine
+from backend._common import local_door
+from backend._common.local_door import (
+    from_this_machine, from_this_machine_or_its_screen, from_this_machines_own_screen, require_this_machine,
+)
 
 SERVED = {"X-Forwarded-Host": "machine.tailnet.example", "X-Forwarded-For": "100.64.0.7"}
 
@@ -91,3 +94,41 @@ def test_the_operators_screen_reaches_its_doors_from_the_tailnet(host):
 def test_a_public_or_other_address_does_not_reach_the_screens_doors(host):
     # a Funnel request shows the public address of its sender
     assert not from_this_machine_or_its_screen(_request(host))
+
+
+@pytest.fixture
+def own_addresses(monkeypatch):
+    """The addresses the OS lets a socket take, as if this machine had these interfaces."""
+    addresses = {"100.64.0.7", "fd7a:115c:a1e0::7"}
+
+    class Probe:
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def bind(self, address):
+            if address[0] not in addresses:
+                raise OSError("can't assign requested address")
+
+    monkeypatch.setattr(local_door.socket, "socket", Probe)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "100.64.0.7", "fd7a:115c:a1e0::7"])
+def test_a_screen_on_this_machine_is_told_by_its_address(own_addresses, host):
+    # `tailscale serve` shows a screen on this machine by this machine's own tailnet address
+    assert from_this_machines_own_screen(_request(host, {"X-Forwarded-Host": "machine.tailnet.example"}))
+
+
+@pytest.mark.parametrize("host", ["100.64.0.8", "fd7a:115c:a1e0::8", "203.0.113.9", "not-an-address", None])
+def test_a_phone_or_another_machine_is_not_a_screen_on_this_machine(own_addresses, host):
+    assert not from_this_machines_own_screen(_request(host))
+
+
+def test_the_os_itself_tells_an_address_of_this_machine_from_one_it_does_not_have():
+    assert local_door.is_own_address("127.0.0.1")
+    assert not local_door.is_own_address("192.0.2.7")   # set aside for documents: no interface has it

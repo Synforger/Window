@@ -750,7 +750,7 @@ endpoints:
 
   - method: POST
     path: /file/os-open
-    description: "会話とメモで押された path を、 backend の機械で Finder のダブルクリックと同じに開く (= フォルダは Finder、 file は既定のアプリ)"
+    description: "会話とメモで押された path を、 backend の機械で Finder のダブルクリックと同じに開く (= フォルダは Finder、 file は既定のアプリ。 「渡す物」 の中の file は Finder で選んだ状態)"
     request_body:
       type: object
       required: [path]
@@ -759,16 +759,18 @@ endpoints:
     response:
       type: object
       properties:
-        opened: { type: boolean, description: "OS に渡したか。 Markdown・HTML・無い path・Mac でない時は false で、 画面は今までどおり開く" }
+        opened: { type: boolean, description: "OS に渡したか。 「渡す物」 の外の Markdown と HTML・無い path・Mac でない時・別の機械の画面からの時は false で、 画面が自分で開く" }
       required: [opened]
     response_kind: json
     auth: tailnet
     caller: operator
     invariants:
       - "HOME 配下外 / deny list 該当は 403 (= /file と同じ境界)"
-      - "走らせる物 (= .app・.command・.pkg など、 拡張子のあるフォルダ、 拡張子の無い実行の file) は開かず、 親の中で選んだ状態で見せる"
+      - "走らせる物 (= .app・.command・.pkg など、 拡張子のあるフォルダ (版の番号で終わる名前は除く)、 拡張子の無い実行の file) と固めた物 (= .zip・.tar.gz など) は開かず、 親の中で選んだ状態で見せる"
       - "開くアプリの無い file は、 親の中で選んだ状態で見せる"
-      - "Markdown と HTML は OS に渡さない (= client が開く)"
+      - "「渡す物」 という名前の folder の中の file は、 種類によらず親の中で選んだ状態で見せる (= /file/download が渡す物と同じ判定)"
+      - "「渡す物」 の外の Markdown と HTML は OS に渡さない (= client が開く)"
+      - "送り元の住所がこの機械の物でない時は、 何も開かずに false を返す"
     implementation: backend/routes/files.py
 
   - method: GET

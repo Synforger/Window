@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import socket
 from collections.abc import Mapping
 from typing import Any
 
@@ -54,6 +55,28 @@ def from_this_machine_or_its_screen(request: Request) -> bool:
     which `tailscale serve` hands on)."""
     client_host = request.client.host if request.client else None
     return client_host in LOCAL_CLIENTS or is_tailnet_address(client_host)
+
+
+def from_this_machines_own_screen(request: Request) -> bool:
+    """Whether `request` was sent by a screen on this machine: straight to the backend, or through `tailscale serve`, which
+    shows this machine's own tailnet address. A phone's and another machine's screens show theirs."""
+    client_host = request.client.host if request.client else None
+    return client_host in LOCAL_CLIENTS or is_own_address(client_host)
+
+
+def is_own_address(host: str | None) -> bool:
+    """Whether `host` is an address of one of this machine's network interfaces: the OS lets a socket take only those."""
+    try:
+        address = ipaddress.ip_address(host or "")
+    except ValueError:
+        return False
+    family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as probe:
+            probe.bind((str(address), 0))
+    except OSError:
+        return False
+    return True
 
 
 def is_tailnet_address(host: str | None) -> bool:
