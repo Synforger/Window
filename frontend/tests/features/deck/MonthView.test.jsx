@@ -26,7 +26,7 @@ import { resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetFolds } from '../../../src/features/deck/foldState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
 import { chooseSplit } from '../../../src/features/deck/splitState.js'
-import { CALENDAR_RESPONSE, ITEMS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT } from './sampleBoard.js'
+import { CALENDAR_RESPONSE, DAYS_RESPONSE, OUTLOOK_RESPONSE, TIER_CLIENT } from './sampleBoard.js'
 
 const widthOfTheView = (px) => vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(px)
 const TASK_DAYS = 'Ship Deck / ⚑ Ship Deck / Deck core / Tables and rules / Doors for the tabs / Release notes'
@@ -34,7 +34,7 @@ const BOTH = `Review / (no title) / ${TASK_DAYS}`
 const titles = () => screen.queryAllByTestId('deck-cal-title').map((node) => node.textContent)
 
 beforeEach(() => {
-  api.fetchItems.mockResolvedValue(ITEMS_RESPONSE)
+  api.fetchItems.mockResolvedValue(DAYS_RESPONSE)
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
   api.fetchCalendar.mockResolvedValue(CALENDAR_RESPONSE)
 })

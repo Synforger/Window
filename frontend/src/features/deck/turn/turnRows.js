@@ -63,7 +63,7 @@ export function buildTurnNodes({ sources, resolver, tabs, groups, sort, today, r
   const rows = sources.map((source) => turnRowOf(source, resolver, tabs))
   const arrange = (list) => sortTurnRows(list, sort)
   const lineIdOf = (row) => `turn:${row.key}`
-  const lineOf = (row) => ({ type: 'line', id: lineIdOf(row), row, requests: [] })
+  const lineOf = (row) => ({ type: 'line', id: lineIdOf(row), row })
   const nodes = groupRows(rows, groups, { arrange, lineOf, today, headsNoDay: false, labelSplit: false, rowKind: 'turn', chainOf: resolver.chainOf, keyOf: resolver.keyOf, lineIdOf, root })
   return { nodes, headingIds: headingIds(nodes), count: rows.length }
 }

@@ -26,7 +26,7 @@ import { parentKeyOf } from './dragParent.js'
 import { useBookReads, useTableBook } from './TableContext.js'
 import '../RowWrite.css'
 
-const LEVEL_OF_KIND = { theme: 'goal', milestone: 'milestone', project: 'project', task: 'task', request: 'subtask' }
+const LEVEL_OF_KIND = { theme: 'goal', milestone: 'milestone', project: 'project', task: 'task' }
 const NESTING_KINDS = new Set(['theme', 'milestone'])
 
 /** The mark at the head of a row, which says its state by a shape and is not pressed; with the hand's order first it is the handle a row is dragged by (also by the arrow keys). A theme has no state, so no mark. */
@@ -93,8 +93,8 @@ export function TitleLine({ row }) {
   )
 }
 
-/** The title cell: the level tag, the line of the title and, under a task that is not closed, what it does next and what it waits for. A request stands one step in. */
-export function NameCell({ row, request, places = 1 }) {
+/** The title cell: the level tag, the line of the title and, under a task that is not closed, what it does next and what it waits for. */
+export function NameCell({ row, places = 1 }) {
   const { item, kind } = row
   return (
     <div className="deck-table-cell deck-table-name" data-column="name">
@@ -103,13 +103,12 @@ export function NameCell({ row, request, places = 1 }) {
         <TitleLine row={row} />
         <PlacesMark count={places} />
         {kind === 'task' && item.next_step && !isClosed(item) && <NextStep text={item.next_step} />}
-        {(kind === 'task' || kind === 'request') && <Blockers item={item} />}
+        {kind === 'task' && <Blockers item={item} />}
         {(kind === 'theme' || kind === 'project') && <LateTasks item={item} />}
         <WorkingChildren item={item} />
         <CancelReason item={item} />
       </span>
       <CloseButton item={item} />
-      {request && <span className="deck-table-request-mark" aria-hidden="true" />}
     </div>
   )
 }
@@ -192,13 +191,13 @@ export function StateCell({ row }) {
   )
 }
 
-/** "PJ done 1 / 5" with a bar for a milestone (and "Tasks done 0 / 1" on a line of its own under it when tasks stand straight under it), "Tasks …" for a PJ, "Requests …" for a task that has some; nothing for a row with none under it. */
+/** "PJ done 1 / 5" with a bar for a milestone (and "Tasks done 0 / 1" on a line of its own under it when tasks stand straight under it) and "Tasks …" for a PJ; nothing for a row with none under it. */
 export function ProgressCell({ row }) {
   const { t } = useTableBook()
   const { progress, kind } = row
   const label = t('deck.table_column_progress')
   const empty = <div className="deck-table-cell" data-column="progress" data-label={label} />
-  if (!progress || kind === 'request' || kind === 'theme') return empty
+  if (!progress || kind === 'theme') return empty
   const tasks = kind === 'milestone' && progress.tasks?.total > 0 ? progress.tasks : null
   if (progress.total === 0 && !tasks) return kind === 'milestone' || kind === 'project' ? <div className="deck-table-cell" data-column="progress" data-label={label}>—</div> : empty
   const total = progress.total + (tasks?.total ?? 0)
@@ -207,7 +206,7 @@ export function ProgressCell({ row }) {
     <div className="deck-table-cell" data-column="progress" data-label={label}>
       {progress.total > 0 && <span data-testid="deck-table-progress">{t(`deck.table_progress_${kind}`, { done: progress.done, total: progress.total })}</span>}
       {tasks && <span data-testid="deck-table-progress-tasks">{t('deck.table_progress_milestone_tasks', { done: tasks.done, total: tasks.total })}</span>}
-      {kind !== 'task' && <span className={`deck-table-meter deck-table-meter-${kind}`} aria-hidden="true"><i style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>}
+      <span className={`deck-table-meter deck-table-meter-${kind}`} aria-hidden="true"><i style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
     </div>
   )
 }

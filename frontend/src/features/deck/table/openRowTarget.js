@@ -1,4 +1,4 @@
-// Where a press on a row of the table goes: a goal, a project or a milestone to its page, a task or a request to its sheet over the page of its project (a row of another machine to its page in that
+// Where a press on a row of the table goes: a goal, a project or a milestone to its page, a task to its sheet over the page of its project (a row of another machine to its page in that
 // machine's client). The way is the pages' (`openRowOnPage` of pages/pageState.js); this is the one place the table asks it.
 
 import { openRowOnPage } from '../pages/pageState.js'

@@ -1,4 +1,4 @@
-// The name tag of a row's level (goal, PJ, task, sub): each level has its own colour and shape.
+// The name tag of a row's level (goal, milestone, PJ, task): each level has its own colour and shape.
 
 import { useT } from '../../i18n/t.js'
 

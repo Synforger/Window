@@ -68,10 +68,9 @@ const wayOfBox = (cell) => [...cell.querySelectorAll('.deck-box:not(.deck-box-le
 const groups = () => screen.getAllByTestId('deck-table-group').map((node) => `${'  '.repeat(Number(node.dataset.depth))}${node.dataset.groupKind}:${node.querySelector('[data-testid="deck-table-group-title"]').textContent.replace(/^(Theme|Milestone|PJ)/, '')}`)
 
 describe('the table of tasks of a book', () => {
-  it('lists the open tasks with a column for each kind above them, the requests one step in, and the heading line named by the columns', async () => {
+  it('lists the open tasks with a column for each kind above them, and the heading line named by the columns', async () => {
     await mount()
-    expect(titles()).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table', 'Write the migration'])
-    expect(rowOf('Write the migration').className).toContain('deck-table-request')
+    expect(titles()).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
     expect([...screen.getByTestId('deck-table-head').querySelectorAll('.deck-table-heading')].map((node) => node.dataset.testid)).toEqual(
       ['name', 'theme', 'milestone', 'project', 'assignee', 'due', 'deadline', 'state', 'progress', 'marks'].map((column) => `deck-table-heading-${column}`),
     )
@@ -128,7 +127,7 @@ describe('the table of tasks of a book', () => {
     await mount({ book: 'personal', rootId: UPKEEP })
     expect(screen.queryByTestId('deck-table-book-name')).toBeNull()
     expect(screen.getByTestId('deck-table-note')).toBeTruthy()
-    expect(titles()).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table', 'Write the migration'])
+    expect(titles()).toEqual(['Doors for the presets', 'Keep the servers', 'Plain task', 'Write the table'])
   })
 
   it('puts the rows in the order of a heading that is pressed, turns it round when it is pressed again, and says the place of each column of the order', async () => {
@@ -399,7 +398,7 @@ describe('the new place of a row', () => {
     expect(screen.queryAllByTestId('deck-table-handle')).toHaveLength(0)
     act(() => chooseDisplay({ tableSort: [{ column: 'hand', direction: 'asc' }] }))
     expect(screen.getAllByTestId('deck-table-handle')).toHaveLength(4)
-    expect(titles()).toEqual(['Write the table', 'Write the migration', 'Doors for the presets', 'Plain task', 'Keep the servers'])
+    expect(titles()).toEqual(['Write the table', 'Doors for the presets', 'Plain task', 'Keep the servers'])
     act(() => chooseDisplay({ tableGroup: ['project'] }))
     expect(screen.queryAllByTestId('deck-table-handle')).toHaveLength(0)
   })

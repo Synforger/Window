@@ -8,9 +8,8 @@
 /** @typedef {Book['items'][number]} Item */
 
 const CLOSED_STATES = new Set(['done', 'cancelled'])
-// What is open at first, by the kind of row: a goal and a project show their children, a task folds its subtasks until it is pressed. The bar's
-// "Display" menu keeps the operator's own choice (displayState.js) in this shape.
-export const DEFAULT_OPEN_LEVELS = Object.freeze({ goal: true, project: true, task: false })
+// What is open at first, by the kind of row: a goal and a project show their children. The bar's "Display" menu keeps the operator's own choice (displayState.js) in this shape.
+export const DEFAULT_OPEN_LEVELS = Object.freeze({ goal: true, project: true })
 
 export const isClosed = (item) => CLOSED_STATES.has(item.state)
 
@@ -43,7 +42,7 @@ export function childrenByParent(items) {
 /** The key of a fold in `pressed`. */
 export const foldKey = (item) => rowKey(item)
 
-/** Whether the children of `item` are shown: what the operator pressed, else what `openLevels` says of its kind (a subtask has no children to show). */
+/** Whether the children of `item` are shown: what the operator pressed, else what `openLevels` says of its kind (a task has no children to show). */
 export const isOpen = (item, pressed, openLevels = DEFAULT_OPEN_LEVELS) => (pressed.has(foldKey(item)) ? pressed.get(foldKey(item)) : openLevels[item.level] === true)
 
 /** The ids of every child of `parentId` (hidden ones too, as the backend wants exactly the children), in the hand's order. */

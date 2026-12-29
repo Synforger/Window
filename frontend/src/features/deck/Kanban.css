@@ -11,7 +11,7 @@
 /* The heads and the cells share one grid, and the heads are inset by what the bands round the cells take (a line and a padding for the
    goal, the same for the project), so a head stands over its cells. */
 .deck-kanban { --deck-kanban-inset-left: 20px; --deck-kanban-inset-right: 18px; --deck-kanban-gap: 10px; }
-.deck-kanban-heads, .deck-kanban-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--deck-kanban-gap); }
+.deck-kanban-heads, .deck-kanban-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--deck-kanban-gap); }
 .deck-kanban-heads { padding: 8px var(--deck-kanban-inset-right) 8px var(--deck-kanban-inset-left); }
 .deck-kanban-column-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--deck-tag-gap); min-width: 0; padding: 6px 10px; background: var(--bg3, #26282d); border-radius: 8px; font-size: 13px; font-weight: 700; }
 .deck-kanban-column-count, .deck-kanban-count {
@@ -43,9 +43,6 @@
 .deck-kanban-card-provisional { border-style: dashed; border-left-style: dashed; }
 .deck-kanban-card-provisional .deck-level-task { background: transparent; color: var(--deck-level-task); border: 1px dashed var(--deck-level-task); }
 .deck-kanban-cell-done .deck-kanban-card { opacity: .7; }
-/* A subtask's card: the left edge in the subtask's grey-purple, the title of its task small above it. */
-.deck-kanban-card-sub { border-left: 3px solid var(--deck-level-subtask); }
-.deck-kanban-parent { overflow: hidden; font-size: 11px; color: var(--text-dim, #8a8f98); text-overflow: ellipsis; white-space: nowrap; }
 /* A done card keeps the colour of its level and tag, and only its title goes grey, so that a task and a project are still told apart. */
 .deck-kanban-card-done .deck-kanban-title { color: #7a7d84; }
 .deck-kanban-more { padding: 2px; border: 0; background: none; font: inherit; font-size: 11px; color: var(--link, #6aa9ff); text-align: left; cursor: pointer; }
@@ -60,11 +57,6 @@
 .deck-kanban-provisional { font-size: 11px; color: var(--accent); }
 .deck-kanban-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .deck-kanban-facts, .deck-kanban-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--deck-tag-gap); font-size: 12px; color: var(--dim, #8a8f98); }
-/* The subtasks of a card are one line one level inside the card: the grey-violet line of their level at its left, a dashed outline round the rest. */
-.deck-kanban-subs {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--deck-tag-gap); margin-top: 2px; padding: 3px 8px; font-size: 12px; color: #9aa0a8;
-  border: 1px dashed var(--deck-level-subtask); border-left: 3px solid var(--deck-level-subtask); border-radius: 0 6px 6px 0;
-}
 
 /* A narrow view (the list's own width) shows the board as one row of columns moved sideways inside `.deck-kanban-scroll`, and nothing else moves: the
    seat, the bars over the board and the heads of the bands stay where they are. A column nearly as wide as the view stops at the edge of the view one
@@ -75,22 +67,18 @@
   /* A head stands `--deck-kanban-inset-left` inside the board (what the bands round the cells take), so a head that snaps to the edge of the view leaves that much of the board
      at the left of the first stop, out of reach. The padding of the snap is that inset as drawn (the board is zoomed, the view is not), so the first head stops where the board starts. */
   .deck-kanban-scroll { overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline-start: calc(var(--deck-kanban-inset-left) * var(--deck-zoom, 1)); overscroll-behavior-x: contain; }
-  .deck-kanban-board { width: max(100%, calc(410% * var(--deck-zoom, 1))); }
+  .deck-kanban-board { width: max(100%, calc(330% * var(--deck-zoom, 1))); }
   .deck-kanban-column-head { scroll-snap-align: start; }
 }
 
 /* The zoom (`useZoom.js` writes `--deck-zoom` and `data-zoom-detail` on the view): the board is drawn with CSS `zoom`, so what is seen is the board of zoom 1 as large as the number says, and its words run on over the width that
-   leaves them (as the text zoom of the notes does). In a narrow view the board is as wide as the zoom needs (four views at 1, one view from about a quarter), so that the columns are the same
+   leaves them (as the text zoom of the notes does). In a narrow view the board is as wide as the zoom needs (over three views at 1, one view from about three tenths), so that the columns are the same
    ones at every zoom. A card whose words are too small for the eye keeps its colour and its title (cut to one line where it does not fit); the small facts are left out, and a press on it opens its sheet as ever. */
-.deck-kanban[data-zoom-detail="compact"] .deck-kanban-parent,
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-label,
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-marks,
-.deck-kanban[data-zoom-detail="compact"] .deck-kanban-subs,
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-column-note,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-parent,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-label,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-marks,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-subs,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-facts,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-head > *,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-column-note,

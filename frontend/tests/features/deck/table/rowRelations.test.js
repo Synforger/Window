@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { relationsOf } from '../../../../src/features/deck/table/rowRelations.js'
-import { BETA, CLIENT_APP, DECK_TABLE, DOORS, ENRICH, KEEP_SERVERS, KINDS_BOOK, LONELY, MIGRATION, PLATFORM, RELEASE, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
+import { BETA, CLIENT_APP, DECK_TABLE, DOORS, ENRICH, KEEP_SERVERS, KINDS_BOOK, LONELY, PLATFORM, RELEASE, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
 
 const relations = relationsOf(KINDS_BOOK)
 const row = (id) => relations.byId.get(id)
@@ -18,7 +18,6 @@ describe('the rows a row stands in', () => {
     expect(titles(relations.placesOf(row(WRITE_TABLE), 'project'))).toEqual(['Deck table'])
     expect(titles(relations.placesOf(row(KEEP_SERVERS), 'theme'))).toEqual(['Upkeep'])
     expect(relations.placesOf(row(KEEP_SERVERS), 'project')).toEqual([])
-    expect(titles(relations.placesOf(row(MIGRATION), 'project'))).toEqual(['Deck table'])
   })
 
   it('are the parents of the same kind for a theme in a theme and a milestone in a milestone, and none for a kind that is not above the row', () => {
@@ -60,7 +59,7 @@ describe('the rows below a row', () => {
 
   it('are the rows under a row of any kind when the kind is null, and the row itself is never one of them', () => {
     const under = relations.underIds(UPKEEP)
-    expect([...under].sort((a, b) => a - b)).toEqual([31, 41, 42, 43, 45, 51])
+    expect([...under].sort((a, b) => a - b)).toEqual([31, 41, 42, 43, 45])
     expect(under.has(UPKEEP)).toBe(false)
   })
 })

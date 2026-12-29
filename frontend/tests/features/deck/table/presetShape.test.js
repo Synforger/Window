@@ -5,26 +5,38 @@ import { DEFAULT_TABLE_VIEW, readTableView } from '../../../../src/features/deck
 describe('the view a preset keeps', () => {
   const display = {
     ...DEFAULT_TABLE_VIEW, rowKind: 'project', closedMode: 'bottom', showCancelled: true, labelSplit: false, tableGroup: ['milestone', 'state'], columns: ['theme', 'task'],
-    tableSort: [{ column: 'hand', direction: 'asc' }, { column: 'due', direction: 'desc' }, { column: 'name', direction: 'asc' }], openLevels: { goal: false, project: true, task: true }, showSubtasks: true,
+    tableSort: [{ column: 'hand', direction: 'asc' }, { column: 'due', direction: 'desc' }, { column: 'name', direction: 'asc' }], openLevels: { goal: false, project: true },
   }
   const split = { agent: 'all', machine: 'here', kind: 'personal', tier: 'below:agent_a:tiers/AP' }
 
   it('is written with the row kind, the headings and the order as lists, and the columns as a list (null while they follow the row kind and the headings), and puts the same choices back', () => {
     const saved = presetViewOf({ kind: 'table', split, display })
     expect(saved).toMatchObject({ kind: 'table', filters: { machine: ['here'], book: ['personal'], tier: ['below:agent_a:tiers/AP'] }, row_kind: 'project', group: ['milestone', 'state'], columns: ['theme', 'task'], closed_mode: 'bottom',
-      show_cancelled: true, show_requests: true, label_split: false, open_levels: { goal: false, project: true, task: true }, requests_as_cards: true })
+      show_cancelled: true, label_split: false, open_levels: { goal: false, project: true } })
     expect(saved.filters).not.toHaveProperty('agent')
     expect(saved.sort).toEqual(display.tableSort)
     expect(presetViewOf({ kind: 'table', split, display: { ...display, columns: null } }).columns).toBeNull()
     expect(appliedOfPreset(saved)).toEqual({ kind: 'table', split, display: expect.objectContaining({ rowKind: 'project', closedMode: 'bottom', showCancelled: true, labelSplit: false, tableGroup: ['milestone', 'state'],
-      columns: ['theme', 'task'], tableSort: display.tableSort, openLevels: { goal: false, project: true, task: true }, showSubtasks: true }) })
+      columns: ['theme', 'task'], tableSort: display.tableSort, openLevels: { goal: false, project: true } }) })
   })
 
   it('takes a view that says nothing of the new fields as the first values', () => {
     const applied = appliedOfPreset({ kind: 'gantt', filters: {} })
     expect(applied.split).toEqual({ agent: 'all', machine: 'all', kind: 'all', tier: 'all' })
-    expect(applied.display).toMatchObject({ rowKind: 'task', tableGroup: [], groupChosen: true, columns: null, labelSplit: true, openLevels: { goal: true, project: true, task: false }, showSubtasks: false })
+    expect(applied.display).toMatchObject({ rowKind: 'task', tableGroup: [], groupChosen: true, columns: null, labelSplit: true, openLevels: { goal: true, project: true } })
     // a preset names its headings (even none), so a gantt it puts back is not opened as the tree again
+  })
+
+  it('leaves aside what an older view kept of requests', () => {
+    const applied = appliedOfPreset({ kind: 'table', show_requests: true, requests_as_cards: true, open_levels: { task: true } })
+    expect(applied.display).not.toHaveProperty('showRequests')
+    expect(applied.display).not.toHaveProperty('showSubtasks')
+    expect(applied.display.openLevels).toEqual({ goal: true, project: true })
+  })
+
+  it('keeps the order a view was saved with, whatever a table starts with', () => {
+    const sort = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
+    expect(appliedOfPreset({ kind: 'table', sort }).display.tableSort).toEqual(sort)
   })
 
   it('is nothing when what was kept is not a view, and the tree is no kind any more', () => {
@@ -36,7 +48,7 @@ describe('the view a preset keeps', () => {
 
 describe('the orders a preset keeps', () => {
   const orders = { showLoose: false, insideOrder: 'rows', placeOrder: { theme: 'day', milestone: 'name' }, labelOrder: 'open', doneOrder: 'oldest', machineOrder: 'last' }
-  const display = { ...readTableView({}), ...orders, openLevels: { goal: true, project: true, task: false }, showSubtasks: false }
+  const display = { ...readTableView({}), ...orders, openLevels: { goal: true, project: true } }
   const split = { agent: 'all', machine: 'all', kind: 'all', tier: 'all' }
 
   it('are written as lists of words and put back the same, and a preset kept before them starts from the first values', () => {

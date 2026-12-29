@@ -1,5 +1,5 @@
 // The parts of the face of the "Display ▾" button of a page that shows rows (ViewFace.jsx), each a block with its heading: the four filters, the order (the stack of columns for the table; the order of the
-// brothers for the kanban and the gantt), how done rows show, whether requests are rows, provisional and cancelled rows, whether a PJ's tasks are cut by label, and which kinds of row are open at first. The parts only
+// brothers for the kanban and the gantt), how done rows show, provisional and cancelled rows, whether a PJ's tasks are cut by label, and which kinds of row are open at first. The parts only
 // the table has are TableChoiceParts.jsx.
 
 import { DEFAULT_OPEN_LEVELS } from '../boardData.js'
@@ -58,15 +58,6 @@ export function ClosedPart({ display, t }) {
   )
 }
 
-export function RequestsPart({ display, t }) {
-  return (
-    <div className="deck-display-part" data-testid="deck-view-requests-part">
-      <strong>{t('deck.view_requests')}</strong>
-      <Check checked={display.showRequests} onChange={(showRequests) => chooseDisplay({ showRequests })} testId="deck-view-requests">{t('deck.view_requests_rows')}</Check>
-    </div>
-  )
-}
-
 /** Whether the tasks of a PJ are cut under a small heading for each label (the table, the kanban and the gantt read it). */
 export function LabelSplitPart({ display, t }) {
   return (
@@ -89,13 +80,11 @@ export function KeptPart({ display, t }) {
 }
 
 export function OpenPart({ t }) {
-  const { openLevels, showSubtasks } = useDisplay()
+  const { openLevels } = useDisplay()
   return (
     <div className="deck-display-part" data-testid="deck-view-open-part">
       <strong>{t('deck.display_open')}</strong>
       {OPEN_KINDS.map((kind) => <Check key={kind} checked={openLevels[kind]} onChange={(checked) => chooseOpen(kind, checked)} testId={`deck-open-${kind}`}>{t(`deck.display_open_${kind}`)}</Check>)}
-      <span className="deck-display-note">{t('deck.view_kanban_only')}</span>
-      <Check checked={showSubtasks} onChange={(checked) => chooseDisplay({ showSubtasks: checked })} testId="deck-task-subtasks">{t('deck.kanban_show_subtasks')}</Check>
     </div>
   )
 }

@@ -4,8 +4,8 @@
 import LevelTag from './LevelTag.jsx'
 import './Help.css'
 
-/** The levels that have a name tag, in the order the table of definitions lists them (its sixth line, the label, has none). */
-const LEVELS = ['goal', 'milestone', 'project', 'task', 'subtask']
+/** The levels that have a name tag, in the order the table of definitions lists them (the lines after them, as the label, have none). */
+const LEVELS = ['goal', 'milestone', 'project', 'task']
 
 /** @param {{ t: Function, screen: string, rows: import('./helpRows.js').HelpRow[] }} props `screen` names the screen the rows are for */
 export default function HelpPanel({ t, screen, rows }) {

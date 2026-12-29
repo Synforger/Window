@@ -25,7 +25,7 @@ import { OUTLOOK_RESPONSE } from '../sampleBoard.js'
 import { DeckApiError } from '../../../../src/features/deck/deckApi.js'
 import { resetRowWrites } from '../../../../src/features/deck/rowWrites.js'
 import { SAMPLE_RESPONSE, answeredVersionOf } from '../sampleYourTurn.js'
-import { DOORS, KEEP_SERVERS, KINDS_ITEMS, KINDS_RESPONSE, MIGRATION, WRITE_TABLE } from '../table/kindsBoard.js'
+import { DOORS, KEEP_SERVERS, KINDS_ITEMS, KINDS_RESPONSE, WRITE_TABLE } from '../table/kindsBoard.js'
 
 const EMPTY = { ok: true, available: true, presets: [], defaults: {} }
 
@@ -173,14 +173,13 @@ describe('a row that stands in two places is one row to answer', () => {
 })
 
 describe('the cells of the places', () => {
-  it('say the PJ and the task of a row as tags in their columns, and leave the columns a heading says out', async () => {
-    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [entryOf(MIGRATION)], answered: [], proposals: [] })
-    act(() => chooseDisplay({ turnColumns: ['project', 'task'] }))
+  it('say the PJ of a row as a tag in its column, and leave the columns a heading says out', async () => {
+    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [entryOf(WRITE_TABLE)], answered: [], proposals: [] })
+    act(() => chooseDisplay({ turnColumns: ['project'] }))
     await show()
-    expect(chipsOf(rowOf('Write the migration'), 'task')).toEqual(['Write the table'])
-    expect(chipsOf(rowOf('Write the migration'), 'project')).toEqual(['Deck table'])
+    expect(chipsOf(rowOf('Write the table'), 'project')).toEqual(['Deck table'])
     act(() => chooseDisplay({ turnGroup: ['project'] }))
-    expect(rowOf('Write the migration').querySelector('[data-column="project"]')).toBeNull()
+    expect(rowOf('Write the table').querySelector('[data-column="project"]')).toBeNull()
   })
 
   it('say the themes and the milestones too when the columns are chosen, a place in two themes as two tags', async () => {

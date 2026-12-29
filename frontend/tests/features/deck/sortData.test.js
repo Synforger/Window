@@ -1,7 +1,7 @@
 // How the tree of Deck puts rows in order: the classes of days (past, today, coming, none), each order, the rows with no value and the order of the brothers of a tree.
 import { describe, it, expect } from 'vitest'
 import {
-  CREATED_NEW, CREATED_OLD, DEFAULT_CHOICE, DUE, HAND, HEAVY, LIST, MOVED_NEW, MOVED_OLD, ORDERS, RANK,
+  CREATED_NEW, CREATED_OLD, DEFAULT_CHOICE, DEPENDS, DUE, HAND, HEAVY, LIST, MOVED_NEW, MOVED_OLD, ORDERS, RANK,
   dueClass, itemRecord, siblingOrder, sortRecords, validChoice,
 } from '../../../src/features/deck/sortData.js'
 import { row } from './sampleBoard.js'
@@ -109,15 +109,15 @@ describe('the brothers of a tree', () => {
 })
 
 describe('what the tree offers', () => {
-  it('offers the orders that mean something there, and starts by what to do first', () => {
+  it('offers the orders that mean something there, and starts by the order of dependencies', () => {
     expect(ORDERS[LIST]).toContain(HEAVY)
     expect(ORDERS[LIST]).toContain(HAND)
-    expect(DEFAULT_CHOICE).toEqual({ list_tree: { order: RANK } })
+    expect(DEFAULT_CHOICE).toEqual({ list_tree: { order: DEPENDS } })
   })
 
   it('holds a choice to what it offers: a value it does not have, or none, becomes its start', () => {
-    expect(validChoice({ order: 'count' })).toEqual({ order: RANK })
-    expect(validChoice(null)).toEqual({ order: RANK })
+    expect(validChoice({ order: 'count' })).toEqual({ order: DEPENDS })
+    expect(validChoice(null)).toEqual({ order: DEPENDS })
     expect(validChoice({ order: HAND, group: 'state' })).toEqual({ order: HAND })
   })
 })

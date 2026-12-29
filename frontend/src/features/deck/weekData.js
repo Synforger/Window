@@ -15,12 +15,12 @@ const MONDAY = 1
 const NO_COLOR = '#3a4254'
 // Above this lightness (0 to 1) a color takes black text, at or below it white.
 const LIGHT_FROM = 0.6
-// The colours of the five levels (every level a row can have: a row of a level that is missing here has no colour for its day and stops the screen), the same as the ones Board.css sets for the name tags and the lines of the list (FullCalendar takes a colour as a
+// The colours of the four levels (a row of a level that is missing here, as a machine not yet updated may send, takes the task's), the same as the ones Board.css sets for the name tags and the lines of the list (FullCalendar takes a colour as a
 // value, not as a variable). Red is only for a day that has passed and a deadline.
-export const LEVEL_COLORS = { goal: '#e0b341', milestone: '#e0679d', project: '#4fa3e0', task: '#3fb27f', subtask: '#a79ccf' }
+export const LEVEL_COLORS = { goal: '#e0b341', milestone: '#e0679d', project: '#4fa3e0', task: '#3fb27f' }
 const COLOR_RED = '#e5534b'
 const DONE_STATES = new Set(['done', 'cancelled'])
-const STATE_SIGNS = { doing: '▶ ', waiting: '\u23F8\uFE0E ', review: '◎ ', done: '✓ ', provisional: '仮 ' }
+const STATE_SIGNS = { doing: '▶ ', waiting: '\u23F8\uFE0E ', done: '✓ ', provisional: '仮 ' }
 
 /** From the Monday of the week before this one to five weeks later, at the start of a day, in the device's time. */
 export function rangeFrom(now) {
@@ -90,7 +90,7 @@ const dueClassesOf = (item, today) => [...classesOf(item, today), ...(isEstimate
 
 /** A day of a row in its level's colour (red when the day has passed, an outline when the row is awaiting confirmation). */
 function dueEvent(book, item, today, dueNote) {
-  const color = LEVEL_COLORS[item.level]
+  const color = LEVEL_COLORS[item.level] ?? LEVEL_COLORS.task
   const base = { id: `task:${book}:${item.id}`, extendedProps: { row: rowOf(book, item), dueNote: dueNote(item) }, title: `${STATE_SIGNS[item.state] || ''}${item.title}`, start: item.due, allDay: true, classNames: dueClassesOf(item, today) }
   if (isLate(item, today)) return { ...base, ...colored(COLOR_RED) }
   if (item.state === 'provisional') return { ...base, backgroundColor: 'transparent', borderColor: color, textColor: color }

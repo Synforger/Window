@@ -1,5 +1,5 @@
 // What one row of the list shows, worked out from the row the backend sent: the state, the due day with its mark, the marks of the
-// review, the assignee, the labels, and for a goal or a project the health the owner set and the one Deck advises. A pure function,
+// the assignee, the labels, and for a goal or a project the health the owner set and the one Deck advises. A pure function,
 // so the screen only draws it.
 
 import { parseTierId } from './tierId.js'

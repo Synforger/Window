@@ -9,8 +9,8 @@ const fields = {
   created_at: '2026-12-10T09:00:00+09:00', updated_at: '2026-12-10T09:00:00+09:00',
 }
 
-const subtask = (id, extra) => ({
-  ...fields, id, book: 'personal', level: 'subtask', parent_id: 5, assignee: 'operator', counterpart_tab: 'tab-deck',
+const asked = (id, extra) => ({
+  ...fields, id, book: 'personal', level: 'task', parent_id: 2, assignee: 'operator', counterpart_tab: 'tab-deck',
   state: 'todo', position: id, needs_human: false, conclusion: null, recommendation: null, candidates: [], answer: null, marks: [], due: null,
   ...extra,
 })
@@ -26,7 +26,7 @@ const WAY_STANDING = [
 ]
 
 export const QUESTION = {
-  item: subtask(13, {
+  item: asked(13, {
     title: 'Where do the books live?', needs_human: true, due: '2026-12-13', marks: ['date_soon'],
     conclusion: 'One file for each boundary', recommendation: 'Under the boundary',
     candidates: ['Under the boundary', 'In the state folder'], done_condition: 'The place is decided',
@@ -53,7 +53,7 @@ export const TASK_QUESTION = {
 }
 
 export const DECISION = {
-  item: subtask(19, {
+  item: asked(19, {
     parent_id: 21, title: 'Spend on the extra seat?', needs_human: true, due: '2026-12-15',
     recommendation: 'Yes', candidates: ['Yes', 'No'], done_condition: 'A decision is written',
   }),
@@ -63,14 +63,14 @@ export const DECISION = {
 
 // An open row with no candidate: it is answered in the conversation.
 export const OPEN_TALK = {
-  item: subtask(23, { title: 'How should the week look on a phone?', counterpart_tab: 'tab-gone', due: '2026-12-09', marks: ['overdue'], state: 'waiting' }),
+  item: asked(23, { title: 'How should the week look on a phone?', counterpart_tab: 'tab-gone', due: '2026-12-09', marks: ['overdue'], state: 'waiting' }),
   path: WAY_BLOCKING,
   order_key: [0, 1, 0, '2026-12-09', 'personal', 23],
 }
 
 // A request open past its due day, which the tab that made it was asked about once (`recheck`): the card says the maker is checking.
 export const RECHECKING = {
-  item: subtask(26, { title: 'Stop the Windows VM', due: '2026-12-12', marks: ['overdue'], done_check: 'vm_stopped Windows11' }),
+  item: asked(26, { title: 'Stop the Windows VM', due: '2026-12-12', marks: ['overdue'], done_check: 'vm_stopped Windows11' }),
   path: WAY_BLOCKING,
   order_key: [0, 1, 5, '2026-12-12', 'personal', 26],
   recheck: true,
@@ -78,7 +78,7 @@ export const RECHECKING = {
 
 // An open row with no human-only mark, whose counterpart is a forked tab that sleeps, with a deadline.
 export const FORK_TALK = {
-  item: subtask(24, {
+  item: asked(24, {
     title: 'How many colours?', counterpart_tab: 'tab-fork', due: '2026-12-13', deadline: '2026-12-15', conclusion: 'Three colours are enough?',
   }),
   path: WAY_BLOCKING,
@@ -87,13 +87,13 @@ export const FORK_TALK = {
 
 // An open row that waits for another task, with a tab that is open and awake.
 export const WAITING_TALK = {
-  item: subtask(25, { title: 'Where do the guards write?', state: 'waiting', waiting_on: 'guard line', wait_condition: 'the line for the guard is done', due: '2027-01-06' }),
+  item: asked(25, { title: 'Where do the guards write?', state: 'waiting', waiting_on: 'guard line', wait_condition: 'the line for the guard is done', due: '2027-01-06' }),
   path: WAY_STANDING,
   order_key: [1, 1, 4, '2027-01-06', 'personal', 25],
 }
 
 export const ANSWERED = {
-  item: subtask(14, {
+  item: asked(14, {
     title: 'Name of the table', due: '2026-12-11', state: 'done', recommendation: 'items', candidates: ['items', 'rows'],
     answer: 'items', updated_at: '2026-12-11T10:00:00+09:00',
   }),

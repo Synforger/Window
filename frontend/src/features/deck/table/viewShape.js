@@ -1,5 +1,5 @@
 // The shape of how a page shows its rows: the kind (table, kanban, gantt), the filters, and for the table the kind of row it lists (the row kind), the headings stacked, the order stacked, the columns it shows,
-// how done rows show, whether requests, provisional and cancelled rows show, whether a PJ's tasks are cut by label, which kinds of row a gantt opens at first and whether the kanban draws requests as cards.
+// how done rows show, whether provisional and cancelled rows show, whether a PJ's tasks are cut by label and which kinds of row a gantt opens at first.
 // The choices the face keeps on the device (`DEFAULT_TABLE_VIEW`, read by the views); the form a preset keeps them in is presetShape.js. Each value is taken only when it has the right shape. No screen, no request.
 
 import { readColumnList } from './columnOrder.js'
@@ -29,9 +29,10 @@ export const DEFAULT_FACT_COLUMNS = ['assignee', 'due', 'deadline', 'state', 'pr
 export const GROUP_KINDS = [THEME, MILESTONE, PROJECT, 'assignee', 'state', 'due', 'label']
 /** The headings whose column says the same thing, so the column goes while the heading is there. */
 const REDUNDANT_GROUPS = new Set([THEME, MILESTONE, PROJECT, 'assignee', 'state'])
-/** What an order can be made of: the hand's order, the title, the columns that stand above the row, and the facts (the marks are words, not an order). */
-export const SORT_COLUMNS = ['hand', 'name', THEME, MILESTONE, PROJECT, ...FACT_COLUMNS.filter((column) => column !== 'marks')]
+/** What an order can be made of: the hand's order, the order of dependencies (dependsOrder.js), the title, the columns that stand above the row, and the facts (the marks are words, not an order). */
+export const SORT_COLUMNS = ['hand', 'depends', 'name', THEME, MILESTONE, PROJECT, ...FACT_COLUMNS.filter((column) => column !== 'marks')]
 export const HAND = 'hand'
+export const DEPENDS = 'depends'
 export const CLOSED_MODES = ['hide', 'bottom', 'flow']
 export const ASC = 'asc'
 export const DESC = 'desc'
@@ -46,7 +47,6 @@ export const DEFAULT_TABLE_VIEW = Object.freeze({
   closedMode: 'hide',
   showCancelled: false,
   showProvisional: false,
-  showRequests: true,
   labelSplit: true,
   // whether a table of PJs lists the tasks that belong to no PJ after them
   showLoose: true,
@@ -56,7 +56,7 @@ export const DEFAULT_TABLE_VIEW = Object.freeze({
   doneOrder: DONE_ORDERS[0],
   machineOrder: MACHINE_ORDERS[0],
   columns: null,
-  tableSort: Object.freeze([Object.freeze({ column: 'state', direction: ASC }), Object.freeze({ column: 'due', direction: ASC })]),
+  tableSort: Object.freeze([Object.freeze({ column: DEPENDS, direction: ASC })]),
   tableGroup: Object.freeze([]),
   // Whether the operator (or a preset) chose the headings: until then the gantt opens as the tree of themes and PJs (`viewForKind`), the table with none.
   groupChosen: false,
@@ -109,7 +109,6 @@ export function readTableView(saved) {
     closedMode: isOneOf(CLOSED_MODES, given.closedMode) ? given.closedMode : keptOpen ? 'flow' : DEFAULT_TABLE_VIEW.closedMode,
     showCancelled: asBoolean(given.showCancelled, keptOpen),
     showProvisional: asBoolean(given.showProvisional, DEFAULT_TABLE_VIEW.showProvisional),
-    showRequests: asBoolean(given.showRequests, DEFAULT_TABLE_VIEW.showRequests),
     labelSplit: asBoolean(given.labelSplit, DEFAULT_TABLE_VIEW.labelSplit),
     showLoose: asBoolean(given.showLoose, DEFAULT_TABLE_VIEW.showLoose),
     insideOrder: isOneOf(INSIDE_ORDERS, given.insideOrder) ? given.insideOrder : DEFAULT_TABLE_VIEW.insideOrder,

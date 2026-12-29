@@ -1,4 +1,4 @@
-// The sheet of a row (a goal, a project, a task or a subtask), read as it opens: its level, state (a done row says the day and the time it was done), the way to it, the fields it holds (the empty ones are left out, those that say how it is done and how far it is first),
+// The sheet of a row (a goal, a project or a task), read as it opens: its level, state (a done row says the day and the time it was done), the way to it, the fields it holds (the empty ones are left out, those that say how it is done and how far it is first),
 // the rows under it and the way it came to be (its record). A "✎" in its head turns the fields into a form, and only then are they written. At its foot are "Talk ›" and a field to write in and send to the tab that holds the
 // row. The row is read from the board each time, so what a write or a tab changes shows in the open sheet. Used by `DeckSheet.jsx`.
 
@@ -15,7 +15,6 @@ import SheetArtifacts from './SheetArtifacts.jsx'
 import SheetQuestions from './SheetQuestions.jsx'
 import SheetRecord from './SheetRecord.jsx'
 import SheetRowsBelow from './SheetRowsBelow.jsx'
-import SheetReview from './SheetReview.jsx'
 import SheetTalk from './SheetTalk.jsx'
 import { readFields } from './sheetRead.js'
 import { sheetFields } from './sheetFields.js'
@@ -67,7 +66,6 @@ export default function ItemSheet({ book, id }) {
         : (
           <>
             <SheetFields fields={readFields(sheetFields(item, context).filter(({ key }) => key !== 'path'))} t={t} />
-            {item.state === 'review' && !item.machine && <SheetReview item={item} t={t} />}
             <SheetRowsBelow rows={below} today={today} t={t} />
           </>
         )}

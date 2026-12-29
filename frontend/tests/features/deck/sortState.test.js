@@ -18,8 +18,8 @@ beforeEach(() => vi.stubGlobal('localStorage', makeStorage()))
 const orderOf = (sort) => sort.getSnapshot().list_tree.order
 
 describe('the order of the tree', () => {
-  it('starts by what to do first', async () => {
-    expect(orderOf(await loaded())).toBe('rank')
+  it('starts by the order of dependencies', async () => {
+    expect(orderOf(await loaded())).toBe('depends')
   })
 
   it('is kept on the device, and a screen loaded again starts from it', async () => {
@@ -33,14 +33,14 @@ describe('the order of the tree', () => {
     const sort = await loaded()
     sort.chooseTreeOrder('hand')
     sort.chooseTreeOrder('count')
-    expect(orderOf(sort)).toBe('rank')
+    expect(orderOf(sort)).toBe('depends')
   })
 
   it('goes back to the first choice, on the device too', async () => {
     const sort = await loaded()
     sort.chooseTreeOrder('hand')
     sort.resetSort()
-    expect(orderOf(sort)).toBe('rank')
+    expect(orderOf(sort)).toBe('depends')
     expect(localStorage.getItem(LS_DECK_SORT)).toBeNull()
   })
 })
@@ -48,9 +48,9 @@ describe('the order of the tree', () => {
 describe('what the device holds when it is broken or older', () => {
   it('starts from the first choice when it is not a record or not json', async () => {
     localStorage.setItem(LS_DECK_SORT, '{broken')
-    expect(orderOf(await loaded())).toBe('rank')
+    expect(orderOf(await loaded())).toBe('depends')
     localStorage.setItem(LS_DECK_SORT, JSON.stringify([1, 2]))
-    expect(orderOf(await loaded())).toBe('rank')
+    expect(orderOf(await loaded())).toBe('depends')
   })
 
   it('reads the order of the tree of an older value, and nothing else of it', async () => {

@@ -7,6 +7,7 @@ import { childrenByParent } from './boardData.js'
 
 export const LIST = 'list'
 
+export const DEPENDS = 'depends'
 export const DUE = 'due'
 export const RANK = 'rank'
 export const HAND = 'hand'
@@ -17,10 +18,10 @@ export const MOVED_OLD = 'moved_old'
 export const HEAVY = 'heavy'
 
 /** The orders the tree offers, in the order they are listed. */
-export const ORDERS = { [LIST]: [DUE, RANK, HAND, CREATED_NEW, CREATED_OLD, MOVED_NEW, MOVED_OLD, HEAVY] }
+export const ORDERS = { [LIST]: [DEPENDS, DUE, RANK, HAND, CREATED_NEW, CREATED_OLD, MOVED_NEW, MOVED_OLD, HEAVY] }
 
-/** What each surface starts with: the tree holds the order of what to do first. */
-export const DEFAULT_CHOICE = Object.freeze({ list_tree: Object.freeze({ order: RANK }) })
+/** What each surface starts with: the order of dependencies. */
+export const DEFAULT_CHOICE = Object.freeze({ list_tree: Object.freeze({ order: DEPENDS }) })
 
 const CLOSED = new Set(['done', 'cancelled'])
 
@@ -69,6 +70,8 @@ const byHand = (a, b) => a.position - b.position
 /** The comparison of the records of an order: the order's own key first, then the order of what to do, the hand's place and the row's name, so that no two orders leave a tie open. */
 export function comparatorFor(order, today) {
   const keys = {
+    // dependencies order the cards of one cell of the board (kanbanData.js); the brothers of the tree stand in the order of what to do
+    [DEPENDS]: byRank,
     [DUE]: (a, b) => dueClass(a, today) - dueClass(b, today) || (dueClass(a, today) < 3 ? compare(dayOf(a), dayOf(b)) : 0),
     [RANK]: byRank,
     [HAND]: byHand,

@@ -31,7 +31,7 @@ describe('the rows of a book', () => {
 
   it('gives the way from the goal down to the row above it', () => {
     const byId = new Map(PERSONAL_ITEMS.map((item) => [item.id, item]))
-    expect(wayOf(byId.get(13), byId)).toEqual(['Ship Deck', 'Deck core', 'Tables and rules'])
+    expect(wayOf(byId.get(5), byId)).toEqual(['Ship Deck', 'Deck core'])
     expect(wayOf(byId.get(1), byId)).toEqual([])
   })
 })

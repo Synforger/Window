@@ -1,4 +1,4 @@
-// The columns at the right of a task row and a subtask row: state, due day, deadline, marks and the tier that holds the row. Every row has
+// The columns at the right of a task row: state, due day, deadline, marks and the tier that holds the row. Every row has
 // all five cells in this order, an empty cell where it has no value, so a column keeps its place from row to row. In a proposal's drawer a sixth
 // holds the row's done condition.
 

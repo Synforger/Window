@@ -71,10 +71,10 @@ describe('the bar', () => {
     expect([...bar.querySelectorAll('[data-testid^="deck-task-view-"]')].map((node) => node.getAttribute('data-testid'))).toEqual(['deck-task-view-table', 'deck-task-view-kanban', 'deck-task-view-gantt'])
     for (const id of ['deck-task-display', 'deck-task-help']) expect(within(bar).getByTestId(id)).toBeTruthy()
     // the four filters, the order and the checks stand in the face of the button, not in the bar
-    for (const id of [SCOPE, CLOSED_FLOW, 'deck-task-provisional', 'deck-task-subtasks']) expect(within(bar).queryByTestId(id)).toBeNull()
+    for (const id of [SCOPE, CLOSED_FLOW, 'deck-task-provisional']) expect(within(bar).queryByTestId(id)).toBeNull()
     expect(screen.queryByTestId(FACE)).toBeNull()
     openFace()
-    for (const id of [SCOPE, CLOSED_FLOW, 'deck-task-provisional', 'deck-task-subtasks']) expect(within(screen.getByTestId(FACE)).getByTestId(id)).toBeTruthy()
+    for (const id of [SCOPE, CLOSED_FLOW, 'deck-task-provisional']) expect(within(screen.getByTestId(FACE)).getByTestId(id)).toBeTruthy()
   })
 
   it('opens on the table, and a press on a view fills the seat with it and paints it', async () => {
@@ -110,8 +110,8 @@ describe('the bar', () => {
     expect(panel.getAttribute('data-screen')).toBe('table')
     expect(within(panel).getAllByTestId('deck-help-row').map((node) => node.getAttribute('data-section'))).toEqual(['levels', 'level_defs', 'level_sums', 'states', 'table_columns', 'table_sort', 'table_group', 'table_closed', 'table_write', 'pages', 'task_bar', 'split'])
     expect(panel.textContent).toContain('The columns of the table')
-    expect(within(panel).getAllByTestId('deck-list-level').map((node) => node.textContent)).toEqual(['Theme', 'Milestone', 'PJ', 'Task', 'Request', 'Theme', 'Milestone', 'PJ', 'Task', 'Request'])
-    expect(within(panel).getAllByTestId('deck-help-line')).toHaveLength(6)
+    expect(within(panel).getAllByTestId('deck-list-level').map((node) => node.textContent)).toEqual(['Theme', 'Milestone', 'PJ', 'Task', 'Theme', 'Milestone', 'PJ', 'Task'])
+    expect(within(panel).getAllByTestId('deck-help-line')).toHaveLength(5)
   })
 
   it('opens the help of the view that is open, one panel at a time, behind the one "?"', async () => {
@@ -200,18 +200,6 @@ describe('what the face says of done and cancelled rows', () => {
   })
 })
 
-describe('the check of subtasks', () => {
-  it('stands in the face under "kanban only", off at first, and puts the subtasks on cards when it is checked', async () => {
-    await show('kanban')
-    expect(screen.getByTestId('deck-task-subtasks').checked).toBe(false)
-    expect(shown.kanban()).not.toContain('Write the migration')
-    fireEvent.click(screen.getByTestId('deck-task-subtasks'))
-    expect(shown.kanban()).toContain('Write the migration')
-    fireEvent.click(screen.getByTestId('deck-task-subtasks'))
-    expect(shown.kanban()).not.toContain('Write the migration')
-  })
-})
-
 describe('the check of provisional rows', () => {
   it('leaves what a tab put forward out of the table, the kanban and the gantt until it is checked, and shows it again for all three', async () => {
     await show()
@@ -241,20 +229,20 @@ describe('the order', () => {
 
   beforeEach(() => api.fetchItems.mockResolvedValue({ ...ITEMS_RESPONSE, books: [{ name: 'personal', items: crowded, links: [], health_advice: {} }] }))
 
-  const ORDER_LABELS = ['Nearest day first', 'What to do first', 'Hand\'s order', 'Newest made first', 'Oldest made first', 'Most recently moved first', 'Longest unmoved first', 'Heaviest first (estimate)']
+  const ORDER_LABELS = ['Dependency order', 'Nearest day first', 'What to do first', 'Hand\'s order', 'Newest made first', 'Oldest made first', 'Most recently moved first', 'Longest unmoved first', 'Heaviest first (estimate)']
 
-  it('has the order of the brothers in the face of the kanban (what to do first at first), and the stack of columns in the face of the table and of the gantt', async () => {
+  it('has the order of the brothers in the face of the kanban (the order of dependencies at first), and the stack of columns in the face of the table and of the gantt', async () => {
     await show('kanban')
-    expect(screen.getByTestId(ORDER).value).toBe('rank')
+    expect(screen.getByTestId(ORDER).value).toBe('depends')
     expect(optionLabels(ORDER)).toEqual(ORDER_LABELS)
     pickView('gantt')
     await screen.findByTestId(READY.gantt)
     expect(screen.queryByTestId(ORDER)).toBeNull()
-    expect([...screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')].map((node) => node.dataset.id)).toEqual(['state', 'due'])
+    expect([...screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')].map((node) => node.dataset.id)).toEqual(['depends'])
     pickView('table')
     await screen.findByTestId('deck-table-pane')
     expect(screen.queryByTestId(ORDER)).toBeNull()
-    expect([...screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')].map((node) => node.dataset.id)).toEqual(['state', 'due'])
+    expect([...screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')].map((node) => node.dataset.id)).toEqual(['depends'])
   })
 
   it('reaches the kanban, the gantt and the table: the gantt and the table list the rows in the one stack of the face', async () => {
@@ -316,7 +304,6 @@ describe('the order', () => {
     expect(screen.queryAllByTestId('deck-table-handle')).toHaveLength(0)
     fireEvent.change(screen.getByTestId('deck-view-sort-add'), { target: { value: 'hand' } })
     expect(screen.queryAllByTestId('deck-table-handle')).toHaveLength(0)
-    fireEvent.click(within(screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')[2]).getByTestId('deck-view-sort-up'))
     fireEvent.click(within(screen.getByTestId('deck-view-sort').querySelectorAll('[data-id]')[1]).getByTestId('deck-view-sort-up'))
     expect(screen.getAllByTestId('deck-table-handle').length).toBe(2)
   })

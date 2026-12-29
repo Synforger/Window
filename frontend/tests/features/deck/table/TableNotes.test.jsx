@@ -20,15 +20,15 @@ import { resetSplit } from '../../../../src/features/deck/splitState.js'
 import RowsView from '../../../../src/features/deck/table/RowsView.jsx'
 import { useCurrentView } from '../../../../src/features/deck/table/useCurrentView.js'
 import { OUTLOOK_RESPONSE, row } from '../sampleBoard.js'
-import { DECK_TABLE, DOORS, KINDS_BOOK, KINDS_ITEMS, KINDS_RESPONSE, MIGRATION, PLATFORM, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
+import { DECK_TABLE, DOORS, KINDS_BOOK, KINDS_ITEMS, KINDS_RESPONSE, PLATFORM, UPKEEP, WRITE_TABLE } from './kindsBoard.js'
 
 const CANCELLED = 61
 const TIER = KINDS_ITEMS.find((item) => item.id === WRITE_TABLE).assignee
 
 const items = KINDS_ITEMS.map((item) => (item.id === WRITE_TABLE ? { ...item, marks: ['overdue', 'open_too_long', 'size_off_guide'] } : item)).concat(
-  row(CANCELLED, 'subtask', WRITE_TABLE, 2, 'Ask for the picture', { assignee: TIER, state: 'cancelled', cancel_reason: 'The picture came with the plan' }),
+  row(CANCELLED, 'task', DECK_TABLE, 4, 'Ask for the picture', { assignee: TIER, state: 'cancelled', cancel_reason: 'The picture came with the plan' }),
 )
-const book = { ...KINDS_BOOK, items, obstacles: { [DECK_TABLE]: ['Doors for the presets', 'Two', 'Three', 'Four', 'Five'], [PLATFORM]: ['Doors for the presets'] }, working_children: { [MIGRATION]: 2 } }
+const book = { ...KINDS_BOOK, items, obstacles: { [DECK_TABLE]: ['Doors for the presets', 'Two', 'Three', 'Four', 'Five'], [PLATFORM]: ['Doors for the presets'] }, working_children: { [WRITE_TABLE]: 2 } }
 
 function Page() {
   return <RowsView scope={{ book: null, rootId: null }} view={useCurrentView()} />
@@ -96,12 +96,12 @@ describe('the late tasks under a theme or a PJ', () => {
   })
 })
 
-describe('a request', () => {
+describe('a row of the table', () => {
   it('says how many child tabs work on it, and a cancelled one why it was cancelled', async () => {
     await mount({ showCancelled: true })
-    expect(within(rowOf('Write the migration')).getByTestId('deck-table-working-children').textContent).toBe('2 child tabs working')
+    expect(within(rowOf('Write the table')).getByTestId('deck-table-working-children').textContent).toBe('2 child tabs working')
     expect(within(rowOf('Ask for the picture')).getByTestId('deck-table-cancel-reason').textContent).toBe('Cancelled because: The picture came with the plan')
-    expect(within(rowOf('Write the migration')).queryByTestId('deck-table-cancel-reason')).toBeNull()
+    expect(within(rowOf('Write the table')).queryByTestId('deck-table-cancel-reason')).toBeNull()
     expect(within(rowOf('Doors for the presets')).queryByTestId('deck-table-working-children')).toBeNull()
   })
 })

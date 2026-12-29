@@ -1,7 +1,7 @@
 // The rows of one table, which holds the rows of every book it is given (a book is where Deck keeps a row, not a division the operator reads, so the table draws one list, set apart only by the headings the face
 // chose): which kind of row the table lists (the themes, the milestones, the PJs or the tasks, or those of the row a page stands in), which of them show (done, cancelled and provisional rows by the face's choices,
 // a tier by the split), each row with its facts (the state and progress Deck derives for a PJ, the open and late rows under a theme, where the row stands in the rows above it, how many of a kind are under it), the
-// order, the headings and the requests that stand under their task. A table of PJs also lists the tasks that belong to no PJ (a task put straight in a theme or a milestone) after the PJs, when it is asked to: a task is
+// order and the headings. A table of PJs also lists the tasks that belong to no PJ (a task put straight in a theme or a milestone) after the PJs, when it is asked to: a task is
 // work, and it must show whichever kind the rows are. A row is named across books by its book and number (`rowKey`). No screen, no request.
 
 import { isHiddenProvisional, rowKey } from '../boardData.js'
@@ -85,23 +85,23 @@ function readBook(book, at, { rootId, scope }) {
   const matches = rowMatcher(scope, tierOf)
   const kept = matches ? relations.ancestorIds(matches) : null
   const under = rootId === null ? null : relations.underIds(rootId)
-  const children = new Map(items.map((item) => [item.id, []]))
-  for (const item of items) if (item.level === 'subtask' && children.has(item.parent_id)) children.get(item.parent_id).push(item)
-  return { book, at, items, relations, tierOf, matches, under, stays: (item) => (!kept || kept.has(item.id)) && (!under || under.has(item.id)), children }
+  return { book, at, items, relations, tierOf, matches, under, stays: (item) => (!kept || kept.has(item.id)) && (!under || under.has(item.id)) }
 }
 
 /**
  * @param {{ books: { name: string, items: object[], links?: object[] }[], rootId: number | null, rowKind: string, groups: string[], sort: { column: string, direction: string }[], columns: string[] | null, scope: object | null,
- *   flags: { closedMode: string, showCancelled: boolean, showProvisional: boolean, showRequests: boolean }, labelSplit: boolean, today: string | null, loose?: boolean, insideOrder?: string, labelOrder?: string }} input
+ *   flags: { closedMode: string, showCancelled: boolean, showProvisional: boolean }, labelSplit: boolean, today: string | null, loose?: boolean, insideOrder?: string, labelOrder?: string }} input
  *   `books` are the books the table draws as one list (the name of each is the `book` of its rows, so no two share one), `rootId` the row the page stands in (null for the books; the columns its kind says are not drawn), `groups` the headings of the face,
  *   `columns` the columns the face chose (null for the ones the row kind and the headings leave), `scope` the tier the split cuts to, `loose` whether a table of PJs also lists the tasks that belong to no PJ (after the PJs),
  *   `insideOrder` and `labelOrder` the choices of the face for what stands first inside a heading and how the headings of labels stand (see groupTree.js)
  * @returns {{ rowKind: string, columns: string[], nodes: object[], headingIds: string[], grouped: boolean, wayOf: (item: object) => object[], placesOf: (item: object, kind: string) => object[], belowOf: (item: object, kind: string) => object[], count: number, looseCount: number, hiddenCount: { done: number, cancelled: number } }}
- *   `count` is the rows listed (requests apart), `looseCount` how many of them are the tasks that belong to no PJ; `hiddenCount` the done and cancelled rows the face leaves out; `wayOf` the rows of an item's own kind above it, the highest first
+ *   `count` is the rows listed, `looseCount` how many of them are the tasks that belong to no PJ; `hiddenCount` the done and cancelled rows the face leaves out; `wayOf` the rows of an item's own kind above it, the highest first
  */
 export function buildTable({ books, rootId, rowKind, groups: asked, sort, columns: chosen, scope, flags, labelSplit, today, loose = false, insideOrder, labelOrder }) {
   const read = books.map((book, at) => readBook(book, at, { rootId, scope }))
   const readOf = new Map(read.map((one) => [one.book.name, one]))
+  // the lines of every book, each naming its book: two books both have a row 5, and the order of dependencies reads the rows of several
+  const links = books.flatMap((book) => (book.links || []).map((link) => ({ ...link, book: book.name })))
   const groups = asked.filter((group) => groupFits(group, rowKind))
   const root = rootId === null ? null : read.map((one) => one.relations.byId.get(rootId)).find(Boolean)
   const columns = shownColumns({ columns: chosen, rowKind, groups, pageKind: root ? kindOf(root) : null })
@@ -135,7 +135,7 @@ export function buildTable({ books, rootId, rowKind, groups: asked, sort, column
       holder: holderKeyOf(item, tier),
       handKey: handKeyOf(item, relations.parentsOf, one.at),
       state: kind === THEME ? null : shownStateOf(item),
-      progress: kind === MILESTONE ? milestoneProgress(relations.belowOf(item, PROJECT), relations.childrenOf(item).filter((child) => kindOf(child) === TASK)) : progressOf(item, one.children),
+      progress: kind === MILESTONE ? milestoneProgress(relations.belowOf(item, PROJECT), relations.childrenOf(item).filter((child) => kindOf(child) === TASK)) : progressOf(item),
       labels: Array.isArray(item.labels) ? item.labels : [],
       proposalCount: kind === THEME ? proposalCountOf(item, { childrenOf: relations.childrenOf, matches: one.matches, flags }) : 0,
       places: { theme: relations.placesOf(item, 'theme'), milestone: relations.placesOf(item, 'milestone'), project: relations.placesOf(item, 'project') },
@@ -145,20 +145,13 @@ export function buildTable({ books, rootId, rowKind, groups: asked, sort, column
   }
   /** The rows in the order of the face, the rows of the kind the table lists before the tasks that belong to no PJ. */
   const arrange = (rows) => {
-    const ordered = sortRows(rows, sort, columns, rowKind)
+    const ordered = sortRows(rows, sort, columns, rowKind, links)
     const closedAtFoot = flags.closedMode === 'bottom' ? [...ordered.filter((row) => !isClosedRow(row.item)), ...ordered.filter((row) => isClosedRow(row.item)).sort(newerFirst)] : ordered
     return alsoTasks ? [...closedAtFoot.filter((row) => row.kind === rowKind), ...closedAtFoot.filter((row) => row.kind !== rowKind)] : closedAtFoot
   }
-  const heldRequestsOf = (one, row) => {
-    if (row.item.level !== 'task') return []
-    return arrange((one.children.get(row.item.id) || []).filter((item) => showsBy(item, flags) && one.stays(item)).map((item) => rowOf(one, item)))
-  }
   const lineIdOf = (row) => `row:${rowKey(row.item)}`
-  const lineOf = (row) => {
-    const one = readOf.get(row.item.book)
-    const held = heldRequestsOf(one, row)
-    return { type: 'line', id: lineIdOf(row), row, requests: flags.showRequests ? held : [], held }
-  }
+  // TODO: drop `requests` and `held` once ganttLines.js no longer reads them
+  const lineOf = (row) => ({ type: 'line', id: lineIdOf(row), row, requests: [], held: [] })
   /** The rows of an item's own kind above it, in the book the item is of. */
   const wayOf = (item) => readOf.get(item.book)?.relations.chainOf(item) ?? []
 

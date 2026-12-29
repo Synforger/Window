@@ -1,5 +1,5 @@
 // One line of the table with the area of lanes at its left: a thin line for each heading the line stands under, in the colour of the heading's kind, starting at the heading's own line and ending at the last line under it.
-// The lines a row has under it (its requests, the list a count opened) stand in the same body, so a lane runs through them. A table with no headings has no area.
+// The lines a row has under it (the list a count opened) stand in the same body, so a lane runs through them. A table with no headings has no area.
 
 /** @param {{ lanes: import('./laneRows.js').Lane[], count: number, children: import('react').ReactNode }} props `count` is the number of lanes the whole table has, so every line keeps the same width */
 export default function LinedRow({ lanes, count, children }) {

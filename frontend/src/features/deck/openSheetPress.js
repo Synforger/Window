@@ -1,4 +1,4 @@
-// Where a press on a row's title in the gantt or the kanban goes, decided in one place: a goal, a project or a milestone goes to its page; a task, a request or a subtask goes
+// Where a press on a row's title in the gantt or the kanban goes, decided in one place: a goal, a project or a milestone goes to its page; a task goes
 // to the page of its parent project with the sheet of the row open over it. Called by the gantt's titles and the kanban's cards and bands.
 
 import { openPage, openRowOnPage } from './pages/pageState.js'

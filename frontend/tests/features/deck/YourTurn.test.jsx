@@ -24,7 +24,7 @@ import { applyDeckFrame, resetDeck } from '../../../src/features/deck/deckState.
 import { getSnapshot as getPrefills } from '../../../src/state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { getSnapshot as getUiSnapshot, setOverlay } from '../../../src/state/ui.js'
-import { WAITING, realYourTurn } from './sampleRealBoard.js'
+import { realYourTurn } from './sampleRealBoard.js'
 import { PROPOSAL_BOARD } from './sampleProposalBoard.js'
 import { getSnapshot as getBoardSnapshot, resetBoard } from '../../../src/features/deck/boardState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
@@ -72,11 +72,10 @@ async function show() {
 }
 
 describe('the rows', () => {
-  it('shows each row shut, with the PJ and the task it belongs to as tags, its state and its due day, and nothing of its drawer', async () => {
+  it('shows each row shut, with the PJ it belongs to as a tag, its state and its due day, and nothing of its drawer', async () => {
     await show()
     const row = rowOf('Where do the books live?')
     expect(chipsOf(row, 'project')).toEqual(['Deck core'])
-    expect(chipsOf(row, 'task')).toEqual(['Tables and rules'])
     expect(chipsOf(row, 'theme')).toEqual([])
     expect(textOf(row, 'deck-row-title')).toBe('Where do the books live?')
     expect(textOf(row, 'deck-row-state')).toBe('To do')
@@ -96,7 +95,7 @@ describe('the rows', () => {
     for (const title of ['Where do the books live?', 'How should the week look on a phone?']) {
       const columns = [...rowOf(title).querySelectorAll('[data-column]')].map((cell) => cell.dataset.column)
       // the way to the conversation of a question is in its line of actions, not in a column
-      expect(columns).toEqual(['name', 'project', 'task', 'state', 'due', 'deadline', 'tab', 'assignee'])
+      expect(columns).toEqual(['name', 'project', 'state', 'due', 'deadline', 'tab', 'assignee'])
     }
     expect(rowOf('How should the week look on a phone?').querySelector('[data-column="deadline"]').textContent).toBe('')
     expect(rowOf('Where do the books live?').querySelector('[data-column="deadline"]').textContent).toBe('⚑ 12/15')
@@ -814,18 +813,14 @@ describe('the proposals', () => {
 })
 
 describe('a notebook in the shape of the operator\'s: the questions stand under the standing rows', () => {
-  it('shows the place of each question: its PJ and "waiting for a decision" as the task, and shows all of the twenty questions', async () => {
+  it('shows the place of each question: its PJ, and shows all of the twenty questions', async () => {
     api.fetchYourTurn.mockResolvedValue(realYourTurn())
     await show()
-    await waitFor(() => expect(chipsOf(screen.getAllByTestId('deck-row')[0], 'task')).toHaveLength(1))
+    await waitFor(() => expect(chipsOf(screen.getAllByTestId('deck-row')[0], 'project')).toHaveLength(1))
     const rows = screen.getAllByTestId('deck-row')
     expect(rows).toHaveLength(22)
-    for (const row of rows) {
-      expect(chipsOf(row, 'task')).toEqual([WAITING])
-      expect(chipsOf(row, 'project')).toHaveLength(1)
-    }
+    for (const row of rows) expect(chipsOf(row, 'project')).toHaveLength(1)
     expect(screen.getAllByTestId('deck-answered-row')).toHaveLength(4)
-    for (const row of screen.getAllByTestId('deck-answered-row')) expect(chipsOf(row, 'task')).toEqual([WAITING])
   })
 })
 

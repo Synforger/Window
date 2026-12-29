@@ -18,7 +18,7 @@ describe('the provisional rows of a book', () => {
   })
 
   it('take the rows under them with them', () => {
-    const items = [...PERSONAL_ITEMS, row(90, 'subtask', 7, 1, 'Under the maybe', { state: 'todo' })]
+    const items = [...PERSONAL_ITEMS, row(90, 'task', 7, 1, 'Under the maybe', { state: 'todo' })]
     const pressed = new Map([['personal:2', true], ['personal:7', true]])
     expect(drawn(listTree(items, view({ showProvisional: false, pressed })))).not.toContain('Under the maybe')
     expect(drawn(listTree(items, view({ pressed })))).toContain('Under the maybe')
@@ -69,16 +69,16 @@ describe('a goal that holds only proposals', () => {
 })
 
 describe('the one tree of a book', () => {
-  it('has each row once, the goals down to the subtasks in the hand\'s order, and opens goals and projects but not tasks', () => {
+  it('has each row once, the goals down to the tasks in the hand\'s order, and opens goals and projects', () => {
     const tree = listTree(PERSONAL_ITEMS, view())
     expect(tree.map((node) => node.item.title)).toEqual(['Ship Deck', 'Standing: deck tab'])
     expect(drawn(tree)).toEqual([
       'Ship Deck', 'Deck core', 'Tables and rules', 'Doors for the tabs', 'Maybe a map screen', 'Check the sample',
       'Deploy', 'Phone signing', 'Widget on the lock screen', 'Release notes', 'Mirror of an outside row',
-      'Standing: deck tab', 'Questions to the operator', 'Spend on the extra seat?',
+      'Standing: deck tab', 'Questions to the operator',
     ])
     const tables = tree[0].children[0].children[0]
-    expect([tables.open, tables.children.map((node) => node.item.title)]).toEqual([false, ['Write the migration', 'Where do the books live?']])
+    expect([tables.open, tables.children]).toEqual([false, []])
   })
 
   it('names the row above each row, and takes a row whose parent is not among the rows for a goal', () => {
@@ -102,9 +102,9 @@ describe('the one tree of a book', () => {
 describe('the tree narrowed to a tier', () => {
   const titles = (scope) => drawn(listTree(PERSONAL_ITEMS, view({ scope: parseTierId(scope), pressed: new Map([['personal:5', true]]) })))
 
-  it('keeps the rows the tier holds (a question under its task, and a row with none of its own, take the tier above) and the rows above them, and no other row', () => {
+  it('keeps the rows the tier holds (a row with none of its own takes the tier above) and the rows above them, and no other row', () => {
     expect(titles(TIER_DECK)).toEqual([
-      'Ship Deck', 'Deck core', 'Tables and rules', 'Write the migration', 'Where do the books live?', 'Maybe a map screen', 'Check the sample',
+      'Ship Deck', 'Deck core', 'Tables and rules', 'Maybe a map screen', 'Check the sample',
     ])
   })
 

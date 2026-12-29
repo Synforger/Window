@@ -31,8 +31,6 @@ button.deck-table-heading { cursor: pointer; }
 .deck-table-level-milestone { --deck-table-line: var(--deck-level-milestone); }
 .deck-table-level-project { --deck-table-line: var(--deck-level-project); }
 .deck-table-level-task { --deck-table-line: var(--deck-level-task); }
-.deck-table-level-subtask { --deck-table-line: var(--deck-level-subtask); }
-.deck-table-request { padding-left: 34px; background: #1d1d22; }
 .deck-table-closed .deck-table-title-button { color: var(--dim, #8a8f98); }
 .deck-table-mark { color: var(--dim, #8a8f98); line-height: 1.5; }
 .deck-table-handle { padding: 0; font-size: 15px; line-height: 1.4; color: var(--dim, #8a8f98); background: none; border: 0; cursor: grab; touch-action: none; }
@@ -61,7 +59,6 @@ button.deck-table-heading { cursor: pointer; }
 .deck-box-milestone { --deck-box-color: var(--deck-level-milestone); --deck-box-border: #4a2a3a; --deck-box-fill: #2a1a22; }
 .deck-box-project { --deck-box-color: var(--deck-level-project); --deck-box-border: #25425b; --deck-box-fill: #16222e; }
 .deck-box-task { --deck-box-color: var(--deck-level-task); --deck-box-border: #1f4733; --deck-box-fill: #15261e; }
-.deck-box-subtask { --deck-box-color: var(--deck-level-subtask); --deck-box-border: #3a3552; --deck-box-fill: #211f2c; }
 .deck-box > .deck-box-label { padding: 0 4px; font: inherit; color: inherit; text-align: left; overflow-wrap: anywhere; background: none; border: 0; }
 button.deck-box-label { cursor: pointer; }
 button.deck-box-label:hover { text-decoration: underline; }
@@ -113,14 +110,13 @@ button.deck-table-deadline { cursor: pointer; border-bottom: 1px dotted var(--di
 .deck-table-narrow .deck-table-row { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; }
 .deck-table-narrow .deck-table-mark, .deck-table-narrow .deck-table-handle { order: -2; width: 18px; }
 .deck-table-narrow .deck-table-name { order: -1; flex: 1 1 calc(100% - 30px); }
-.deck-table-narrow .deck-table-request { padding-left: 24px; }
 .deck-table-narrow .deck-table-cell[data-label]:not(:empty)::before { content: attr(data-label) " "; font-size: 10px; color: var(--dim, #8a8f98); }
 .deck-table-narrow .deck-table-places { flex: 1 1 100%; }
 .deck-table-narrow .deck-table-below-list { padding-left: 24px; }
 
 .deck-table-state { white-space: normal; }
 .deck-table-state-doing, .deck-table-state-done_ready { color: var(--text, #e6e6e6); }
-.deck-table-state-waiting, .deck-table-state-review { color: #e0b341; }
+.deck-table-state-waiting { color: #e0b341; }
 .deck-table-state-done, .deck-table-state-cancelled, .deck-table-state-someday { color: var(--dim, #8a8f98); }
 
 /* The zoom (ZoomPane.jsx; `data-zoom-detail` is what it draws): where the words are too small the second lines and the meters are left out (`compact`), and a row is its mark and its title, cut to one line, over no
