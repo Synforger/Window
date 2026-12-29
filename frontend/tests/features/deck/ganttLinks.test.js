@@ -14,7 +14,7 @@ const ITEMS = [
 ]
 const dependsOn = (id, itemId, otherId, extra = {}) => ({ id, kind: 'depends', item_id: itemId, other_id: otherId, external_db: null, ...extra })
 
-const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false, showRequests: true }
+const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false }
 const LINE = { key: 'personal:1:1', linkId: 1, fromAt: 0, toAt: 1, fromDay: 9, fromCut: false, toDay: 10, broken: false }
 
 /** The lines of dependence of the gantt of the tasks of one book, by the hand's order (`groups` put the headings in, which count as lines). */

@@ -5,7 +5,7 @@ import { buildTable } from '../../../src/features/deck/table/tableRows.js'
 import { TODAY, row } from './sampleBoard.js'
 
 const range = rangeOf(TODAY, 'quarter')
-const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false, showRequests: true }
+const FLAGS = { closedMode: 'hide', showCancelled: false, showProvisional: false }
 const BY_HAND = [{ column: 'hand', direction: 'asc' }]
 const ITEMS = [
   row(1, 'goal', null, 1, 'Ship'),
@@ -36,10 +36,6 @@ describe('the lines of the gantt', () => {
   it('are the rows of the table in its order, one row high each', () => {
     expect(titles(linesOf())).toEqual(['Write', 'Check', 'Idle', 'Late one'])
     expect(linesOf().every((line) => line.type === 'row' && line.section === 0)).toBe(true)
-  })
-
-  it('have no line for a request, whether or not the table makes requests rows', () => {
-    for (const showRequests of [true, false]) expect(titles(linesOf({ flags: { ...FLAGS, showRequests } }))).not.toContain('Sketch')
   })
 
   it('name on each row the heading right above it, or its block where there is none', () => {

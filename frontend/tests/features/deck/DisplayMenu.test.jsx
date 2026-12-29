@@ -142,4 +142,16 @@ describe('what is chosen', () => {
     vi.resetModules()
     expect((await import('../../../src/features/deck/displayState.js')).getSnapshot()).toEqual({ ...first, openLevels: { goal: true, project: true } })
   })
+
+  it('opens in the order of dependencies on a device that holds the first order of the older form, and keeps an order that was chosen', async () => {
+    const oldFirst = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
+    const opened = async (saved) => {
+      localStorage.setItem(LS_DECK_DISPLAY, JSON.stringify(saved))
+      vi.resetModules()
+      return (await import('../../../src/features/deck/displayState.js')).getSnapshot().tableSort
+    }
+    expect(await opened({ showRequests: true, tableSort: oldFirst })).toEqual([{ column: 'depends', direction: 'asc' }])
+    expect(await opened({ showRequests: true, tableSort: [{ column: 'due', direction: 'desc' }] })).toEqual([{ column: 'due', direction: 'desc' }])
+    expect(await opened({ tableSort: oldFirst })).toEqual(oldFirst)
+  })
 })

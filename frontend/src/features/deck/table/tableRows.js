@@ -150,8 +150,7 @@ export function buildTable({ books, rootId, rowKind, groups: asked, sort, column
     return alsoTasks ? [...closedAtFoot.filter((row) => row.kind === rowKind), ...closedAtFoot.filter((row) => row.kind !== rowKind)] : closedAtFoot
   }
   const lineIdOf = (row) => `row:${rowKey(row.item)}`
-  // TODO: drop `requests` and `held` once ganttLines.js no longer reads them
-  const lineOf = (row) => ({ type: 'line', id: lineIdOf(row), row, requests: [], held: [] })
+  const lineOf = (row) => ({ type: 'line', id: lineIdOf(row), row })
   /** The rows of an item's own kind above it, in the book the item is of. */
   const wayOf = (item) => readOf.get(item.book)?.relations.chainOf(item) ?? []
 

@@ -5,7 +5,6 @@ import { childrenByParent, isClosed } from './boardData.js'
 import { holderOf } from './holderLabel.js'
 import { tierResolver } from './tierId.js'
 
-const OPERATOR = 'operator'
 const ESTIMATE_FIELDS = ['estimate_head_pct', 'estimate_children_pct', 'estimate_hours']
 const ACTUAL_FIELDS = ['actual_head_pct', 'actual_children_pct', 'actual_hours']
 
@@ -63,11 +62,4 @@ export function blockersOf(item, { byId, links, tierOf }) {
   }
   const waiting = item.state === 'waiting' ? [item.wait_condition, item.waiting_on].filter(Boolean).join(' / ') : ''
   return waiting ? [...held, { kind: 'wait', text: waiting }] : held
-}
-
-/** The rows the operator has to answer among `children` (nodes of the list): how many, and the title of the first. */
-// TODO: drop `questionsOf` once ganttLines.js no longer imports it
-export function questionsOf(children) {
-  const asked = children.filter(({ item }) => item.assignee === OPERATOR && !isClosed(item) && item.state !== 'provisional')
-  return { count: asked.length, first: asked[0]?.item.title ?? null }
 }

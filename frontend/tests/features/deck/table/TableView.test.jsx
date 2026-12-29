@@ -144,12 +144,10 @@ describe('the table of tasks of a book', () => {
     expect(heading('name').textContent).toContain('↓³')
   })
 
-  it('shows the done rows where the face says, and a request only while the face asks for them', async () => {
+  it('shows the done rows where the face says', async () => {
     await mount(undefined, { closedMode: 'bottom' })
     expect(titles().slice(-1)).toEqual(['Sign the app'])
     expect(rowOf('Sign the app').className).toContain('deck-table-closed')
-    act(() => chooseDisplay({ showRequests: false }))
-    expect(titles()).not.toContain('Write the migration')
   })
 
   it('cuts the next step of a task to a line, and opens it whole when it is pressed', async () => {
