@@ -12,7 +12,7 @@ STOP = "stop"
 
 
 def half_of_cores(cores: int) -> int:
-    """Half the CPUs, at least 1: the files at a time a `narrow` line leaves."""
+    """Half the CPUs, at least 1: what a `narrow` line leaves, of files at a time and of heavy runs that just began."""
     return max(1, cores // 2)
 
 

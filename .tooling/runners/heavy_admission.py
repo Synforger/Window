@@ -4,7 +4,7 @@ Called by heavy_run.py. A run is let in when the memory has room (free and inact
 memory-pressure level 1), when the machine's load line (load_line.py) does not hold it behind the live heavy runs, and
 when no other heavy run was let in a moment ago, so the one that came first has taken its memory before the next reads
 it. A `narrow` line holds it while the live heavy runs let in 10 minutes ago or less (one whose start cannot be read
-counts as such) number a quarter of the CPUs, at least 1, or more; older ones are not counted, however many. A `stop`
+counts as such) number half the CPUs, at least 1, or more; older ones are not counted, however many. A `stop`
 line holds it while any heavy run is live. It also names the other machine a run may go to (`remote_machine`).
 """
 
@@ -25,10 +25,6 @@ CALM_LEVEL = 1
 SETTLE_SECONDS = 10.0
 #: Minutes after a heavy run was let in during which a `narrow` line counts it.
 YOUNG_RUN_MINUTES = 10
-#: CPUs for each young heavy run a `narrow` line holds a run back at (2 runs on 8 CPUs). With the CPUs full a short run
-#: takes about 1.5 times its CPU seconds both alone and 4 at once, so a queue of one only adds time; the memory
-#: conditions guard the amount of work.
-CPUS_PER_YOUNG_RUN = 4
 WAIT_MEMORY = "memory"
 WAIT_LINE = "line"
 WAIT_SETTLE = "settle"
@@ -80,7 +76,8 @@ def line_holders(line_state: str | None, documents: list[dict[str, object]], cor
 
     `line_state` is None when the machine writes no load line, and `documents` are the live claims of the others. A
     `stop` line names every live heavy run. A `narrow` one names those let in `YOUNG_RUN_MINUTES` ago or less, once
-    they number the CPUs divided by `CPUS_PER_YOUNG_RUN` (at least 1).
+    they number half the CPUs (at least 1): with the CPUs full a short run takes about 1.5 times its CPU seconds both
+    alone and 4 at once on 8 CPUs, so a shorter queue only adds time; the memory conditions guard the amount of work.
     """
     if line_state not in (parallel_rules.NARROW, parallel_rules.STOP):
         return []
@@ -88,7 +85,7 @@ def line_holders(line_state: str | None, documents: list[dict[str, object]], cor
     if line_state == parallel_rules.STOP:
         return runs
     young = [run for run in runs if run.age_seconds is None or run.age_seconds <= YOUNG_RUN_MINUTES * 60]
-    return young if len(young) >= max(1, cores // CPUS_PER_YOUNG_RUN) else []
+    return young if len(young) >= parallel_rules.half_of_cores(cores) else []
 
 
 def waiting_reason(reading: memory_reading.MemoryReading, holders: Sequence[LiveRun],
