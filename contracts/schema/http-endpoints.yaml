@@ -5104,6 +5104,9 @@ endpoints:
     response_kind: json
     auth: tailnet
     caller: operator
+    invariants:
+      - "a row that is done keeps its place in the run; a stopped row is an ordinary row again, so the end of its wait says it is no signal to start"
+      - "a start notice still owed for a stopped row is withdrawn"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
