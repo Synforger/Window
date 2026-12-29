@@ -5,8 +5,9 @@
                                 --fresh types /clear first. --stream prints one JSON per line (= `partial` while the answer
                                 is written, then `final` or `error`); --json prints
                                 `{"answer": ..., "session": ..., "context": ...}` (= the answer, the id of its conversation
-                                and how full that is). --resume opens that conversation first, and --fork asks a branch of it (= the conversation itself stays; not with --fresh). It waits 180 seconds by
-                                default and stops the turn after that
+                                and how full that is). --resume opens that conversation first, and --fork asks a branch of
+                                it (= the conversation itself stays; not with --fresh). It waits 180 seconds by default and
+                                stops the turn after that
 
 `tabs.py` reads the command word and hands the rest here with its way of calling the backend. It needs no `PWA_SID`,
 so a program outside every tab (= a subprocess of it) can run it. The door is `POST /sessions/{tab}/ask`
