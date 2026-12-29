@@ -1,7 +1,6 @@
 """The line between what a tab does by itself and what it does only on the operator's word, in the three boxes of the decision line
 (`rules/always.md § 判断の線` of the agent's folder). **Box 1, written without a word**: progress, a due day inside every deadline above
-it, tasks and subtasks added to a project, the order of tasks, the words of a subtask, a new assignee, the subtask a tab asked for
-cancelled. **Box 2, written and told**: the title, the done condition and the deliverable of a task or a project, the overview of a goal
+it, tasks added to a project, the order of tasks, a new assignee. **Box 2, written and told**: the title, the done condition and the deliverable of a task or a project, the overview of a goal
 (a theme), cancelling a task or a project, the order of the projects of a goal. The write goes in at once and its line of the record is marked
 `review` (`reviewed_*`), for the operator to see and to take back. **Box 3, waiting for the operator**: a write that answers to none
 of the above is refused as `needs_approval:<field or move>` unless it carries the operator's words (`has_grounds`): a deadline put, moved or
@@ -134,21 +133,16 @@ def due_range_problems(before: Item | None, after: Item, ancestors: Sequence[Ite
     return problems
 
 
-def cancel_problems(before: Item, ancestors: Sequence[Item], writer: Writer, requester: Requester | None) -> list[str]:
+def cancel_problems(before: Item, writer: Writer, requester: Requester | None) -> list[str]:
     """What stops a tab from cancelling `before` with no word of the operator's. A proposal may be cancelled; a goal is closed by the
-    operator only (`state_moves.py`). A row the operator asked for or made is not the tab's to cancel (`needs_approval:cancel`). The subtask
-    a task's assignee asked for may be cancelled by that assignee only; a task or a project may be cancelled by the tab that asked for it
+    operator only (`state_moves.py`). A row the operator asked for or made is not the tab's to cancel (`needs_approval:cancel`). A task or a project may be cancelled by the tab that asked for it
     (or by one that does not know who did), told to the operator (`cancel_is_reviewed`), and when another tab asked for it, the one it was
     given to returns it to that tab instead (`not_the_requester`)."""
     if has_grounds(writer) or before.state is State.PROVISIONAL or before.level is Level.GOAL:
         return []
-    if before.level is Level.SUBTASK:
-        task = ancestors[0] if ancestors else None
-        if task is None or writer.tier is None or writer.tier != task.assignee:
-            return [NOT_THE_REQUESTER]
     if _asked_by_operator(requester):
         return [f"{NEEDS_APPROVAL}:cancel"]
-    if before.level is not Level.SUBTASK and requester is not None and requester.tier is not None and requester.tier != writer.tier:
+    if requester is not None and requester.tier is not None and requester.tier != writer.tier:
         return [NOT_THE_REQUESTER]
     return []
 

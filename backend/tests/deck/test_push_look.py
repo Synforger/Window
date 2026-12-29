@@ -19,7 +19,7 @@ from backend.deck.sample.ticking_clock import TickingClock
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_subtask, subtask, tab, tab_project, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_task, step, tab, tab_project, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -46,7 +46,7 @@ def look(database: DeckDatabase, sent: Sent, *, enabled: bool = True, book: str 
 
 
 def ask(database: DeckDatabase, ids: dict, title: str, **changes) -> int:
-    return item_service.create_item(database, ALPHA, operator_subtask(parent_id=ids["task"], title=title, **changes)).id or 0
+    return item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"], title=title, **changes)).id or 0
 
 
 def finish(database: DeckDatabase, item_id: int) -> None:
@@ -99,7 +99,7 @@ def test_a_restart_that_opens_the_file_again_tells_nothing_it_told_before(tmp_pa
 
 def test_a_row_done_for_the_operator_is_not_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked = item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"], title="the week view", request_text="please make it", **ESTIMATES)).id or 0
+    asked = item_service.create_item(database, ALPHA, step(parent_id=ids["project"], title="the week view", request_text="please make it", **ESTIMATES)).id or 0
     sent = Sent()
     look(database, sent)
     finish(database, asked)
@@ -115,12 +115,13 @@ def test_the_message_opens_the_your_turn_screen(database: DeckDatabase) -> None:
     assert [message.url for message in sent.messages] == ["/?deck=your-turn"]
 
 
-def test_the_operators_own_answer_closing_a_question_is_not_told_to_them(database: DeckDatabase) -> None:
+def test_the_operators_own_answer_to_a_question_is_not_told_to_them(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    question = ask(database, ids, "Which colour?", request_text="decide the colour")
+    question_service.ask_item(database, ALPHA, ids["task"], question="Which colour?", recommendation="blue", candidates=["blue"], due="2026-12-24",
+                              **asked_form(["blue"]))
     sent = Sent()
     look(database, sent)
-    item_service.answer_item(database, HUMAN, question, "blue")
+    question_service.answer_question(database, HUMAN, ids["task"], "blue")
     assert look(database, sent) == 0 and sent.messages == []
 
 

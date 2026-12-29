@@ -8,7 +8,7 @@ from backend.deck.refused import Refused
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, Health, State, WriterKind
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, goal, project, subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, goal, project, step, tab, task, operator_task
 
 ALPHA = tab("alpha", "tab-alpha")
 ALPHA_SAID = ALPHA.with_operator_said("rename it")
@@ -53,7 +53,7 @@ def test_a_row_cannot_be_made_closed_or_standing_or_with_an_answer_a_tab_wrote_f
     assert codes(lambda: item_service.create_item(
         database, ALPHA, task(parent_id=ids["project"], permanent_key="task:waiting:x"))) == ["permanent_key_not_allowed"]
     assert codes(lambda: item_service.create_item(
-        database, ALPHA, subtask(parent_id=ids["task"], needs_human=True, answer="yes"))) == ["human_answer_required"]
+        database, ALPHA, step(parent_id=ids["project"], needs_human=True, answer="yes"))) == ["human_answer_required"]
 
 
 def test_a_tab_puts_a_goal_forward_as_provisional_and_makes_it_outright_only_on_the_operators_word(database: DeckDatabase) -> None:
@@ -103,7 +103,7 @@ def test_a_write_that_changes_nothing_adds_nothing(database: DeckDatabase) -> No
 def test_the_level_the_parent_the_state_and_the_position_do_not_change_by_update(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert codes(lambda: item_service.update_item(database, ALPHA, ids["task"], {
-        "level": "subtask", "parent_id": 1, "state": "done", "position": 3, "created_at": "x"})) == [
+        "level": "task", "no_depends": True, "parent_id": 1, "state": "done", "position": 3, "created_at": "x"})) == [
         "field_not_editable:level", "field_not_editable:parent_id", "field_not_editable:state", "field_not_editable:position",
         "field_not_editable:created_at"]
 
@@ -131,28 +131,10 @@ def test_a_row_that_is_not_there_is_refused(database: DeckDatabase) -> None:
 
 def test_a_tab_cannot_write_the_answer_of_a_row_that_needs_a_human_or_take_the_flag_off(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    question = item_service.create_item(database, ALPHA, subtask(
-        parent_id=ids["task"], assignee=OPERATOR, due="2026-12-14", recommendation="a", candidates=("a", "b"), needs_human=True)).id
+    question = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"], needs_human=True)).id
     assert codes(lambda: item_service.update_item(database, ALPHA, question, {"answer": "a"})) == ["human_answer_required"]
     assert codes(lambda: item_service.update_item(database, ALPHA, question, {"needs_human": False})) == ["human_only:needs_human"]
     assert item_service.update_item(database, HUMAN, question, {"answer": "a"}).item.answer == "a"
-
-
-def test_an_answer_that_goes_in_names_the_tab_that_holds_the_question(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    question = item_service.create_item(database, ALPHA, subtask(
-        parent_id=ids["task"], assignee=OPERATOR, due="2026-12-14", recommendation="a", candidates=("a", "b"),
-        counterpart_tab="tab-fork")).id
-    notices = item_service.update_item(database, HUMAN, question, {"answer": "b"}).notices
-    assert [(n.kind.value, n.to, n.item_id, n.detail) for n in notices] == [("answered", "tab-fork", question, "b")]
-    assert item_service.update_item(database, HUMAN, question, {"answer": "b"}).notices == ()
-
-
-def test_without_a_counterpart_tab_the_notice_goes_to_the_assignee_of_the_task_above(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    question = item_service.create_item(database, ALPHA, subtask(
-        parent_id=ids["task"], assignee=OPERATOR, due="2026-12-14", recommendation="a", candidates=("a",))).id
-    assert [n.to for n in item_service.update_item(database, HUMAN, question, {"answer": "a"}).notices] == ["alpha"]
 
 
 def test_reordering_puts_the_siblings_in_the_order_given_and_records_the_ones_that_moved(database: DeckDatabase) -> None:
@@ -182,7 +164,7 @@ def test_an_order_that_misses_or_adds_a_row_is_refused(database: DeckDatabase) -
 
 
 def source_fields(parent: int, **more) -> dict:
-    return {"level": "task", "parent_id": parent, "title": "from the list", "assignee": "alpha", "done_condition": "listed done",
+    return {"level": "task", "no_depends": True, "parent_id": parent, "title": "from the list", "assignee": "alpha", "done_condition": "listed done",
             "start_planned": "2026-12-08", "due": "2026-12-15", "state": "todo", **more}
 
 
@@ -195,12 +177,11 @@ def test_a_row_of_an_outside_list_is_made_when_there_is_none_with_that_key(datab
 
 def test_an_outside_row_made_with_no_state_is_provisional_and_one_that_is_there_keeps_its_state(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = {"level": "subtask", "parent_id": ids["task"], "title": "asked there", "assignee": OPERATOR, "done_condition": "answered"}
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "asked there", "assignee": OPERATOR, "done_condition": "answered"}
     made = item_service.upsert_by_source(database, ALPHA, "vikunja", "7", fields).item
-    assert made.state is State.PROVISIONAL and not made.recommendation and not made.candidates and made.due is None
+    assert made.state is State.PROVISIONAL and made.due is None
     assert item_service.upsert_by_source(database, ALPHA, "vikunja", "7", {**fields, "title": "again"}).item.state is State.PROVISIONAL
-    confirmed = {**fields, "state": "todo", "recommendation": "yes", "candidates": ["yes", "no"], "due": "2026-12-14",
-                 "counterpart_tab": "tab-alpha"}
+    confirmed = {**fields, "state": "todo", "due": "2026-12-14", "counterpart_tab": "tab-alpha"}
     assert item_service.upsert_by_source(database, HUMAN, "vikunja", "7", confirmed).item.state is State.TODO
     mended = item_service.upsert_by_source(database, ALPHA, "vikunja", "7", {**fields, "title": "asked there again"}).item
     assert mended.state is State.TODO and mended.title == "asked there again"
@@ -254,7 +235,9 @@ def test_the_level_and_the_parent_of_a_row_that_is_there_cannot_change_by_the_ke
     ids = build_tree(database)
     item_service.upsert_by_source(database, ALPHA, "vikunja", "42", source_fields(ids["project"]))
     assert codes(lambda: item_service.upsert_by_source(
-        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "subtask"})) == ["field_not_editable:level"]
+        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "project"})) == ["field_not_editable:level"]
+    assert codes(lambda: item_service.upsert_by_source(
+        database, ALPHA, "vikunja", "42", {**source_fields(ids["project"]), "level": "subtask"})) == ["level_removed:subtask"]
 
 
 def test_a_source_key_needs_both_parts_and_may_not_be_among_the_fields(database: DeckDatabase) -> None:
@@ -269,7 +252,7 @@ def test_a_source_key_needs_both_parts_and_may_not_be_among_the_fields(database:
 def test_a_new_row_of_a_source_that_is_not_sound_is_refused_and_not_kept(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert codes(lambda: item_service.upsert_by_source(
-        database, ALPHA, "vikunja", "9", {"level": "task", "parent_id": ids["project"], "title": "t", "state": "todo"})) == [
+        database, ALPHA, "vikunja", "9", {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "t", "state": "todo"})) == [
         "missing_field:assignee", "missing_field:done_condition", "missing_field:due", "missing_field:start_planned"]
     assert len(read_service.list_items(database)) == 3
 

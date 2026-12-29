@@ -83,7 +83,7 @@ def _taken_up(env, *, at: int = 0) -> int:
         "level": "project", "for_whom": "the team", "origin": "https://example.test/talk", "parent_id": goal, "title": "Project", "owner": "me", "deliverable": "a repo",
         "done_condition": "merged", "purpose": "to ship", "start_planned": "2099-12-01", "due": "2099-12-25"}}).json()["item"]["id"]
     row = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "parent_id": project, "title": "Work", "assignee": "me", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19",
+        "level": "task", "no_depends": True, "parent_id": project, "title": "Work", "assignee": "me", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19",
         **ESTIMATES}}).json()["item"]["id"]
     started = env.client.post(f"/deck/items/personal/{row}/start", json={"tab": "ses_deck", "session_id": "sess-a", "at": iso(at)})
     assert started.status_code == 200, started.text

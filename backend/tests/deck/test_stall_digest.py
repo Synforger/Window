@@ -14,7 +14,7 @@ from backend.deck import loops
 from backend.deck.service import item_service, pending_notice_service, stall_digest_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, goal, project, subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, goal, project, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ASKER = "a:tiers/Asker"
@@ -163,14 +163,6 @@ def test_a_row_the_asker_holds_itself_is_not_told_back_to_it(database, clock) ->
     clock.set(20, 10)
     told = _look(database)
     assert set(told) == {ASKER} and _numbers(told[ASKER], OVERDUE) == [row] and _numbers(told[ASKER], LATE) == []
-
-
-def test_a_request_is_a_row_like_a_task(database, clock) -> None:
-    project_id = _tree(database)
-    parent = _task(database, project_id, due="2026-12-30", assignee=ASKER)
-    request = item_service.create_item(database, ASKING, subtask(parent_id=parent, assignee=DOER, due="2026-12-05")).id
-    clock.set(6, 10)
-    assert _numbers(_look(database)[DOER], OVERDUE) == [request]
 
 
 def test_a_project_with_everything_under_it_done_is_told_to_its_owner_once_each_time_it_gets_there(database, clock) -> None:

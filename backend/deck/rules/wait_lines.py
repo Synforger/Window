@@ -13,7 +13,6 @@ from typing import Mapping, Sequence
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.link_rules import link_problems
-from backend.deck.rules.operator_do import is_operator_request
 from backend.deck.rules.question_rules import holds_asked_question
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, LinkKind, State
@@ -56,7 +55,7 @@ def _is_wait_to_judge(before: Item | None, after: Item) -> bool:
     if after.state is State.PROVISIONAL or after.state in CLOSED_STATES:
         return False
     on_operator = (after.waiting_on or "").strip().lower() == OPERATOR
-    return not (on_operator or not is_blank(after.question_due) or holds_asked_question(after) or is_operator_request(after))
+    return not (on_operator or not is_blank(after.question_due) or holds_asked_question(after) or after.is_operators_task)
 
 
 def _waits(item: Item) -> bool:

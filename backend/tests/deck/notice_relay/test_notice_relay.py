@@ -107,7 +107,7 @@ def _row_waiting_written_by_the_company_tab(env) -> tuple[int, int]:
     ids = make_tree(env)
     remote = _company_tab(env, "ses_client")
     waiting = env.client.post("/deck/items", json={"tab": remote, "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works"}}).json()["item"]["id"]
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works"}}).json()["item"]["id"]
     assert env.client.post("/deck/links", json={"tab": remote, "book": "personal", "item_id": waiting, "kind": "depends", "other_id": ids["task"]}).status_code == 200
     _forget(env, remote)
     return waiting, ids["task"]
@@ -157,7 +157,7 @@ def test_a_tier_that_neither_machine_has_a_tab_for_stays_owed_and_is_told_when_a
 def test_a_notice_for_a_tier_whose_row_was_written_last_by_a_tab_of_this_machine_is_typed_here_and_the_other_machine_is_not_called(machines):
     ids = make_tree(machines)
     waiting = machines.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works"}}).json()["item"]["id"]
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works"}}).json()["item"]["id"]
     machines.client.post("/deck/links", json={"tab": "ses_client", "book": "personal", "item_id": waiting, "kind": "depends", "other_id": ids["task"]})
     machines.client.post(f"/deck/items/personal/{ids['task']}/state", json={"tab": "ses_deck", "to": "done", "evidence": "x https://example.test/proof"})
     assert wait_for(lambda: machines.typed)

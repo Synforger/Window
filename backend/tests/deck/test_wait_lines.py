@@ -13,7 +13,7 @@ from backend.deck.rules.marks import all_marks
 from backend.deck.rules.operator_waits import operator_waits
 from backend.deck.rules.wait_lines import wait_line_problems
 from backend.deck.vocabulary import OPERATOR, LinkKind, Mark, State
-from backend.tests.deck.builders import HUMAN, project, subtask, tab, task
+from backend.tests.deck.builders import HUMAN, project, step, tab, task
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, deck_env, make_tree  # noqa: F401
 
 OWN = "a:tiers/Own"
@@ -78,7 +78,7 @@ def test_the_operator_the_screen_and_a_row_that_waits_already_are_not_asked() ->
     named = {"wait_condition": "#12"}
     assert _problems(_waits(waiting_on=OPERATOR, **named), [other]) == []
     assert _problems(_waits(question_due="2026-12-24", **named), [other]) == []
-    assert _problems(subtask(id=10, assignee=OPERATOR, state=State.WAITING, **named), [other]) == []
+    assert _problems(step(id=10, assignee=OPERATOR, state=State.WAITING, **named), [other]) == []
     assert _problems(_waits(**named), [other], writer=HUMAN) == []
     assert _problems(_waits(**named), [other], before=_waits()) == []
     assert _problems(_waits(**named), [other], before=WAITS.with_changes(waiting_on="x")) == []
@@ -92,7 +92,7 @@ def test_no_row_passes_both() -> None:
 
 def test_operator_waits_are_followed_down_the_lines() -> None:
     rows = {row.id: row for row in [task(id=1), task(id=2), task(id=3, state=State.WAITING, waiting_on=OPERATOR),
-                                    subtask(id=4, assignee=OPERATOR), task(id=5), task(id=6, state=State.DONE)]}
+                                    step(id=4, assignee=OPERATOR), task(id=5), task(id=6, state=State.DONE)]}
     links = [_line(2, 1), _line(3, 2), _line(4, 5), _line(3, 6), _line(6, 5), _line(1, 3)]
     assert operator_waits(rows, links) == {1: [3], 2: [3], 5: [4]}
     marks = all_marks(list(rows.values()), datetime(2026, 12, 1).date(), datetime(2026, 12, 1, tzinfo=timezone.utc), links=links)
@@ -107,14 +107,14 @@ def test_the_wait_command_sends_the_wait_and_its_line_in_one_call() -> None:
 
 
 def test_the_row_line_says_which_row_waits_for_the_operator() -> None:
-    row = {"book": "personal", "id": 10, "level": "task", "state": "waiting", "assignee": "x", "title": "T",
+    row = {"book": "personal", "id": 10, "level": "task", "no_depends": True, "state": "waiting", "assignee": "x", "title": "T",
            "marks": ["waits_on_operator"], "operator_waits": [12]}
     assert "待っている相手 personal#12 が操作者の答え待ち" in deck_text.row_line(row)
 
 
 def _other_task(env, ids: dict[str, int]) -> int:
     return env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Other", "assignee": "me",
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Other", "assignee": "me",
         "done_condition": "it works"}}).json()["item"]["id"]
 
 
@@ -151,7 +151,7 @@ def test_waiting_on_written_by_set_or_add_is_judged_the_same_also_for_a_tab_name
     patched = deck_env.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"waiting_on": "client", "next_check": "2099-12-02"}})
     assert patched.status_code == 400 and patched.json()["detail"]["params"]["codes"] == ["wait_line_missing"]
     added = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me",
+        "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me",
         "done_condition": "it works", "waiting_on": CLIENT_TIER_ID, "next_check": "2099-12-02"}})
     assert added.status_code == 400 and added.json()["detail"]["params"]["codes"] == ["wait_line_missing"]
     by_screen = deck_env.screen.patch(f"/deck/operator/items/personal/{ids['task']}", json={"changes": {"waiting_on": CLIENT_TIER_ID}})

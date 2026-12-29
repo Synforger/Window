@@ -1,6 +1,6 @@
-"""The sample notebook: four levels, a dependency (and a wait on another file), a row of the operator's with its candidates,
-an answered one, a provisional row, a cancelled one, a waiting row that names its condition, a row put away for someday,
-a row mirrored from an outside list, a task put out for the operator to review, labels, a standing project with a decision under it, and the actuals of a finished
+"""The sample notebook: four levels, a dependency (and a wait on another file), a task that asks the operator with its candidates,
+an answered one, a task of the operator's that a waiting one needs, a provisional row, a cancelled one, a waiting row that names its condition, a row put away for someday,
+a row mirrored from an outside list, labels, a standing project with a decision under it, and the actuals of a finished
 task. It is built through the same mouths as real writes, so its record is complete. The tests and the screens' checks
 use this one file's builder (`open_sample`) and nothing else. The dates are around `SAMPLE_TODAY`.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from backend.deck.item import Item
 from backend.deck.sample.ticking_clock import TickingClock
-from backend.deck.service import item_service, label_service, link_service, submission_service
+from backend.deck.service import item_service, label_service, link_service, question_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import OPERATOR, Level, LinkKind, State, WriterKind
@@ -43,9 +43,10 @@ class SampleRows:
     task_waiting: int
     task_someday: int
     task_plain: int
-    subtask_own: int
-    subtask_question: int
-    subtask_answered: int
+    task_own_step: int
+    task_question: int
+    task_answered: int
+    task_operator: int
     task_from_source: int
     standing_goal: int
     standing_project: int
@@ -61,7 +62,10 @@ def open_sample(path: Path | str = MEMORY_PATH) -> tuple[DeckDatabase, SampleRow
 
 def build_sample(database: DeckDatabase) -> SampleRows:
     """Fill an empty file with the sample. → the ids of its rows."""
-    make = lambda writer, **fields: item_service.create_item(database, writer, Item(**fields)).id or 0  # noqa: E731
+    def make(writer: Writer, **fields: object) -> int:
+        item = Item(**{"no_depends": fields["level"] is Level.TASK, **fields})  # type: ignore[arg-type]
+        return item_service.create_item(database, writer, item).id or 0
+
     goal = make(OPERATOR_WRITER, level=Level.GOAL, title="Ship Deck", owner=OPERATOR, deadline="2026-12-31", deadline_with="the operator",
                 due="2026-12-28", done_condition="Deck runs on the real machine and the tabs use it")
     project_deck = make(OPERATOR_WRITER, level=Level.PROJECT, parent_id=goal, title="Deck core", owner=TIER_DECK,
@@ -99,18 +103,26 @@ def build_sample(database: DeckDatabase) -> SampleRows:
                       done_condition="Notes are written", start_planned="2026-12-12", due="2026-12-20", estimate_hours=2.0,
                       estimate_head_pct=0.0, estimate_children_pct=0.0)
     item_service.start_item(database, CLIENT_TAB, task_plain, "session-notes")
-    submission_service.submit(database, CLIENT_TAB, task_plain, "The draft of the notes is ready: https://example.test/pages/notes",
-                              reviewer=OPERATOR)
-    subtask_own = make(DECK_TAB, level=Level.SUBTASK, parent_id=task_blocking, title="Write the migration", assignee=TIER_DECK,
-                       done_condition="The file opens at version 1", start_planned="2026-12-12", due="2026-12-12")
-    subtask_question = make(DECK_TAB, level=Level.SUBTASK, parent_id=task_blocking, title="Where do the books live?",
-                            assignee=OPERATOR, counterpart_tab="tab-deck", needs_human=True, due="2026-12-13",
-                            conclusion="One file for each boundary", recommendation="Under the boundary",
-                            candidates=("Under the boundary", "In the state folder"), done_condition="The place is decided")
-    subtask_answered = make(DECK_TAB, level=Level.SUBTASK, parent_id=task_blocking, title="Name of the table",
-                            assignee=OPERATOR, counterpart_tab="tab-deck", due="2026-12-12", recommendation="items",
-                            candidates=("items", "rows"), done_condition="The name is chosen")
-    item_service.answer_item(database, OPERATOR_WRITER, subtask_answered, "items")
+    task_own_step = make(DECK_TAB, level=Level.TASK, parent_id=project_deck, title="Write the migration", assignee=TIER_DECK,
+                         done_condition="The file opens at version 1", start_planned="2026-12-12", due="2026-12-12")
+    link_service.add_link(database, DECK_TAB, task_blocking, LinkKind.RELATED, task_own_step)
+    task_question = make(DECK_TAB, level=Level.TASK, parent_id=project_deck, title="Where the books live", assignee=TIER_DECK,
+                         done_condition="The place is decided", start_planned="2026-12-12", due="2026-12-20")
+    question_service.ask_item(database, DECK_TAB, task_question, question="Where do the books live?", recommendation="Under the boundary",
+                              candidates=("Under the boundary", "In the state folder"), due="2026-12-13", conclusion="One file for each boundary",
+                              since_last="The books were not placed yet.", now_state="One book is in use.",
+                              outcomes=("The book goes under the boundary.", "The book goes in the state folder."), needs_human=True)
+    task_answered = make(DECK_TAB, level=Level.TASK, parent_id=project_deck, title="Name of the table", assignee=TIER_DECK,
+                         done_condition="The name is chosen", start_planned="2026-12-12", due="2026-12-20")
+    question_service.ask_item(database, DECK_TAB, task_answered, question="What is the table called?", recommendation="items",
+                              candidates=("items", "rows"), due="2026-12-12", conclusion="It is the shorter name.",
+                              since_last="The table is being made.", now_state="It has no name yet.",
+                              outcomes=("The table is items.", "The table is rows."))
+    question_service.answer_question(database, OPERATOR_WRITER, task_answered, "items")
+    task_operator = item_service.make_item(
+        database, DECK_TAB, Item(level=Level.TASK, title="Unlock the phone", assignee=OPERATOR, counterpart_tab="tab-deck", no_depends=True,
+                                 done_condition="The phone is unlocked on the desk", due="2026-12-20"),
+        needed_by=task_waiting).item.id or 0
     task_from_source = item_service.upsert_by_source(
         database, CLIENT_TAB, "outside-list", "42",
         {"level": "task", "parent_id": project_client, "title": "Mirror of an outside row", "assignee": TIER_CLIENT,
@@ -121,9 +133,9 @@ def build_sample(database: DeckDatabase) -> SampleRows:
     standing = legacy_standing.ensure_standing_rows(database, DECK_TAB, tab_name="deck", tier_id=TIER_DECK)
     decision = legacy_standing.add_decision_without_parent(
         database, DECK_TAB, tab_name="deck", tier_id=TIER_DECK,
-        item=Item(title="Spend on the extra seat?", counterpart_tab="tab-deck", needs_human=True, due="2026-12-15",
+        item=Item(title="Spend on the extra seat?", counterpart_tab="tab-deck", needs_human=True, due="2026-12-15", start_planned="2026-12-12",
                   recommendation="Yes", candidates=("Yes", "No"), done_condition="A decision is written"))
     return SampleRows(goal, project_deck, project_client, task_done, task_blocking, task_blocked, task_provisional,
-                      task_cancelled, task_waiting, task_someday, task_plain, subtask_own, subtask_question,
-                      subtask_answered, task_from_source, standing.goal_id, standing.project_id, standing.waiting_task_id,
+                      task_cancelled, task_waiting, task_someday, task_plain, task_own_step, task_question,
+                      task_answered, task_operator, task_from_source, standing.goal_id, standing.project_id, standing.waiting_task_id,
                       decision.id or 0)

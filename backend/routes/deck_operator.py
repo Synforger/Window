@@ -42,7 +42,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.milestone_question import is_open_milestone_question
 from backend.deck.rules.question_rules import waits_on_operator
 from backend.deck.rules.source_key import split_source_key
-from backend.deck.service import item_service, label_service, link_service, read_service, review_service, submission_service
+from backend.deck.service import item_service, label_service, link_service, read_service, review_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -54,7 +54,6 @@ from backend._generated.http_endpoints import (
     PostDeckOperatorItemsBookItemStateRequest, PostDeckOperatorLinksRequest, PostDeckOperatorItemsBookReorderRequest, PostDeckOperatorItemsRequest,
     PostDeckOperatorProposalsBookProposalDecideRequest, PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest,
     PostDeckOperatorProposalsBookProposalWithdrawRequest, PutDeckOperatorViewPresetsRequest,
-    PostDeckOperatorItemsBookItemReviewRequest,
     PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
 
 router = APIRouter(route_class=RelayRoute)
@@ -506,16 +505,6 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckOpera
         return actual_fill.done_with_fill(database, _writer(request), item, evidence=body.evidence, at=body.at)
 
     result = await _write(declaration, lambda: move() if State(body.to) is not State.DONE else done())
-    told = notice_sender.tell(declaration.name, database, result.notices)
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "told": told}
-
-
-@router.post("/deck/operator/items/{book}/{item}/review")
-async def post_review(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemReviewRequest) -> dict:
-    """The operator passes a row in review or sends it back with a reason, whoever its reviewer is."""
-    _from_the_operators_screen(request)
-    declaration, database = await asyncio.to_thread(_written_book, book)
-    result = await _write(declaration, lambda: submission_service.judge(database, _writer(request), item, body.verdict, reason=body.reason))
     told = notice_sender.tell(declaration.name, database, result.notices)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "told": told}
 

@@ -1,6 +1,6 @@
-"""Who made a request for the operator, which of them the machine looks at, and which are owed the question "is it still needed" the day after their due. Pure: it takes
-rows and the record and answers. A request is a subtask whose assignee is the operator. The mark that the question was put is a line of the record of the row (`EventKind.NOTED`
-with the key `recheck` holding the due day it was put for), so a request is asked once for a due day and not again every look. Used by `service/check_service.py`,
+"""Who made a task for the operator, which of them the machine looks at, and which are owed the question "is it still needed" the day after their due. Pure: it takes
+rows and the record and answers. The mark that the question was put is a line of the record of the row (`EventKind.NOTED`
+with the key `recheck` holding the due day it was put for), so a task is asked once for a due day and not again every look. Used by `service/check_service.py`,
 `doors/your_turn.py`.
 """
 from __future__ import annotations
@@ -12,12 +12,13 @@ from typing import Sequence
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.rules.dates import is_valid_date
+from backend.deck.rules.question_rules import waits_on_operator
 from backend.deck.rules.required_fields import is_blank
-from backend.deck.vocabulary import OPERATOR, EventKind, Level, State, WriterKind
+from backend.deck.vocabulary import EventKind, State, WriterKind
 
-# The key of the line of the record that says the question was put, and the states in which a request is open to the operator.
+# The key of the line of the record that says the question was put, and the states in which a task is open to the operator.
 RECHECK_KEY = "recheck"
-OPEN_STATES = frozenset({State.TODO, State.DOING, State.WAITING, State.REVIEW})
+OPEN_STATES = frozenset({State.TODO, State.DOING, State.WAITING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,9 +29,9 @@ class Creator:
     tier: str = ""
 
 
-def is_open_request(item: Item) -> bool:
-    """Whether the row is a request made for the operator that is open to them now (not provisional, not closed, not put away)."""
-    return item.level is Level.SUBTASK and item.assignee == OPERATOR and item.state in OPEN_STATES
+def is_rechecked(item: Item) -> bool:
+    """Whether the row is a task of the operator's that is open to them now (not provisional, not closed, not put away, no question on it)."""
+    return item.is_operators_task and item.state in OPEN_STATES and not waits_on_operator(item)
 
 
 def giving_line_of(events: Sequence[Event]) -> Event | None:
@@ -58,13 +59,13 @@ def recheck_day(item: Item) -> str | None:
 def recheck_is_owed(item: Item, events: Sequence[Event], today: date) -> bool:
     """Whether the request is open past its due day and the question for that day was not put yet."""
     day = recheck_day(item)
-    return is_open_request(item) and day is not None and today > date.fromisoformat(day) and not _was_put_for(day, events)
+    return is_rechecked(item) and day is not None and today > date.fromisoformat(day) and not _was_put_for(day, events)
 
 
 def recheck_is_open(item: Item, events: Sequence[Event]) -> bool:
     """Whether the maker of the request is checking it now: the question was put for the due day it still has, and it is still open to the operator."""
     day = recheck_day(item)
-    return is_open_request(item) and day is not None and _was_put_for(day, events)
+    return is_rechecked(item) and day is not None and _was_put_for(day, events)
 
 
 def _was_put_for(day: str, events: Sequence[Event]) -> bool:

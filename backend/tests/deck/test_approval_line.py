@@ -1,5 +1,5 @@
 """The approval line through the service, in the three boxes of the decision line. Box 1 goes through with nothing said (progress, a due
-day inside every deadline, tasks and subtasks of a project, the order of tasks, the words of a subtask, a new assignee). Box 2 goes
+day inside every deadline, tasks of a project, the order of tasks, a new assignee). Box 2 goes
 through and its line of the record is marked `review` for the operator to see (the title, the done condition and the deliverable of a
 task or a project, a cancel of a task or a project, the order of a goal's projects). Box 3 is refused as
 `needs_approval:<field or move>` unless the write carries the operator's words (a deadline; the title, condition and cancel of a row the
@@ -13,7 +13,7 @@ from backend.deck.rules.approval_line import Requester, has_grounds, requester_o
 from backend.deck.service import item_service, label_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, goal, project, subtask, tab, tab_project, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, goal, project, step, tab, tab_project, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -77,7 +77,7 @@ def test_the_title_and_the_condition_of_a_task_and_a_project_a_tab_made_go_in_an
 def test_the_words_of_a_goal_and_of_a_row_the_operator_made_or_asked_for_wait_for_their_word(database: DeckDatabase) -> None:
     ids = build_tree(database)
     asked_task = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], title="asked", **ESTIMATES)).id
-    asked_sub = item_service.create_item(database, HUMAN, subtask(parent_id=ids["task"])).id
+    asked_sub = item_service.create_item(database, HUMAN, step(parent_id=ids["project"])).id
     for item_id in (ids["goal"], ids["project"], asked_task, asked_sub):
         assert codes(lambda: item_service.update_item(database, ALPHA, item_id, {"title": "other"})) == ["needs_approval:title"]
         assert codes(lambda: item_service.update_item(database, ALPHA, item_id, {"done_condition": "other"})) == ["needs_approval:done_condition"]
@@ -87,13 +87,11 @@ def test_the_words_of_a_goal_and_of_a_row_the_operator_made_or_asked_for_wait_fo
     assert [kind for kind, _ in told(database, ids["project"])] == [EventKind.FIELDS_CHANGED]
 
 
-def test_the_words_of_a_proposal_that_is_still_provisional_and_of_a_subtask_are_the_tabs_to_change_without_a_mark(database: DeckDatabase) -> None:
+def test_the_words_of_a_proposal_that_is_still_provisional_are_the_tabs_to_change_without_a_mark(database: DeckDatabase) -> None:
     ids = build_tree(database)
     proposal = item_service.create_item(database, ALPHA, project(parent_id=ids["goal"], state=State.PROVISIONAL)).id
     assert item_service.update_item(database, ALPHA, proposal, {"title": "better", "deliverable": "a repo"}).item.title == "better"
-    own = item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"])).id
-    assert item_service.update_item(database, BETA, own, {"title": "other", "done_condition": "other"}).item.title == "other"
-    assert told(database, proposal) == [] and told(database, own) == []
+    assert told(database, proposal) == []
 
 
 def test_a_tab_cancels_a_task_or_a_project_it_asked_for_on_its_own_and_the_operator_is_told(database: DeckDatabase) -> None:
@@ -107,7 +105,7 @@ def test_a_tab_cancels_a_task_or_a_project_it_asked_for_on_its_own_and_the_opera
 def test_a_cancel_of_a_row_the_operator_asked_for_or_made_waits_for_their_word(database: DeckDatabase) -> None:
     ids = build_tree(database)
     asked = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], **ESTIMATES)).id
-    asked_sub = item_service.create_item(database, HUMAN, subtask(parent_id=ids["task"])).id
+    asked_sub = item_service.create_item(database, HUMAN, step(parent_id=ids["project"])).id
     for item_id in (ids["project"], asked, asked_sub):
         assert codes(lambda: cancel(database, ALPHA, item_id)) == ["needs_approval:cancel"]
         assert read_service.get_item(database, item_id).state is not State.CANCELLED
@@ -124,15 +122,6 @@ def test_a_provisional_row_is_cancelled_by_a_tab_as_before_and_with_no_mark(data
     proposal = item_service.create_item(database, ALPHA, project(parent_id=ids["goal"], state=State.PROVISIONAL)).id
     assert cancel(database, BETA, proposal).item.state is State.CANCELLED
     assert told(database, proposal) == []
-
-
-def test_a_subtask_is_cancelled_by_the_assignee_of_its_task_and_by_nobody_it_was_given_to(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    given = item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"], assignee="beta")).id
-    assert codes(lambda: cancel(database, BETA, given)) == ["not_the_requester"]
-    assert codes(lambda: cancel(database, tab("gamma"), given)) == ["not_the_requester"]
-    assert cancel(database, ALPHA, given).item.state is State.CANCELLED
-    assert told(database, given) == []
 
 
 def test_a_task_a_tab_was_given_is_returned_to_the_one_who_asked_not_cancelled(database: DeckDatabase) -> None:
@@ -186,12 +175,9 @@ def test_what_the_line_leaves_to_a_tab_goes_through_with_nothing_said_and_no_mar
     assert item_service.start_item(database, ALPHA, ids["task"], "session-a").item.state is State.DOING
     assert item_service.move_state(database, ALPHA, ids["task"], State.WAITING).item.state is State.WAITING
     added = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="more", **ESTIMATES)).id
-    sub = item_service.create_item(database, ALPHA, subtask(parent_id=added)).id
-    assert item_service.update_item(database, ALPHA, sub, {"title": "new", "done_condition": "new"}).item.title == "new"
     order = [row.id for row in item_service.reorder_children(database, ALPHA, ids["project"], [added, ids["task"]])]
     assert order == [added, ids["task"]]
-    assert cancel(database, ALPHA, sub).item.state is State.CANCELLED
-    assert [told(database, item_id) for item_id in (ids["task"], added, sub)] == [[], [], []]
+    assert [told(database, item_id) for item_id in (ids["task"], added)] == [[], []]
 
 
 def test_a_tab_keeps_a_due_day_inside_every_deadline_above_it_and_its_own(database: DeckDatabase) -> None:
@@ -208,7 +194,7 @@ def test_a_tab_keeps_a_due_day_inside_every_deadline_above_it_and_its_own(databa
 
 def test_a_row_mended_from_an_outside_list_takes_the_titles_of_the_list_and_is_not_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    fields = {"level": "task", "parent_id": ids["project"], "title": "from the list", "assignee": "alpha", "done_condition": "x",
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "from the list", "assignee": "alpha", "done_condition": "x",
               "start_planned": "2026-12-08", "due": "2026-12-15", "state": "todo"}
     made = item_service.upsert_by_source(database, ALPHA, "vikunja", "1", fields)
     mended = item_service.upsert_by_source(database, ALPHA, "vikunja", "1", {**fields, "title": "renamed there", "state": "cancelled",

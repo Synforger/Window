@@ -11,7 +11,7 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.service.item_insert import insert_with_record
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -87,7 +87,7 @@ def test_confirming_a_row_that_went_back_asks_no_field_that_it_did_not_need_befo
     """A request of the operator's with no recommendation, put back, is confirmed back to the state it was in."""
     ids = build_tree(database)
     with database.transaction() as connection:
-        request = insert_with_record(connection, database.stamp(), HUMAN, operator_subtask(parent_id=ids["task"], title="asks the operator", recommendation=None, candidates=())).id or 0
+        request = insert_with_record(connection, database.stamp(), HUMAN, operator_task(parent_id=ids["project"], title="asks the operator")).id or 0
     proposal_service.put_back(database, SAID, [request], proposal="back", words=WORDS, book="personal")
     (bundle, _), = proposal_service.live_proposals(database)
     decided = proposal_service.decide(database, HUMAN, bundle.id)

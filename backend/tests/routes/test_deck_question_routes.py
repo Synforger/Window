@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from backend.deck.doors import tier_folders
 from backend.tests.deck.builders import asked_form
-from backend.tests.deck.deck_env import ask_decision, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import deck_env, made_in_the_old_form, make_do, make_tree, wait_for  # noqa: F401
 
 ASK = {"question": "Which one?", "recommendation": "A", "candidates": ["A", "B"], "due": "2099-12-01", **asked_form(["A", "B"])}
 
@@ -46,9 +46,6 @@ def test_a_question_is_refused_under_a_row_that_is_not_a_task_and_a_second_one_w
     ids = make_tree(deck_env)
     for level in ("goal", "project"):
         assert (_error(_ask(deck_env, ids[level])), _codes(_ask(deck_env, ids[level]))) == ((409, "deck_refused"), ["ask_under_not_task"])
-    request = ask_decision(deck_env, {"title": "Old", "due": "2099-12-01", "recommendation": "a", "candidates": ["a"], "done_condition": "x"},
-                           under=ids["task"]).json()["item"]["id"]
-    assert _codes(_ask(deck_env, request)) == ["ask_under_not_task"]
     assert _ask(deck_env, ids["task"]).status_code == 200
     again = _ask(deck_env, ids["task"], question="Again?")
     assert _error(again) == (409, "deck_refused") and _codes(again) == ["already_asking"]
@@ -65,24 +62,24 @@ def test_a_question_without_what_it_holds_is_refused_and_nothing_is_written(deck
     assert _item(deck_env, ids["task"])["state"] == "todo"
 
 
-def test_your_turn_lists_the_question_of_a_task_with_its_day_beside_a_request_and_the_old_form_is_not_moved(deck_env):
+def test_your_turn_lists_the_question_of_a_task_with_its_day_beside_a_do_and_a_row_of_the_old_form_is_a_do_that_keeps_its_recommendation(deck_env):
     ids = make_tree(deck_env)
-    request = ask_decision(deck_env, {"title": "Old form", "due": "2099-12-05", "recommendation": "a", "candidates": ["a", "b"], "done_condition": "x"},
-                           under=ids["task"]).json()["item"]["id"]
+    old = make_do(deck_env, ids["project"], "Old form")
+    made_in_the_old_form(deck_env, old, "a", ["a", "b"])
     _ask(deck_env, make_task(deck_env, ids), due="2099-12-02")
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     rows = {entry["item"]["id"]: entry for entry in turn["open"]}
-    assert request in rows and turn["count"] == 2
-    (asked,) = [entry for entry in turn["open"] if entry["item"]["level"] == "task"]
+    assert rows[old]["kind"] == "do" and turn["count"] == 2
+    assert (rows[old]["item"]["recommendation"], rows[old]["item"]["candidates"]) == ("a", ["a", "b"])
+    (asked,) = [entry for entry in turn["open"] if entry["kind"] == "question"]
     assert asked["item"]["wait_condition"] == "Which one?" and [step["title"] for step in asked["path"]] == ["Goal", "Project"]
-    assert asked["order_key"][3] == "2099-12-02" and rows[request]["order_key"][3] == "2099-12-05"
-    assert _item(deck_env, request)["level"] == "subtask"
+    assert asked["order_key"][3] == "2099-12-02" and rows[old]["order_key"][3] == "2099-12-10"
 
 
 def make_task(env, ids: dict[str, int]) -> int:
-    """A second task of the project, so that a question and a request stand under different tasks."""
+    """A second task of the project, so that a question stands beside the other rows."""
     return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Other", "assignee": "me", "done_condition": "x",
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Other", "assignee": "me", "done_condition": "x",
         "start_planned": "2099-12-01", "due": "2099-12-20"}}).json()["item"]["id"]
 
 
@@ -218,9 +215,9 @@ def test_an_answer_with_operator_does_makes_the_do_under_the_task_in_the_same_wr
 
 def test_a_request_for_the_operator_made_by_a_tab_with_a_recommendation_or_candidates_is_refused_as_a_question_and_a_do_is_closed_on_their_words(deck_env, monkeypatch):
     ids = make_tree(deck_env)
-    fields = {"level": "subtask", "parent_id": ids["task"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works"}
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works"}
     refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**fields, "recommendation": "yes", "candidates": ["yes", "no"]}})
-    assert _error(refused) == (400, "deck_refused") and _codes(refused) == ["operator_request_is_a_do"]
+    assert _error(refused) == (400, "deck_refused") and _codes(refused) == ["operator_task_takes_no_question"]
     row = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": fields}).json()["item"]["id"]
     state = f"/deck/items/personal/{row}/state"
     bare = deck_env.client.post(state, json={"tab": "ses_deck", "to": "done"})

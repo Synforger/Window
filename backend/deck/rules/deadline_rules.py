@@ -1,7 +1,7 @@
 """Who may put, change or take off the deadline of a row, and what a deadline must carry: a deadline is a promise, so a tab
 puts, moves or removes one only on the operator's word (`rules/approval_line.py`: `needs_approval:deadline`); every write that puts a
 deadline names who it was promised to (`deadline_with`). A row that already holds a deadline with no `deadline_with` is left
-alone until a write touches its deadline. A project, task or subtask under a theme must hold a due day, and under a row that holds a start, a due day or a deadline it must hold a start and a due day, inside
+alone until a write touches its deadline. A project or a task under a theme must hold a due day, and under a row that holds a start, a due day or a deadline it must hold a start and a due day, inside
 the span above it (`parent_date_problems`); a task directly under a milestone holds no due day after the milestone's (`task_after_milestone`). Pure. Used by `rules/edit_rules.py` and `service/item_insert.py`.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from backend.deck.rules.required_fields import CHECKED_STATES, is_blank
 from backend.deck.vocabulary import OPERATOR, Level, State
 from backend.deck.writer import Writer
 
-# The states in which a task or subtask under a dated row must hold a due day (a someday row holds no date).
+# The states in which a task under a dated row must hold a due day (a someday row holds no date).
 ASKED_FOR_DUE_STATES = CHECKED_STATES - {State.SOMEDAY}
 # The states a row is brought back to from `someday`: the move asks for the due day then, as a made row is asked.
 BROUGHT_BACK_STATES = frozenset({State.TODO, State.DOING})
@@ -37,7 +37,7 @@ def deadline_problems(before: Item | None, after: Item, writer: Writer) -> list[
 
 
 def parent_date_problems(before: Item | None, after: Item, ancestors: Sequence[Item]) -> list[str]:
-    """What keeps a project, task or subtask inside the span of the rows above it (its parent, that one's parent, up to the theme; a theme and a milestone are not kept in it, since a theme holds no day of its own and a milestone is a day of its own, and a milestone a project sits under by `parent_id` is not a span above it either;
+    """What keeps a project or a task inside the span of the rows above it (its parent, that one's parent, up to the theme; a theme and a milestone are not kept in it, since a theme holds no day of its own and a milestone is a day of its own, and a milestone a project sits under by `parent_id` is not a span above it either;
     `ancestors` are the rows above `after`, nearest first). When a theme is above (the standing theme of an older book is not one), the row must hold a due day (`missing_field:due`): a theme holds no day of its own, so every row under it holds one. When any row above holds a start, a due day or a deadline, the row must hold
     a start (`missing_field:start_planned`) and a due day (`missing_field:due`), and it stays inside the span: its start not before the
     latest start above (`start_before_parent_start`) nor after the earliest deadline above (`start_after_parent_deadline`), its due day

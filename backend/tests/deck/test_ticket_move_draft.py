@@ -4,8 +4,6 @@ description that keeps the head of the request and names the ticket, and a log l
 """
 from __future__ import annotations
 
-import pytest
-
 from backend.deck.rules.judged_text import ASK_DONE_CONDITION
 from backend.deck.ticket_move import (CREATED, EXISTED, LEFT, TicketMove, candidates_of, counts_of, draft_of, facts_of, moved_words,
                                       summary_of)
@@ -17,7 +15,7 @@ TIER = "agent_a:tiers/AP/tiers/Client"
 
 def _draft(status: str, entries: list[dict], due: str | None = None):
     facts = facts_of({"id": "home-261213-01", "status": status, "due": due}, entries)
-    return draft_of(facts, tier_id=TIER, owner_tab="ses_client", project_id=10, waiting_task_id=11)
+    return draft_of(facts, tier_id=TIER, owner_tab="ses_client", project_id=10)
 
 
 def _opened(text: str = "Move the title.\nKeep it short.", title: str = "Fix the title") -> dict:
@@ -47,7 +45,7 @@ def test_a_question_with_a_recommendation_choices_and_a_day_is_the_operators_to_
     full = _draft("waiting-operator", [_opened(), _asked(recommend="one line", due="2099-12-31")])
     assert full.kind == "ask"
     assert (full.fields["level"], full.fields["parent_id"], full.fields["assignee"], full.fields["counterpart_tab"],
-            full.fields["state"]) == ("subtask", 11, "operator", "ses_client", "todo")
+            full.fields["state"], full.fields["waiting_on"]) == ("task", 10, TIER, "ses_client", "waiting", "operator")
     assert (full.fields["recommendation"], full.fields["candidates"], full.fields["due"], full.fields["done_condition"]) == (
         "one line", ["one line", "two lines"], "2099-12-31", ASK_DONE_CONDITION)
     for entries in ([_asked(due="2099-12-31")], [_asked(recommend="one line", due="2099-12-31", text="Which colour?")],
@@ -82,11 +80,8 @@ def test_the_log_line_holds_ids_and_counts_and_no_word_of_a_ticket():
     assert moved_words("personal", 5) == "Deck #personal#5 へ移した"
 
 
-def test_a_book_with_no_standing_rows_gets_tasks_with_no_parent_and_no_row_for_a_question():
-    task = draft_of(facts_of({"id": "home-261213-01", "status": "open", "due": None}, [_opened()]), tier_id=TIER, owner_tab="ses_client",
-                    project_id=None, waiting_task_id=None)
-    assert (task.fields["level"], task.fields["parent_id"]) == ("task", None)
-    with pytest.raises(ValueError):
-        draft_of(facts_of({"id": "home-261213-01", "status": "waiting-operator", "due": None},
-                          [_opened(), _asked(recommend="one line", due="2099-12-31")]), tier_id=TIER, owner_tab="ses_client",
-                 project_id=None, waiting_task_id=None)
+def test_a_book_with_no_standing_rows_gets_rows_with_no_parent() -> None:
+    for entries, status in (([_opened()], "open"), ([_opened(), _asked(recommend="one line", due="2099-12-31")], "waiting-operator")):
+        draft = draft_of(facts_of({"id": "home-261213-01", "status": status, "due": None}, entries), tier_id=TIER, owner_tab="ses_client",
+                         project_id=None)
+        assert (draft.fields["level"], draft.fields["parent_id"]) == ("task", None)

@@ -15,7 +15,7 @@ from backend.deck.sample.ticking_clock import TickingClock
 from backend.deck.service import follow_check_service, item_service, read_service
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import EventKind, Mark, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 # The days of these tests are the day the sample clock starts: the 20th.
@@ -57,7 +57,7 @@ def test_a_tab_that_puts_a_row_into_a_wait_is_asked_the_day_it_is_looked_at_next
 def test_the_operators_write_and_a_request_for_the_operator_are_not_asked_for_the_day(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert item_service.move_state(database, HUMAN, ids["task"], State.WAITING).item.state is State.WAITING
-    to_do = item_service.create_item(database, ALPHA, operator_subtask(parent_id=ids["task"], recommendation=None, candidates=())).id or 0
+    to_do = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"])).id or 0
     assert item_service.move_state(database, ALPHA, to_do, State.WAITING).item.state is State.WAITING
 
 
@@ -71,7 +71,7 @@ def test_a_waiting_row_without_a_day_stands_under_the_rules_as_a_row_made_before
     assert standing_wait_problems(task(state=State.WAITING)) == ["missing_field:next_check"]
     assert standing_wait_problems(task(state=State.WAITING, next_check=COMING)) == []
     assert standing_wait_problems(task(state=State.TODO)) == []
-    assert standing_wait_problems(operator_subtask(state=State.WAITING, recommendation=None, candidates=())) == []
+    assert standing_wait_problems(operator_task(state=State.WAITING)) == []
 
 
 def test_the_holder_is_told_once_for_each_next_check_day_that_has_passed(database: DeckDatabase) -> None:

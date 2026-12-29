@@ -14,3 +14,5 @@ class ChangeResult:
     item: Item
     notices: tuple[Notice, ...] = ()
     created: bool = False
+    # The open rows that were made for a row this write cancelled: they are said, not touched.
+    asked_open: tuple[Item, ...] = ()

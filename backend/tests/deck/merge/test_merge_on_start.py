@@ -66,7 +66,7 @@ def _titles(env) -> list[str]:
 def test_a_dry_run_is_kept_with_its_result_and_writes_nothing_and_the_same_setting_does_not_run_twice(env):
     tried = _look(env, {**SETTING, "run": "dry"})
     run = next(iter(env.state.read()["runs"].values()))
-    assert run["ok"] and run["result"]["run"] == "dry" and run["result"]["rows_moved"] == 19 and run["result"]["duplicates"] == [] and _titles(env) == []
+    assert run["ok"] and run["result"]["run"] == "dry" and run["result"]["rows_moved"] == 20 and run["result"]["duplicates"] == [] and _titles(env) == []
     assert env.asked == [EXPORT_PATH]
     _look(env, {**SETTING, "run": "dry"}, now=10_000.0, tried=tried)
     assert env.asked == [EXPORT_PATH] and env.state.read()["applied"] == []
@@ -75,13 +75,13 @@ def test_a_dry_run_is_kept_with_its_result_and_writes_nothing_and_the_same_setti
 def test_a_changed_setting_runs_the_apply_once_and_the_map_is_read_from_the_door_of_this_machine(env):
     _look(env, {**SETTING, "run": "dry"})
     tried = _look(env, {**SETTING, "run": "apply"}, now=1.0)
-    assert len(_titles(env)) == 19 and len(env.asked) == 2
+    assert len(_titles(env)) == 20 and len(env.asked) == 2
     _look(env, {**SETTING, "run": "apply"}, now=10_000.0, tried=tried)
-    assert len(_titles(env)) == 19 and len(env.asked) == 2
+    assert len(_titles(env)) == 20 and len(env.asked) == 2
     answer = env.local.get("/deck/merge-map").json()
     (move,) = answer["moves"]
     assert (move["machine"], move["book"], move["into"]) == (MACHINE, "personal", "personal")
-    assert move["map"] == {str(old): old for old in range(1, 20)} and len(answer["runs"]) == 2 and answer["pending"] == {}
+    assert move["map"] == {str(old): old for old in range(1, 21)} and len(answer["runs"]) == 2 and answer["pending"] == {}
     assert env.stranger.get("/deck/merge-map").status_code == 403
 
 
@@ -89,7 +89,7 @@ def test_a_second_apply_of_the_same_book_is_refused_and_writes_nothing(env):
     _look(env, {**SETTING, "run": "apply"})
     _look(env, {**SETTING, "run": "apply", "again": 1}, now=1.0)
     refused = [run for run in env.state.read()["runs"].values() if not run["ok"]]
-    assert len(env.state.read()["runs"]) == 2 and [run["error"] for run in refused] == ["merge_already_applied"] and len(_titles(env)) == 19
+    assert len(env.state.read()["runs"]) == 2 and [run["error"] for run in refused] == ["merge_already_applied"] and len(_titles(env)) == 20
 
 
 def test_a_machine_that_does_not_answer_is_asked_again_after_the_wait_and_then_the_move_runs(env):
@@ -102,7 +102,7 @@ def test_a_machine_that_does_not_answer_is_asked_again_after_the_wait_and_then_t
     _look(env, {**SETTING, "run": "apply"}, now=merge_on_start.RETRY_SEC / 2, tried=tried)
     assert len(env.asked) == 1 and _titles(env) == []
     _look(env, {**SETTING, "run": "apply"}, now=merge_on_start.RETRY_SEC + 1, tried=tried)
-    assert len(_titles(env)) == 19 and env.state.read()["pending"] == {}
+    assert len(_titles(env)) == 20 and env.state.read()["pending"] == {}
     env.answer = PeerReply(404, {}, connected=True)
     _look(env, {**SETTING, "run": "apply", "again": 2}, now=10 * merge_on_start.RETRY_SEC)
     assert next(iter(env.state.read()["pending"].values()))["why"] == "peer_answered_404"

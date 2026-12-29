@@ -10,6 +10,7 @@ from typing import NoReturn
 from backend._common.errors import raise_error
 from backend.deck.doors.kind_words import kind_words
 from backend.deck.refused import Refused
+from backend.deck.vocabulary import REMOVED_FORM_WORDS
 
 _NOT_FOUND = {"not_found": "deck_not_found", "unknown_book": "deck_unknown_book"}
 # Why the actuals of a done were not filled in from the cost records (`actual_fill.py`), said in words after the codes.
@@ -22,11 +23,11 @@ _NOT_FILLED = {
     "machine_unreachable": "着手したタブの在る {n} の機械が答えなかった",
     "machine_version_old": "着手したタブの在る {n} の機械の版が古く、 数える口が無い",
 }
-_FORBIDDEN_PREFIXES = ("operator_only", "operator_words_required", "human_answer_required", "human_only", "not_the_closer", "needs_approval", "not_the_requester", "not_the_proposer", "not_the_asker", "not_your_row", "not_the_reviewer", "reviewer_locked")
+_FORBIDDEN_PREFIXES = ("operator_only", "operator_words_required", "human_answer_required", "human_only", "not_the_closer", "needs_approval", "not_the_requester", "not_the_proposer", "not_the_asker", "not_your_row")
 _CONFLICT_PREFIXES = ("move_not_allowed", "already_in_state", "permanent_cannot_close", "not_exactly_the_children",
                       "dependency_loop", "theme_cycle", "milestone_cycle", "dependency_open", "wait_loop", "no_recommendation", "not_the_operators", "no_operator_words",
                       "operator_quote_not_found", "assignee_cannot_read_book", "operator_does_only_on_a_task", "ask_under_not_task", "already_asking", "already_waiting", "not_askable",
-                      "not_asking", "work_target_exists", "not_in_review", "review_not_passed", "no_operator_command", "operator_ran_only_on_a_do")
+                      "not_asking", "work_target_exists", "no_operator_command", "operator_ran_only_on_a_do")
 
 
 def status_of(codes: list[str]) -> int:
@@ -48,7 +49,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -147,8 +148,7 @@ def _entry_words(codes: list[str]) -> str:
 # Who may close a row of each level, said for `not_the_closer:<level>`.
 _CLOSERS = {
     "project": "プロジェクトを済にできるのは、 持ち主 (owner) の段のタブだけです",
-    "task": "タスクを済にできるのは、 担当 (assignee) の段のタブだけです",
-    "subtask": "依頼を済にできるのは、 担当の段のタブか、 操作者の問いを持っているタブだけです",
+    "task": "タスクを済にできるのは、 担当 (assignee) の段のタブ (担当が操作者のタスクは、 作ったタブ) だけです",
 }
 
 
@@ -161,10 +161,9 @@ def _move_words(codes: list[str]) -> str:
         words.append("仮の行を確定できるのは操作者です。 操作者がこの会話で確定してよいと言った時は、 その発話を添えて動かしてください "
                      "(`todo <番号> --operator-said`、 束なら `decide <束の番号> --operator-said`。 原文を引くなら --operator-quote <原文>)。 "
                      "言われていなければ、 操作者があなたの番の「この行を確定」か「推奨で決める」で決めるのを待ってください")
-    if "operator_request_is_a_do" in codes:
-        words.append("操作者の手でやる事 (担当が操作者の依頼) は、 推奨も候補も付けずに作ります "
-                     "(`add subtask <題> --parent <タスク> --assignee operator --done-condition <済の条件> --due <日>`)。 "
-                     "操作者に決めてもらう事は、 依頼ではなく `ask <題> --under <タスク> ...` で問いにしてください")
+    if "operator_task_takes_no_question" in codes:
+        words.append("担当が操作者のタスクは、 推奨も候補も付けずに作ります。 "
+                     "操作者に決めてもらう事は、 `ask <問い> --under <タスク> ...` で問いにしてください")
     if "operator_words_required:do" in codes:
         words.append("操作者の手でやる事は、 操作者が画面の「やった」を押すか、 `--check` が当たるか、 操作者がこの会話で「やった」と言った時だけ閉じられます。 "
                      "言われた時は `done <番号> --operator-said` (原文を引くなら `--operator-quote <原文>`) で閉じてください。 "
@@ -173,7 +172,7 @@ def _move_words(codes: list[str]) -> str:
         words.append("この会話に、 この行を作った後で操作者が `!` を付けて打った命令がありません (入れ替えの前の会話で打った物は見ません)。 "
                      "操作者に打ってもらうか、 操作者が画面の「やった」を押すか、 会話で「やった」と言うのを待ってください")
     if "operator_ran_only_on_a_do" in codes:
-        words.append("`--operator-ran` は、 操作者の手でやる事 (担当が操作者で推奨の無い依頼) の `done` にだけ使えます。 ほかの行は付けずに打ってください")
+        words.append("`--operator-ran` は、 担当が操作者のタスクの `done` にだけ使えます。 ほかの行は付けずに打ってください")
     if "operator_ran_only_on_done" in codes:
         words.append("`operator_ran` は `done` にだけ付けられます")
     if "operator_ran_not_with_words" in codes:
@@ -237,7 +236,7 @@ def _assignee_words(codes: list[str]) -> str:
 
 # What to do for each refusal of the folder a row writes in (`work_door.py`).
 _WORK_WORDS = {
-    "work_not_for_level": "置き場を持つのはプロジェクトとタスクだけです (依頼は親のタスクの log.md に書き、 テーマは持ちません)",
+    "work_not_for_level": "置き場を持つのはプロジェクトとタスクだけです (テーマは持ちません)",
     "work_name_required": "題に日本語があるので短い名前を作れません。 --name <英小文字と数字を - でつないだ名前> で渡してください",
     "work_name_invalid": "--name は英小文字と数字を - でつないだ 40 字までの名前にしてください (例 c1-c2)",
     "work_holder_not_here": "この行を持つ段 (タスクは担当、 プロジェクトは持ち主) がこの機械の段ではありません。 担当か持ち主を、 この機械にある段にしてから打ってください",
@@ -273,6 +272,25 @@ _REQUIRED_MEANING = {
     "origin": "この行の出どころ。 会議やスレッドの URL (操作者の言葉から作る行は Deck が会話のリンクを自分で入れるので、 --request <操作者の原文> を付ければ要りません)",
     "for_whom": "この成果を受け取る人 (上長・客先・チームの名前)",
 }
+# What to write for what a task needs first, and for a declaration and a line that contradict each other.
+_DEPENDS_WORDS = {
+    "level_removed:subtask": REMOVED_FORM_WORDS,
+    "field_not_allowed:reviewer": REMOVED_FORM_WORDS,
+    "missing_field:depends": ("先に要る行があれば `--depends <番号>[,<番号>]`、 無ければ `--no-depends` を付けてください "
+                              "(結果が無いと始められない行と、 同じ file を触るので同時に進められない行を書きます)"),
+    "depends_and_no_depends": "`--depends` と `--no-depends` は一緒に使えません",
+    "no_depends_with_lines": "先に要る行の線が残っています。 `show <番号>` の線の番号を `unlink <線の番号>` で切ってから `--no-depends` にしてください",
+    "no_depends_only_task_or_project": "`--no-depends` を書けるのはタスクとプロジェクトだけです",
+    "needed_by_only_task": "`--needed-by` は、 タスクを、 別のタスクのために作る時にだけ使えます",
+    "needed_by_sets_parent": "`--needed-by` の行は、 元のタスクと同じ親に置きます。 `--parent` を外してください",
+    "not_found:needed_by": "`--needed-by` に書いた行がこの帳面にありません。 `list` で番号を確かめてください",
+}
+
+
+def _depends_words(codes: list[str]) -> str:
+    """` (…)` that says what to write for a refusal about what a row needs first, else nothing."""
+    words = [_DEPENDS_WORDS[code] for code in dict.fromkeys(codes) if code in _DEPENDS_WORDS]
+    return f" ({'。 '.join(words)})" if words else ""
 # The option of a field of a question that is not its name with `-`, with what goes in it.
 _QUESTION_OPTIONS = {
     "now_state": "--now <今どうなっているか。 操作者が読める普通の文で>",

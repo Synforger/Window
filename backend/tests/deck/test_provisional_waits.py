@@ -76,7 +76,7 @@ def test_under_a_provisional_goal_the_standing_rows_of_the_tab_work_as_before(da
     question = Item(title="Spend?", counterpart_tab="tab-alpha", needs_human=True, due="2026-12-15", recommendation="yes",
                     candidates=("yes", "no"), done_condition="decided")
     made = legacy_standing.add_decision_without_parent(database, ALPHA, tab_name="deck", tier_id="alpha", item=question)
-    assert (made.parent_id, made.assignee, made.state) == (rows.waiting_task_id, OPERATOR, State.TODO)
+    assert (made.parent_id, made.assignee, made.waiting_on, made.state) == (rows.project_id, "alpha", OPERATOR, State.WAITING)
     assert [row["item"]["id"] for row in read_your_turn([("personal", database)])["open"]] == [made.id]
     task_made = item_service.create_item(database, ALPHA, task(parent_id=rows.project_id, title="daily", assignee="alpha"))
     assert task_made.state is State.TODO
@@ -134,7 +134,7 @@ def test_the_count_of_mine_holds_the_provisional_rows_the_way_mine_holds_a_row(d
 
 
 def test_the_command_prints_one_last_line_with_how_many_were_left_out() -> None:
-    body = {"items": [{"book": "personal", "id": 3, "level": "task", "state": "todo", "title": "T", "assignee": "alpha"}], "provisional_count": 3}
+    body = {"items": [{"book": "personal", "id": 3, "level": "task", "no_depends": True, "state": "todo", "title": "T", "assignee": "alpha"}], "provisional_count": 3}
     lines = deck_text.waiting_rows_text(body, "none").splitlines()
     assert len(lines) == 2 and lines[0].startswith("personal#3") and lines[1].startswith("仮 3 件")
     assert deck_text.waiting_rows_text({**body, "provisional_count": 0}, "none") == lines[0]

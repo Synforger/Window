@@ -47,7 +47,7 @@ def test_a_dry_run_counts_what_it_would_write_and_lists_the_double_candidates_an
     assert result["to_write"]["events"] == len(dump(source)["events"]) + result["rows_moved"]
     pairs = {(pair["moved"]["title"], pair["existing"]["title"]): pair["same"] for pair in result["duplicates"]}
     assert pairs[("Release notes", "Release notes")] == ["title"]
-    assert pairs[("Where do the books live?", "Something else")] == ["request_text"]
+    assert pairs[("Where the books live", "Something else")] == ["request_text"]
     assert result["tier_ids_rewritten_in_the_book"]["items.assignee"] == 2 and result["tier_ids_rewritten_in_the_book"]["labels.added_by"] == 1
     assert {change["kind"] for change in result["keys_told_apart"]} == {"permanent_key", "source"}
     assert result["still_named_by_old_number"] == {"request_text": 1}
@@ -66,7 +66,7 @@ def test_an_apply_run_writes_every_table_with_new_numbers_that_everything_follow
     for old in moved["items"]:
         new = new_rows[row_map[old["id"]]]
         assert new["parent_id"] == (row_map[old["parent_id"]] if old["parent_id"] else None)
-        assert (new["title"], new["request_text"] if old["id"] not in (rows.subtask_question,) else old["request_text"]) == (old["title"], old["request_text"])
+        assert (new["title"], new["request_text"] if old["id"] not in (rows.task_question,) else old["request_text"]) == (old["title"], old["request_text"])
         assert (new["state"], new["created_at"], new["updated_at"], new["answer"]) == (old["state"], old["created_at"], old["updated_at"], old["answer"])
     assert {(link["kind"], link["item_id"], link["other_id"], link["external_db"]) for link in after["links"][len(before["links"]):]} == {
         (link["kind"], row_map[link["item_id"]], row_map.get(link["other_id"]), link["external_db"]) for link in moved["links"]}
@@ -122,7 +122,7 @@ def test_the_ids_of_agents_are_written_as_they_are_now_in_the_moved_rows_and_in_
     assert moved is not None and moved.owner == NEW_DECK
     assert read_service.get_item(destination, row_map[rows.task_blocking]).assignee == NEW_DECK  # type: ignore[union-attr]
     assert read_service.get_item(destination, row_map[rows.task_plain]).assignee == "new_a:normal"  # type: ignore[union-attr]
-    assert read_service.get_item(destination, row_map[rows.subtask_answered]).counterpart_tab == "new_b:tiers/AP"  # type: ignore[union-attr]
+    assert read_service.get_item(destination, row_map[rows.task_answered]).counterpart_tab == "new_b:tiers/AP"  # type: ignore[union-attr]
     home = _by_title(destination)
     assert (home["Home project"]["owner"], home["Release notes"]["assignee"], home["Something else"]["assignee"]) == ("new_b:tiers/AP", "new_a:normal", "new_b:tiers/AP")
     with destination.reading() as connection:
@@ -137,29 +137,29 @@ def test_the_id_of_a_tab_of_the_other_machine_is_marked_with_its_machine_and_not
     destination = build_destination(tmp_path / "home.sqlite")
     tab, marked = "ses_0123456789ab", f"{MACHINE}:ses_ba9876543210"
     with source.transaction() as connection:
-        connection.execute("UPDATE items SET counterpart_tab = ? WHERE id = ?", (tab, rows.subtask_question))
-        connection.execute("UPDATE items SET counterpart_tab = ? WHERE id = ?", (marked, rows.subtask_answered))
+        connection.execute("UPDATE items SET counterpart_tab = ? WHERE id = ?", (tab, rows.task_question))
+        connection.execute("UPDATE items SET counterpart_tab = ? WHERE id = ?", (marked, rows.task_answered))
         connection.execute("UPDATE items SET counterpart_tab = 'operator' WHERE id = ?", (rows.decision_without_parent,))
         connection.execute("UPDATE proposals SET tab = ? WHERE reason = 'why'", (tab,))
         connection.execute("UPDATE pending_notices SET to_party = ? WHERE detail = 'open'", (tab,))
         connection.execute("INSERT INTO events (item_id, at, writer_kind, writer_id, kind, payload) VALUES (?, '2026-12-06T01:00:00Z', 'tab', ?, 'noted', '{}')", (rows.task_blocking, tab))
         connection.execute("INSERT INTO events (item_id, at, writer_kind, writer_id, kind, payload) VALUES (?, '2026-12-06T02:00:00Z', 'human', ?, 'noted', '{}')", (rows.task_blocking, tab))
-        connection.execute("UPDATE questions SET asked_by = ?, answered_by = ? WHERE item_id = ?", (tab, tab, rows.subtask_answered))
+        connection.execute("UPDATE questions SET asked_by = ?, answered_by = ? WHERE item_id = ?", (tab, tab, rows.task_answered))
     with destination.transaction() as connection:
         connection.execute("UPDATE items SET counterpart_tab = ? WHERE title = 'Something else'", (tab,))
     row_map = run_merge(request("apply"), exported(source), destination).row_map
     with destination.reading() as connection:
         def one(sql: str, *values) -> str:
             return connection.execute(sql, values).fetchone()[0]
-        assert one("SELECT counterpart_tab FROM items WHERE id = ?", row_map[rows.subtask_question]) == f"{MACHINE}:{tab}"
-        assert one("SELECT counterpart_tab FROM items WHERE id = ?", row_map[rows.subtask_answered]) == marked
+        assert one("SELECT counterpart_tab FROM items WHERE id = ?", row_map[rows.task_question]) == f"{MACHINE}:{tab}"
+        assert one("SELECT counterpart_tab FROM items WHERE id = ?", row_map[rows.task_answered]) == marked
         assert one("SELECT counterpart_tab FROM items WHERE id = ?", row_map[rows.decision_without_parent]) == "operator"
         assert one("SELECT counterpart_tab FROM items WHERE title = 'Something else'") == tab
         assert one("SELECT tab FROM proposals WHERE reason = 'why'") == f"{MACHINE}:{tab}"
         assert one("SELECT to_party FROM pending_notices WHERE detail = 'open'") == f"{MACHINE}:{tab}"
         assert one("SELECT to_party FROM pending_notices WHERE detail = 'home'") == "new_b:tiers/AP"
-        assert one("SELECT asked_by FROM questions WHERE item_id = ?", row_map[rows.subtask_answered]) == f"{MACHINE}:{tab}"
-        assert one("SELECT answered_by FROM questions WHERE item_id = ?", row_map[rows.subtask_answered]) == f"{MACHINE}:{tab}"
+        assert one("SELECT asked_by FROM questions WHERE item_id = ?", row_map[rows.task_answered]) == f"{MACHINE}:{tab}"
+        assert one("SELECT answered_by FROM questions WHERE item_id = ?", row_map[rows.task_answered]) == f"{MACHINE}:{tab}"
         writers = sorted(tuple(row) for row in connection.execute("SELECT writer_kind, writer_id FROM events WHERE item_id = ? AND kind = 'noted'", (row_map[rows.task_blocking],)))
     assert writers == [("human", tab), ("tab", "client"), ("tab", f"{MACHINE}:{tab}")]
     assert [(line.writer_id, line.payload.get("by_tier")) for line in read_service.events_of(destination, row_map[rows.task_blocking]) if line.kind.value == "assignee_changed"] == [("tab-deck", NEW_DECK)]
@@ -187,10 +187,10 @@ def test_the_pages_the_push_the_notices_the_bundles_and_the_entries_only_deck_ha
         proposal = dict(connection.execute("SELECT * FROM proposals WHERE reason = 'why'").fetchone())
         entry = dict(connection.execute("SELECT * FROM proposal_entries WHERE item_id = ?", (row_map[rows.task_plain],)).fetchone())
     assert views == {f"item:personal:{row_map[rows.goal]}"}
-    assert marks == {"baseline", f"turn:personal:{row_map[rows.subtask_question]}", f"done:personal:{row_map[rows.task_done]}", f"proposal:personal:{proposal['id']}",
+    assert marks == {"baseline", f"turn:personal:{row_map[rows.task_question]}", f"done:personal:{row_map[rows.task_done]}", f"proposal:personal:{proposal['id']}",
                      "changed:personal:tab-deck:2026-12-12"}
     assert [(notice["item_id"], notice["detail"], notice["delivered_at"] is None) for notice in notices[1:]] == [
-        (row_map[rows.subtask_answered], "open", True), (row_map[rows.task_blocked], "done", False)]
+        (row_map[rows.task_answered], "open", True), (row_map[rows.task_blocked], "done", False)]
     assert calendar == {"e-1"} and entry["proposal_id"] == proposal["id"] and entry["item_id"] == row_map[rows.task_plain]
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import Holding, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, goal, project, subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, goal, project, tab, task
 
 ALPHA = tab("alpha")
 BETA = tab("beta")
@@ -36,12 +36,10 @@ def test_a_tier_holds_the_rows_assigned_to_it_and_the_tasks_under_a_project_it_o
                                       "beta task in mine": (Holding.ASSIGNEE,)}
 
 
-def test_the_project_and_the_goal_themselves_and_the_subtasks_are_not_held_by_owning(database: DeckDatabase) -> None:
-    ids = tree(database)
-    item_service.create_item(database, HUMAN, subtask(parent_id=ids["beta task in mine"], title="a step", assignee="beta"))
+def test_the_project_and_the_goal_themselves_are_not_held_by_owning(database: DeckDatabase) -> None:
+    tree(database)
     found = held(database, "alpha")
-    assert "alpha project" not in found and "a step" not in found
-    assert held(database, "beta")["a step"] == (Holding.ASSIGNEE,)
+    assert "alpha project" not in found and "top" not in found
 
 
 def test_a_task_under_the_owned_project_that_is_done_or_cancelled_is_left_out_and_a_row_is_listed_once(database: DeckDatabase) -> None:
