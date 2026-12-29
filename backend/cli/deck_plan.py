@@ -14,7 +14,7 @@ from typing import Any
 from backend.cli.body_file import BodyFileUnreadable, read_body_file
 from backend.deck.item import ACTUAL_FIELDS, EDITABLE_FIELDS, ESTIMATE_FIELDS
 from backend.deck.rules.dates import parse_date
-from backend.deck.vocabulary import REMOVED_FORM_WORDS, LinkKind
+from backend.deck.vocabulary import REMOVED_FORM_WORDS, Level, LinkKind, State
 
 # What an option may be given: the fields of a row (their names with `-`), written as `--due 2026-12-24`; `--needs-human` takes none.
 # The option that names a field is the name of the field with `-`, except the check a request is done by, which is `--check` (`--check` of `proposals` is a switch of its own).
@@ -45,6 +45,10 @@ SWITCH_FIELDS = {"needs_human", "no_depends"}
 REMOVED_WORDS = ("submit", "pass", "fix")
 REMOVED_OPTIONS = ("--reviewer",)
 REMOVED_LEVEL = "subtask"
+REMOVED_STATE = "review"
+# What `--level` and `--state` of a listing may name: another word would be answered with no row, as if there were none.
+LISTED_LEVELS = tuple(level.value for level in Level)
+LISTED_STATES = ("open", "all", *(state.value for state in State))
 # `add` takes the first words of a request (the field `request_text`, which no later write changes); `ask` takes `--box3`, which
 # stands the question as one only a human answers (`needs_human`).
 SAID_OPTION = "--operator-said"
@@ -218,6 +222,19 @@ def _read(path: str, rest: list[str], tab: str, valued: set[str]) -> Plan:
     return Plan("GET", f"{path}?{urllib.parse.urlencode(query)}")
 
 
+def _listing(rest: list[str], tab: str, valued: set[str]) -> Plan:
+    """The read of `/deck/items`, refused when `--level` or `--state` names a kind or a state there is none of."""
+    plan = _read("/deck/items", rest, tab, valued)
+    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(plan.path).query))
+    for name, removed, known in (("level", REMOVED_LEVEL, LISTED_LEVELS), ("state", REMOVED_STATE, LISTED_STATES)):
+        value = asked.get(name)
+        if value == removed:
+            raise BadWords(REMOVED_FORM_WORDS)
+        if value is not None and value not in known:
+            raise BadWords(f"--{name} に {value} はありません。 使えるのは {'・'.join(known)} です")
+    return plan
+
+
 def _proposals(rest: list[str], tab: str, session: str | None) -> Plan:
     """`tabs deck proposals`: the proposals of the tab's tier (with `--check` only the entries the operator's confirming would refuse now, and why), or with
     `--count-missing-summary` only the number of open proposals of all tiers that have no summary (it takes no other word)."""
@@ -231,14 +248,14 @@ def _proposals(rest: list[str], tab: str, session: str | None) -> Plan:
 
 
 def _list(rest: list[str], tab: str, session: str | None) -> Plan:
-    return _read("/deck/items", rest, tab, {"--assignee", "--level", "--state", "--parent", "--label"})
+    return _listing(rest, tab, {"--assignee", "--level", "--state", "--parent", "--label"})
 
 
 def _milestone(rest: list[str], tab: str, session: str | None) -> Plan:
     """`milestone add <題> --due <日> --done-condition <...> [--owner <段>] ...` makes a milestone (the words of `add`, the level fixed); `milestone [--state S] [--book B]` lists them."""
     if rest[:1] == ["add"]:
         return _add(["milestone", *rest[1:]], tab, session)
-    return _read("/deck/items", ["--level", "milestone", *rest], tab, {"--level", "--assignee", "--state", "--label"})
+    return _listing(["--level", "milestone", *rest], tab, {"--level", "--assignee", "--state", "--label"})
 
 
 def _one(path_tail: str, rest: list[str], tab: str) -> Plan:
