@@ -19,7 +19,7 @@ import pytest
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-# 次の 3 つ (= log の folder・利用者の置き場・tmux の socket) は run ごとの使い捨てにする。 pytest-xdist で並べた run では、
+# 次の 4 つ (= log の folder・backend の記録の置き場・利用者の置き場・tmux の socket) は run ごとの使い捨てにする。 pytest-xdist で並べた run では、
 # worker は controller が決めた値を環境変数として継ぐので、 そのままだと全 worker が 1 つの tmux server・folder を分け合い、
 # 同じ名前の session や file を触る試験どうしがぶつかる。 そこで controller が決めた物は worker が自分の物に決め直し、
 # 外から渡された名前 (= 渡した人の物) だけを継ぐ。 controller が決めた名前は `_MADE_BY_RUN` に控える。
@@ -46,10 +46,13 @@ def _decide_own(name: str, value: str) -> bool:
 # rotating handler を付けるので、 これが無いと test がわざと起こす例外 (= "pump boom" 等) が
 # 動いている backend の backend.error.log に混ざる。 backend を import する前に決める。
 _decide_own("CPC_LOGS_DIR", tempfile.mkdtemp(prefix="cpc-test-logs-"))
+# backend の記録の置き場 (= 既定は checkout の backend/data) も使い捨てにする。 これが無いと、 並んだ worker が 1 つの記録に
+# 書き足し、 別の試験が同じ時に書いた行を自分の行として読む (= 並び方で赤になる)。 これも backend を import する前に決める。
+_decide_own("CPC_DATA_DIR", tempfile.mkdtemp(prefix="cpc-test-data-"))
 # 利用者の置き場 (= 既定は HOME の下) も使い捨てにする。 これが無いと、 test を回した人の HOME に
 # folder が出来て、 お気に入りの test が本物の一覧を書き換える。 これも backend を import する前に決める。
 _decide_own("CPC_USER_DIR", tempfile.mkdtemp(prefix="cpc-test-user-"))
-# 器の根も外す。 根の下の置き場は上の 2 つより強いので、 器の中の機械で回すと test が本物の置き場を読む。
+# 器の根も外す。 根の下の置き場は、 上で決めない物 (= 設定・鍵) の既定になるので、 器の中の機械で回すと test が本物の置き場を読む。
 # 根の振る舞いを確かめる test は、 自分で根を渡す。
 os.environ.pop("AGENT_PLATFORM_ROOT", None)
 # tmux の socket も使い捨てにする。 `CPC_TMUX_SOCKET` が無いと、 backend は `-L` を付けずに tmux を呼び、 タブの中で流せば `$TMUX` の
@@ -58,7 +61,7 @@ os.environ.pop("AGENT_PLATFORM_ROOT", None)
 _TMUX_SOCKET_NAME = f"cpc-test-{os.getpid()}"
 _OWN_TMUX_SOCKET = _TMUX_SOCKET_NAME if _decide_own("CPC_TMUX_SOCKET", _TMUX_SOCKET_NAME) else None
 
-import backend._common.config as _config_mod  # noqa: E402  (= 上の 3 つを決めた後で読む)
+import backend._common.config as _config_mod  # noqa: E402  (= 上の 4 つを決めた後で読む)
 
 # `backend._common.config` が自分で定義している名前。 これ以外 (= AGENTS 等) は、 読むたびに設定から作って配られる。
 _CONFIG_OWN_NAMES = frozenset(vars(_config_mod))
@@ -264,6 +267,16 @@ def isolated_session_history(monkeypatch, tmp_path):
     from backend.jsonl import history
 
     monkeypatch.setattr(history, "SESSION_HISTORY_PATH", tmp_path / "session_history.json")
+
+
+@pytest.fixture(autouse=True)
+def isolated_tab_records(monkeypatch, tmp_path):
+    """タブごとの会話の記録の控え (= backend/jsonl/tab_records.py) を test ごとの tmp に向ける。
+
+    書き足すだけの file なので、 分けないと同じ名前のタブを使う前の test の記録まで費用に数える。"""
+    from backend.jsonl import tab_records
+
+    monkeypatch.setattr(tab_records, "TAB_RECORDS_PATH", tmp_path / "tab_records.jsonl")
 
 
 @pytest.fixture
