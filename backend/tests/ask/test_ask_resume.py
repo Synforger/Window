@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 import backend.routes.ask as ask_routes
 from backend.ask import ask_turn, screen_watch, turn_waiters
-from backend.tests.ask.conftest import TAB
+from backend.tests.ask.conftest import NO_CONTEXT, TAB
 from backend.tests.async_run import run
 
 SAVED = "7565f8b3-672d-46fe-8ad7-7f22afeae9d5"
@@ -32,7 +32,7 @@ def quick(monkeypatch):
 def test_resume_opens_the_conversation_before_the_question_and_the_answer_names_its_conversation(head):
     head.claude_session = SAVED
     answered = run(ask_turn.ask(TAB, QUESTION, resume=SAVED))
-    assert answered == {"ok": True, "id": TAB, "answer": "the answer", "session": SAVED}
+    assert answered == {"ok": True, "id": TAB, "answer": "the answer", "session": SAVED, "context": NO_CONTEXT}
     assert head.typed == [(f"/resume {SAVED}", None), (QUESTION, False)]
     assert turn_waiters._waiters == {}
 
@@ -77,7 +77,7 @@ def test_the_stream_opens_the_conversation_too_and_ends_with_its_id(head):
 
     async def scenario() -> list[dict]:
         return [event async for event in (await ask_turn.ask_stream(TAB, QUESTION, resume=SAVED, fork=True)).events]
-    assert run(scenario()) == [{"type": "final", "text": "the answer", "session": "branch-uuid"}]
+    assert run(scenario()) == [{"type": "final", "text": "the answer", "session": "branch-uuid", "context": NO_CONTEXT}]
     assert head.typed == [(f"/resume {SAVED}", None), ("/branch", None), (QUESTION, False)]
 
 

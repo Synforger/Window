@@ -97,6 +97,12 @@ class _Turn(NamedTuple):
     pasted_before: Counter[str] | None = None
 
 
+class _Answer(NamedTuple):
+    """The turn's last answer, and the context it read in tokens (None when the record does not say)."""
+    text: str
+    context_tokens: int | None
+
+
 class _Ready(NamedTuple):
     """A tab ready for the question: whether its claude was started or cleared for it, and where the turn begins."""
     woke: bool
@@ -122,14 +128,15 @@ async def ask(to: str, text: str, *, fresh: bool = False, resume: str | None = N
     `timeout_sec` of the typing is stopped (= Escape), so that the tab is free for the next ask. A turn that a usage
     limit ended answers `ask_held` with the limit's text; its question stays in the conversation. A caller whose
     connection `gone` finds closed is answered `ask_caller_left` (= to nobody) after its turn was stopped.
-    → `{"ok": True, "id": <tab id>, "answer": <text>, "session": <the id of the conversation the turn was in, or None>}`;
-    failures are HTTP errors with an `ask_*` code."""
+    → `{"ok": True, "id": <tab id>, "answer": <text>, "session": <the id of the conversation the turn was in, or None>,
+    "context": <`_context`>}`; failures are HTTP errors with an `ask_*` code."""
     turn = await _start(to, text, fresh=fresh, resume=resume, fork=fork, gone=gone)
     try:
         answer = await _wait(turn, timeout_sec, gone)
     finally:
         turn_waiters.stop_waiting(turn.session_id, turn.waiter)
-    return {"ok": True, "id": turn.session_id, "answer": answer, "session": turn.waiter.claude_session_id}
+    return {"ok": True, "id": turn.session_id, "answer": answer.text, "session": turn.waiter.claude_session_id,
+            "context": _context(turn, answer)}
 
 
 async def ask_stream(to: str, text: str, *, fresh: bool = False, resume: str | None = None, fork: bool = False,
@@ -138,7 +145,8 @@ async def ask_stream(to: str, text: str, *, fresh: bool = False, resume: str | N
     returns (= `gone` is asked until then), and fails as an HTTP error as in `ask`; the iterator then yields
 
     - `{"type": "partial", "text": <the answer so far, as the screen shows it>}` whenever it changed,
-    - and last either `{"type": "final", "text": <the Stop hook's answer>, "session": <Claude's session id or None>}`
+    - and last either `{"type": "final", "text": <the Stop hook's answer>, "session": <Claude's session id or None>,
+      "context": <`_context`>}`
       or `{"type": "error", "code": "ask_*", "message": ...}` (= the failures `ask` raises after the typing).
 
     The tab's wait ends with the turn (= its answer, its failure, its time, or the caller's leaving), whether the
@@ -226,7 +234,7 @@ async def _prepare(session_id: str, waiter: turn_waiters.TurnWaiter, *, fresh: b
     return _Ready(woke, cleared, since, pasted_before)
 
 
-async def _wait(turn: _Turn, timeout_sec: float, gone: CallerGone | None = None) -> str:
+async def _wait(turn: _Turn, timeout_sec: float, gone: CallerGone | None = None) -> _Answer:
     """Wait for the turn's last answer, up to `timeout_sec` after the typing. → the answer; failures are HTTP errors.
     The caller leaving (= `gone`, or `waiter.leave` from the door) stops the turn: `_stop_for_caller`."""
     session_id, since = turn.session_id, turn.since
@@ -263,15 +271,23 @@ async def _wait(turn: _Turn, timeout_sec: float, gone: CallerGone | None = None)
     raise AssertionError("unreachable")
 
 
-async def _answered(turn: _Turn) -> str:
+async def _answered(turn: _Turn) -> _Answer:
     """The turn's answer is there (= its `Stop`): give it, unless the record says the turn ended in a usage limit."""
     end = await limit_watch.settled_turn(turn.session_id, turn.since)
     if end.limit_message is not None:
         await _held_by_limit(turn, end.limit_message)
-    return turn.answer.result()
+    return _Answer(turn.answer.result(), end.context_tokens)
 
 
-async def _stop_for_caller(turn: _Turn) -> str:
+def _context(turn: _Turn, answer: _Answer) -> dict:
+    """How full the conversation is after the answer: what its last call read in `tokens`, the size of the model's
+    context `window`, and `pct` of the one in the other. What is not known is None, never 0."""
+    tokens, window = answer.context_tokens, turn.waiter.context_window
+    pct = round(tokens / window * 100, 1) if tokens is not None and window else None
+    return {"tokens": tokens, "window": window, "pct": pct}
+
+
+async def _stop_for_caller(turn: _Turn) -> _Answer:
     """The caller left while its turn runs (= the text is typed): press Escape once and wait for Claude Code to take it,
     so that the tab is free for the next ask. No Escape when the turn has ended: an answer or a usage limit (= its
     continuation is cancelled, as for a caller that stayed) or an interruption of the turn. → the answer, when there is
@@ -288,7 +304,7 @@ async def _stop_for_caller(turn: _Turn) -> str:
     _caller_left(session_id, "typed", escape)
 
 
-def _release(turn: _Turn, waiting: asyncio.Future[str], watching: asyncio.Future[None]) -> None:
+def _release(turn: _Turn, waiting: asyncio.Future[_Answer], watching: asyncio.Future[None]) -> None:
     """The turn's wait is over (= answered, failed, timed out or cancelled): stop reading the screen and free the tab
     for the next ask. A failure is the stream's last event (`_end_event`), so it is only taken off the task here."""
     watching.cancel()
@@ -297,7 +313,7 @@ def _release(turn: _Turn, waiting: asyncio.Future[str], watching: asyncio.Future
         waiting.exception()
 
 
-async def _events(turn: _Turn, partials: asyncio.Queue[str], waiting: asyncio.Future[str]) -> AsyncIterator[dict]:
+async def _events(turn: _Turn, partials: asyncio.Queue[str], waiting: asyncio.Future[_Answer]) -> AsyncIterator[dict]:
     """The events of `ask_stream`: a partial each time the screen's answer changes, then the end of the turn. Closing
     the iterator early leaves the wait alone: the turn is stopped by `_stop_for_caller`, which the response's end
     asks for (= `AskStream.caller_left`) and which an iterator's cleanup could not run (it is cancelled at each await)."""
@@ -315,10 +331,12 @@ async def _events(turn: _Turn, partials: asyncio.Queue[str], waiting: asyncio.Fu
             next_partial.cancel()
 
 
-def _end_event(turn: _Turn, waiting: asyncio.Future[str]) -> dict:
+def _end_event(turn: _Turn, waiting: asyncio.Future[_Answer]) -> dict:
     """The last event of a stream: the answer, or the failure `ask` would have raised."""
     try:
-        return {"type": "final", "text": waiting.result(), "session": turn.waiter.claude_session_id}
+        answer = waiting.result()
+        return {"type": "final", "text": answer.text, "session": turn.waiter.claude_session_id,
+                "context": _context(turn, answer)}
     except HTTPException as error:
         detail = error.detail if isinstance(error.detail, dict) else {}
         event = {"type": "error", "code": str(detail.get("code") or "ask_unconfirmed"),

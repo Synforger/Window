@@ -348,6 +348,14 @@ async def _clear_sleep_mark(ctx: HookContext) -> None:
         logger.exception("SessionStart: the sleep mark was not taken off: pwa_sid=%s", ctx.pwa_sid_hdr)
 
 
+def _context_window_size(payload: dict) -> int | None:
+    """The size of the model's context window in tokens, as the hook says it (= Claude Code v2.1.345 and later); None
+    when it does not."""
+    window = payload.get("context_window")
+    size = window.get("context_window_size") if isinstance(window, dict) else None
+    return size if isinstance(size, int) and not isinstance(size, bool) and size > 0 else None
+
+
 async def _handle_stop(ctx: HookContext) -> dict:
     """Stop: turn 完了。 apply_immediate_stop で agent_status を即時収束、 broadcast_push
     を fire-and-forget。"""
@@ -366,7 +374,7 @@ async def _handle_stop(ctx: HookContext) -> dict:
     # A turn that ended has no window open.
     window_state.close_all(ctx.pwa_session_id, "stop")
     # An ask waiting on this tab takes the turn's last answer as it is (= before the push's checks).
-    turn_waiters.turn_ended(ctx.pwa_session_id, body_raw, ctx.claude_sid)
+    turn_waiters.turn_ended(ctx.pwa_session_id, body_raw, ctx.claude_sid, _context_window_size(payload))
     rollover.turn_ended(ctx.pwa_session_id)
     # The turn of a warm the client typed rings nothing: it only kept the cache warm (= its cost goes to the log).
     warmed_at = warm_mark.remove(ctx.pwa_session_id)

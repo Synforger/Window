@@ -11,6 +11,8 @@ from backend.ask import ask_turn, limit_watch, turn_waiters
 
 TAB = "ses_head"
 NAME = "Talemate の頭"
+#: The context of an answer whose tab has no record and whose hook said no window
+NO_CONTEXT = {"tokens": None, "window": None, "pct": None}
 
 
 @pytest.fixture
