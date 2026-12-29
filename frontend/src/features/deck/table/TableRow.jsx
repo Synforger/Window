@@ -1,8 +1,10 @@
 // One line of the table: a row of the kind the table lists with the cells of the columns it shows, in their order, and under it the requests of a task (a step in) and the list a count of a kind opened. A row
-// of another machine, or while the order is not the hand's, has no handle.
+// of another machine, or while the order is not the hand's, has no handle. While rows are picked to run, the box of the row stands in the handle's place.
 
 import { useState } from 'react'
 import { rowKey } from '../boardData.js'
+import RunPickCell from '../run/RunPickCell.jsx'
+import { useRunRowClass } from '../run/useRunRowClass.js'
 import { parentKeyOf } from './dragParent.js'
 import { BelowList } from './KindCells.jsx'
 import PlacesMark from './PlacesMark.jsx'
@@ -13,16 +15,17 @@ import { useTableBook } from './TableContext.js'
 function Line({ row, places = 1, request, columns, draggable, openKind, onToggle }) {
   const { item } = row
   const closed = row.state === 'done' || row.state === 'cancelled'
+  const runClass = useRunRowClass(row)
   return (
     <div
-      className={`deck-table-row deck-table-level-${item.level}${request ? ' deck-table-request' : ''}${closed ? ' deck-table-closed' : ''}`}
+      className={`deck-table-row deck-table-level-${item.level}${request ? ' deck-table-request' : ''}${closed ? ' deck-table-closed' : ''}${runClass}`}
       data-testid="deck-table-row"
       data-row-id={item.id}
       data-book={item.book}
       data-parent={draggable ? parentKeyOf(item) : undefined}
       data-level={item.level}
     >
-      <MarkCell row={row} draggable={draggable} />
+      <RunPickCell row={row} request={request}><MarkCell row={row} draggable={draggable} /></RunPickCell>
       <NameCell row={row} request={request} places={places} />
       {columns.map((column) => <RowCell key={column} column={column} row={row} request={request} open={openKind === column} onToggle={() => onToggle(column)} />)}
     </div>

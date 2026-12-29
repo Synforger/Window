@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+//
+// Running on the screen: the button of the bar puts boxes on the lines and headings of the table, the panel shows the ticked rows in rails and starts them,
+// "Running" shows them with how each stands, stops them, shows the result of a done one and takes a done rail away once it is looked at.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, cleanup, fireEvent, screen, act, waitFor, within } from '@testing-library/react'
+
+const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), postRun: vi.fn(), postRunStop: vi.fn(), postSeenChanges: vi.fn(), fetchRecord: vi.fn(), fetchViewPresets: vi.fn() }))
+vi.mock('../../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
+vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: () => true }))
+
+import { resetBoard } from '../../../../src/features/deck/boardState.js'
+import { resetDeck } from '../../../../src/features/deck/deckState.js'
+import { DeckApiError } from '../../../../src/features/deck/deckApi.js'
+import { chooseDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
+import { resetPick } from '../../../../src/features/deck/run/pickState.js'
+import { getSnapshot as getSeats, resetSeats } from '../../../../src/features/deck/seatState.js'
+import { closeSheet, getSnapshot as getSheet } from '../../../../src/features/deck/sheetState.js'
+import { resetSplit } from '../../../../src/features/deck/splitState.js'
+import TaskBar from '../../../../src/features/deck/TaskBar.jsx'
+import RowsView from '../../../../src/features/deck/table/RowsView.jsx'
+import { useCurrentView } from '../../../../src/features/deck/table/useCurrentView.js'
+import { useT } from '../../../../src/i18n/t.js'
+import { OUTLOOK_RESPONSE } from '../sampleBoard.js'
+import { changed, response, started } from './runBoard.js'
+
+function Seat() {
+  const t = useT()
+  return (
+    <>
+      <TaskBar t={t} />
+      <RowsView view={useCurrentView()} />
+    </>
+  )
+}
+
+function makeLocalStorage() {
+  let held = {}
+  return { getItem: (name) => (name in held ? held[name] : null), setItem: (name, value) => { held[name] = String(value) }, removeItem: (name) => { delete held[name] } }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', makeLocalStorage())
+  api.fetchItems.mockResolvedValue(response())
+  api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
+  api.fetchViewPresets.mockResolvedValue({ ok: true, available: false, presets: [], defaults: {} })
+  api.fetchRecord.mockResolvedValue({ ok: true, events: [], work_log: [], notes: [] })
+  api.postSeenChanges.mockResolvedValue({ ok: true })
+})
+
+afterEach(() => {
+  cleanup()
+  act(() => { resetBoard(); resetDeck(); resetSeats(); resetDisplay(); resetSplit(); resetPick(); closeSheet() })
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const mount = async () => {
+  act(() => chooseDisplay({ tableSort: [{ column: 'name', direction: 'asc' }], tableGroup: ['theme', 'project'], groupChosen: true }))
+  render(<Seat />)
+  await screen.findByTestId('deck-table')
+}
+const press = (testId) => fireEvent.click(screen.getByTestId(testId))
+const box = (title) => screen.getByRole('checkbox', { name: `Pick “${title}”` })
+const lineOf = (title) => screen.getAllByTestId('deck-table-row').find((node) => node.querySelector('[data-testid="deck-table-open"]').textContent === title)
+const cardOf = (title) => screen.getAllByTestId('deck-run-card').find((node) => node.querySelector('b').textContent === title)
+
+describe('picking rows in the table', () => {
+  it('has no box until the button is pressed, and takes them away again', async () => {
+    await mount()
+    expect(screen.queryAllByTestId('deck-run-box')).toHaveLength(0)
+    press('deck-run-start')
+    expect(screen.getByTestId('deck-run-panel').textContent).toContain('Tick rows in the table above')
+    expect(screen.getByTestId('deck-run-enter').disabled).toBe(true)
+    press('deck-run-start')
+    expect(screen.queryByTestId('deck-run-panel')).toBeNull()
+    expect(screen.queryAllByTestId('deck-run-box')).toHaveLength(0)
+  })
+
+  it('ticks everything under a heading, says "some" after one is taken out, and cannot tick a row being done', async () => {
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Order of dependencies'))
+    expect(box('Order of dependencies').getAttribute('aria-checked')).toBe('true')
+    expect(box('Make Deck easier').getAttribute('aria-checked')).toBe('mixed')
+    fireEvent.click(box('Add the order'))
+    expect(box('Order of dependencies').getAttribute('aria-checked')).toBe('mixed')
+    expect(box('Order of dependencies').textContent).toBe('–')
+    expect(box('Look at the certificate').disabled).toBe(true)
+    expect(lineOf('Write the dependencies').className).toContain('deck-run-tinted')
+    expect(api.postRun).not.toHaveBeenCalled()
+  })
+
+  it('shows the figures and the cards of what is ticked, and adds a prerequisite from its dashed card', async () => {
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Write the dependencies'))
+    fireEvent.click(box('Draw the arrows'))
+    expect(screen.getByTestId('deck-run-pick-head').textContent).toContain('To run: 2')
+    expect(screen.getByTestId('deck-run-hours').textContent).toContain('about 1.5 h')
+    expect(screen.getByTestId('deck-run-tokens').textContent).toContain('Tokens (personal) about 0.60% (left of the 7-day window 62.00% → 61.40%)')
+    expect(screen.getByTestId('deck-run-warnings').textContent).toContain('1 will not start because what comes before is not picked')
+    expect(cardOf('Draw the arrows').dataset.tone).toBe('blocked')
+    expect(cardOf('Add the order').dataset.tone).toBe('ghost')
+    fireEvent.click(within(cardOf('Add the order')).getByTestId('deck-run-add'))
+    expect(screen.getByTestId('deck-run-hours').textContent).toContain('about 4.5 h')
+    expect(screen.queryByTestId('deck-run-warnings')).toBeNull()
+  })
+
+  it('leaves picking when another view is chosen', async () => {
+    await mount()
+    press('deck-run-start')
+    press('deck-task-view-kanban')
+    press('deck-task-view-table')
+    expect(screen.queryByTestId('deck-run-panel')).toBeNull()
+  })
+})
+
+describe('starting', () => {
+  it('starts the ticked rows, moves to "Running" and says in words what was not taken', async () => {
+    api.postRun.mockResolvedValue({ ok: true, started: [{ book: 'personal', item: 101 }], refused: [{ book: 'personal', item: 201, code: 'not_runnable:someday' }] })
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Write the dependencies'))
+    fireEvent.click(box('Test the restore'))
+    api.fetchItems.mockResolvedValue(response(changed({ 101: { run: started() } })))
+    await act(async () => { press('deck-run-enter') })
+    expect(api.postRun).toHaveBeenCalledWith([{ book: 'personal', item: 101 }, { book: 'personal', item: 201 }])
+    expect(getSeats().taskView).toBe('run')
+    expect(screen.queryByTestId('deck-run-panel')).toBeNull()
+    expect(screen.getByTestId('deck-run-head').textContent).toContain('Running 0 / 1')
+    expect(screen.getByTestId('deck-run-refused').textContent).toContain('Test the restore: It cannot start as it is (')
+  })
+
+  it('stays on the panel when nothing was taken, and says a failure of the door', async () => {
+    api.postRun.mockResolvedValueOnce({ ok: true, started: [], refused: [{ book: 'personal', item: 101, code: 'already_running' }] })
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Write the dependencies'))
+    await act(async () => { press('deck-run-enter') })
+    expect(getSeats().taskView).toBe('table')
+    expect(screen.getByTestId('deck-run-refused').textContent).toContain('It is running already')
+    api.postRun.mockRejectedValueOnce(new DeckApiError('network', '', 0))
+    await act(async () => { press('deck-run-enter') })
+    expect(screen.getByTestId('deck-run-failed').textContent).toContain('network')
+  })
+})
+
+describe('"Running"', () => {
+  const RUNNING = changed({
+    101: { run: started({ done_event_id: 71 }), state: 'done', done_evidence: 'The lines are written.\nThe table reads them.\n\nSecond paragraph.' },
+    102: { run: started(), state: 'doing' },
+    111: { run: started() },
+    112: { run: started() },
+    201: { run: started({ done_event_id: 72 }), state: 'done' },
+    205: { run: started({ done_event_id: 73 }), state: 'done' },
+  })
+  const open = async (items = RUNNING) => {
+    api.fetchItems.mockResolvedValue(response(items))
+    await mount()
+    await act(async () => { press('deck-task-view-run') })
+  }
+
+  it('says done of all and what needs eyes beside the name of the view, and marks the running lines of the table', async () => {
+    api.fetchItems.mockResolvedValue(response(RUNNING))
+    await mount()
+    expect(screen.getByTestId('deck-run-tab').textContent).toBe('Running 3/6 · check 1')
+    expect(within(lineOf('Add the order')).getByTestId('deck-run-word').textContent).toBe('running')
+    expect(within(lineOf('Draw the arrows')).queryByTestId('deck-run-word')).toBeNull()
+  })
+
+  it('shows each card with how it stands, without the choices of the table in the bar', async () => {
+    await open()
+    expect(cardOf('Add the order').dataset.status).toBe('doing')
+    expect(cardOf('Decide the order of questions').dataset.status).toBe('ask')
+    expect(cardOf('Sort the questions').dataset.status).toBe('later')
+    expect(screen.queryByTestId('deck-task-display')).toBeNull()
+    expect(screen.queryByTestId('deck-run-start')).toBeNull()
+    fireEvent.click(within(cardOf('Decide the order of questions')).getByTestId('deck-run-answer'))
+    expect(getSheet().target).toEqual({ kind: 'row', book: 'personal', id: 111 })
+  })
+
+  it('shows the first paragraph of the proof of a done card', async () => {
+    await open()
+    await act(async () => { fireEvent.click(cardOf('Write the dependencies')) })
+    const result = screen.getByTestId('deck-run-result')
+    expect(result.textContent).toContain('The table reads them.')
+    expect(result.textContent).not.toContain('Second paragraph.')
+    expect(api.fetchRecord).toHaveBeenCalledWith({ book: 'personal', id: 101 }, expect.anything())
+    press('deck-run-result-close')
+    expect(screen.queryByTestId('deck-run-result')).toBeNull()
+  })
+
+  it('stops one rail or everything, the done rows left out', async () => {
+    api.postRunStop.mockResolvedValue({ ok: true, stopped: [] })
+    await open()
+    await act(async () => { fireEvent.click(screen.getByTestId('deck-run-stop-rail')) })
+    expect(api.postRunStop).toHaveBeenLastCalledWith([102, 111, 112].map((item) => ({ book: 'personal', item })))
+    await act(async () => { press('deck-run-stop') })
+    expect(api.postRunStop).toHaveBeenLastCalledWith([102, 111, 112].map((item) => ({ book: 'personal', item })))
+  })
+
+  it('keeps the done rows under "Done" until they are looked at', async () => {
+    await open()
+    const finished = screen.getByTestId('deck-run-finished')
+    expect(within(finished).getAllByTestId('deck-run-card')).toHaveLength(2)
+    api.fetchItems.mockResolvedValue(response(changed({ 201: { run: started({ done_event_id: 72, seen: true }) }, 205: { run: started({ done_event_id: 73, seen: true }) } }, RUNNING)))
+    await act(async () => { press('deck-run-seen') })
+    expect(api.postSeenChanges).toHaveBeenCalledWith({ book: 'personal', eventIds: [72, 73] })
+    await waitFor(() => expect(screen.queryByTestId('deck-run-finished')).toBeNull())
+  })
+
+  it('says nothing runs when nothing was started', async () => {
+    await mount()
+    await act(async () => { press('deck-task-view-run') })
+    expect(screen.getByTestId('deck-run-empty').textContent).toContain('Nothing is running')
+  })
+})

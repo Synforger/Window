@@ -3,6 +3,7 @@
 // another kind (a holder, a state, a band of days, a label) has only its title.
 
 import { useState } from 'react'
+import RunHeadingPick from '../run/RunHeadingPick.jsx'
 import { BelowList } from './KindCells.jsx'
 import RowCell from './RowCell.jsx'
 import { CloseButton } from './TableCells.jsx'
@@ -18,7 +19,7 @@ export default function HeadingRow({ node, open, columns, depth }) {
   return (
     <>
       <div className={`deck-table-row deck-table-heading-row deck-table-heading-row-${group}`} data-testid="deck-table-group" data-group={node.id} data-group-kind={group} data-depth={depth} data-row-id={item?.id}>
-        <div className="deck-table-mark"><HeadingFold node={node} open={open} /></div>
+        <div className="deck-table-mark"><RunHeadingPick node={node} /><HeadingFold node={node} open={open} /></div>
         <div className="deck-table-cell deck-table-name" data-column="name">
           <HeadingTag node={node} />
           <span className="deck-table-title">

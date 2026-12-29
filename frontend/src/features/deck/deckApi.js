@@ -1,5 +1,5 @@
 // The doors of the operator's side of Deck (`/deck/operator/*`) the screen calls: read "your turn", answer a row, confirm a
-// provisional one, decide a proposal whole or one entry of it, take a proposal back, open the tab of a row, read the rows and the 7-day outlook and the calendar, read the record of a row, put the rows under a parent in a new order, read and keep the named views of this machine. A failure is thrown as `DeckApiError` (the backend's code and a sentence for the operator).
+// provisional one, decide a proposal whole or one entry of it, take a proposal back, open the tab of a row, read the rows and the 7-day outlook and the calendar, read the record of a row, put the rows under a parent in a new order, read and keep the named views of this machine, start and stop what was picked to run. A failure is thrown as `DeckApiError` (the backend's code and a sentence for the operator).
 // The tab doors (`/deck/*`) are not used here: the guard closes the operator's doors to the tabs, and the screen is the only caller.
 
 import { apiFetch } from '../../_common/api.js'
@@ -287,4 +287,23 @@ export function fetchViewPresets(signal) {
  */
 export function putViewPresets(body) {
   return call('/deck/operator/view-presets', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+}
+
+/**
+ * Start the rows the operator picked (`{ book, item }` each): the tabs that hold the ones with nothing before them are told at once. What could not be
+ * started comes back in `refused` with why (`not_found`, `already_running`, `not_runnable:<state>`, `book_unreachable`).
+ * @param {{ book: string, item: number }[]} rows
+ * @returns {Promise<{ ok: boolean, started: { book: string, item: number }[], refused: { book: string, item: number, code: string }[] }>}
+ */
+export function postRun(rows) {
+  return call('/deck/operator/run', { ...postJson({ rows }), timeoutMs: OPEN_TIMEOUT_MS })
+}
+
+/**
+ * Stop rows that were started: what has not begun does not begin, what is being worked on goes to its next break.
+ * @param {{ book: string, item: number }[]} rows
+ * @returns {Promise<{ ok: boolean, stopped: { book: string, item: number }[] }>}
+ */
+export function postRunStop(rows) {
+  return call('/deck/operator/run/stop', { ...postJson({ rows }), timeoutMs: OPEN_TIMEOUT_MS })
 }

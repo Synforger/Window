@@ -1,4 +1,4 @@
-// The shape of how a page shows its rows: the kind (table, kanban, gantt), the filters, and for the table the kind of row it lists (the row kind), the headings stacked, the order stacked, the columns it shows,
+// The shape of how a page shows its rows: the kind (table, kanban, gantt, running), the filters, and for the table the kind of row it lists (the row kind), the headings stacked, the order stacked, the columns it shows,
 // how done rows show, whether requests, provisional and cancelled rows show, whether a PJ's tasks are cut by label, which kinds of row a gantt opens at first and whether the kanban draws requests as cards.
 // The choices the face keeps on the device (`DEFAULT_TABLE_VIEW`, read by the views); the form a preset keeps them in is presetShape.js. Each value is taken only when it has the right shape. No screen, no request.
 
@@ -10,9 +10,11 @@ import { MILESTONE, PROJECT, ROW_KINDS, TASK, THEME, isAbove } from './rowRelati
 export const TABLE = 'table'
 export const KANBAN = 'kanban'
 export const GANTT = 'gantt'
+/** "Running": the rows that were started, whatever the choices of the face (run/RunView.jsx). */
+export const RUN = 'run'
 
 /** The kinds a page shows its rows as, in the order of the bar. */
-export const KINDS = [TABLE, KANBAN, GANTT]
+export const KINDS = [TABLE, KANBAN, GANTT, RUN]
 
 /** The page of every book the split lets through, from the top: `{ book, rootId }` names one book (null for every book) and the row the rows stand under (null for the whole book). */
 export const EVERY_BOOK = Object.freeze({ book: null, rootId: null })

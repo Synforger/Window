@@ -75,9 +75,9 @@ describe('the face of the table', () => {
     expect(face.textContent).not.toMatch(/Tree|hidden columns/i)
   })
 
-  it('has no view of the tree in the switch of the bar, only the table, the kanban and the gantt', async () => {
+  it('has no view of the tree in the switch of the bar, only the table, the kanban, the gantt and running', async () => {
     await open()
-    expect([...screen.getByTestId('deck-task-views').querySelectorAll('button')].map((node) => node.dataset.testid)).toEqual(['deck-task-view-table', 'deck-task-view-kanban', 'deck-task-view-gantt'])
+    expect([...screen.getByTestId('deck-task-views').querySelectorAll('button')].map((node) => node.dataset.testid)).toEqual(['deck-task-view-table', 'deck-task-view-kanban', 'deck-task-view-gantt', 'deck-task-view-run'])
   })
 
   it('chooses the kind of row, and takes a heading that no longer fits it away with it', async () => {
