@@ -4,10 +4,10 @@ from __future__ import annotations
 import pytest
 
 from backend.deck.refused import Refused
-from backend.deck.service import item_service, label_service, link_service, read_service
+from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, emptied, subtask, tab, task
+from backend.deck.vocabulary import EventKind, LinkKind, NoticeKind, State
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, emptied, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 ALPHA_SAID = ALPHA.with_operator_said("drop it")
@@ -33,12 +33,6 @@ def finish(database: DeckDatabase, writer, item_id: int, **more):
     """Write the actuals a task is done with, then move it to done."""
     item_service.record_actual(database, writer, item_id, head_pct=1.5, children_pct=2.5, hours=3.5)
     return item_service.move_state(database, writer, item_id, State.DONE, **more)
-
-
-def question(database: DeckDatabase, ids: dict, **more) -> int:
-    fields = dict(parent_id=ids["task"], assignee=OPERATOR, due="2026-12-14", recommendation="a", candidates=("a", "b"),
-                  counterpart_tab="tab-alpha", done_condition="decided", **more)
-    return item_service.create_item(database, ALPHA, subtask(**fields)).id
 
 
 def test_a_move_changes_the_state_and_adds_a_line_with_the_old_and_the_new(database: DeckDatabase) -> None:
@@ -198,88 +192,20 @@ def test_a_wait_on_another_file_keeps_the_row_waiting_and_no_notice_goes(databas
 
 def test_a_row_held_by_the_operator_or_closed_is_not_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    held = question(database, {**ids, "task": another_task(database, ids, "beta")})
+    held = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"])).id
     link_service.add_link(database, ALPHA, held, LinkKind.DEPENDS, ids["task"])
     assert finish(database, ALPHA, ids["task"], evidence="x https://example.test/proof").notices == ()
-
-
-def test_the_operator_answers_a_row_in_one_write_and_the_tab_that_holds_it_is_told(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids, needs_human=True)
-    result = item_service.answer_item(database, HUMAN, held, "b")
-    assert (result.item.state, result.item.answer) == (State.DONE, "b")
-    assert [(n.kind, n.to) for n in result.notices] == [(NoticeKind.ANSWERED, "tab-alpha")]
-    assert [e.writer_kind.value for e in lines(database, held, EventKind.ANSWERED)] == ["human"]
-
-
-def test_a_tab_cannot_close_a_row_that_needs_a_human_answer_by_writing_the_answer(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids, needs_human=True)
-    assert codes(lambda: item_service.answer_item(database, ALPHA, held, "a")) == ["human_answer_required"]
-    assert read_service.get_item(database, held).state is State.TODO and read_service.get_item(database, held).answer is None
-
-
-def test_the_tab_that_holds_a_question_records_what_the_operator_said_in_its_conversation(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids)
-    result = item_service.answer_item(database, ALPHA, held, "a")
-    assert (result.item.state, result.item.answer) == (State.DONE, "a")
-    assert [e.writer_kind.value for e in lines(database, held, EventKind.STATE_CHANGED)] == ["tab"]
-
-
-def test_a_tab_that_quotes_the_operator_answers_a_row_that_needs_a_human_and_the_row_keeps_them(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids, needs_human=True, done_evidence="decided in the call")
-    last = ALPHA.with_operator_said("tidy the notes")
-    assert codes(lambda: item_service.answer_item(database, last, held, "cheaper")) == ["human_answer_required"]
-    assert read_service.get_item(database, held).done_evidence == "decided in the call"
-    result = item_service.answer_item(database, ALPHA.with_operator_said("take the cheaper one", quoted=True), held, "cheaper")
-    assert (result.item.state, result.item.answer) == (State.DONE, "cheaper")
-    assert result.item.done_evidence == "decided in the call\noperator said: take the cheaper one"
-    assert [e.writer_kind.value for e in lines(database, held, EventKind.ANSWERED)] == ["tab"]
-    assert result.item.needs_human is True
-
-
-def test_the_operators_words_open_the_answer_of_the_tab_that_holds_the_row_and_no_other_door(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids, needs_human=True)
-    stranger = tab("beta", "tab-beta").with_operator_said("yes", quoted=True)
-    assert codes(lambda: item_service.answer_item(database, stranger, held, "a")) == ["not_the_closer:subtask"]
-    assert codes(lambda: item_service.update_item(database, ALPHA.with_operator_said("yes", quoted=True), held, {"needs_human": False})) == ["human_only:needs_human"]
-    assert read_service.get_item(database, held).state is State.TODO and read_service.get_item(database, held).done_evidence is None
-
-
-def test_the_words_of_the_operator_are_not_kept_for_a_row_a_tab_may_answer_by_itself_unless_it_carries_them(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    plain = question(database, ids)
-    assert item_service.answer_item(database, ALPHA, plain, "a").item.done_evidence is None
-    carried = question(database, ids)
-    assert item_service.answer_item(database, ALPHA.with_operator_said("a, please"), carried, "a").item.done_evidence == "operator said: a, please"
-
-
-def test_a_stranger_tab_cannot_answer_a_row_it_does_not_hold(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids)
-    assert codes(lambda: item_service.answer_item(database, BETA, held, "a")) == ["not_the_closer:subtask"]
-    assert read_service.get_item(database, held).answer is None
-
-
-def test_a_row_answered_already_keeps_its_state_when_the_answer_is_written_again(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    held = question(database, ids)
-    item_service.answer_item(database, HUMAN, held, "a")
-    again = item_service.answer_item(database, HUMAN, held, "b")
-    assert (again.item.state, again.item.answer) == (State.DONE, "b")
 
 
 def test_every_write_that_adds_a_line_takes_a_time_for_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
     other = another_task(database, ids, "beta")
-    held = question(database, ids)
+    held = another_task(database, ids, "alpha", title="asks")
+    question_service.ask_item(database, ALPHA, held, question="Which?", recommendation="a", candidates=["a"], due="2026-12-14", **asked_form(["a"]))
     when = iter(f"2026-10-{day:02d}T00:00:00+00:00" for day in range(1, 20))
     item_service.start_item(database, ALPHA, ids["task"], "s1", at=next(when))
     item_service.record_actual(database, ALPHA, ids["task"], head_pct=1.0, children_pct=1.0, hours=1.0, at=next(when))
-    item_service.answer_item(database, HUMAN, held, "a", at=next(when))
+    question_service.answer_question(database, HUMAN, held, "a", at=next(when))
     item_service.move_state(database, ALPHA, ids["task"], State.DONE, evidence="x https://example.test/proof", at=next(when))
     link_service.add_link(database, BETA, other, LinkKind.DEPENDS, external_db="shared", at=next(when))
     label_service.add_to_list(database, BETA, "x", "a label", at=next(when))

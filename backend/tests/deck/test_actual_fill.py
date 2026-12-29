@@ -18,7 +18,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.scale import RowScales, Scale
 from backend.deck.vocabulary import EventKind, State
 from backend.jsonl import head_records, tab_records
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_subtask, subtask, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, step, tab, task
 
 T0 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
 PRICES = '[cache_write]\nephemeral_1h = 2.0\n[models.model-x]\ninput = 2.0\noutput = 10.0\ncache_read = 0.1\n'
@@ -274,11 +274,11 @@ def test_a_record_of_unknown_parent_opened_before_the_stretch_or_a_known_childs_
 
 def test_rows_that_are_not_asked_for_actuals_are_not_filled(database: DeckDatabase, records: Records) -> None:
     ids = build_tree(database)
-    question = item_service.create_item(database, ALPHA, operator_subtask(parent_id=ids["task"])).id
+    question = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"])).id
     assert counted(database, question) == actual_fill.Fill({}, [])
     assert counted(database, 9999) == actual_fill.Fill({}, [])
     assert actuals(database, question) == (None, None, None)
-    assert counted(database, item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"])).id) == actual_fill.Fill(
+    assert counted(database, item_service.create_item(database, ALPHA, step(parent_id=ids["project"])).id) == actual_fill.Fill(
         {}, ["actuals_not_filled:no_stretch"])
 
 

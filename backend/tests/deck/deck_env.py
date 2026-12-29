@@ -24,7 +24,7 @@ from backend.terminal import tab_waking
 from backend.routes import deck_operator as deck_operator_routes
 from backend.routes import deck_operator_calendar as deck_operator_calendar_routes
 from backend.routes import deck_peer as deck_peer_routes
-from backend.tests.deck.builders import ACTUALS, ESTIMATES
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
 
 FAKE_GUARD = Path(__file__).with_name("fake_deck_guard.py")
 AGENT = "agent_a"
@@ -163,29 +163,29 @@ def holding_project(env, tab: str = "ses_deck", book: str = "personal") -> int:
 
 
 def made_in_the_old_form(env, item_id: int, recommendation: str | None, candidates: list[str] | None, *, book: str = "personal") -> None:
-    """Give the request `item_id` the recommendation and candidates a question had before a thing the operator does was made without them: the doors refuse
-    a new request that carries them, so a test of the old form puts them into the question of the row, in the table `questions`, as a book that was written then
-    holds them after the move."""
+    """Give the operator's task `item_id` the recommendation and candidates a request for the operator held before the move: the doors refuse a new one
+    that carries them, so a test of the old form puts them into the question of the row, in the table `questions`, as a moved book holds them."""
     with sqlite3.connect(env.root / ("firm" if book == "company" else "state") / f"{book}.sqlite") as connection:
         connection.execute("DELETE FROM questions WHERE item_id = ?", (item_id,))
         connection.execute("INSERT INTO questions (item_id, title, recommendation, candidates, asked_at) SELECT id, title, ?, ?, updated_at FROM items WHERE id = ?",
                            (recommendation, json.dumps(candidates or []), item_id))
 
 
-def ask_decision(env, fields: dict, *, tab: str = "ses_deck", book: str = "personal", under: int | None = None):
-    """A request for the operator in the old form of a question (a recommendation and candidates in a request held by the operator under a task (`under`; a
-    task under the holding project that the tab makes for it when none is named), the writing tab its counterpart). → the answer of the door."""
-    if under is None:
-        under = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
-            "level": "task", "no_depends": True, "parent_id": holding_project(env, tab, book), "title": "Decisions", "assignee": "me",
-            "done_condition": "answered", "start_planned": "2099-01-01", "due": "2099-12-27"}}).json()["item"]["id"]
-    asked = {name: value for name, value in fields.items() if name not in ("recommendation", "candidates")}
+def ask_decision(env, fields: dict, *, tab: str = "ses_deck", book: str = "personal", project: int | None = None):
+    """A question the tab puts to the operator on a task it makes for it, under `project` (the holding project when none is named). `fields` holds the words
+    of the question: its `title` (the title of the task and the question), `recommendation`, `candidates`, `due`, and as wanted `needs_human`,
+    `conclusion` and `done_condition`. → the refusal of the door, else the task as the door reads it."""
     made = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
-        "level": "subtask", "parent_id": under, "assignee": "operator", **asked}})
-    if made.status_code == 200 and ("recommendation" in fields or "candidates" in fields):
-        made_in_the_old_form(env, made.json()["item"]["id"], fields.get("recommendation"), fields.get("candidates"), book=book)
-        return env.client.get(f"/deck/items/{book}/{made.json()['item']['id']}", params={"tab": tab})
-    return made
+        "level": "task", "no_depends": True, "parent_id": project or holding_project(env, tab, book), "title": fields["title"], "assignee": "me",
+        "done_condition": fields.get("done_condition", "decided"), "start_planned": "2099-01-01", "due": "2099-12-19"}})
+    if made.status_code != 200:
+        return made
+    row = made.json()["item"]["id"]
+    words = {**asked_form(fields["candidates"]), **{name: fields[name] for name in ("conclusion", "needs_human") if name in fields}}
+    asked = env.client.post(f"/deck/items/{book}/{row}/ask", json={
+        "tab": tab, "question": fields["title"], "recommendation": fields["recommendation"], "candidates": fields["candidates"],
+        "due": fields["due"], **words})
+    return env.client.get(f"/deck/items/{book}/{row}", params={"tab": tab}) if asked.status_code == 200 else asked
 
 
 def make_tree(env) -> dict[str, int]:
@@ -225,10 +225,11 @@ def record_commands(env, monkeypatch, *rows: tuple[str, str]) -> Path:
     return path
 
 
-def make_do(env, task: int, title: str = "Make the key again") -> int:
-    """A thing the operator does with their own hands, made by the tab `ses_deck` under the task `task`. → its id."""
+def make_do(env, project: int, title: str = "Make the key again") -> int:
+    """A task the operator does with their own hands, made by the tab `ses_deck` under `project`. → its id."""
     made = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
-        "level": "subtask", "parent_id": task, "title": title, "assignee": "operator", "done_condition": "the new key works", "due": "2099-12-10"}})
+        "level": "task", "no_depends": True, "parent_id": project, "title": title, "assignee": "operator", "done_condition": "the new key works",
+        "due": "2099-12-10"}})
     return made.json()["item"]["id"]
 
 

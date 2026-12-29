@@ -21,7 +21,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, LinkKind
 from backend.tests.cli import retier_sample
 from backend.tests.cli.retier_sample import NEW_SUB, NEW_TOP, OLD_BOUND, OLD_SUB, OLD_TOP, Sample
-from backend.tests.deck.builders import ESTIMATES, HUMAN, goal, operator_subtask, project, subtask, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, goal, operator_task, project, step, tab, task
 
 BOOK = "personal"
 #: The map that renames the tab names of the standing rows, not only the first word of the tier
@@ -85,9 +85,9 @@ def make_rows(file: Path) -> dict[str, int]:
                                "normal": tier_id("normal"), "person": "Taro", "operator": OPERATOR}.items():
             ids[name] = item_service.create_item(database, tab(tier_id(OLD_SUB)), task(
                 parent_id=owned, assignee=assignee, title=f"{name} in projects/org-a", **ESTIMATES)).id
-        ids["subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), subtask(
+        ids["subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), step(
             parent_id=ids["moved"], assignee=tier_id(OLD_SUB), title="sub")).id
-        ids["operator_subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_subtask(
+        ids["operator_subtask"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_task(
             parent_id=ids["moved"], title="ask")).id
         ids["standing"] = standing(database, OLD_TOP).project_id
         standing(database, OLD_TOP, "other")
@@ -227,8 +227,8 @@ def test_a_pair_the_new_tier_made_first_takes_the_children_of_the_old_pair_and_t
         kept = item_service.create_item(database, owner, task(parent_id=new.project_id, assignee=tier_id(RENAMED_SUB), title="new 1")).id
         first = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 1")).id
         second = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 2")).id
-        item_service.create_item(database, owner, operator_subtask(parent_id=old.waiting_task_id, title="ask old"))
-        item_service.create_item(database, owner, operator_subtask(parent_id=new.waiting_task_id, title="ask new"))
+        item_service.create_item(database, owner, operator_task(parent_id=old.waiting_task_id, title="ask old"))
+        item_service.create_item(database, owner, operator_task(parent_id=new.waiting_task_id, title="ask new"))
         link_service.add_link(database, owner, second, LinkKind.DEPENDS, first)
         link_service.add_link(database, owner, first, LinkKind.DEPENDS, old.waiting_task_id)
         label_service.add_to_list(database, owner, "kept", "rows that stay")

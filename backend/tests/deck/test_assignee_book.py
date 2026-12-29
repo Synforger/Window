@@ -89,8 +89,6 @@ def test_a_tier_that_reads_the_book_and_what_cannot_be_judged_are_let_through(de
     task = _company_task(deck_env)
     parent = _parent_of(deck_env, task)
     fields = {"level": "task", "no_depends": True, "parent_id": parent, "title": "Fine", "assignee": assignee, "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20"}
-    if assignee == "operator":
-        fields = {**fields, "level": "subtask", "parent_id": task}
     made = deck_env.client.post("/deck/items", json={**WRITER, "fields": fields})
     assert made.status_code == 200, made.json()
 

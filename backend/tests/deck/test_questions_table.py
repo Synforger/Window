@@ -15,7 +15,7 @@ from backend.deck.store.daily_backup import BACKUP_FOLDER
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.store.migrations import current_version
-from backend.tests.deck.builders import HUMAN, asked_form, build_tree, operator_subtask, tab
+from backend.tests.deck.builders import HUMAN, asked_form, build_tree, tab
 
 ALPHA = tab("alpha", "tab-alpha")
 ASK = dict(question="Which colour?", recommendation="A", candidates=["A", "B"], due="2026-12-31")
@@ -83,17 +83,6 @@ def test_the_history_json_has_the_lists_as_lists_and_the_newest_first(database: 
     shown = question_json(read_history(database, ids["task"])[0])
     assert shown["candidates"] == ["A", "B"] and isinstance(shown["outcomes"], list) and shown["answer"] is None
     assert read_history(database, 9999) == []
-
-
-def test_a_request_made_for_the_operator_keeps_its_question_and_answer_in_the_table(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    request = item_service.create_item(database, ALPHA, operator_subtask(parent_id=ids["task"])).id or 0
-    (waiting,) = read_history(database, request)
-    assert (waiting.recommendation, waiting.candidates, waiting.answer) == ("yes", ("yes", "no"), None)
-    item_service.answer_item(database, HUMAN, request, "no")
-    (answered,) = read_history(database, request)
-    assert (answered.answer, answered.answered_by) == ("no", "operator")
-    assert rows_of(database, f"SELECT COUNT(*) FROM items WHERE id = ? AND {EMPTY_COLUMNS}", request)[0][0] == 1
 
 
 def file_at_step_20(tmp_path, *, steps_taken: int = QUESTION_STEP - 1) -> str:

@@ -8,7 +8,7 @@ from backend.deck.rules.done_check_rules import (
     proof_line,
 )
 from backend.deck.vocabulary import OPERATOR
-from backend.tests.deck.builders import operator_subtask, subtask, task
+from backend.tests.deck.builders import operator_task, task
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -52,13 +52,12 @@ def test_a_check_is_read_back_as_the_same_check_from_its_line() -> None:
     assert parse_check(check.line) == check
 
 
-def test_a_check_is_asked_only_of_a_request_made_for_the_operator_and_only_when_it_is_one() -> None:
-    assert check_problems(operator_subtask(done_check="port_closed 80")) == []
-    assert check_problems(operator_subtask()) == []
-    assert check_problems(operator_subtask(done_check="port_closed http")) == ["invalid_check:argument_form"]
-    assert check_problems(subtask(done_check="port_closed 80")) == ["invalid_check:operator_request_only"]
-    assert check_problems(task(done_check="port_closed 80")) == ["invalid_check:operator_request_only"]
-    assert check_problems(subtask(assignee=OPERATOR, done_check="nonsense")) == ["invalid_check:unknown_kind"]
+def test_a_check_is_asked_only_of_a_task_of_the_operator_and_only_when_it_is_one() -> None:
+    assert check_problems(operator_task(done_check="port_closed 80")) == []
+    assert check_problems(operator_task()) == []
+    assert check_problems(operator_task(done_check="port_closed http")) == ["invalid_check:argument_form"]
+    assert check_problems(task(done_check="port_closed 80")) == ["invalid_check:operator_task_only"]
+    assert check_problems(task(assignee=OPERATOR, done_check="nonsense")) == ["invalid_check:unknown_kind"]
 
 
 def test_each_kind_runs_a_list_of_words_and_never_a_shell_line() -> None:
