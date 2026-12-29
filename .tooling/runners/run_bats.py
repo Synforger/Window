@@ -17,8 +17,9 @@ even shares, each group a bats process of its own (`--filter` with the exact nam
 not split when it is `alone` or `whole` in test-select.txt, when no line records its seconds, or when its `@test` lines
 do not name the tests bats counts in it one to one. The file is red when any group is, and its seconds are their sum.
 Without `--jobs` the count is the number of CPUs, unless `$AGENT_PLATFORM_ROOT` names a platform folder on the
-machine: then the count is 1 while its load line (`state/platform/load-line.json`) is `narrow` or `stop`, and else
-what the CPUs leave after the counts the other running runners claim in `state/platform/heavy-claims/`, never below 1.
+machine: then it is what the CPUs leave after the counts the other running runners claim in
+`state/platform/heavy-claims/`, never below 1, also at most half the CPUs while its load line
+(`state/platform/load-line.json`) is `narrow`, and 1 while it is `stop`.
 With the variable set a run claims its count there, also with `--jobs`, and removes the claim when it ends.
 The selection's line is printed with the count: `test-select: ... files=<n> parallel=<count>`.
 A test that ran past the limit while the machine was busy runs again: by itself in a split file, its whole file in a
