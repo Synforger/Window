@@ -2496,6 +2496,8 @@ endpoints:
               operator_waits:        { type: array, items: { type: integer }, description: "the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read" }
               no_depends:            { type: boolean, description: "the writer declared that nothing is needed first; drawing a `depends` line takes it back" }
               run_at:                { type: string, nullable: true, description: "when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it" }
+              run:                   { type: object, nullable: true, description: "the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads", properties: { at: { type: string }, done_event_id: { type: integer, nullable: true }, seen: { type: boolean }, stuck: { type: boolean } }, required: [at, done_event_id, seen, stuck] }
+              accounts:              { type: object, description: "only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it", properties: { head: { type: string, nullable: true }, child: { type: string, nullable: true } }, required: [head, child] }
               state_at:              { type: string, nullable: true, description: "when the last line of the record that moved the row into its state was written; only on the rows of a book read" }
               due_kind:              { type: string, nullable: true, enum: [sure, estimate], description: "`sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read" }
               due_follow:            { type: object, nullable: true, description: "what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read", properties: { kind: { type: string, enum: [deadline, event, after, operator] }, target: { type: string, nullable: true }, title: { type: string, nullable: true } } }
@@ -4986,6 +4988,52 @@ endpoints:
     caller: operator
     invariants:
       - "ids that are not exactly the children are 409 deck_refused not_exactly_the_children and nothing moves"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/run
+    description: "the operator presses run on rows: each row that can be run is marked (`run_at`), and the tabs that hold the ones whose waits are over are told to start them, one notice for each holding tier; the others are told when theirs end. A row the operator holds is marked and nobody is told"
+    request_body:
+      type: object
+      properties:
+        rows: { type: array, description: "the rows, each `{book, item}`, in the order the screen shows them (the order the notice names them in)", items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
+      required: [rows]
+    response:
+      type: object
+      properties:
+        ok:      { type: boolean }
+        started: { type: array, description: "the rows now in the run", items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
+        refused: { type: array, description: "the rows left as they were: `not_found`, `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `book_unreachable`", items: { type: object, properties: { book: { type: string }, item: { type: integer }, code: { type: string } }, required: [book, item, code] } }
+      required: [ok, started, refused]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "a task in todo or waiting is run; a book the other machine keeps is written by that machine's door"
+      - "a row that waits for a person or an event outside Deck (waiting, not on the operator, needing no row) is marked and nobody is told"
+      - "pressing run is not the operator's yes to money, to what cannot be undone or to what reaches people, and the notice says so"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/run/stop
+    description: "the operator stops the run of rows that are not done: they are ordinary rows again. The holders of the ones begun are told to go to a break, write where the row stands and stop; the holders told to start one not begun are told not to"
+    request_body:
+      type: object
+      properties:
+        rows: { type: array, items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
+      required: [rows]
+    response:
+      type: object
+      properties:
+        ok:      { type: boolean }
+        stopped: { type: array, items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
+      required: [ok, stopped]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "a row that is done keeps its place in the run; a stopped row is an ordinary row again, so the end of its wait says it is no signal to start"
+      - "a start notice still owed for a stopped row is withdrawn"
     implementation: backend/routes/deck_operator.py
 
   - method: POST

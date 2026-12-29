@@ -1,5 +1,5 @@
 """Telling the tab that holds a row after a write that named it: a wait that ended (the tier that holds the row), a question of
-the operator's that was answered (the tab that holds the question), or a row given to a tier (the tab of that tier). The notice is kept in the book first
+the operator's that was answered (the tab that holds the question), a row given to a tier (the tab of that tier), or the operator's run of rows (start, tell again, stop; a tier with no tab gets one placed to be told to start). The notice is kept in the book first
 (`pending_notices`, the mark of what is owed), then sent as one message with `deliver_or_keep` (which wakes a sleeping tab, and keeps the line
 for a tab the account hold stops), and marked delivered when that took it. A notice that could not be sent stays owed: the
 patrol of `loops.py` sends it again, at the start of the backend and every few minutes, for a week. The message carries
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import replace
+from pathlib import Path
 from typing import Sequence
 
 from fastapi import HTTPException
@@ -22,22 +23,26 @@ from backend.deck.doors.notice_relay import notice_route
 from backend.deck.doors.notice_relay.notice_carry import Carried, carry
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
 from backend.deck.doors.open_books import database_of
+from backend.deck.event import Event
 from backend.deck.doors.tier_id import make_tier_id, split_tier_id
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.pending_notice import PendingNotice
-from backend.deck.service import pending_notice_service, read_service
+from backend.deck.rules import run_state
+from backend.deck.service import pending_notice_service, read_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
 from backend.routes.agent_messages import UNCONFIRMED_CODE, deliver_or_keep
 from backend.terminal.tab_tier import tab_tier
+from backend.tier_tabs.tier_tabs import folder_tiers, tier_agents
 
 logger = logging.getLogger(__name__)
 
 TAG = "deck-notice"
 SENTENCES = {
-    NoticeKind.UNBLOCKED: "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました。 続けてよい状態です",
+    NoticeKind.UNBLOCKED: ("Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました。 進めていた仕事なら続けてよい状態です "
+                           "(まだ始めていない行なら、 始める合図ではありません)"),
     NoticeKind.ANSWERED: "Deck の行 {item} (帳面 {book}) に操作者の答えが入りました",
     NoticeKind.ASSIGNED: "Deck の行 {item} (帳面 {book}) があなたの段の担当になりました",
     NoticeKind.DECIDED: "あなたが出した提案 {detail} (帳面 {book}) を操作者が決めました",
@@ -52,9 +57,18 @@ SENTENCES = {
                             "待ちが済んだなら `tabs deck todo <番号>` か `done` で動かしてください"),
     NoticeKind.DUE_FOLLOW: ("あなたの段が持つ Deck の行 {item} (帳面 {book}) の期日は、 合わせた先が動きました: {detail}。 期日を合わせ直すか (`tabs deck set <番号> --due <日>`)、 "
                             "合わせた先を直してください (`--due-follows`)"),
+    NoticeKind.RUN_START: "",
+    NoticeKind.RUN_NUDGE: "",
+    NoticeKind.RUN_STOP: "",
     NoticeKind.RECHECK: ("あなたが操作者に出したタスク {item} (帳面 {book}) は、 期日 {detail} の翌日になっても開いたままです。 まだ要りますか。 "
                          "要らなければ閉じ (済か取りやめ)、 要るなら期日を直してください。 直るまで操作者の画面の札には「作った側が当て直し中」と出ます"),
 }
+
+# What the words of a press hold for money, things that cannot be undone and things that reach people: pressing run is not a yes to them.
+RUN_LIMITS = "人や外へ届く物・金・戻せない物は、 今までどおり問いで止まってください"
+# What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
+RUN_SENTENCE = f"実行中の行です。 始めてください (操作者が画面で実行を押した行です。 {RUN_LIMITS})"
+RUN_UNBLOCKED_SENTENCE = "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました"
 
 _tasks: set[asyncio.Task] = set()
 _in_flight: set[tuple[str, int]] = set()
@@ -70,7 +84,7 @@ NOTED_SENTENCES = {
 }
 # What stands in the detail of a `did` before the numbers of the rows the same press freed for the same tab, and what is then said of them.
 FREED_BREAK = "\x1f"
-FREED_SENTENCE = "。 これを待っていた行 {rows} は続けてよい状態です"
+FREED_SENTENCE = "。 これを待っていた行 {rows} は、 進めていた仕事なら続けてよい状態です (まだ始めていない行なら、 始める合図ではありません)"
 
 
 def _off_rule_text(notice: Notice, book: str) -> str:
@@ -92,6 +106,32 @@ def _digest_text(notice: Notice, book: str) -> str:
             f"{notice.detail}\n中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
 
 
+def _numbers(item_ids: Sequence[int]) -> str:
+    return "、 ".join(f"#{item_id}" for item_id in item_ids)
+
+
+def _run_text(notice: Notice, book: str) -> str:
+    """The message of a press, of telling again and of a stop: the rows by number, and how to go about them."""
+    if notice.kind is NoticeKind.RUN_STOP:
+        working, queued = run_state.stop_numbers(notice.detail)
+        lines = [f"操作者が画面で実行を止めました (帳面 {book})"]
+        if working:
+            lines.append(f"{_numbers(working)} は区切りまで進めて、 今の状態を行に書いて止まってください (`tabs deck log <番号> --what <今の状態> --next <次の 1 手> --book {book}`)")
+        if queued:
+            lines.append(f"{_numbers(queued)} は始めないでください")
+    else:
+        numbers = run_state.numbers_of(notice.detail)
+        head = ("操作者が画面で実行を押した行です" if notice.kind is NoticeKind.RUN_START
+                else "知らせ直しです。 操作者が画面で実行を押した行が、 まだ始まっていません")
+        lines = [f"{head} (帳面 {book}): {_numbers(numbers)}", f"着手してください (`tabs deck start <番号> --book {book}`)"]
+        if len(numbers) > 1:
+            lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
+        lines.append(f"選んだ行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
+    body = "。 ".join(lines)
+    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
+            f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+
+
 def notice_text(notice: Notice, book: str) -> str:
     """The message a notice is sent as: the client's opening line, then a block that names the kind, the book and the row. A decision of a proposal
     that carries the operator's sentence (after `NOTE_BREAK` in the detail) says the proposal and the sentence."""
@@ -99,6 +139,10 @@ def notice_text(notice: Notice, book: str) -> str:
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
+    if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
+        return _run_text(notice, book)
+    starts = run_state.has_start_mark(notice)
+    notice = run_state.without_start_mark(notice)
     said, _, freed = notice.detail.partition(FREED_BREAK)
     detail, has_note, note = said.partition(NOTE_BREAK)
     if has_note and notice.kind in NOTED_SENTENCES:
@@ -107,6 +151,9 @@ def notice_text(notice: Notice, book: str) -> str:
         sentence = SENTENCES[notice.kind].format(item=notice.item_id, book=book, detail=detail)
     if freed:
         sentence += FREED_SENTENCE.format(rows=freed)
+    if starts:
+        said = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book) if notice.kind is NoticeKind.UNBLOCKED else sentence
+        sentence = f"{said}。 {RUN_SENTENCE}"
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
         return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
                 f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます\n</{TAG}>")
@@ -140,6 +187,8 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
     to = pending.notice.to
     if not machines or to in sessions_meta:
         return NoticeRoute()
+    if (run_state.asks_to_start(pending.notice) or pending.notice.kind is NoticeKind.RUN_STOP) and split_tier_id(to) is not None:
+        return await run_route(database, to, pending.notice.item_id)
     last_writer = None
     # a digest names its machine when it is made: who wrote its row last says nothing of where it goes
     if pending.notice.kind is not NoticeKind.DIGEST and notice_route.remote_tab_of(to, machines) is None and split_tier_id(to) is not None:
@@ -147,10 +196,57 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
     return notice_route.route_of(to, last_writer, machines)
 
 
+async def run_route(database: DeckDatabase, tier_id: str, item_id: int) -> NoticeRoute:
+    """Where a notice of the run for the tier `tier_id` goes. A row last written by a tab of that tier goes as any notice of it does; a row last written
+    from another tier (or by a tab nothing says the tier of) goes to this machine when the tier is here, else to the other one."""
+    machines = _config.AGENT_MESSAGE_PEERS
+    if not machines:
+        return NoticeRoute()
+    events = await asyncio.to_thread(read_service.events_of, database, item_id)
+    writer = notice_route.last_tab_writer(events)
+    usual = notice_route.route_of(tier_id, writer, machines)
+    if notice_route.remote_tier_of(tier_id, machines) is not None or (writer is not None and _tier_of_writer(events, writer) == tier_id):
+        return usual
+    if _tier_is_here(tier_id):
+        return NoticeRoute()
+    return NoticeRoute(usual.machine or next(iter(machines)), tier=tier_id)
+
+
+def _tier_of_writer(events: Sequence[Event], writer_id: str) -> str | None:
+    """The tier of the tab `writer_id`: what a line it wrote keeps, else the tier of the tab of this machine it is."""
+    for event in reversed(events):
+        if event.writer_id == writer_id and isinstance(tier_id := event.payload.get("by_tier"), str):
+            return tier_id
+    meta = sessions_meta.get(writer_id)
+    return None if meta is None else make_tier_id(meta.agent_id, tab_tier(writer_id))
+
+
+def _tier_is_here(tier_id: str) -> bool:
+    """Whether this machine has a tab of the tier, or the agent and the folder to place one."""
+    if tab_for(tier_id) is not None:
+        return True
+    parts = split_tier_id(tier_id)
+    config = tier_agents().get(parts[0]) if parts is not None else None
+    return parts is not None and config is not None and parts[1] in folder_tiers(Path(config["cwd"]).expanduser())
+
+
+async def _placed_holder(book: str, tier_id: str) -> str | None:
+    """A tab placed for the tier itself (no tier above it, which could not close the row), None when this machine cannot."""
+    from backend.deck.doors.tier_holder import named_tab  # noqa: PLC0415 (`tier_holder` reads this module)
+    declaration = read_declarations().find(book)
+    if declaration is None:
+        return None
+    try:
+        return await named_tab([tier_id], declaration, may_place=True)
+    except Exception:  # noqa: BLE001 (the notice stays owed and the patrol tries again)
+        logger.warning("deck run: no tab could be placed for %s", tier_id, exc_info=True)
+        return None
+
+
 def tell(book: str, database: DeckDatabase, notices: Sequence[Notice]) -> list[str]:
     """Keep the notices as owed and send each in the background (a send may wake a tab, which takes a while). → who they name
     (the `to` of each). Called from the event loop."""
-    kept = pending_notice_service.keep_notices(database, _one_message_for_a_press(notices))
+    kept = pending_notice_service.keep_notices(database, _one_message_for_a_press(run_service.claim_starts(database, notices)))
     for pending in kept:
         task = asyncio.get_running_loop().create_task(send_one(book, database, pending))
         _tasks.add(task)
@@ -159,11 +255,12 @@ def tell(book: str, database: DeckDatabase, notices: Sequence[Notice]) -> list[s
 
 
 def _one_message_for_a_press(notices: Sequence[Notice]) -> list[Notice]:
-    """The notices with each `unblocked` that would reach the tab a `did` reaches folded into that `did`, so that one press is one message."""
+    """The notices with each `unblocked` that would reach the tab a `did` reaches folded into that `did`, so that one press is one message.
+    One that tells its holder to start a run row is kept apart: it is an order of its own."""
     folded = list(notices)
     for did in [notice for notice in folded if notice.kind is NoticeKind.DID]:
         tab = tab_for(did.to)
-        freed = [notice for notice in folded if notice.kind is NoticeKind.UNBLOCKED and tab is not None and tab_for(notice.to) == tab]
+        freed = [notice for notice in folded if notice.kind is NoticeKind.UNBLOCKED and not run_state.has_start_mark(notice) and tab is not None and tab_for(notice.to) == tab]
         if not freed:
             continue
         rows = ", ".join(str(notice.item_id) for notice in freed)
@@ -192,6 +289,8 @@ async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *,
 async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice) -> bool:
     """Send an owed notice to a tab of this machine: the tab it names, or the tab of the tier it names (False, owed and not counted, when there is none)."""
     tab_id = tab_for(pending.notice.to)
+    if tab_id is None and run_state.asks_to_start(pending.notice):
+        tab_id = await _placed_holder(book, pending.notice.to)
     if tab_id is None:
         return False
     try:
