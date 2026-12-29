@@ -147,19 +147,20 @@ def test_a_decision_with_no_parent_goes_under_the_waiting_task_of_the_tab_and_th
                     candidates=("yes", "no"), done_condition="decided")
     made = legacy_standing.add_decision_without_parent(database, ALPHA, tab_name="deck", tier_id="alpha", item=decision)
     waiting = legacy_standing.ensure_standing_rows(database, ALPHA, tab_name="deck", tier_id="alpha").waiting_task_id
-    assert (made.level, made.parent_id, made.assignee) == (Level.SUBTASK, waiting, OPERATOR)
-    assert [row.id for row in read_service.list_assigned(database, OPERATOR)] == [made.id]
+    project = legacy_standing.ensure_standing_rows(database, ALPHA, tab_name="deck", tier_id="alpha").project_id
+    assert (made.level, made.parent_id, made.assignee, made.waiting_on) == (Level.TASK, project, "alpha", OPERATOR)
+    assert made.id != waiting and read_service.get_item(database, made.id).state is State.WAITING
 
 
 def test_a_decision_without_a_due_is_refused_and_the_standing_rows_are_not_left_half_made(database: DeckDatabase) -> None:
     bare = Item(title="Spend?", counterpart_tab="tab-alpha", done_condition="decided")
     assert codes(lambda: legacy_standing.add_decision_without_parent(
-        database, ALPHA, tab_name="deck", tier_id="alpha", item=bare)) == ["missing_field:due"]
+        database, ALPHA, tab_name="deck", tier_id="alpha", item=bare)) == ["missing_field:next_check"]
     assert read_service.list_items(database) == []
 
 
 def standing_with_a_decision(database: DeckDatabase) -> tuple[legacy_standing.StandingRows, int]:
-    """The three standing rows of a tab, the goal confirmed, and one open decision under the waiting task."""
+    """The three standing rows of a tab, the goal confirmed, and one open decision under its project."""
     rows = legacy_standing.ensure_standing_rows(database, ALPHA, tab_name="deck", tier_id="alpha")
     item_service.move_state(database, HUMAN, rows.goal_id, State.TODO)
     decision = Item(title="Spend?", counterpart_tab="tab-alpha", needs_human=True, due="2026-12-15", recommendation="yes",
@@ -171,7 +172,7 @@ def standing_with_a_decision(database: DeckDatabase) -> tuple[legacy_standing.St
 @pytest.mark.parametrize("to", [State.DONE, State.CANCELLED])
 def test_a_standing_row_with_an_open_row_below_cannot_be_closed_by_anyone(database: DeckDatabase, to: State) -> None:
     rows, _ = standing_with_a_decision(database)
-    for item_id in (rows.goal_id, rows.project_id, rows.waiting_task_id):
+    for item_id in (rows.goal_id, rows.project_id):
         assert codes(lambda: item_service.move_state(database, HUMAN, item_id, to, reason="r", evidence="e https://example.test/proof")) == ["permanent_cannot_close"]
         assert read_service.get_item(database, item_id).state not in (State.DONE, State.CANCELLED)
 

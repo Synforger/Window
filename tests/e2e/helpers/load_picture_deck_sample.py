@@ -52,7 +52,7 @@ def build_picture_sample(database: DeckDatabase) -> None:
                    start_planned=_day(-40), due=_day(PROJECT_END_DAYS))
 
     def task(title, writer=DECK_TAB, assignee=DECK, **fields):
-        base = dict(level=Level.TASK, parent_id=project, title=title, assignee=assignee, done_condition=f"{title} が済", **ESTIMATE)
+        base = dict(level=Level.TASK, parent_id=project, title=title, assignee=assignee, done_condition=f"{title} が済", no_depends=True, **ESTIMATE)
         base.update(fields)
         return make(writer, **base)
 
@@ -74,12 +74,12 @@ def build_picture_sample(database: DeckDatabase) -> None:
     link_service.add_link(database, CLIENT_TAB, on_operator, LinkKind.DEPENDS, held_by_operator)
     # A row whose due day is in next year.
     task("年をまたぐ due", start_planned=_day(1), due=_next_year_day())
-    # Rows that are being done or due in the week, with the rank the backend gives them, and a subtask of one of them.
+    # Rows that are being done or due in the week, with the rank the backend gives them, and a task made for one of them.
     doing = task("進行中の行", start_planned=_day(-3), due=_day(9))
     item_service.start_item(database, DECK_TAB, doing, "session-picture")
     task("今日が due の行", start_planned=_day(-1), due=_day(0))
     task("今週が due の行", start_planned=_day(0), due=_day(2))
-    make(DECK_TAB, level=Level.SUBTASK, parent_id=doing, title="進行中の行の依頼", assignee=DECK, done_condition="済", start_planned=_day(-2), due=_day(1), **ESTIMATE)
+    task("進行中の行のための行", start_planned=_day(-2), due=_day(1))
     done = task("済んだ行", start_planned=_day(-12), due=_day(-3))
     item_service.start_item(database, DECK_TAB, done, "session-done")
     item_service.record_actual(database, DECK_TAB, done, head_pct=0.4, children_pct=0.8, hours=2.5)

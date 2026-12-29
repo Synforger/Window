@@ -11,7 +11,7 @@ _KIND_WORDS = {
     "operator_only:milestone": "マイルストーンを済や取りやめにできるのは操作者の画面だけです。 結んだ PJ と直に付いたタスクが全部済むと、 Deck が操作者に「済にしますか」と訊きます。 "
                                "まだ仕事が残っていると見た時は、 その PJ を足して `link <PJ の番号> milestone <マイルストーンの番号>` で結ぶか、 タスクを `--parent <マイルストーンの番号>` で足してください",
     "theme_cycle": "テーマが自分の下に入る輪になります。 `show <番号>` で、 入れようとしたテーマの上のテーマを確かめてください。 上下を逆にするか、 結ぶ先を変えます",
-    "theme_link_not_for_task": "タスクと依頼は、 親の 1 つの下にしか置けません (タスクは PJ・テーマ・マイルストーン、 依頼はタスク)。 `link <番号> theme <テーマ>` を付けられるのは、 テーマ・PJ・マイルストーンだけです。 "
+    "theme_link_not_for_task": "タスクは、 親の 1 つの下にしか置けません (PJ・テーマ・マイルストーン)。 `link <番号> theme <テーマ>` を付けられるのは、 テーマ・PJ・マイルストーンだけです。 "
                                "タスクを別のテーマの下へも置きたい時は、 そのテーマの下に PJ を作るか、 タスクの親を付け替えてください",
     "theme_link_to_theme_only": "`link <番号> theme <相手>` の相手はテーマだけです。 PJ やマイルストーンの下には、 `parent_id` でも theme の線でも入れません "
                                 "(マイルストーンどうしは `link <下> milestone <上>`、 PJ をマイルストーンへは `link <PJ> milestone <マイルストーン>`)",
@@ -23,10 +23,9 @@ _KIND_WORDS = {
     "milestone_cycle": "マイルストーンが自分の下に入る輪になります。 `show <番号>` で、 結ぼうとした上のマイルストーンの上を確かめてください",
     "milestone_line_project_or_milestone_to_milestone": "`link <番号> milestone <相手>` は、 PJ かマイルストーンを (相手の) マイルストーンへ結ぶ線です。 相手はマイルストーンだけで、 "
                                                        "タスクやテーマは結べません (テーマには `link <番号> theme <テーマ>`、 タスクは `--parent <マイルストーンの番号>` で 1 つの親として置きます)",
-    "depends_same_level": "依存は同じ段どうしだけです (タスクと依頼は互いに、 PJ は PJ に)。 違う段は結べません。 待ちたい先と同じ段の行を選ぶか、 "
-                          "その段の行を立ててから結んでください",
-    "depends_only_task_subtask_or_project": "依存を引けるのは、 タスク・依頼・PJ だけです。 テーマとマイルストーンには待ちを引けません",
-    "external_only_depends_of_task_subtask_or_project": "別の帳面を待つ線は、 タスク・依頼・PJ の `depends` にだけ引けます",
+    "depends_same_level": "依存は同じ段どうしだけです (タスクはタスクに、 PJ は PJ に)。 違う段は結べません。 タスクが PJ を待つ時は、 その PJ の中の最後のタスクへ引いてください",
+    "depends_only_task_or_project": "依存を引けるのは、 タスクと PJ だけです。 テーマとマイルストーンには待ちを引けません",
+    "external_only_depends_of_task_or_project": "別の帳面を待つ線は、 タスクと PJ の `depends` にだけ引けます",
 }
 
 

@@ -29,7 +29,7 @@ def _proposal(deck_env, tab: str = "ses_deck", name: str = "map") -> int:
     """A bundle `name` that `tab` puts forward (one row under the project). → its id."""
     ids = make_tree(deck_env)
     put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, **TEXTS, "fields": {
-        "level": "task", "parent_id": ids["project"], "title": f"{name} screen", "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": f"{name} screen", "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
     assert put.status_code == 200, put.text
     return put.json()["proposal"]
 
@@ -101,7 +101,7 @@ def test_the_json_says_whether_the_tab_of_a_proposal_is_alive(deck_env):
 def test_the_provisional_rows_of_no_proposal_are_not_alive_either(deck_env):
     ids = make_tree(deck_env)
     made = deck_env.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
-        "level": "task", "parent_id": ids["project"], "title": "Loose", "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works", "state": "provisional"}})
+        "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Loose", "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works", "state": "provisional"}})
     assert made.status_code == 200, made.text
     loose = [bundle for bundle in _shown(deck_env) if bundle["id"] is None]
     assert [bundle["tab_alive"] for bundle in loose] == [False]

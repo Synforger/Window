@@ -41,6 +41,9 @@ def add_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id
         return found
     link = Link(kind, item_id, other_id, external_db, created_at=now)
     link = Link(kind, item_id, other_id, external_db, link_rows.add(connection, link), now)
+    if kind is LinkKind.DEPENDS and item.no_depends:
+        item_rows.replace(connection, item.with_changes(no_depends=False, updated_at=now))
+        event_log.append(connection, item_id, now, writer, EventKind.FIELDS_CHANGED, {"no_depends": {"from": True, "to": False}})
     event_log.append(connection, item_id, now, writer, EventKind.LINK_ADDED,
                      {"kind": kind.value, "other_id": other_id, "external_db": external_db})
     if kind is LinkKind.MILESTONE:
@@ -63,7 +66,7 @@ def remove_link(database: DeckDatabase, writer: Writer, link_id: int, *, at: str
         if link.kind is not LinkKind.DEPENDS:
             return ()
         item = item_rows.get(connection, link.item_id)
-        by_id = {row.id: row for row in item_rows.list_all(connection)}
+        by_id = {row.id: row for row in item_rows.list_for_waits(connection)}
         detail = by_id[link.other_id].title if link.other_id in by_id else (link.external_db or "")
         notice = unblocked_notice(item, link_rows.list_all(connection), by_id, detail) if item is not None else None
         return (notice,) if notice else ()

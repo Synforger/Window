@@ -6,20 +6,22 @@ from __future__ import annotations
 from collections import Counter
 
 from backend.deck.rules.priority_order import RANKED_LEVELS
-from backend.deck.sample.real_shape_books import (PERSONAL_TIERS, PROVISIONAL_TASKS, QUESTIONS_PER_TAB, TASKS_PER_TAB, WORK_TIERS, open_real_shape)
+from backend.deck.sample.real_shape_books import (PERSONAL_TIERS, PROVISIONAL_TASKS, QUESTIONS_PER_TAB, STEPS_PER_TASK, TASKS_PER_TAB, TASKS_WITH_STEPS,
+                                                  WORK_TIERS, open_real_shape)
 from backend.deck.sample.sample_deck import SAMPLE_TODAY
 from backend.deck.service import read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, Level, LinkKind, State
 
 
-def test_the_personal_notebook_has_a_tab_for_each_tier_and_its_questions_under_the_waiting_task() -> None:
+def test_the_personal_notebook_has_a_tab_for_each_tier_and_its_questions_on_tasks_of_its_project() -> None:
     database, rows = open_real_shape()
     items = {item.id: item for item in read_service.list_items(database)}
     assert len(rows.standing_projects) == len(PERSONAL_TIERS) and len(rows.questions) == QUESTIONS_PER_TAB * len(PERSONAL_TIERS)
-    assert {items[question].parent_id for question in rows.questions} == set(rows.standing_waiting_tasks.values())
-    assert all(items[question].assignee == OPERATOR for question in rows.questions)
-    assert Counter(items[question].state for question in rows.questions) == {State.DONE: len(PERSONAL_TIERS), State.TODO: 2 * len(PERSONAL_TIERS)}
+    assert {items[question].parent_id for question in rows.questions} == set(rows.standing_projects.values())
+    assert all(items[question].assignee != OPERATOR for question in rows.questions)
+    assert Counter(items[question].state for question in rows.questions) == {State.DOING: len(PERSONAL_TIERS), State.WAITING: 2 * len(PERSONAL_TIERS)}
+    assert sum(items[question].waiting_on == OPERATOR for question in rows.questions) == 2 * len(PERSONAL_TIERS)
     assert sum(items[question].needs_human for question in rows.questions) == len(PERSONAL_TIERS)
 
 
@@ -28,7 +30,8 @@ def test_every_working_row_sits_under_the_standing_project_of_its_tab_and_the_na
     items = {item.id: item for item in read_service.list_items(database)}
     tasks = [item for item in items.values() if item.level is Level.TASK and item.permanent_key is None and item.state is not State.PROVISIONAL
              and items[item.parent_id].permanent_key is not None]
-    assert len(tasks) == TASKS_PER_TAB * len(PERSONAL_TIERS) and {task.parent_id for task in tasks} == set(rows.standing_projects.values())
+    per_tab = TASKS_PER_TAB + len(TASKS_WITH_STEPS) * STEPS_PER_TASK + QUESTIONS_PER_TAB
+    assert len(tasks) == per_tab * len(PERSONAL_TIERS) and {task.parent_id for task in tasks} == set(rows.standing_projects.values())
     longest_path, longest = max(PERSONAL_TIERS, key=lambda tier: len(tier[1]))
     assert len(longest) > 25 and longest.count("/") == 2 and any(longest_path in (item.owner or "") for item in items.values())
 

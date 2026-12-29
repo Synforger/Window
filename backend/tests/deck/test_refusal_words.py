@@ -30,7 +30,6 @@ def said(*codes: str) -> tuple[int, str]:
     ("milestone_cycle", ["輪", "show"]),
     ("not_the_closer:project", ["持ち主", "show"]),
     ("not_the_closer:task", ["担当", "show"]),
-    ("not_the_closer:subtask", ["担当", "問い"]),
     ("not_found:parent", ["--parent", "--under", "list"]),
     ("permanent_cannot_close", ["下の開いた行を先に移してください", "cancel", "list"]),
 ])
@@ -41,7 +40,7 @@ def test_a_refusal_a_tab_cannot_get_past_by_itself_says_what_to_do(code: str, wo
 
 
 @pytest.mark.parametrize("code, status, words", [
-    ("theme_link_not_for_task", 400, ["タスクと依頼", "theme"]),
+    ("theme_link_not_for_task", 400, ["タスクは", "theme"]),
     ("milestone_after_upper", 400, ["期日", "上のマイルストーン"]),
     ("task_after_milestone", 400, ["期日", "親のマイルストーン"]),
     ("depends_same_level", 400, ["同じ段"]),

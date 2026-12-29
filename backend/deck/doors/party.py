@@ -22,7 +22,7 @@ from backend.terminal.tier import DEFAULT_TIER, TIERS_FOLDER, parse_tier
 ME = "me"
 #: What a tab id is written with.
 TAB_ID = re.compile(r"[A-Za-z0-9_-]+")
-TIER_FIELDS = ("owner", "assignee", "reviewer")
+TIER_FIELDS = ("owner", "assignee")
 TAB_FIELDS = ("counterpart_tab",)
 
 

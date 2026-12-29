@@ -12,7 +12,7 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.store import proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_subtask, project, task, tab
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, project, task, tab
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -58,7 +58,7 @@ def test_a_provisional_row_still_goes_to_an_open_state_only_by_the_operators_han
 
 
 def test_a_row_that_needs_a_human_answer_is_not_closed_provisional_without_the_operators_quote() -> None:
-    row = operator_subtask(state=State.PROVISIONAL, needs_human=True)
+    row = operator_task(state=State.PROVISIONAL, needs_human=True)
     assert move(row, State.DONE, tab("alpha", "tab-alpha"), parent=task(id=3)) == ["human_answer_required"]
 
 

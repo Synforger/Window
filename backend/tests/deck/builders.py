@@ -11,13 +11,13 @@ from backend.deck.vocabulary import OPERATOR, Level, State, WriterKind
 from backend.deck.writer import Writer
 
 HUMAN = Writer(WriterKind.HUMAN, "operator")
-# The estimates a task or subtask is taken up with and the actuals it is done with: a test of a move spreads them into the row
+# The estimates a task is taken up with and the actuals it is done with: a test of a move spreads them into the row
 # (`task(**ESTIMATES, **ACTUALS)`), so that it names only what it is about.
 ESTIMATES: dict[str, Any] = dict(estimate_head_pct=1.0, estimate_children_pct=2.0, estimate_hours=3.0)
 ACTUALS: dict[str, Any] = dict(actual_head_pct=1.5, actual_children_pct=2.5, actual_hours=3.5)
 
 
-# The start and the due day a project, a task and a subtask are made with: inside the deadline of the goal, which holds one, so that a row
+# The start and the due day a project and a task are made with: inside the deadline of the goal, which holds one, so that a row
 # made under it holds a start and a due day as the rule of the rows above asks. A test of a row with none names `start_planned=None` or
 # `due=None`.
 # What a question is asked with besides its question, recommendation and candidates (`tabs deck ask`): in plain sentences, naming no row, commit or slip.
@@ -39,8 +39,8 @@ PROJECT_START = "2026-12-01"
 PROJECT_DUE = "2026-12-25"
 TASK_START = "2026-12-01"
 TASK_DUE = "2026-12-20"
-SUBTASK_START = "2026-12-01"
-SUBTASK_DUE = "2026-12-10"
+STEP_START = "2026-12-01"
+STEP_DUE = "2026-12-10"
 
 
 def tab(tier: str, tab_id: str | None = None) -> Writer:
@@ -66,20 +66,20 @@ def project(**changes: Any) -> Item:
 
 def task(**changes: Any) -> Item:
     values: dict[str, Any] = dict(level=Level.TASK, parent_id=2, title="task", assignee="alpha", done_condition="it works",
-                                  start_planned=TASK_START, due=TASK_DUE)
+                                  start_planned=TASK_START, due=TASK_DUE, no_depends=True)
     return Item(**{**values, **changes})
 
 
-def subtask(**changes: Any) -> Item:
-    values: dict[str, Any] = dict(level=Level.SUBTASK, parent_id=3, title="subtask", assignee="alpha", done_condition="one line",
-                                  start_planned=SUBTASK_START, due=SUBTASK_DUE)
-    return Item(**{**values, **changes})
+def step(**changes: Any) -> Item:
+    """A second task of `alpha` beside the one `build_tree` makes, under the same project."""
+    values: dict[str, Any] = dict(title="step", done_condition="one line", start_planned=STEP_START, due=STEP_DUE)
+    return task(**{**values, **changes})
 
 
-def operator_subtask(**changes: Any) -> Item:
-    values: dict[str, Any] = dict(assignee=OPERATOR, due="2026-12-14", recommendation="yes", candidates=("yes", "no"),
-                                  counterpart_tab="tab-alpha", state=State.TODO)
-    return subtask(**{**values, **changes})
+def operator_task(**changes: Any) -> Item:
+    """A task the operator does with their own hands, made by the tab `tab-alpha`."""
+    values: dict[str, Any] = dict(title="operator task", assignee=OPERATOR, due="2026-12-14", counterpart_tab="tab-alpha", state=State.TODO)
+    return step(**{**values, **changes})
 
 
 def tab_project(database, writer: Writer, **changes: Any) -> int:

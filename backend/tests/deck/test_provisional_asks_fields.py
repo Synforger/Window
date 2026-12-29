@@ -11,7 +11,7 @@ from backend.deck.proposal import ProposalWords
 from backend.deck.refused import Refused
 from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.vocabulary import Level, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, goal, project, subtask, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, goal, project, step, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 WORDS = ProposalWords("why", "puts a project forward", "the operator asked", "last", "now", "then")
@@ -41,7 +41,7 @@ def test_a_provisional_theme_is_asked_for_no_day_but_a_deadline_for_its_due(data
 def test_the_operator_makes_a_provisional_row_with_none_of_them_and_a_row_moved_from_an_outside_list_is_not_asked(database) -> None:
     ids = build_tree(database)
     assert item_service.create_item(database, HUMAN, task(parent_id=ids["project"], state=State.PROVISIONAL, assignee=None, done_condition=None)).state is State.PROVISIONAL
-    moved = item_service.upsert_by_source(database, ALPHA, "outside", "1", {"level": "task", "parent_id": ids["project"], "title": "moved"})
+    moved = item_service.upsert_by_source(database, ALPHA, "outside", "1", {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "moved"})
     assert moved.item.state is State.PROVISIONAL
 
 
@@ -96,12 +96,11 @@ def test_a_row_is_not_put_under_a_parent_that_is_cancelled_or_done_and_the_decis
     assert proposal_service.decide_entry(database, HUMAN, bundle.id, entry.id + 1, book="personal").settled == 1
 
 
-def test_a_project_or_a_task_is_not_cancelled_over_rows_that_stay_open_and_the_refusal_numbers_them(database) -> None:
+def test_a_project_is_not_cancelled_over_rows_that_stay_open_and_the_refusal_numbers_them(database) -> None:
     ids = build_tree(database)
-    sub = item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"])).id or 0
-    assert codes_of(lambda: item_service.move_state(database, HUMAN, ids["project"], State.CANCELLED, reason="x")) == [f"open_row_below:{ids['task']}", f"open_row_below:{sub}"]
-    assert codes_of(lambda: item_service.move_state(database, HUMAN, ids["task"], State.CANCELLED, reason="x")) == [f"open_row_below:{sub}"]
-    item_service.move_state(database, HUMAN, sub, State.CANCELLED, reason="x")
+    second = item_service.create_item(database, ALPHA, step(parent_id=ids["project"])).id or 0
+    assert codes_of(lambda: item_service.move_state(database, HUMAN, ids["project"], State.CANCELLED, reason="x")) == [f"open_row_below:{ids['task']}", f"open_row_below:{second}"]
+    item_service.move_state(database, HUMAN, second, State.CANCELLED, reason="x")
     item_service.move_state(database, HUMAN, ids["task"], State.CANCELLED, reason="x")
     assert item_service.move_state(database, HUMAN, ids["project"], State.CANCELLED, reason="x").item.state is State.CANCELLED
 

@@ -12,7 +12,7 @@ from backend.deck.rules.totals import totals_of
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, Level
-from backend.tests.deck.builders import HUMAN, build_tree, goal, milestone, project, subtask, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, goal, milestone, project, step, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -65,15 +65,6 @@ def test_a_change_of_an_estimate_below_changes_the_row_above_and_the_record_keep
     assert lines[-1] == (EventKind.ESTIMATE_CHANGED, {"estimate_hours": {"from": 4.5, "to": 8.5}, "auto": "children_sum"})
 
 
-def test_a_task_that_holds_requests_with_estimates_takes_their_sum_and_the_project_above_follows(database: DeckDatabase) -> None:
-    ids = build_tree(database)
-    for number in (1, 2):
-        item_service.create_item(database, ALPHA, subtask(parent_id=ids["task"], title=f"step {number}", estimate_head_pct=0.25,
-                                                          estimate_children_pct=0.5, estimate_hours=1.0))
-    assert estimate(database, ids["task"]) == (0.5, 1.0, 2.0)
-    assert estimate(database, ids["project"]) == (0.5, 1.0, 2.0)
-
-
 def test_an_estimate_above_is_not_written_by_hand_while_a_row_below_holds_one(database: DeckDatabase) -> None:
     ids = two_tasks(database)
     assert codes(lambda: item_service.update_item(database, ALPHA, ids["project"], {"estimate_hours": 99.0})) == ["estimate_from_children"]
@@ -84,8 +75,8 @@ def test_an_estimate_above_is_not_written_by_hand_while_a_row_below_holds_one(da
 
 def test_a_row_with_nothing_estimated_below_is_written_by_hand(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    bare = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="bare")).id
-    item_service.create_item(database, ALPHA, subtask(parent_id=bare, title="a step"))
+    bare = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], title="bare")).id
+    item_service.create_item(database, ALPHA, step(parent_id=bare, title="a step"))
     item_service.update_item(database, ALPHA, bare, {"estimate_hours": 2.0})
     assert estimate(database, bare)[2] == 2.0
 

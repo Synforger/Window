@@ -32,7 +32,7 @@ DONE_KEY = "digest_done"
 READY_KEY = "digest_done_ready"
 GIVEN_UP_KEY = "digest_gave_up"
 
-_ROW_LEVELS = frozenset({Level.TASK, Level.SUBTASK})
+_ROW_LEVELS = frozenset({Level.TASK})
 _STALLED_STATES = frozenset({State.TODO, State.DOING})
 
 # The machine a writer's tab is on: None for this machine.

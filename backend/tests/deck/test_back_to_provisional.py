@@ -15,7 +15,7 @@ from backend.deck.service.item_insert import insert_with_record
 from backend.deck.store import proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_subtask, project, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_task, project, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -233,16 +233,16 @@ def test_a_row_in_a_move_bundle_and_in_a_back_bundle_is_decided_in_either_order(
     assert (after.state, after.parent_id) == (State.DOING, other_project) and proposal_service.live_proposals(database) == []
 
 
-def test_a_request_assigned_to_the_operator_goes_back_and_confirming_it_writes_back_its_state_its_recommendation_and_its_candidates(database: DeckDatabase) -> None:
+def test_a_task_of_the_operator_goes_back_and_confirming_it_writes_back_its_state_and_leaves_it_theirs(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    request = item_service.create_item(database, ALPHA, operator_subtask(parent_id=ids["task"], title="asks the operator")).id or 0
+    request = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"], title="asks the operator")).id or 0
     before = row(database, request)
     done = back(database, [request])
     assert done.moved == (request,) and done.kept == () and row(database, request).state is State.PROVISIONAL
     proposal_service.decide(database, HUMAN, done.proposal.id)
     after = row(database, request)
     assert after.state is before.state and after.with_changes(updated_at="") == before.with_changes(updated_at="")
-    assert (after.recommendation, after.candidates, after.assignee) == ("yes", ("yes", "no"), "operator")
+    assert after.assignee == "operator"
 
 
 def test_only_a_task_asked_with_ask_stays_on_the_operators_turn_and_a_row_that_only_waits_for_the_operators_hand_goes_back(database: DeckDatabase) -> None:

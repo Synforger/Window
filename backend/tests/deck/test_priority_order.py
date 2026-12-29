@@ -6,7 +6,7 @@ from datetime import date
 from backend.deck.link import Link
 from backend.deck.rules.priority_order import order_heads, priority_order
 from backend.deck.vocabulary import LinkKind, State
-from backend.tests.deck.builders import goal, project, subtask, task
+from backend.tests.deck.builders import goal, project, step, task
 
 TODAY = date(2026, 12, 12)
 
@@ -102,7 +102,7 @@ def test_done_cancelled_and_someday_rows_are_left_out() -> None:
 
 def test_a_subtask_comes_right_after_its_task() -> None:
     rows = tree(t10=dict(parent_id=3, position=0), t11=dict(parent_id=3, position=1))
-    rows.append(subtask(id=20, parent_id=10, title="s20"))
+    rows.append(step(id=20, parent_id=10, title="s20"))
     assert titles(rows) == ["t10", "s20", "t11"]
 
 
@@ -125,7 +125,7 @@ def test_the_same_input_gives_the_same_order() -> None:
 
 def test_the_heads_say_blocked_and_no_deadline_near_for_each_open_task_and_subtask_and_not_for_the_rest() -> None:
     rows = tree(t10=dict(parent_id=3, deadline="2026-12-14"), t11=dict(parent_id=3), t12=dict(parent_id=3), t13=dict(parent_id=3, state=State.SOMEDAY))
-    rows.append(subtask(id=20, parent_id=11, title="s20"))
+    rows.append(step(id=20, parent_id=11, title="s20"))
     links = [Link(LinkKind.DEPENDS, 10, 12), Link(LinkKind.DEPENDS, 12, 11)]
     # t10 waits for t12, which waits for t11: the two below take t10's deadline, which is within 3 days. Put away for someday: no head.
     assert order_heads(rows, links, TODAY) == {10: (1, 0), 11: (0, 0), 12: (1, 0), 20: (0, 1)}

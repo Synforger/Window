@@ -1,5 +1,5 @@
 // Golden path: the Deck screens over the sample notebook of Deck (backend/deck/sample/sample_deck.py).
-// The task seat's table lists the tasks with the theme, the PJ and the requests they belong to, every row at first (no tier of the open tab narrows it),
+// The task seat's table lists the tasks with the theme, the PJ they belong to, every row at first (no tier of the open tab narrows it),
 // the calendar seat's week draws a grid with the calendar's events and the days of the tasks together, with the tasks of the week beside it (under it on a phone: the calendar is first on a phone too), and
 // the bar's tier choice cuts both, and a row moved among its brothers in the table stays there after a reload because the backend holds the new order.
 
@@ -59,7 +59,7 @@ test.describe('Deck screens', () => {
     await setDue(request, FAR_ROW, dayFrom(today, FAR_DAYS))
   })
 
-  test('the table shows the tasks with the theme and the PJ each is in, and the requests under their task, every row at first', async ({ page, request }) => {
+  test('the table shows the tasks with the theme and the PJ each is in, every row at first', async ({ page, request }) => {
     await openDeckAt(page, request, 'tasks')
     await expect(page.locator('[data-testid=deck-task-view-table]')).toHaveAttribute('aria-pressed', 'true')
     // no tier of the open tab narrows the table: the rows of the sample are all there without a press (the filters stand in the face of the Display button)
@@ -72,8 +72,8 @@ test.describe('Deck screens', () => {
     expect(await tagsOf(task, 'theme')).toEqual([GOAL])
     expect(await tagsOf(task, 'project')).toEqual([PROJECT])
     expect(await tagsOf(tableRow(page, 'Phone signing'), 'project')).toEqual(['Deploy'])
-    // a request stands under its task, one step in
-    await expect(tableRow(page, 'Write the migration')).toHaveAttribute('data-level', 'subtask')
+    // a task made for another stands as a row of its own
+    await expect(tableRow(page, 'Write the migration')).toHaveAttribute('data-level', 'task')
     // closed rows stay out until asked for (the face's choice of how they show)
     await expect(tableRow(page, 'Write the plan')).toHaveCount(0)
     await page.locator('[data-testid=deck-view-closed-flow]').check()

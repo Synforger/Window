@@ -1,7 +1,7 @@
 """Builds, for the samples and the checks, the standing rows the books made before Deck stopped making them hold: the goal for the
 one-off errands, the tab's project and, under it, the task "waiting on a decision" (each found again by its key). Nothing at run time
-calls it: a row is made with a real parent, or with none. The goal is made `provisional`. A decision that has no parent goes under the
-tab's waiting task. Used by `sample/sample_deck.py`, `sample/real_shape_books.py` and the tests.
+calls it: a row is made with a real parent, or with none. The goal is made `provisional`. A decision that has no task of its own is a
+task under the tab's project that waits on the operator with it. Used by `sample/sample_deck.py`, `sample/real_shape_books.py` and the tests.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from backend.deck.rules import permanent_names as names
 from backend.deck.service.item_insert import checked_insert, insert_with_record
 from backend.deck.store import item_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import Level, State
+from backend.deck.vocabulary import OPERATOR, Level, State
 from backend.deck.writer import Writer
 
 
@@ -42,15 +42,15 @@ def ensure_standing_rows(database: DeckDatabase, writer: Writer, *, tab_name: st
 
 def add_decision_without_parent(database: DeckDatabase, writer: Writer, *, tab_name: str, tier_id: str, item: Item,
                                 at: str | None = None) -> Item:
-    """Put a decision that has no task of its own under the tab's waiting task. `item` is made a subtask of it, held by the
-    operator unless it names another assignee; it must hold what such a row needs (a due date, a recommendation,
+    """Put a decision that has no task of its own: a task under the tab's project that waits on the operator with it, held by the tier unless it
+    names another assignee. `item` must hold what such a question needs (its title, which is the question, a due date, a recommendation,
     candidates). Raises `Refused` when it does not."""
     now = database.stamp(at)
     with database.transaction() as connection:
         standing = _ensure(connection, now, writer, tab_name, tier_id)
-        subtask = item.with_changes(level=Level.SUBTASK, parent_id=standing.waiting_task_id,
-                                    assignee=item.assignee or "operator")
-        return checked_insert(connection, now, writer, subtask)
+        asking = item.with_changes(level=Level.TASK, parent_id=standing.project_id, assignee=item.assignee or tier_id, state=State.WAITING,
+                                   waiting_on=OPERATOR, wait_condition=item.title, question_due=item.due)
+        return checked_insert(connection, now, writer, asking)
 
 
 def _ensure(connection: sqlite3.Connection, now: str, writer: Writer, tab_name: str, tier_id: str) -> StandingRows:

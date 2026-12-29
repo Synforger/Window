@@ -1,22 +1,21 @@
 """A question of the operator's kept on a task: the task waits (`waiting_on` the operator, the question in `wait_condition`), and the answer puts
-it back to work. What an open question is (a task that waits on the operator, or a request made for the operator before questions moved to the
-task), what asking and answering ask of the row, and the day an answer is due. Pure over the rows. Used by `service/question_service.py`,
+it back to work. What an open question is, what asking and answering ask of the row, and the day an answer is due. Pure over the rows. Used by `service/question_service.py`,
 `service/item_service.py`, `doors/your_turn.py`, `doors/row_conversation.py` and `rules/notices.py`.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
+from backend.deck.link import Link
 from backend.deck.rules.dates import is_valid_date, parse_time
 from backend.deck.rules.fork_keeping import FORK_KEEP_DAYS
 from backend.deck.rules.milestone_question import is_open_milestone_question
-from backend.deck.rules.operator_do import holds_question_words, is_operator_request
 from backend.deck.rules.readable_words import unreadable_problems
 from backend.deck.rules.required_fields import is_blank
-from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, State
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, State
 from backend.deck.writer import Writer
 
 # The states a task is asked under: a task that is not taken up yet, one at work, and one that waits for something that is not the operator.
@@ -48,21 +47,26 @@ def holds_asked_question(item: Item) -> bool:
 
 
 def is_open_question(item: Item) -> bool:
-    """Whether `item` is a question that waits for the operator now: a task that waits on them, or a request made for them that holds a recommendation or
-    candidates and is not closed (the form questions had before they moved to the task, kept until its answer is in). A request made for them with none
-    is a do (`rules/operator_do.py`), not a question. A milestone holds the one question Deck asks of it (`rules/milestone_question.py`)."""
+    """Whether `item` is a question that waits for the operator now: a task that waits on them. A milestone holds the one question Deck asks of it
+    (`rules/milestone_question.py`)."""
     if item.level is Level.MILESTONE:
         return is_open_milestone_question(item)
     if item.state in CLOSED_STATES or item.state is State.PROVISIONAL:
         return False
-    if item.level is Level.SUBTASK:
-        return is_operator_request(item) and holds_question_words(item)
     return waits_on_operator(item)
 
 
+def waits_for_a_do(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
+    """Whether `item` waits on the operator only for a task of theirs that it needs: no question was put on it (it holds no day an answer is due),
+    and that task is what is on their turn."""
+    if not is_blank(item.question_due):
+        return False
+    return any(link.kind is LinkKind.DEPENDS and link.item_id == item.id and (other := items_by_id.get(link.other_id)) is not None
+               and other.is_operators_task and other.state not in CLOSED_STATES for link in links)
+
+
 def asked_due(item: Item) -> str | None:
-    """The day the question of `item` is to be answered by: the day it was asked with, else the row's own due day (a request for the operator
-    holds the question's day in `due`)."""
+    """The day the question of `item` is to be answered by: the day it was asked with, else the row's own due day."""
     return item.question_due if item.level is Level.TASK and not is_blank(item.question_due) else item.due
 
 

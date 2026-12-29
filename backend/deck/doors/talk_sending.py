@@ -66,7 +66,7 @@ async def record_chat(declaration: BookDeclaration, database: DeckDatabase, item
     words = _words(text)
     item = await _item(database, item_id)
     if item.level not in TALK_LEVELS:
-        raise_error(409, "deck_no_talks", "会話を持つのはタスクと依頼だけです", item=item_id)
+        raise_error(409, "deck_no_talks", "会話を持つのはタスクだけです", item=item_id)
     here, peers = _config.MACHINE_NAME, peers_of(declaration)
     machine, bare = machine_and_tab(tab, keeper=screen, machines=[here, *peers])
     await check_write(declaration.place, words)

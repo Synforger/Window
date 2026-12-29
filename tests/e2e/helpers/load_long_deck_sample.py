@@ -5,7 +5,7 @@ of Deck lets its content out of its frame (`scenarios/_golden/deck-no-overflow.s
 
 Every name here is made up. A title runs to 60 characters (once with no break a line could take), a tier is four names of 20 characters,
 a label, a reason, a condition and a candidate are as long. Rows of every kind a screen draws are in it: a goal over two projects, tasks in
-each state, a subtask that waits for the operator with its candidates, an answered one, two things for the operator to do, a row they asked for that is done, a proposal of a tab (a row put forward and a
+each state, tasks that ask the operator with their candidates, an answered one, two things for the operator to do, a row they asked for that is done, a proposal of a tab (a row put forward and a
 change put forward), changes of a tab the operator has not seen, a task with a day and a deadline, and the events of a calendar around
 today. A notebook that already has rows is left as it is.
 """
@@ -21,7 +21,7 @@ from backend.deck.item import Item  # noqa: E402
 from backend.deck.proposal import ProposalWords  # noqa: E402
 from backend.deck.sample.row_maker import row_maker  # noqa: E402
 from backend.deck.sample.ticking_clock import TickingClock  # noqa: E402
-from backend.deck.service import calendar_service, item_service, label_service, link_service, proposal_service, read_service  # noqa: E402
+from backend.deck.service import calendar_service, item_service, label_service, link_service, proposal_service, question_service, read_service  # noqa: E402
 from backend.deck.store.deck_database import DeckDatabase  # noqa: E402
 from backend.deck.vocabulary import OPERATOR, Level, LinkKind, State, WriterKind  # noqa: E402
 from backend.deck.writer import Writer  # noqa: E402
@@ -96,17 +96,15 @@ def build_long_sample(database: DeckDatabase) -> None:
         label_service.add_label(database, TAB, todo, name)
     label_service.add_label(database, TAB, unbroken, UNBROKEN_LABEL)
     for title, due in ((LONG_TITLE, 0), (UNBROKEN_TITLE, 1)):
-        make(TAB, level=Level.SUBTASK, parent_id=todo, title=title, assignee=TIER, done_condition=LONG_TEXT, due=_day(due))
+        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=TIER, done_condition=LONG_TEXT, due=_day(due))
     for title, due in ((LONG_TITLE, 0), (UNBROKEN_TITLE, 2)):
-        make(TAB, level=Level.SUBTASK, parent_id=todo, title=title, assignee=OPERATOR, counterpart_tab="tab-long", needs_human=True,
-             due=_day(due), conclusion=LONG_TEXT, recommendation=LONG_TEXT, done_condition=LONG_TEXT,
-             candidates=(LONG_TEXT, UNBROKEN_TITLE, "short"))
-    answered = make(TAB, level=Level.SUBTASK, parent_id=todo, title=LONG_TITLE, assignee=OPERATOR, counterpart_tab="tab-long",
-                    due=_day(-1), recommendation=LONG_TEXT, candidates=(LONG_TEXT, "short"), done_condition=LONG_TEXT)
-    item_service.answer_item(database, OPERATOR_WRITER, answered, LONG_TEXT)
+        _ask(database, make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=TIER, done_condition=LONG_TEXT, due=_day(due)), title, due,
+             (LONG_TEXT, UNBROKEN_TITLE, "short"), needs_human=True)
+    answered = make(TAB, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(1))
+    _ask(database, answered, LONG_TITLE, 0, (LONG_TEXT, "short"))
+    question_service.answer_question(database, OPERATOR_WRITER, answered, LONG_TEXT)
     for title, due in ((LONG_TITLE, 1), (UNBROKEN_TITLE, 3)):
-        make(TAB, level=Level.SUBTASK, parent_id=todo, title=title, assignee=OPERATOR, counterpart_tab="tab-long", needs_human=title == UNBROKEN_TITLE,
-             due=_day(due), done_condition=LONG_TEXT)
+        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=OPERATOR, counterpart_tab="tab-long", due=_day(due), done_condition=LONG_TEXT)
     asked_for = make(TAB, level=Level.TASK, parent_id=other, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(-1), request_text=LONG_TEXT,
                      estimate_hours=2.0, estimate_head_pct=1.0, estimate_children_pct=1.0)
     item_service.start_item(database, TAB, asked_for, "session-asked")
@@ -121,6 +119,12 @@ def build_long_sample(database: DeckDatabase) -> None:
     proposal_service.propose_change(database, TAB, todo, {"title": UNBROKEN_TITLE, "done_condition": LONG_TEXT}, words=words)
     proposal_service.propose_change(database, TAB, blocked, {"title": CHANGED_TITLE})
     _add_events(database)
+
+
+def _ask(database: DeckDatabase, task: int, question: str, due: int, candidates: tuple[str, ...], *, needs_human: bool = False) -> None:
+    """Put a question whose every part is long to the operator on `task`."""
+    question_service.ask_item(database, TAB, task, question=question, recommendation=LONG_TEXT, candidates=candidates, due=_day(due), conclusion=LONG_TEXT,
+                              since_last=LONG_TEXT, now_state=LONG_TEXT, outcomes=(LONG_TEXT,) * len(candidates), needs_human=needs_human)
 
 
 def _add_events(database: DeckDatabase) -> None:

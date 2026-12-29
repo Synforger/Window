@@ -1,4 +1,4 @@
-"""Makes the rows of a sample notebook that is built by hand, one call for each row: a project, task or request with a due day gets a
+"""Makes the rows of a sample notebook that is built by hand, one call for each row: a project or a task with a due day gets a
 start day when it names none (the latest start above it, else well before today), since a row under a dated row holds a start and a due day (`rules/deadline_rules.py`) and
 these notebooks name the dates they are about. Used by the scripts that fill the notebooks of the end-to-end scenarios
 (`tests/e2e/helpers/load_*.py`).
@@ -16,7 +16,7 @@ from backend.deck.writer import Writer
 
 # How long before today a row without a start is said to have started: before every due day the notebooks use.
 START_DAYS_BEFORE = 60
-STARTED_LEVELS = frozenset({Level.PROJECT, Level.TASK, Level.SUBTASK})
+STARTED_LEVELS = frozenset({Level.PROJECT, Level.TASK})
 
 
 def row_maker(database: DeckDatabase, today: date | None = None) -> Callable[..., int]:
@@ -37,6 +37,7 @@ def row_maker(database: DeckDatabase, today: date | None = None) -> Callable[...
         asks_start = fields.get("level") in STARTED_LEVELS and fields.get("due") and fields.get("assignee") != OPERATOR
         if asks_start and not fields.get("start_planned"):
             fields = {**fields, "start_planned": start_under(fields.get("parent_id"))}
+        fields = {"no_depends": fields.get("level") in (Level.TASK, Level.TASK.value), **fields}
         return item_service.create_item(database, writer, Item(**fields)).id or 0
 
     return make

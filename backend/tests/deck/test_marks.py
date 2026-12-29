@@ -7,7 +7,7 @@ from backend.deck.rules.health_advice import advised_health
 from backend.deck.rules.marks import REVIEW_MARKS, all_marks, marks_of
 from backend.deck.vocabulary import Health, Mark, State
 from backend.tests.deck import builders
-from backend.tests.deck.builders import goal, subtask
+from backend.tests.deck.builders import goal
 
 TODAY = date(2026, 12, 12)
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
@@ -71,9 +71,6 @@ def test_a_due_after_the_due_of_its_parent_is_marked_at_every_level() -> None:
     assert Mark.DUE_AFTER_PARENT_DUE not in marks(leaf, (top, middle))
     assert Mark.DUE_AFTER_PARENT_DUE in marks(leaf.with_changes(due="2026-12-21"), (top, middle))
     assert Mark.DUE_AFTER_PARENT_DUE in marks(middle.with_changes(due="2026-12-31"), (top,))
-    step = subtask(id=4, parent_id=3, due="2026-12-22")
-    assert Mark.DUE_AFTER_PARENT_DUE in marks(step, (top, middle, leaf))
-    assert Mark.DUE_AFTER_PARENT_DUE not in marks(step.with_changes(due="2026-12-19"), (top, middle, leaf))
 
 
 def test_a_parent_with_no_due_or_a_row_with_no_due_has_no_due_after_parent_mark() -> None:
