@@ -24,7 +24,7 @@ backend/_common/paths.py | backend/tests/_common/test_platform_root.py | With a 
 backend/_common/config.py | backend/tests/_common/test_projects_shared.py | Two accounts count as sharing conversation records only when their record folders are the same folder on disk.
 backend/_common/prose_language.py | backend/tests/_common/test_prose_language.py | With Japanese configured only English prose is held as foreign, while Japanese, English that was asked for and lists of names pass.
 backend/_common/state.py | backend/tests/_common/test_state.py | The state of a tab (title, notifications, sleep mark, account pin) survives a restart, and a state file is replaced whole or not at all.
-backend/tests/conftest.py | backend/tests/_common/test_test_isolation.py | A test run writes no log into the repository and carries no patched setting into the next test.
+backend/tests/conftest.py | backend/tests/_common/test_test_isolation.py | A test run writes no log and no data into the repository, and carries no patched setting and no noted record into the next test.
 
 # --- internal parts of the web app ---
 backend/_internal/compression.py | backend/tests/_internal/test_compression.py | Large JSON answers are gzipped for clients that take it, and event streams are never compressed.

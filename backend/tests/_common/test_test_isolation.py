@@ -18,6 +18,22 @@ def test_logs_go_to_a_throwaway_folder_not_the_repository():
     assert REPO_ROOT not in paths.LOGS_DIR.parents
 
 
+def test_the_data_of_the_backend_goes_to_a_throwaway_folder_not_the_repository():
+    assert paths.TAB_RECORDS_PATH.parent == paths.DATA_DIR
+    assert REPO_ROOT not in paths.DATA_DIR.parents
+
+
+def test_a_noted_record_of_a_tab_does_not_reach_the_next_test_1_of_2(tmp_path):
+    from backend.jsonl import tab_records
+    tab_records.add("ses_a", tmp_path / "record.jsonl")
+    assert tab_records.of("ses_a") == [tmp_path / "record.jsonl"]
+
+
+def test_a_noted_record_of_a_tab_does_not_reach_the_next_test_2_of_2():
+    from backend.jsonl import tab_records
+    assert tab_records.of("ses_a") == []
+
+
 def test_tmux_is_called_on_a_socket_of_the_run_and_not_the_default_one():
     from backend.terminal import runner
     assert runner.TMUX_SOCKET_NAME and runner.tmux_base_argv()[-2:] == ["-L", runner.TMUX_SOCKET_NAME]
