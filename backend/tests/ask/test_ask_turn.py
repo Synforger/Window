@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.ask import ask_turn, turn_waiters
-from backend.tests.ask.conftest import NAME, TAB
+from backend.tests.ask.conftest import NAME, NO_CONTEXT, TAB
 from backend.tests.async_run import run
 
 
@@ -20,7 +20,8 @@ def _refusal(coroutine) -> tuple[int, str]:
 
 
 def test_the_answer_is_the_last_answer_of_the_turn_the_text_started(head):
-    assert run(ask_turn.ask(NAME, "Describe the tavern.")) == {"ok": True, "id": TAB, "answer": "the answer", "session": None}
+    assert run(ask_turn.ask(NAME, "Describe the tavern.")) == {
+        "ok": True, "id": TAB, "answer": "the answer", "session": None, "context": NO_CONTEXT}
     assert head.typed == [("Describe the tavern.", False)]
     assert turn_waiters._waiters == {}                                   # the wait ends with the ask
 

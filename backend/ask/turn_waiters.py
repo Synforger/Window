@@ -32,6 +32,8 @@ class TurnWaiter:
     def __init__(self) -> None:
         self.answer: asyncio.Future[str] | None = None
         self.claude_session_id: str | None = None
+        #: The size of the model's context window in tokens, as the turn's `Stop` hook says it (None: it did not)
+        self.context_window: int | None = None
         self.openings: list[str | None] = []
         self.stopped = asyncio.Event()
         #: Set when the caller closed its connection (= `leave`)
@@ -154,12 +156,15 @@ def stop_waiting(session_id: str, waiter: TurnWaiter) -> None:
         del _waiters[session_id]
 
 
-def turn_ended(session_id: str, text: str, claude_session_id: str | None = None) -> None:
+def turn_ended(session_id: str, text: str, claude_session_id: str | None = None,
+               context_window: int | None = None) -> None:
     """The tab's turn ended with `text` as its last answer (= the `Stop` hook). `claude_session_id` is the id of the
-    Claude Code conversation the turn was in (= the hook's `session_id`), kept on the wait for the ask to hand on."""
+    Claude Code conversation the turn was in (= the hook's `session_id`), kept on the wait for the ask to hand on,
+    and so is `context_window` (= the hook's size of the model's context window)."""
     waiter = _waiters.get(session_id)
     if waiter is not None and waiter.answer is not None and not waiter.answer.done():
         waiter.claude_session_id = claude_session_id
+        waiter.context_window = context_window
         waiter.answer.set_result(text)
 
 

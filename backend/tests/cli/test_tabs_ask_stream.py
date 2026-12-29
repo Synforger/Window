@@ -17,7 +17,8 @@ from backend.cli import ask
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TABS = REPO_ROOT / "backend" / "cli" / "tabs.py"
 PARTIAL = {"type": "partial", "text": "The 港"}
-FINAL = {"type": "final", "text": "The 港町 is quiet.", "session": "claude-uuid"}
+FINAL = {"type": "final", "text": "The 港町 is quiet.", "session": "claude-uuid",
+         "context": {"tokens": 45678, "window": 1000000, "pct": 4.6}}
 
 
 class _StreamingBackend:

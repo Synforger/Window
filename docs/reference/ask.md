@@ -17,9 +17,9 @@ tabs ask <タブの id か名前> <文の file> [--fresh | --resume <会話の i
 - `--fresh`: 文を打つ前に `/clear` を打ち、 前の問いを何も見ない新しい会話で答えさせます。 タブの id は
   変わりません。 毎回の文に全部の文脈を入れて送る program は、 これを付けると会話が溜まって重くなりません
 - `--stream`: 答えを 1 行 1 JSON で、 来た順に出します (= 下の「答えを途中から受け取る」)
-- `--json`: 答えの文の代わりに `{"answer":"<文>","session":"<Claude の会話の id>"}` を 1 行で出します
-  (= 続きを聞く時に、 どの会話の答えかを持ち帰れます。 取れなかった時の `session` は `null`)。 `--stream` では
-  最後の `final` の行が同じ `session` を持つので、 付けても変わりません
+- `--json`: 答えの文の代わりに `{"answer":"<文>","session":"<Claude の会話の id>","context":{…}}` を 1 行で出します
+  (= 続きを聞く時に、 どの会話の答えかを持ち帰れます。 取れなかった時の `session` は `null`。 `context` は下の
+  「答えた後の文脈の量」)。 `--stream` では最後の `final` の行が同じ `session` と `context` を持つので、 付けても変わりません
 - `--resume <会話の id> [--fork]`: 問いを打つ前に、 その会話を開きます (= 下の「会話を続ける・戻す」)。
   `--fresh` とは一緒に使えません
 - `--timeout`: 文を打ってから答えが終わるまで待つ秒数です。 既定は 180 秒、 上限は 3600 秒です。 過ぎると
@@ -48,6 +48,23 @@ tabs ask <タブの id か名前> <文の file> [--fresh | --resume <会話の i
 | `ask_unconfirmed` | 文は打ったかもしれませんが、 答えを受け取れませんでした。 聞き直す前にタブの会話を確かめてください |
 | `ask_not_sent` | backend に繋がりませんでした。 何も聞いていません |
 
+## 答えた後の文脈の量 (`context`)
+
+`--json` の答えと `--stream` の `final` の行は、 答えた会話がどれだけ埋まっているかを `context` に持ちます。 会話を
+続ける program が、 会話を新しくする時を決めるのに使います。
+
+```json
+{"tokens":45678,"window":1000000,"pct":4.6}
+```
+
+- `tokens`: そのターンの最後の答えが読んだ入力の token の数 (= 会話の記録の `usage` の、 キャッシュの分も足した入力)。
+  その答えの文そのものは入りません (= 次の問いから入ります)
+- `window`: そのタブの model の窓の大きさ (token)。 `Stop` の hook の `context_window.context_window_size` の値です
+  (= Claude Code 2.1.345 から)
+- `pct`: `window` に対する `tokens` の割合 (%、 小数 1 桁)
+- 取れなかった値は `null` です (= `0` では埋めません)。 会話の記録に答えの行が 2 秒待っても出ない時は `tokens` と `pct`、
+  hook が窓の大きさを運ばない時は `window` と `pct` が `null` になります。 答えはどちらの時も返ります
+
 ## 答えを途中から受け取る (`--stream`)
 
 `--stream` を付けると、 答えが終わるのを待たずに、 Claude Code が画面に書いた分を先に受け取れます。 語り手の返事の
@@ -56,13 +73,13 @@ tabs ask <タブの id か名前> <文の file> [--fresh | --resume <会話の i
 ```json
 {"type":"partial","text":"霧の港町は夜明け前で、"}
 {"type":"partial","text":"霧の港町は夜明け前で、 桟橋の端でランタンが揺れている。"}
-{"type":"final","text":"<Stop の hook の文>","session":"<Claude の会話の id>"}
+{"type":"final","text":"<Stop の hook の文>","session":"<Claude の会話の id>","context":{"tokens":45678,"window":1000000,"pct":4.6}}
 ```
 
 - `partial`: **答えのここまで全部**です。 前の行に足す形ではなく、 毎回その時の全部を出します (= 画面は書き直される
   ことがあるので、 増えるだけとは限りません)。 画面の答えが変わった時だけ、 0.5 秒ごとに読んで出します
 - `final`: ターンが終わった時の最後の答え (= `--stream` なしで受け取る答えと同じ) と、 その答えを書いた Claude の会話の
-  id (`session`。 取れなかった時は `null`)。 **正しい値は `final` です**。 `partial` は先に見せるためだけの物で、
+  id (`session`。 取れなかった時は `null`) と、 文脈の量 (`context`)。 **正しい値は `final` です**。 `partial` は先に見せるためだけの物で、
   `final` と 1 字ずつは一致しません
 - `error`: 失敗です。 `{"type":"error","code":"ask_timeout","message":"…"}` の形で、 code は上の表と同じです
   (`ask_held` の `detail.params` は `params` に入ります)。 打つ前の失敗 (`ask_tab_busy` など) は行にならず、 今までと
@@ -92,7 +109,7 @@ tabs ask <タブの id か名前> <文の file> [--fresh | --resume <会話の i
 `session` で受け取ります。
 
 ```sh
-tabs ask <タブ> q.txt --json                          # {"answer":"…","session":"7565f8b3-…"}
+tabs ask <タブ> q.txt --json                          # {"answer":"…","session":"7565f8b3-…","context":{…}}
 tabs ask <タブ> q2.txt --resume 7565f8b3-… --json     # その会話を開いて聞く。 その会話はそのまま続く
 tabs ask <タブ> q3.txt --resume 7565f8b3-… --fork     # その会話の枝に聞く。 元の会話は問いの前のまま残る
 ```
@@ -197,7 +214,7 @@ ask: refused session=<タブの id> code=<code> reason=<理由>
 
 `tabs ask` が呼ぶのは backend の `POST /sessions/{タブの id か名前}/ask` で、 form で `text`・`fresh`
 (`true` / `false`)・`resume` (会話の id)・`fork` (`true` / `false`)・`timeout_sec`・`stream` (`true` / `false`) を受けます。
-答えは `{"ok": true, "id": "<タブの id>", "answer": "<文>", "session": "<会話の id>"}`
+答えは `{"ok": true, "id": "<タブの id>", "answer": "<文>", "session": "<会話の id>", "context": {…}}`
 で、 失敗は上の code を `detail.code` に持つ HTTP の誤りです。 `stream=true` の時は、 打つところまでは同じ
 (= 失敗は HTTP の誤り) で、 そのあとの答えは NDJSON (= 1 行 1 JSON) の流れ (= 上の `partial` `final` `error` の行) です。
 同じ機械の中からだけ呼べます。

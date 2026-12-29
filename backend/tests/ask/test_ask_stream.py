@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 import backend.routes.ask as ask_routes
 from backend._common.errors import raise_error
 from backend.ask import ask_turn, screen_watch, turn_waiters
-from backend.tests.ask.conftest import NAME, TAB
+from backend.tests.ask.conftest import NAME, NO_CONTEXT, TAB
 from backend.tests.async_run import run
 
 QUESTION = "Describe the tavern."
@@ -57,7 +57,7 @@ def test_the_stream_gives_each_new_state_of_the_screen_then_the_answer_with_its_
         {"type": "partial", "text": "The"},
         {"type": "partial", "text": "The tavern"},
         {"type": "partial", "text": "The tavern is q"},
-        {"type": "final", "text": "The tavern is quiet.", "session": "claude-uuid"},
+        {"type": "final", "text": "The tavern is quiet.", "session": "claude-uuid", "context": NO_CONTEXT},
     ]
     assert head.typed == [(QUESTION, False)] and turn_waiters._waiters == {}
 
@@ -67,7 +67,7 @@ def test_a_screen_that_cannot_be_read_gives_the_answer_alone(head, screens):
 
     async def scenario() -> list[dict]:
         return await _collect((await ask_turn.ask_stream(TAB, QUESTION)).events)
-    assert run(scenario()) == [{"type": "final", "text": "the answer", "session": None}]
+    assert run(scenario()) == [{"type": "final", "text": "the answer", "session": None, "context": NO_CONTEXT}]
 
 
 def test_a_turn_that_does_not_end_in_time_is_the_last_event_and_is_stopped(head, screens):

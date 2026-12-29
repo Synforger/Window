@@ -1,5 +1,6 @@
-"""Whether the turn an ask typed ended in a usage limit, read from the rows of the tab's conversation record. Pure:
-it takes rows already parsed and reads no file. Used by `limit_watch.py`.
+"""How the turn an ask typed ended (= with an answer or in a usage limit) and how much context its last answer read,
+from the rows of the tab's conversation record. Pure: it takes rows already parsed and reads no file. Used by
+`limit_watch.py`.
 
 Claude Code ends a turn that hits a usage limit with an API-error row (`fork.is_limit_stop_row`) and no `Stop`
 hook, then books its own continuation for the reset with a notice row, which an Escape cancels.
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from backend.api_tabs.context_tokens import context_tokens_of_row
 from backend.fork.fork import is_limit_stop_row
 from backend.jsonl.jsonl_predicates import INTERRUPT_USER_RE, blocks_text
 from backend.jsonl.jsonl_tail import parse_jsonl_timestamp
@@ -19,11 +21,12 @@ CANCELLED_WORDS = "continue cancelled"
 
 class TurnEnd(NamedTuple):
     """What the rows after the typing say about the turn."""
-    has_answer_row: bool         # an assistant row was written after the typing
+    has_answer_row: bool         # the last assistant row after the typing ends a turn (= it calls no tool)
     limit_message: str | None    # the text of the limit row the turn ended in; None when it did not
     is_booked: bool              # Claude Code booked its continuation for the reset
     is_cancelled: bool           # that continuation was cancelled
     is_interrupted: bool = False  # an Escape or a stop ended the turn (= Claude Code's `[Request interrupted by user]` row)
+    context_tokens: int | None = None  # what the last answer read; None while its row is not there or says nothing
 
 
 def rows_after(rows: list[dict], typed_at: float) -> list[dict]:
@@ -51,7 +54,10 @@ def turn_end(rows: list[dict]) -> TurnEnd:
             is_booked = is_booked or BOOKED_WORDS in content
             is_cancelled = is_cancelled or CANCELLED_WORDS in content
     limit_message = _text_of(last_answer) if last_answer is not None and is_limit_stop_row(last_answer) else None
-    return TurnEnd(last_answer is not None, limit_message, is_booked, is_cancelled, is_interrupted)
+    has_answer_row = last_answer is not None and (last_answer.get("message") or {}).get("stop_reason") != "tool_use"
+    # a row Claude Code made up itself (= an API error) counts 0: no model read anything for it
+    context_tokens = (context_tokens_of_row(last_answer) or None) if has_answer_row else None
+    return TurnEnd(has_answer_row, limit_message, is_booked, is_cancelled, is_interrupted, context_tokens)
 
 
 def _is_interrupt_row(row: dict) -> bool:

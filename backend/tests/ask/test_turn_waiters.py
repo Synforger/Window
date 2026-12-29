@@ -47,21 +47,28 @@ def test_hooks_of_a_tab_with_no_ask_change_nothing():
     assert turn_waiters._waiters == {}
 
 
-def test_the_stop_hook_hands_its_last_message_to_the_waiting_ask(fake_agents, fake_bindings, captured_pushes):
+@pytest.mark.parametrize(("hook_words", "window"), [
+    ({"context_window": {"context_window_size": 200000}}, 200000),
+    ({}, None),                                                        # a Claude Code before v2.1.345
+    ({"context_window": {"context_window_size": None}}, None),
+    ({"context_window": 200000}, None),
+])
+def test_the_stop_hook_hands_its_last_message_and_window_to_the_waiting_ask(fake_agents, fake_bindings, captured_pushes,
+                                                                            hook_words, window):
     fake_bindings("primary", "claude-internal-uuid")
     app = FastAPI()
     app.include_router(hooks_router.router)
 
-    async def scenario() -> str:
+    async def scenario() -> tuple[str, int | None]:
         # the hook is served on the same loop as the wait, as in the backend
         waiter = turn_waiters.start_waiting("primary")
         answer = turn_waiters.expect_answer(waiter)
         payload = {"hook_event_name": "Stop", "session_id": "claude-internal-uuid", "cwd": fake_agents["cwd"],
-                   "last_assistant_message": "The tavern is quiet."}
+                   "last_assistant_message": "The tavern is quiet.", **hook_words}
         async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://backend") as client:
             assert (await client.post("/hooks/event", json=payload)).status_code == 200
-        return await asyncio.wait_for(answer, 1)
-    assert run(scenario()) == "The tavern is quiet."
+        return await asyncio.wait_for(answer, 1), waiter.context_window
+    assert run(scenario()) == ("The tavern is quiet.", window)
 
 
 def test_a_conversation_is_waited_for_among_the_openings_after_the_typing():

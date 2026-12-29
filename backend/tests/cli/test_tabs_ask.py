@@ -17,6 +17,7 @@ from backend.cli import ask
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TABS = REPO_ROOT / "backend" / "cli" / "tabs.py"
 SAVED = "7565f8b3-672d-46fe-8ad7-7f22afeae9d5"
+CONTEXT = {"tokens": 45678, "window": 1000000, "pct": 4.6}
 BASE_URL = "http://127.0.0.1:1"                    # nothing listens: the tests of one answer never call it
 
 
@@ -70,9 +71,9 @@ def test_json_prints_the_answer_with_its_conversation_and_resume_goes_to_the_bac
 
     def call(path, form, method=None, timeout=0.0):
         forms.append(form)
-        return 200, {"ok": True, "id": "ses_head", "answer": "At the 港", "session": "branch-uuid"}
+        return 200, {"ok": True, "id": "ses_head", "answer": "At the 港", "session": "branch-uuid", "context": CONTEXT}
     assert ask.run(["ses_head", str(question), "--json", "--resume", SAVED, "--fork"], call, BASE_URL) == 0
-    assert json.loads(capsys.readouterr().out) == {"answer": "At the 港", "session": "branch-uuid"}
+    assert json.loads(capsys.readouterr().out) == {"answer": "At the 港", "session": "branch-uuid", "context": CONTEXT}
     assert forms[0]["resume"] == SAVED and forms[0]["fork"] == "true" and forms[0]["fresh"] == "false"
     assert ask.run(["ses_head", str(question), "--json"], call, BASE_URL) == 0
     assert "resume" not in forms[1]                              # no opening asked: the form is the old one

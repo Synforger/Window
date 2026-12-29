@@ -65,10 +65,12 @@ the text arrives as plain input, the way the operator's own words do, so the tab
 `tabs send`, not this. Codes and setup: `docs/reference/ask.md`.
 
 `--stream` prints one JSON line at a time: `partial` (the answer so far, read off the screen while the turn runs; only a
-first look, not exactly the final text), then `final` (the real answer and the conversation's id) or `error`. `--json`
-prints `{"answer": ..., "session": ...}`, the id of the conversation that answered. `--resume <id>` opens that earlier
-conversation before asking, and `--fork` with it asks in a branch of it (the conversation it came from stays as it was);
-it cannot go with `--fresh` (`ask_bad_args`), and a conversation that does not open is `ask_not_ready`.
+first look, not exactly the final text), then `final` (the real answer, the conversation's id and its context) or
+`error`. `--json` prints `{"answer": ..., "session": ..., "context": {"tokens": ..., "window": ..., "pct": ...}}`: the id
+of the conversation that answered, and how much of the model's context window its last answer read (`null` for what is
+not known, never 0). `--resume <id>` opens that earlier conversation before asking, and `--fork` with it asks in a branch
+of it (the conversation it came from stays as it was); it cannot go with `--fresh` (`ask_bad_args`), and a conversation
+that does not open is `ask_not_ready`.
 
 ## Handing the operator a page: `tabs page-url`
 

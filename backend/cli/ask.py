@@ -3,17 +3,18 @@
     tabs ask <to> <file> [--fresh | --resume <conversation id> [--fork]] [--stream | --json] [--timeout <seconds>]
                                 type the text of <file> into the tab <to> and print the last answer of that turn.
                                 --fresh types /clear first. --stream prints one JSON per line (= `partial` while the answer
-                                is written, then `final` or `error`); --json prints `{"answer": ..., "session": ...}` (= the
-                                answer and the id of its conversation). --resume opens that conversation first, and --fork
-                                asks a branch of it (= the conversation itself stays; not with --fresh). It waits 180
-                                seconds by default and stops the turn after that
+                                is written, then `final` or `error`); --json prints
+                                `{"answer": ..., "session": ..., "context": ...}` (= the answer, the id of its conversation
+                                and how full that is). --resume opens that conversation first, and --fork asks a branch of
+                                it (= the conversation itself stays; not with --fresh). It waits 180 seconds by default and
+                                stops the turn after that
 
 `tabs.py` reads the command word and hands the rest here with its way of calling the backend. It needs no `PWA_SID`,
 so a program outside every tab (= a subprocess of it) can run it. The door is `POST /sessions/{tab}/ask`
 (`backend/routes/ask.py`). With `--stream` the door answers a line of JSON at a time, and each line is printed as it
 arrives (= the answer so far while the turn runs, then the end); with `--json` the answer is printed as
-`{"answer": ..., "session": ...}` (= the id of the conversation it was given in); `--resume` opens an earlier
-conversation first (and `--fork` a branch of it).
+`{"answer": ..., "session": ..., "context": ...}` (= the id of the conversation it was given in, and how full that is);
+`--resume` opens an earlier conversation first (and `--fork` a branch of it).
 """
 from __future__ import annotations
 
@@ -102,7 +103,8 @@ def run(argv: list[str], call: Call, base_url: str) -> int:
         return run_stream(base_url + path, {**form, "stream": "true"}, timeout_sec)
     status, body = call(path, form, timeout=timeout_sec)
     if status == 200 and isinstance(body, dict) and body.get("ok") and isinstance(body.get("answer"), str):
-        print(json.dumps({"answer": body["answer"], "session": body.get("session")}, ensure_ascii=False)
+        print(json.dumps({"answer": body["answer"], "session": body.get("session"), "context": body.get("context")},
+                         ensure_ascii=False)
               if arguments.is_json else body["answer"])
         return 0
     code, message = failure(status, body)
