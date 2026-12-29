@@ -1,6 +1,6 @@
 // What "Running" shows: every row that was started and not looked at yet, in rails, each card with how it stands, the figures of the head, and the rails
 // whose rows are all done set apart. All the runs are one: a row started later joins the rail of what it waits for. The rows that are joined to nothing
-// make one rail together. Pure. Used by `RunView.jsx` and, for the numbers beside the name of the view, by `RunTab.jsx`.
+// make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the numbers beside the name of the view, by `RunTab.jsx`.
 
 import { railsOf } from './railLayout.js'
 import { asksOperator, hasQuestion, isEstimated, isOutsideWait, openNeeds } from './runRows.js'
@@ -40,7 +40,9 @@ export function runningPlan(index) {
     const mine = keys.filter((key) => isMember.has(key))
     return { id: keys.join('|'), rail, keys, members: mine, solo, done: mine.every((key) => cards.get(key).status === 'done') }
   }
-  const lanes = [...rails.map((rail) => laneOf(rail, rail.keys, false)), ...(alone.length > 0 ? [laneOf(null, alone, true)] : [])]
+  const isDone = (key) => cards.get(key).status === 'done'
+  const together = [alone.filter((key) => !isDone(key)), alone.filter(isDone)].filter((keys) => keys.length > 0)
+  const lanes = [...rails.map((rail) => laneOf(rail, rail.keys, false)), ...together.map((keys) => laneOf(null, keys, true))]
   const items = members.map((row) => row.item)
   const estimated = items.filter(isEstimated)
   const countOf = (status) => members.filter((row) => cards.get(row.key).status === status).length

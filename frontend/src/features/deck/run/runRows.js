@@ -18,8 +18,8 @@ export const isSettled = (item) => item.state === 'done' || item.state === 'canc
 /** Whether a row can be picked to run: a task of this machine that has not started and is not running already. */
 export const isPickable = (item) => item.level === 'task' && PICKABLE_STATES.has(item.state) && !item.run && !item.machine
 
-/** Whether an open row has a question to the operator that is not answered. */
-export const hasQuestion = (item) => !isSettled(item) && !!item.needs_human && !item.answer
+/** Whether an open row waits on the operator, as a task whose question is not answered does (the same reading as the backend's `rules/run_state.py`). */
+export const hasQuestion = (item) => !isSettled(item) && (item.waiting_on ?? '').trim().toLowerCase() === OPERATOR
 
 /** Whether an open row moves only when the operator does: it is theirs, or it asks them. */
 export const asksOperator = (item) => !isSettled(item) && (item.assignee === OPERATOR || hasQuestion(item))
@@ -72,5 +72,5 @@ export function indexRows(books) {
 /** What a row still waits for: a row that is done or cancelled holds nothing back, a book only named is waited for as long as it is named. */
 export const openNeeds = (row) => row.needs.filter((need) => !need.item || !isSettled(need.item))
 
-/** Whether a row waits for a person or something outside: it waits, no row it needs is open and it is not the operator's turn. A start tells no tab about it. */
-export const isOutsideWait = (row) => row.item.state === 'waiting' && openNeeds(row).length === 0 && !asksOperator(row.item)
+/** Whether a row waits for a person or something outside: it waits, it needs no row (one whose needs are all done may start) and it is not the operator's turn. A start tells no tab about it. */
+export const isOutsideWait = (row) => row.item.state === 'waiting' && row.needs.length === 0 && !asksOperator(row.item)

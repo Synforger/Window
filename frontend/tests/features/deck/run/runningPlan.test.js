@@ -28,7 +28,12 @@ describe('how the started rows stand', () => {
   })
 
   it('says a question of a row as the operator’s turn even while something before it is open', () => {
-    expect(statusOf(plan({ 103: run({}, { needs_human: true }) }), 103)).toBe('ask')
+    expect(statusOf(plan({ 103: run({}, { state: 'waiting', waiting_on: 'operator', needs_human: false }) }), 103)).toBe('ask')
+  })
+
+  it('takes a waiting row whose needs are all done as one that can go, not as one that waits for something outside', () => {
+    const result = plan({ 101: run({}, { state: 'done' }), 102: run({}, { state: 'waiting' }), 205: run({ stuck: true }, { state: 'waiting' }) })
+    expect([statusOf(result, 102), statusOf(result, 205)]).toEqual(['ready', 'stuck'])
   })
 
   it('joins a row started later to the rail of what it waits for, and shows a row that does not run as stopping there', () => {
@@ -39,11 +44,11 @@ describe('how the started rows stand', () => {
     expect(both.lanes[0].members).toEqual([101, 102, 103].map(key))
   })
 
-  it('sets apart a rail whose rows are all done, and the rows joined to nothing go together', () => {
+  it('sets apart a rail whose rows are all done, and each row joined to nothing goes there by itself', () => {
     const done = { state: 'done' }
     const result = plan({ 101: run({}, done), 102: run({}, done), 201: run({}, done), 205: run() })
-    expect(result.finished.map((lane) => lane.members)).toEqual([[key(101), key(102)]])
-    expect(result.lanes.map((lane) => [lane.solo, lane.members])).toEqual([[true, [key(201), key(205)]]])
+    expect(result.finished.map((lane) => lane.members)).toEqual([[key(101), key(102)], [key(201)]])
+    expect(result.lanes.map((lane) => [lane.solo, lane.members])).toEqual([[true, [key(205)]]])
   })
 
   it('leaves out what was looked at and what was cancelled', () => {
