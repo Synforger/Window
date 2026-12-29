@@ -10,7 +10,6 @@ const COLOURS = {
   milestone: 'var(--deck-level-milestone)',
   project: 'var(--deck-level-project)',
   task: 'var(--deck-level-task)',
-  subtask: 'var(--deck-level-subtask)',
   label: 'var(--accent)',
   plain: 'var(--dim, #8a8f98)',
 }

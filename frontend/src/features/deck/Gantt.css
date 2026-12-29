@@ -82,18 +82,15 @@
 .deck-gantt-title .deck-box:not(.deck-box-leaf) > .deck-box-label { flex: 0 20 auto; }
 .deck-gantt-title .deck-table-title-button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .deck-gantt-row-goal .deck-table-title-button, .deck-gantt-row-project .deck-table-title-button, .deck-gantt-row-milestone .deck-table-title-button { font-weight: 700; }
-.deck-gantt-row-request .deck-table-title-button { font-weight: 400; }
 /* A heading is the table's heading in the title column: one line, its facts and its late tasks left out (the column has no room for them), its title cut to "…". */
 .deck-gantt-title > .deck-table-group { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; height: 100%; box-sizing: border-box; padding: 0; gap: var(--deck-tag-gap); overflow: hidden; background: none; border-top: 0; border-left: 0; font-size: inherit; }
 .deck-gantt-title .deck-table-group-title { display: flex; align-items: center; gap: var(--deck-tag-gap); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .deck-gantt-title .deck-table-group-late { display: none; }
 /* The tag of a milestone a PJ works toward and the PJs tied to a milestone follow the title, and are what gives way first where the column is short, so that a title is always named. */
 .deck-gantt-title .deck-tag-milestone { flex: 0 20 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deck-gantt-milestone-projects { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim, #8a8f98); font-size: 10px; }
-.deck-gantt-title .deck-gantt-fold { width: auto; padding: 0 2px; color: var(--dim, #8a8f98); }
-.deck-gantt-title .deck-list-fold { flex: none; height: auto; }
-.deck-gantt-title .deck-list-fold-none { width: 14px; }
-.deck-gantt-title .deck-you { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.deck-gantt-milestone-projects, .deck-gantt-waits { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim, #8a8f98); font-size: 10px; }
+/* What a row waits for keeps a few letters and "…" however long the title, so that a dependence with no line is still seen. */
+.deck-gantt-waits { min-width: 4em; }
 .deck-gantt-title .deck-table-fold { flex: none; }
 .deck-gantt-title .deck-table-group-count { flex: none; }
 .deck-gantt-title .deck-places-mark { align-self: center; padding: 0 4px; }
@@ -104,7 +101,6 @@
 .deck-gantt-level-goal { --gantt-ink: var(--deck-level-goal); }
 .deck-gantt-level-project { --gantt-ink: var(--deck-level-project); }
 .deck-gantt-level-task { --gantt-ink: var(--deck-level-task); }
-.deck-gantt-level-subtask { --gantt-ink: var(--deck-level-subtask); }
 .deck-gantt-level-milestone { --gantt-ink: var(--deck-level-milestone); }
 
 /* One column for each day; the line of today is drawn once, in the background of every track, at the middle of today's column. */
@@ -192,9 +188,7 @@
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-tag,
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-edge,
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-cut { display: none; }
-.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-table-mark,
-.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-you { display: none; }
-.deck-gantt[data-zoom-detail="compact"] .deck-gantt-title .deck-you { display: none; }
+.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-table-mark { display: none; }
 /* The name tag of a level in a row's title is drawn at the zoom as well, so that it stays inside its row. */
 .deck-gantt-title .deck-level { font-size: max(5px, calc(10px * var(--deck-zoom, 1))); padding: 0 max(2px, calc(6px * var(--deck-zoom, 1))); line-height: 1.3; }
 /* The estimate is drawn hatched, so that it reads as unsure at a glance whatever the colour of its level. */

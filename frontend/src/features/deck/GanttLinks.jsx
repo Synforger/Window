@@ -1,5 +1,5 @@
 // The lines of dependence over the rows of the gantt, drawn in pixels over the track (the days' side of the chart): each from the end of the
-// bar of the row that comes first to the start of the bar of the row that waits (see ganttRoute.js). A line is grey and solid; one that is
+// bar of the row that comes first into the bar of the row that waits (see ganttRoute.js). A line is grey and solid; one that is
 // broken (the waiting row starts before the first is done, or the first ends after its deadline) is a thick bright dashed line with a "!" badge
 // at the waiting row, never red, which the deadline and a late row keep.
 

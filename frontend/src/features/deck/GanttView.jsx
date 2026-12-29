@@ -1,6 +1,6 @@
 // The gantt: the table's rows with a bar each over the days of the width the operator picked. At the left stands the table's title column (the mark, the level tag, the title, in the table's own parts) and the headings the face stacks;
 // the kind of row, the headings and the order are the face's, as the table has them, and so are the presets. Cut by the bar of the task seat (the split of machine, company or personal and tier, done and cancelled rows),
-// with a line from each row to the rows that wait for it. It only reads: a press on a title goes to the row's page (openSheetPress.js) and a row's days are set with `tabs deck`.
+// with a line from each row to the rows under the same heading that wait for it. It only reads: a press on a title goes to the row's page (openSheetPress.js) and a row's days are set with `tabs deck`.
 
 import { useMemo, useRef, useState } from 'react'
 import { useT } from '../../i18n/t.js'
@@ -55,8 +55,8 @@ export default function GanttView({ scope: page = EVERY_BOOK, view }) {
   const sections = useMemo(() => tables.map((one, section) => ({ ...one, section })), [tables])
   const contexts = useMemo(() => sections.map((one) => contextOf(one, { t, today, withAgent })), [sections, t, today, withAgent])
   const chart = useMemo(
-    () => (today ? ganttChart(sections, { pressed: folds.pressed, openLevels, showCancelled: view.showCancelled, showRequests: view.showRequests, named: headings.show, today, width }) : null),
-    [sections, folds.pressed, openLevels, view.showCancelled, view.showRequests, headings.show, today, width],
+    () => (today ? ganttChart(sections, { pressed: folds.pressed, openLevels, showCancelled: view.showCancelled, named: headings.show, today, width }) : null),
+    [sections, folds.pressed, openLevels, view.showCancelled, headings.show, today, width],
   )
   // The full screen stands only while the chart has rows (its way out is in the bar over them).
   const stand = full && !!chart && chart.lines.length > 0

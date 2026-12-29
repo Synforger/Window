@@ -28,37 +28,31 @@ const tableOf = (rowKind, extra = {}) => buildTable({ books: [BOOK], rootId: nul
 const linesOf = ({ rowKind = 'task', groups = [], pressed = [], openLevels = OPEN, flags = FLAGS, sort = BY_HAND, named = false, labelSplit = false, milestones = false, sections } = {}) => {
   const table = tableOf(rowKind, { groups, flags, sort, labelSplit })
   const withMilestones = milestones ? { milestoneTable: tableOf('milestone') } : {}
-  return ganttLines(sections ?? [{ machine: null, table, ...withMilestones }], { range, pressed: new Map(pressed), openLevels, showCancelled: false, showRequests: flags.showRequests, named })
+  return ganttLines(sections ?? [{ machine: null, table, ...withMilestones }], { range, pressed: new Map(pressed), openLevels, showCancelled: false, named })
 }
-const titles = (lines) => lines.map((line) => (line.type === 'row' ? `${line.request ? '  ' : ''}${line.item.title}` : line.type === 'heading' ? `# ${line.node.value?.title ?? line.node.value ?? 'none'}` : line.type))
+const titles = (lines) => lines.map((line) => (line.type === 'row' ? line.item.title : line.type === 'heading' ? `# ${line.node.value?.title ?? line.node.value ?? 'none'}` : line.type))
 
 describe('the lines of the gantt', () => {
-  it('are the rows of the table in its order, a request under its task and one row high each', () => {
-    expect(titles(linesOf())).toEqual(['Write', '  Sketch', 'Check', 'Idle', 'Late one'])
+  it('are the rows of the table in its order, one row high each', () => {
+    expect(titles(linesOf())).toEqual(['Write', 'Check', 'Idle', 'Late one'])
     expect(linesOf().every((line) => line.type === 'row' && line.section === 0)).toBe(true)
+  })
+
+  it('have no line for a request, whether or not the table makes requests rows', () => {
+    for (const showRequests of [true, false]) expect(titles(linesOf({ flags: { ...FLAGS, showRequests } }))).not.toContain('Sketch')
+  })
+
+  it('name on each row the heading right above it, or its block where there is none', () => {
+    const under = (lines) => Object.fromEntries(lines.filter((line) => line.type === 'row').map((line) => [line.item.title, line.under]))
+    const tree = linesOf({ groups: ['theme', 'project'], milestones: true })
+    const headings = Object.fromEntries(tree.filter((line) => line.type === 'heading').map((line) => [line.node.value.title, line.foldKey]))
+    expect(under(tree)).toEqual({ Release: '0/milestones', Write: headings.Core, Check: headings.Core, Idle: headings.Core, 'Late one': headings.Standing })
+    expect(new Set(Object.values(under(linesOf())))).toEqual(new Set(['0/']))
   })
 
   it('follow the order the face stacks, as the table does', () => {
     const byName = linesOf({ sort: [{ column: 'name', direction: 'desc' }] })
-    expect(titles(byName)).toEqual(['Write', '  Sketch', 'Late one', 'Idle', 'Check'])
-  })
-
-  it('hold the requests of a task in one folded line that counts them when the face makes them no rows, and open it when it is pressed or the tasks are open at first', () => {
-    const noRows = { ...FLAGS, showRequests: false }
-    const lines = linesOf({ flags: noRows })
-    expect(titles(lines)).toEqual(['Write', 'requests', 'Check', 'Idle', 'Late one'])
-    expect(lines[1]).toMatchObject({ type: 'requests', count: 1, asked: 0, open: false, foldKey: '0/req:personal:3', guides: ['task'] })
-    expect(titles(linesOf({ flags: noRows, pressed: [['0/req:personal:3', true]] }))).toEqual(['Write', 'requests', '  Sketch', 'Check', 'Idle', 'Late one'])
-    expect(titles(linesOf({ flags: noRows, openLevels: { ...OPEN, task: true } }))).toEqual(['Write', 'requests', '  Sketch', 'Check', 'Idle', 'Late one'])
-    // a press goes before what is open at first
-    expect(titles(linesOf({ flags: noRows, openLevels: { ...OPEN, task: true }, pressed: [['0/req:personal:3', false]] }))).toEqual(['Write', 'requests', 'Check', 'Idle', 'Late one'])
-  })
-
-  it('count the requests that wait for the operator on the folded line', () => {
-    const items = ITEMS.map((item) => (item.id === 4 ? { ...item, assignee: 'operator' } : item))
-    const table = buildTable({ books: [{ ...BOOK, items }], rootId: null, rowKind: 'task', groups: [], sort: BY_HAND, columns: null, scope: null, flags: { ...FLAGS, showRequests: false }, labelSplit: false, today: TODAY })
-    const lines = ganttLines([{ machine: null, table }], { range, pressed: new Map(), openLevels: OPEN, showCancelled: false, showRequests: false, named: false })
-    expect(lines.find((line) => line.type === 'requests')).toMatchObject({ count: 1, asked: 1 })
+    expect(titles(byName)).toEqual(['Write', 'Late one', 'Idle', 'Check'])
   })
 
   it('list the rows of the kind the face chose: a theme and a PJ sum up the tasks under them', () => {
@@ -76,7 +70,7 @@ describe('the lines of the gantt', () => {
 
   it('have a heading line for each heading the face stacks, with a bar that sums up the rows under it, and the rows under it when it is open', () => {
     const lines = linesOf({ groups: ['project'] })
-    expect(titles(lines)).toEqual(['# Core', 'Write', '  Sketch', 'Check', 'Idle', 'Late one'])
+    expect(titles(lines)).toEqual(['# Core', 'Write', 'Check', 'Idle', 'Late one'])
     const [core] = lines
     expect(core).toMatchObject({ type: 'heading', depth: 0, open: true, level: 'project', guide: 'project' })
     expect(core.span).toMatchObject({ start: '2026-12-08', end: '2026-12-20' })
@@ -84,7 +78,7 @@ describe('the lines of the gantt', () => {
   })
 
   it('cut the tasks of a PJ under a heading for each label when the face asks for it, as the table does', () => {
-    expect(titles(linesOf({ groups: ['project'], labelSplit: true }))).toEqual(['# Core', '# a', 'Write', '  Sketch', 'Check', '# b', 'Check', '# none', 'Idle', 'Late one'])
+    expect(titles(linesOf({ groups: ['project'], labelSplit: true }))).toEqual(['# Core', '# a', 'Write', 'Check', '# b', 'Check', '# none', 'Idle', 'Late one'])
   })
 
   it('leave out the lines under a heading that is folded and keep the heading\'s bar', () => {
@@ -113,14 +107,14 @@ describe('the lines of the gantt', () => {
     expect(lines.filter((line) => line.type === 'heading').map((line) => line.depth)).toEqual([0, 1, 1, 1, 0])
     const tree = linesOf({ groups: ['theme', 'project'] })
     expect(tree.map((line) => [line.type === 'row' ? line.item.title : `# ${line.node.value?.title ?? 'none'}`, line.guides.join('>')])).toEqual([
-      ['# Ship', ''], ['# Core', 'goal'], ['Write', 'goal>project'], ['Sketch', 'goal>project>task'], ['Check', 'goal>project'], ['Idle', 'goal>project'],
+      ['# Ship', ''], ['# Core', 'goal'], ['Write', 'goal>project'], ['Check', 'goal>project'], ['Idle', 'goal>project'],
       ['# Standing', ''], ['Late one', 'goal'],
     ])
   })
 
   it('put each heading of the first step, the milestones and each machine in a box of its own', () => {
     const boxes = (lines) => lines.map((line) => line.box)
-    expect(boxes(linesOf({ groups: ['theme', 'project'] }))).toEqual([0, 0, 0, 0, 0, 0, 1, 1])
+    expect(boxes(linesOf({ groups: ['theme', 'project'] }))).toEqual([0, 0, 0, 0, 0, 1, 1])
     expect(new Set(boxes(linesOf())).size).toBe(1)
     const withMilestones = linesOf({ groups: ['theme', 'project'], milestones: true })
     expect(withMilestones.filter((line) => line.level === 'milestone').map((line) => line.box)).toEqual([0])
@@ -140,7 +134,7 @@ describe('the lines of the gantt', () => {
   })
 
   it('have a bar from the start to the due day, the deadline\'s place, and a late row\'s mark', () => {
-    const [write, , , , late] = linesOf()
+    const [write, , , late] = linesOf()
     expect(write).toMatchObject({ level: 'task', isSummary: false, isLate: false, bar: { from: 3, to: 9, deadlineAt: 11 } })
     expect(late.isLate).toBe(true)
   })
@@ -152,12 +146,12 @@ describe('the lines of the gantt', () => {
 
   it('start with the milestones as rows, each with the PJs tied to it, and leave the milestones a PJ works toward to the headings and the bars', () => {
     const make = (rowKind, groups = []) => buildTable({ books: [BOOK], rootId: null, rowKind, groups, sort: BY_HAND, columns: null, scope: null, flags: FLAGS, labelSplit: false, today: TODAY })
-    const lines = ganttLines([{ machine: null, table: make('task', ['project']), milestoneTable: make('milestone') }], { range, pressed: new Map(), openLevels: OPEN, showCancelled: false, showRequests: true, named: false })
+    const lines = ganttLines([{ machine: null, table: make('task', ['project']), milestoneTable: make('milestone') }], { range, pressed: new Map(), openLevels: OPEN, showCancelled: false, named: false })
     expect(titles(lines).slice(0, 3)).toEqual(['Release', '# Core', 'Write'])
     expect(lines[0]).toMatchObject({ level: 'milestone', bar: { from: 19, to: 19 } })
     expect(lines[0].projects.map((project) => project.title)).toEqual(['Core'])
     expect(lines[1].milestones).toBeUndefined()
-    const asRows = ganttLines([{ machine: null, table: make('project') }], { range, pressed: new Map(), openLevels: OPEN, showCancelled: false, showRequests: true, named: false })
+    const asRows = ganttLines([{ machine: null, table: make('project') }], { range, pressed: new Map(), openLevels: OPEN, showCancelled: false, named: false })
     expect(asRows[0].milestones).toBeUndefined()
   })
 
@@ -165,7 +159,7 @@ describe('the lines of the gantt', () => {
     const table = buildTable({ books: [BOOK], rootId: null, rowKind: 'task', groups: [], sort: BY_HAND, columns: null, scope: null, flags: FLAGS, labelSplit: true, today: TODAY })
     const lines = linesOf({ sections: [{ machine: null, table }, { machine: 'other', table }], named: true })
     expect(lines.filter((line) => line.type === 'machine').map((line) => [line.machine, line.section])).toEqual([[null, 0], ['other', 1]])
-    expect(lines.filter((line) => line.type === 'row').map((line) => line.section)).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+    expect(lines.filter((line) => line.type === 'row').map((line) => line.section)).toEqual([0, 0, 0, 0, 1, 1, 1, 1])
     expect(lines.filter((line) => line.type === 'machine').map((line) => line.box)).toEqual([0, 2])
   })
 })
