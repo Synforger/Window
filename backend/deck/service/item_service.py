@@ -52,7 +52,7 @@ KEPT_PROVISIONAL_KEY = "kept_provisional"
 # What a mouth may not set when it makes a row from the fields it received: the row's own bookkeeping and the keys the service
 # fills in (a standing row of an older book is not made here, an outside list's key through `upsert_by_source`).
 NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "permanent_key", "source_name", "source_id",
-                             "work_path", "question_due", "since_last", "now_state", "outcomes", "review_note", "review_passed_at"})
+                             "work_path", "question_due", "since_last", "now_state", "outcomes", "review_note", "review_passed_at", "run_at"})
 
 
 def item_from_fields(fields: Mapping[str, Any]) -> Item:
@@ -209,7 +209,7 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
     day it was written there)."""
     if not source_name.strip() or not source_id.strip():
         raise Refused(["source_needs_name_and_id"])
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "review_note", "review_passed_at")]
+    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "review_note", "review_passed_at", "run_at")]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     now = database.stamp(at)

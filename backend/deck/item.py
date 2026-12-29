@@ -86,6 +86,7 @@ class Item:
     reviewer: str | None = None
     review_note: str | None = None
     review_passed_at: str | None = None
+    run_at: str | None = None
 
     def with_changes(self, **changes: Any) -> Item:
         """A copy with the named fields replaced."""
@@ -100,7 +101,7 @@ FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Item))
 EDITABLE_FIELDS: frozenset[str] = frozenset(FIELD_NAMES) - {
     "id", "level", "parent_id", "state", "cancel_reason", "position", "permanent_key", "source_name", "source_id",
     "created_at", "updated_at", "request_text", "work_path", "question_due", "since_last", "now_state", "outcomes",
-    "review_note", "review_passed_at",
+    "review_note", "review_passed_at", "run_at",
 }
 ESTIMATE_FIELDS = ("estimate_head_pct", "estimate_children_pct", "estimate_hours")
 ACTUAL_FIELDS = ("actual_head_pct", "actual_children_pct", "actual_hours")

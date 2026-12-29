@@ -1,0 +1,159 @@
+"""The mouth of the operator's run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
+called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them),
+the `run` field of the rows the screen reads, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py` and `check_loop.py`.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Sequence
+
+from fastapi import HTTPException
+
+from backend._common import config as _config
+from backend.deck.book_declaration import BookDeclaration, RemoteBook
+from backend.deck.doors import deck_wake, notice_sender
+from backend.deck.doors.open_books import database_of
+from backend.deck.notice import Notice
+from backend.deck.relay.relay_call import BOOK, RelayCall
+from backend.deck.relay.relay_send import carry
+from backend.deck.rules import run_state
+from backend.deck.service import run_service
+from backend.deck.store.book_declarations import read_declarations
+from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.vocabulary import NoticeKind
+from backend.deck.writer import Writer
+
+logger = logging.getLogger(__name__)
+
+RUN_PATH = "/deck/operator/run"
+STOP_PATH = "/deck/operator/run/stop"
+#: The refusals of a carried call that mean the book is not there to be written for now.
+_UNREACHABLE_CODES = ("deck_book_unreachable", "deck_peer_version_old")
+
+Row = tuple[str, int]
+
+
+def with_runs(database: DeckDatabase, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`rows` of one book, each given its `run` field (null for a row not in the run)."""
+    fields = run_service.run_fields(database, [row["id"] for row in rows if row.get("run_at")])
+    return [{**row, "run": fields.get(row["id"])} for row in rows]
+
+
+async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:
+    """`POST /deck/operator/run`: → `{ok, started, refused}`. `carried_book` is the one book a call carried here by the other machine was judged for
+    (None for a call of this machine's screen): a carried call writes into that book only."""
+    local, remote, unknown = _by_book(rows, carried_book)
+    started: list[dict[str, Any]] = []
+    refused = [{"book": book, "item": item, "code": "not_found"} for book, item in unknown]
+    for declaration, item_ids in local:
+        database = await asyncio.to_thread(database_of, declaration)
+        pressed = await asyncio.to_thread(run_service.press, database, writer, item_ids)
+        started += [{"book": declaration.name, "item": item_id} for item_id in pressed.started]
+        refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
+        notice_sender.tell(declaration.name, database, pressed.replacements)
+        await _tell(declaration.name, database, NoticeKind.RUN_START, pressed.calls)
+        if pressed.started:
+            deck_wake.changed(declaration.name)
+    for book, item_ids in remote:
+        answer = await _carried(RUN_PATH, book, item_ids)
+        if answer is None:
+            refused += [{"book": book.name, "item": item_id, "code": "book_unreachable"} for item_id in item_ids]
+            continue
+        started += answer.get("started", [])
+        refused += answer.get("refused", [])
+    return {"ok": True, "started": started, "refused": refused}
+
+
+async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:
+    """`POST /deck/operator/run/stop`: → `{ok, stopped}`. A row of a book that cannot be reached is not stopped and is not named."""
+    local, remote, _ = _by_book(rows, carried_book)
+    stopped: list[dict[str, Any]] = []
+    for declaration, item_ids in local:
+        database = await asyncio.to_thread(database_of, declaration)
+        found = await asyncio.to_thread(run_service.stop, database, writer, item_ids)
+        stopped += [{"book": declaration.name, "item": item_id} for item_id in found.stopped]
+        await _tell_stop(declaration.name, database, found)
+        if found.stopped:
+            deck_wake.changed(declaration.name)
+    for book, item_ids in remote:
+        if (answer := await _carried(STOP_PATH, book, item_ids)) is not None:
+            stopped += answer.get("stopped", [])
+    return {"ok": True, "stopped": stopped}
+
+
+async def look_in_books() -> int:
+    """One look of the patrol at the run rows of every book kept here. → how many rows it told, told again or marked stuck."""
+    total = 0
+    for declaration in read_declarations().books:
+        if not declaration.database_file.is_file():
+            continue
+        try:
+            database = await asyncio.to_thread(database_of, declaration)
+            found = await asyncio.to_thread(run_service.patrol, database)
+            await _tell(declaration.name, database, NoticeKind.RUN_START, found.to_start)
+            await _tell(declaration.name, database, NoticeKind.RUN_NUDGE, found.to_nudge)
+        except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)
+            logger.exception("deck run look failed book=%s", declaration.name)
+            continue
+        if done := len(found.to_start) + len(found.to_nudge) + len(found.stuck):
+            total += done
+            deck_wake.changed(declaration.name)
+    return total
+
+
+def _by_book(rows: Sequence[Row], carried_book: str | None) -> tuple[list[tuple[BookDeclaration, list[int]]], list[tuple[RemoteBook, list[int]]], list[Row]]:
+    """`rows` as the books kept here, the books kept on the other machine, and the rows of no book this call may write."""
+    declared = read_declarations()
+    named: dict[str, list[int]] = {}
+    for book, item_id in rows:
+        named.setdefault(book, []).append(item_id)
+    local: list[tuple[BookDeclaration, list[int]]] = []
+    remote: list[tuple[RemoteBook, list[int]]] = []
+    unknown: list[Row] = []
+    for book, item_ids in named.items():
+        allowed = carried_book is None or book == carried_book
+        if allowed and (here := declared.find(book)) is not None:
+            local.append((here, item_ids))
+        elif carried_book is None and (there := declared.find_remote(book)) is not None:
+            remote.append((there, item_ids))
+        else:
+            unknown += [(book, item_id) for item_id in item_ids]
+    return local, remote, unknown
+
+
+async def _carried(path: str, book: RemoteBook, item_ids: Sequence[int]) -> dict[str, Any] | None:
+    """What the door `path` of the machine that keeps `book` answers for these rows; None when it cannot be reached."""
+    call = RelayCall(book.name, "POST", path, {BOOK: book.name}, {"rows": [{"book": book.name, "item": item_id} for item_id in item_ids]})
+    try:
+        answer = await carry(book, call, {"tab": None, "tier": None, "machine": _config.MACHINE_NAME}, None)
+    except HTTPException as error:
+        if isinstance(error.detail, dict) and error.detail.get("code") in _UNREACHABLE_CODES:
+            logger.info("deck run not carried, book=%s: %s", book.name, error.detail.get("code"))
+            return None
+        raise
+    if answer.status != 200 or not isinstance(answer.body, dict):
+        raise HTTPException(answer.status, answer.body.get("detail") if isinstance(answer.body, dict) else "")
+    return answer.body
+
+
+async def _by_holder(database: DeckDatabase, calls: Sequence[run_service.Call]) -> dict[tuple[str, str | None], list[int]]:
+    """The rows of `calls` by the tier that holds them and the machine its notice goes to, each list in the order given."""
+    groups: dict[tuple[str, str | None], list[int]] = {}
+    for call in calls:
+        route = await notice_sender.run_route(database, call.tier, call.item_id)
+        groups.setdefault((call.tier, route.machine), []).append(call.item_id)
+    return groups
+
+
+async def _tell(book: str, database: DeckDatabase, kind: NoticeKind, calls: Sequence[run_service.Call]) -> None:
+    groups = await _by_holder(database, calls)
+    notice_sender.tell(book, database, [Notice(kind, tier, item_ids[0], run_state.numbers_detail(item_ids)) for (tier, _), item_ids in groups.items()])
+
+
+async def _tell_stop(book: str, database: DeckDatabase, found: run_service.Stopped) -> None:
+    working = await _by_holder(database, found.working)
+    queued = await _by_holder(database, found.queued)
+    notices = [Notice(NoticeKind.RUN_STOP, holder[0], (working.get(holder) or queued[holder])[0], run_state.stop_detail(working.get(holder, []), queued.get(holder, [])))
+               for holder in dict.fromkeys([*working, *queued])]
+    notice_sender.tell(book, database, [*notices, *found.replacements])

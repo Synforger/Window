@@ -18,7 +18,7 @@ from backend._common.local_door import LOCAL_ONLY_MESSAGE, from_this_machine_or_
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors.agent_names import agent_names, machine_display_name
-from backend.deck.doors import actual_fill, answer_door, book_reader, deck_wake, decision_door, notice_sender, peer_books, peer_carry, proposal_conversation, question_history, row_conversation, tab_opener, talk_delivery, talk_replies, talk_sending
+from backend.deck.doors import actual_fill, answer_door, book_reader, deck_wake, decision_door, notice_sender, peer_books, peer_carry, proposal_conversation, question_history, row_conversation, run_door, tab_opener, talk_delivery, talk_replies, talk_sending
 from backend.deck.doors.changes_view import read_changes
 from backend.deck.doors.caller import OPERATOR_WRITER
 from backend.deck.writer import Writer
@@ -54,7 +54,7 @@ from backend._generated.http_endpoints import (
     PostDeckOperatorItemsBookItemStateRequest, PostDeckOperatorLinksRequest, PostDeckOperatorItemsBookReorderRequest, PostDeckOperatorItemsRequest,
     PostDeckOperatorProposalsBookProposalDecideRequest, PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest,
     PostDeckOperatorProposalsBookProposalWithdrawRequest, PutDeckOperatorViewPresetsRequest,
-    PostDeckOperatorItemsBookItemReviewRequest,
+    PostDeckOperatorItemsBookItemReviewRequest, PostDeckOperatorRunRequest, PostDeckOperatorRunStopRequest,
     PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
 
 router = APIRouter(route_class=RelayRoute)
@@ -137,7 +137,7 @@ def _row(book: BookDeclaration, database: DeckDatabase, item_id: int) -> dict[st
     found = next((row for row in book_reader.read_rows(database, book.name) if row["id"] == item_id), None)
     if found is None:
         raise Refused(["not_found"])
-    return found
+    return run_door.with_runs(database, [found])[0]
 
 
 async def _write(book: BookDeclaration, work: Callable[[], Result]) -> Result:
@@ -203,7 +203,8 @@ async def post_changes_seen(request: Request, body: PostDeckOperatorChangesSeenR
 
 def _book_pictures(books: list[tuple[BookDeclaration, DeckDatabase]]) -> list[dict[str, Any]]:
     """The picture of each book, read in one go (the list of the screen)."""
-    return [book_picture(declaration, database) for declaration, database in books]
+    pictures = [(database, book_picture(declaration, database)) for declaration, database in books]
+    return [{**picture, "items": run_door.with_runs(database, picture["items"])} for database, picture in pictures]
 
 
 @router.get("/deck/operator/items")
@@ -520,6 +521,30 @@ async def post_review(request: Request, book: str, item: int, body: PostDeckOper
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "told": told}
 
 
+def _carried_book(request: Request) -> str | None:
+    """The one book a call carried here by the other machine was judged for, None for a call of this machine's screen."""
+    return None if relayed_caller_of(request) is None else request.query_params.get("book", "")
+
+
+def _named_rows(rows: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    """The `{book, item}` of a run body as pairs; a row with no number names no row."""
+    return [(str(row.get("book") or ""), row["item"] if isinstance(row.get("item"), int) else 0) for row in rows]
+
+
+@router.post("/deck/operator/run")
+async def post_run(request: Request, body: PostDeckOperatorRunRequest) -> dict:
+    """The operator presses run on rows: the ones that can be run are marked, and their holders are told to start the ones whose waits are over."""
+    _from_the_operators_screen(request)
+    return await run_door.start(_writer(request), _named_rows(body.rows), carried_book=_carried_book(request))
+
+
+@router.post("/deck/operator/run/stop")
+async def post_run_stop(request: Request, body: PostDeckOperatorRunStopRequest) -> dict:
+    """The operator stops the run of rows that are not done: they are ordinary rows again, and their holders are told."""
+    _from_the_operators_screen(request)
+    return await run_door.stop(_writer(request), _named_rows(body.rows), carried_book=_carried_book(request))
+
+
 @router.post("/deck/operator/links")
 async def post_link(request: Request, body: PostDeckOperatorLinksRequest) -> dict:
     """The operator ties two rows with a line (a project to a milestone it works toward, or a dependency, a relation, a duplicate)."""
@@ -545,4 +570,4 @@ async def post_reorder(request: Request, book: str, body: PostDeckOperatorItemsB
     declaration, database = await asyncio.to_thread(_written_book, book)
     moved = await _write(declaration, lambda: item_service.reorder_children(database, _writer(request), body.parent_id, body.ids))
     rows = {row["id"]: row for row in await _in_thread(book_reader.read_rows, database, declaration.name)}
-    return {"ok": True, "items": [rows[found.id or 0] for found in moved]}
+    return {"ok": True, "items": await _in_thread(run_door.with_runs, database, [rows[found.id or 0] for found in moved])}

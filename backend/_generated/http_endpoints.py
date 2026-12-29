@@ -2299,6 +2299,33 @@ class PostDeckOperatorItemsBookReorderResponse(BaseModel):
     items: list[dict[str, Any]]
 
 
+class PostDeckOperatorRunRequest(BaseModel):
+    """POST /deck/operator/run request body"""
+    model_config = ConfigDict(extra="forbid")
+    rows: list[dict[str, Any]]  # the rows, each `{book, item}`, in the order the screen shows them (the order the notice names them in)
+
+
+class PostDeckOperatorRunResponse(BaseModel):
+    """POST /deck/operator/run response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    started: list[dict[str, Any]]  # the rows now in the run
+    refused: list[dict[str, Any]]  # the rows left as they were: `not_found`, `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `book_unreachable`
+
+
+class PostDeckOperatorRunStopRequest(BaseModel):
+    """POST /deck/operator/run/stop request body"""
+    model_config = ConfigDict(extra="forbid")
+    rows: list[dict[str, Any]]
+
+
+class PostDeckOperatorRunStopResponse(BaseModel):
+    """POST /deck/operator/run/stop response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    stopped: list[dict[str, Any]]
+
+
 class PostAgentMessagesRelayedRequest(BaseModel):
     """POST /agent-messages/relayed request body"""
     model_config = ConfigDict(extra="forbid")
@@ -2816,6 +2843,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/deck/operator/links"): "operator",
     ("main", "DELETE", "/deck/operator/links/{book}/{link}"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/reorder"): "operator",
+    ("main", "POST", "/deck/operator/run"): "operator",
+    ("main", "POST", "/deck/operator/run/stop"): "operator",
     ("main", "POST", "/agent-messages/relayed"): "agent",
     ("main", "GET", "/agent-messages/tabs"): "agent",
     ("main", "GET", "/agent-messages/peer-said/{message_id}"): "agent",

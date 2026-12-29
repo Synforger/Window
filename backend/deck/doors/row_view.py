@@ -6,6 +6,9 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Sequence
 
+from backend.accounts.tier_account_settings import read_table
+from backend.deck.doors.outlook import _accounts_of_tier
+from backend.deck.doors.tier_id import split_tier_id
 from backend.deck.event import Event
 from backend.deck.item import FIELD_NAMES, Item
 from backend.deck.link import Link
@@ -13,7 +16,7 @@ from backend.deck.rules.due_follows import EVENT_KIND, OPERATOR_FOLLOW, Follow, 
 from backend.deck.rules.totals import Amounts, Totals
 from backend.deck.rules.why_of import why_of
 from backend.deck.rules.work_log import LogEntry
-from backend.deck.vocabulary import Mark
+from backend.deck.vocabulary import Level, Mark
 
 
 def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[Mark] = (), rank: int | None = None,
@@ -25,8 +28,18 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
             values[name] = value.value
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
+    if item.level is Level.TASK:
+        values["accounts"] = accounts_json(item.assignee)
     return {**values, "book": book, "labels": list(labels), "marks": [mark.value for mark in marks], "rank": rank,
             "done_at": done_at}
+
+
+def accounts_json(assignee: str | None) -> dict[str, str | None]:
+    """The accounts the tier `assignee` works on: its tab's (`head`) and its child tabs' (`child`); both null when no tier holds the row."""
+    if assignee is None or split_tier_id(assignee) is None:
+        return {"head": None, "child": None}
+    head, child = _accounts_of_tier(read_table(), assignee)
+    return {"head": head, "child": child}
 
 
 def why_json(item: Item, by_id: dict[int | None, Item], *, company_book: bool) -> dict[str, Any]:

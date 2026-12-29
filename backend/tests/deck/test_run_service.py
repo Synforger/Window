@@ -1,0 +1,239 @@
+"""The run in a book: a press marks the rows and names whom to tell, the end of a wait tells each row to start once, a stop takes the rows out and withdraws
+what was still owed, and the patrol tells again once and then finds a row stuck. A tab cannot mark a row."""
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Iterator
+
+import pytest
+
+from backend.deck.notice import Notice
+from backend.deck.refused import Refused
+from backend.deck.rules import run_state
+from backend.deck.sample.ticking_clock import TickingClock
+from backend.deck.service import item_service, link_service, pending_notice_service, read_service, review_service, run_service
+from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
+from backend.deck.vocabulary import OPERATOR, NoticeKind, State
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, tab, task
+
+ALPHA_TIER = "agent_a:tiers/AP"
+BETA_TIER = "agent_a:tiers/Beta"
+ALPHA = tab(ALPHA_TIER, "ses_alpha")
+
+
+class Clock(TickingClock):
+    """The ticking clock, which a test also moves on by hand."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ahead = timedelta()
+
+    def __call__(self):
+        return super().__call__() + self.ahead
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def book(clock) -> Iterator[tuple[DeckDatabase, int]]:
+    """An empty book with a goal and a project. → the book and the project's id."""
+    with DeckDatabase.open(MEMORY_PATH, clock=clock) as database:
+        yield database, build_tree(database)["project"]
+
+
+def made(database, project: int, assignee: str = ALPHA_TIER, needs: tuple[int, ...] = (), **fields) -> int:
+    item_id = item_service.create_item(database, HUMAN, task(parent_id=project, assignee=assignee, **{**ESTIMATES, **ACTUALS, **fields})).id or 0
+    for other in needs:
+        link_service.add_link(database, HUMAN, item_id, "depends", other)
+    return item_id
+
+
+def finish(database, item_id: int) -> tuple[Notice, ...]:
+    item_service.move_state(database, ALPHA.with_operator_said("go"), item_id, State.DOING)
+    return item_service.move_state(database, ALPHA, item_id, State.DONE, evidence="https://example.test/result").notices
+
+
+def test_a_press_marks_the_rows_and_names_only_the_holders_of_rows_that_can_start(book) -> None:
+    database, project = book
+    first = made(database, project)
+    second = made(database, project, BETA_TIER, needs=(first,))
+    by_hand = made(database, project, OPERATOR)
+    outside = made(database, project, state=State.WAITING, waiting_on="a supplier", wait_condition="their answer", next_check="2026-12-09")
+    idea = made(database, project, state=State.SOMEDAY, due=None, start_planned=None)
+
+    pressed = run_service.press(database, HUMAN, [first, second, by_hand, outside, idea, 9999])
+
+    assert pressed.started == (first, second, by_hand, outside)
+    assert pressed.refused == ((idea, "not_runnable:someday"), (9999, "not_found"))
+    assert pressed.calls == (run_service.Call(first, ALPHA_TIER),)
+    assert run_service.press(database, HUMAN, [first]).refused == ((first, "already_running"),)
+
+
+def test_the_end_of_a_wait_tells_a_row_of_the_run_to_start_once_and_other_rows_not(book) -> None:
+    database, project = book
+    first = made(database, project)
+    second = made(database, project, BETA_TIER, needs=(first,))
+    plain = made(database, project, BETA_TIER, needs=(first,))
+    run_service.press(database, HUMAN, [first, second])
+
+    claimed = run_service.claim_starts(database, finish(database, first))
+
+    starts = {notice.item_id: run_state.has_start_mark(notice) for notice in claimed}
+    assert starts == {second: True, plain: False}
+    # the same end of the same wait is not told twice, and the patrol has nothing left to tell
+    again = [Notice(NoticeKind.UNBLOCKED, BETA_TIER, second, "task")]
+    assert run_service.claim_starts(database, again) == []
+    assert run_service.patrol(database).to_start == ()
+
+
+def test_a_press_that_meets_the_end_of_a_wait_tells_the_row_once(book) -> None:
+    database, project = book
+    first = made(database, project)
+    second = made(database, project, BETA_TIER, needs=(first,))
+    # the wait ends, the press comes before the notice of the end is kept
+    notices = finish(database, first)
+    pressed = run_service.press(database, HUMAN, [second])
+
+    assert pressed.calls == (run_service.Call(second, BETA_TIER),)
+    assert run_service.claim_starts(database, notices) == []
+
+
+def test_a_wait_that_ends_again_is_told_again(book) -> None:
+    database, project = book
+    first = made(database, project)
+    run_service.press(database, HUMAN, [first])
+    asked = made(database, project, BETA_TIER)
+    link_service.add_link(database, ALPHA, first, "depends", asked)
+    item_service.move_state(database, tab(BETA_TIER).with_operator_said("go"), asked, State.DOING)
+    notices = item_service.move_state(database, tab(BETA_TIER), asked, State.DONE, evidence="https://example.test/result").notices
+
+    (notice,) = run_service.claim_starts(database, notices)
+
+    assert (notice.item_id, run_state.has_start_mark(notice)) == (first, True)
+
+
+def test_a_cancelled_wait_leaves_the_row_to_be_told_by_the_patrol(book) -> None:
+    database, project = book
+    first = made(database, project)
+    second = made(database, project, BETA_TIER, needs=(first,))
+    run_service.press(database, HUMAN, [second])
+    assert run_service.patrol(database).to_start == ()
+
+    item_service.move_state(database, HUMAN, first, State.CANCELLED, reason="not needed")
+
+    assert run_service.patrol(database).to_start == (run_service.Call(second, BETA_TIER),)
+    assert run_service.patrol(database).to_start == ()
+
+
+def test_a_row_that_came_to_wait_on_the_operator_is_told_nothing_until_the_answer(book, clock) -> None:
+    database, project = book
+    first = made(database, project)
+    run_service.press(database, HUMAN, [first])
+    asked = item_service.update_item(database, HUMAN, first, {"waiting_on": OPERATOR, "wait_condition": "which one?", "next_check": "2026-12-09"}).item
+    assert asked.waiting_on == OPERATOR
+    clock.ahead = run_state.NUDGE_AFTER * 3
+
+    assert run_service.patrol(database) == run_service.Patrolled()
+    answered = Notice(NoticeKind.ANSWERED, ALPHA_TIER, first, "A")
+    assert run_service.claim_starts(database, [answered]) == [answered]
+
+    item_service.update_item(database, HUMAN, first, {"waiting_on": None, "wait_condition": None})
+    (notice,) = run_service.claim_starts(database, [answered])
+    assert run_state.has_start_mark(notice)
+
+
+def test_a_row_left_untaken_is_told_again_once_and_then_is_stuck(book, clock) -> None:
+    database, project = book
+    first = made(database, project)
+    run_service.press(database, HUMAN, [first])
+    assert run_service.patrol(database) == run_service.Patrolled()
+
+    clock.ahead = run_state.NUDGE_AFTER + timedelta(minutes=1)
+    assert run_service.patrol(database).to_nudge == (run_service.Call(first, ALPHA_TIER),)
+    assert not run_service.run_fields(database, [first])[first]["stuck"]
+    assert run_service.patrol(database) == run_service.Patrolled()
+
+    clock.ahead = run_state.NUDGE_AFTER * 2 + timedelta(minutes=5)
+    assert run_service.patrol(database).stuck == (first,)
+    assert run_service.run_fields(database, [first])[first]["stuck"]
+    assert run_service.patrol(database) == run_service.Patrolled()
+
+    item_service.add_log_line(database, ALPHA, first, what="started reading")
+    assert not run_service.run_fields(database, [first])[first]["stuck"]
+
+
+def test_a_row_with_a_line_of_its_work_is_not_told_again(book, clock) -> None:
+    database, project = book
+    first = made(database, project)
+    run_service.press(database, HUMAN, [first])
+    item_service.add_log_line(database, ALPHA, first, what="reading")
+    clock.ahead = run_state.NUDGE_AFTER * 3
+
+    assert run_service.patrol(database) == run_service.Patrolled()
+
+
+def test_a_stop_takes_the_rows_out_and_names_who_must_hear_of_it(book) -> None:
+    database, project = book
+    begun = made(database, project)
+    told = made(database, project, BETA_TIER)
+    waiting = made(database, project, BETA_TIER, needs=(begun,))
+    run_service.press(database, HUMAN, [begun, told, waiting])
+    item_service.move_state(database, ALPHA.with_operator_said("go"), begun, State.DOING)
+
+    found = run_service.stop(database, HUMAN, [begun, told, waiting, 9999])
+
+    assert found.stopped == (begun, told, waiting)
+    assert found.working == (run_service.Call(begun, ALPHA_TIER),)
+    assert found.queued == (run_service.Call(told, BETA_TIER),)
+    assert all(read_service.get_item(database, item_id).run_at is None for item_id in found.stopped)
+    assert run_service.stop(database, HUMAN, [begun]).stopped == ()
+
+
+def test_a_stop_withdraws_the_start_still_owed_and_writes_it_again_for_the_rows_still_run(book) -> None:
+    database, project = book
+    one, two = made(database, project), made(database, project)
+    run_service.press(database, HUMAN, [one, two])
+    pending_notice_service.keep_notices(database, [Notice(NoticeKind.RUN_START, ALPHA_TIER, one, run_state.numbers_detail([one, two]))])
+
+    found = run_service.stop(database, HUMAN, [one])
+
+    assert found.queued == ()
+    assert found.replacements == (Notice(NoticeKind.RUN_START, ALPHA_TIER, two, str(two)),)
+    assert pending_notice_service.owed_notices(database) == []
+
+
+def test_a_press_withdraws_a_stop_still_owed_of_the_rows_it_runs_again(book) -> None:
+    database, project = book
+    one, two = made(database, project), made(database, project)
+    pending_notice_service.keep_notices(database, [Notice(NoticeKind.RUN_STOP, ALPHA_TIER, one, run_state.stop_detail([one], [two]))])
+
+    pressed = run_service.press(database, HUMAN, [one])
+
+    assert pressed.replacements == (Notice(NoticeKind.RUN_STOP, ALPHA_TIER, two, run_state.stop_detail([], [two])),)
+    assert pending_notice_service.owed_notices(database) == []
+
+
+def test_a_done_row_of_the_run_is_news_the_operator_marks_seen(book) -> None:
+    database, project = book
+    first = made(database, project)
+    run_service.press(database, HUMAN, [first])
+    finish(database, first)
+
+    field = run_service.run_fields(database, [first])[first]
+    assert [line.id for line in review_service.unseen_done(database)] == [field["done_event_id"]] and not field["seen"]
+    assert review_service.mark_seen(database, HUMAN, [field["done_event_id"]]) == 1
+    assert run_service.run_fields(database, [first])[first]["seen"]
+    assert review_service.unseen_done(database) == []
+
+
+def test_only_the_run_writes_when_it_was_pressed(book) -> None:
+    database, project = book
+    first = made(database, project)
+    for write in (lambda: item_service.update_item(database, ALPHA, first, {"run_at": "2026-12-01T00:00:00+00:00"}),
+                  lambda: item_service.item_from_fields({"level": "task", "title": "t", "run_at": "x"}),
+                  lambda: item_service.upsert_by_source(database, ALPHA, "list", "1", {"run_at": "x"})):
+        with pytest.raises(Refused):
+            write()
