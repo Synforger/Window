@@ -1,4 +1,4 @@
-# Claude PWA Client
+# Window
 
 > 🇬🇧 English: [README.md](README.md)
 
@@ -112,8 +112,8 @@ WebSocket (`/ws/pty/{sid}`, `/views/ws`, `/jsonl/stream/{sid}`) や `/sessions/*
 ### 最短経路 (Path A、 macOS / Linux)
 
 ```bash
-git clone https://github.com/Synforger/claude-pwa-client.git
-cd claude-pwa-client
+git clone https://github.com/Synforger/Window.git
+cd Window
 
 # 1. 全 setup 1 発 (= uv sync / pnpm install / config / VAPID / git hooks)
 task setup

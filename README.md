@@ -1,4 +1,4 @@
-# Claude PWA Client
+# Window
 
 > 🇯🇵 日本語版: [README.ja.md](README.ja.md)
 
@@ -113,8 +113,8 @@ Setup guides:
 ### Fastest path (Path A, macOS / Linux)
 
 ```bash
-git clone https://github.com/Synforger/claude-pwa-client.git
-cd claude-pwa-client
+git clone https://github.com/Synforger/Window.git
+cd Window
 
 # 1. One-shot setup (uv sync / pnpm install / config / VAPID / git hooks)
 task setup

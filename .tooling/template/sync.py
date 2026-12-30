@@ -40,7 +40,7 @@ sys.dont_write_bytecode = True
 import ci_choices  # noqa: E402  (the folder of this script is on the path)
 import manifest  # noqa: E402
 
-TEMPLATE_URL = "https://github.com/Synforger/personal-template.git"
+TEMPLATE_URL = "https://github.com/Synforger/Cubit.git"
 DEFAULT_BRANCH = "develop"
 # The folder of the template's repository that holds what a derived repository gets.
 TEMPLATE_FOLDER = "_core"

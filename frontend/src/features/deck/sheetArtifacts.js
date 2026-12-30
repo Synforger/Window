@@ -12,7 +12,7 @@ export function sentencesOf(item, record) {
   return [item.done_evidence, item.deliverable, item.next_step, item.answer, ...written].filter((text) => typeof text === 'string' && text !== '')
 }
 
-/** The words a deliverable is drawn as: a pull request with its repository (`claude-pwa-client #735`), a commit as its short hash, the rest as written. */
+/** The words a deliverable is drawn as: a pull request with its repository (`Window #735`), a commit as its short hash, the rest as written. */
 export function labelOf(part) {
   if (part.kind === 'pr' && part.slug) return `${part.slug.split('/').at(-1)} #${part.number}`
   return part.text
