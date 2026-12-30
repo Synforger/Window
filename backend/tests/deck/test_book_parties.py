@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.deck.doors import assignee_book, book_parties, open_books, tier_folders
+from backend.deck.doors import assignee_book, book_parties, open_books, tier_folders, tier_sight
 from backend.deck.rules.party_form import IDENTITY, PartyForm
 from backend.deck.store.book_declarations import read_declarations
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, deck_env, wait_for  # noqa: F401
@@ -35,6 +35,7 @@ def secret_tier(deck_env, monkeypatch):
     folder.mkdir(parents=True)
     (agent_folder / DECK_TIER).mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(tier_folders, "tier_agents", lambda: {AGENT: {"cwd": str(agent_folder)}})
+    monkeypatch.setattr(tier_sight, "agent_folder_of", tier_folders.agent_folder_of)
     from backend._common.state import SessionDef
     deck_env.tabs["ses_secret"] = SessionDef(id="ses_secret", agent_id=AGENT, title="secret", created_at=0, tier=SECRET)
     company_place = str(deck_env.root / "firm")

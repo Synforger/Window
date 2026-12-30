@@ -3,7 +3,7 @@
 `covers` (`--to <session> --covers-place <place> --folder <folder>`) or `roles` (`--folder <folder>`: prints `<name>\t<folder>` for each of
 `roles.names` ({outward name: folder}), after `roles.sleep` seconds, and exits with `roles.status`). What it answers comes from the rules file:
 `write.refuse_containing` (a text that makes it exit 1, with `write.reason` on stderr), `write.status` (an exit code that
-is not 0 or 1 makes the check fail), `covers.unreadable` ({session: [places it may not read]}), `covers.reaches` ({folder: [places it may read]}: the answer for a tier, asked with no session, `--to 00000000-0000-0000-0000-000000000000`, by the folder it works in; a folder not listed reaches none). Every call is logged to
+is not 0 or 1 makes the check fail), `covers.unreadable` ({session: [places it may not read]}), `covers.reaches` ({folder: [places it may read]}: the answer for a tier, asked with no session, `--to 00000000-0000-0000-0000-000000000000`, by the folder it works in; a folder not listed reaches none), `covers.bounded` ([places inside a boundary]: the answer with no session and no folder, for a reader who has read nothing). Every call is logged to
 `rules["log"]` as one JSON line.
 """
 import json
@@ -34,6 +34,8 @@ if mode == "write":
         print(rule.get("reason", "refused"), file=sys.stderr)
         sys.exit(1)
     sys.exit(rule.get("status", 0))
+if flags.get("--to") == NO_SESSION and "--folder" not in flags:
+    sys.exit(1 if flags.get("--covers-place") in rule.get("bounded", []) else 0)
 if flags.get("--to") == NO_SESSION:
     sys.exit(0 if flags.get("--covers-place") in rule.get("reaches", {}).get(flags.get("--folder"), []) else 1)
 sys.exit(1 if flags.get("--covers-place") in rule.get("unreadable", {}).get(flags.get("--to"), []) else 0)

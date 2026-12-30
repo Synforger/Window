@@ -34,6 +34,7 @@ from backend.deck.doors.write_check import check_write
 from backend.deck.relay import relay_merge
 from backend.deck.relay.book_names import local_names, names_of, remote_named
 from backend.deck.relay.relay_join import joined
+from backend.deck.relay.answer_tiers import answer_for
 from backend.deck.relay.relay_route import RelayRequired, RelayRoute
 from backend.deck.relay.relayed_caller import RAN, RelayedCaller, relayed_caller_of
 from backend.deck.relay.said_words import checked_words
@@ -84,7 +85,11 @@ async def _serve(request: Request, tab: str) -> Caller:
     """Let a call in: from this machine, by a tab that is there (or by a tab of the other machine whose call was carried here: its caller is on the call)."""
     _from_this_machine(request)
     carried = relayed_caller_of(request)
-    return carried if carried is not None else caller_of(tab)
+    if carried is not None:
+        return carried
+    caller = caller_of(tab)
+    answer_for(request, caller)
+    return caller
 
 
 async def _books(caller: Caller, names: str | None) -> list[tuple[BookDeclaration, DeckDatabase]]:

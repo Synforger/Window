@@ -936,6 +936,7 @@ def test_the_words_of_notice_make_the_calls_and_print_what_was_put_out(deck_env,
     from backend.routes import agent_messages
 
     deck_env.tabs["ses_deck"].tier, deck_env.tabs["ses_client"].tier = "tiers/P", "tiers/Q"
+    (deck_env.root / "tier-folders" / "tiers/Q").mkdir()
     deck_env.guard.configure(deck_notice_tiers=["agent_a:tiers/P"])
     monkeypatch.setattr(agent_messages, "_tab_running", lambda tab_id: False)
     call = _through(deck_env, "ses_deck", monkeypatch)

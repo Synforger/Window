@@ -3970,7 +3970,7 @@ endpoints:
       required: [relay_id, book, method, path, query, caller]
     response:
       type: object
-      description: "what the door answered, as it answered (a door that answers a list is wrapped as `{relayed_value: [...]}`)"
+      description: "what the door answered, as it answered (a door that answers a list is wrapped as `{relayed_value: [...]}`); an answer to a tab also holds `tiers_outside_boundaries`, the ids of the tiers it names that are on this machine and in no boundary, when there are any"
     response_kind: json
     auth: peer
     caller: operator

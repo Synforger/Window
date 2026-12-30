@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 import backend._common.config as config_mod
 from backend._common.state import SessionDef
 from backend.deck.doors import caller as caller_module
-from backend.deck.doors import change_notice, deck_wake, notice_sender, open_books, operator_words
+from backend.deck.doors import change_notice, deck_wake, notice_sender, open_books, operator_words, tier_sight
 from backend.routes import deck as deck_routes
 from backend.terminal import tab_waking
 from backend.routes import deck_operator as deck_operator_routes
@@ -102,6 +102,12 @@ def deck_env(isolated_state, tmp_path, monkeypatch):
                "ses_company": tmp_path / "firm" / "company-tier"}
     monkeypatch.setattr(caller_module, "tier_folder", lambda tab_id: folders.get(tab_id, folders["ses_deck"]))
     monkeypatch.setattr("backend.deck.doors.book_access.session_of", lambda tab_id: f"conv-{tab_id}")
+    # The folders of the tiers of the platform's agent are on this machine (a tier whose folder is not here is hidden from a tab that reads it).
+    for _title, tier in TABS.values():
+        (tmp_path / "tier-folders" / tier).mkdir(parents=True)
+    monkeypatch.setattr(tier_sight, "agent_folder_of", lambda agent_id: tmp_path / "tier-folders" if agent_id in (AGENT, CHILD_AGENT) else None)
+    monkeypatch.setattr(tier_sight, "session_of", lambda tab_id: f"conv-{tab_id}")
+    tier_sight.forget_all()
     typed: list[tuple[str, str]] = []
     fail: dict[str, Exception] = {}
 

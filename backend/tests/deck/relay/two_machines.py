@@ -14,9 +14,9 @@ from starlette.testclient import TestClient
 
 from backend._common import paths
 from backend._common.state import SessionDef
-from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_folders, tier_holder
+from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_folders, tier_holder, tier_sight
 from backend.peers import peer_call, peer_health, peer_health_store
-from backend.tests.deck.deck_env import AGENT, DECK_TIER, deck_env  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, TABS, deck_env  # noqa: F401
 from backend.routes import agent_messages
 
 URLS = {"company": "http://company.test:8766", "home": "http://home.test:8766"}
@@ -30,10 +30,11 @@ class Machines:
     def __init__(self, env, monkeypatch) -> None:
         self.env = env
         self.monkeypatch = monkeypatch
-        #: The folder of the agent on each machine, with the folder of the Deck tier in it (the folders the tabs of a machine hold).
+        #: The folder of the agent on each machine, with the folders of the tiers of `TABS` in it (the folders the tabs of a machine hold).
         self.agent_folders = {name: env.root / f"agent-{name}" for name in URLS}
         for folder in self.agent_folders.values():
-            (folder / DECK_TIER).mkdir(parents=True)
+            for _title, tier in TABS.values():
+                (folder / tier).mkdir(parents=True)
         self.now = "company"
         self.calls: list[tuple[str, str, str]] = []
         self.down: set[str] = set()
@@ -73,6 +74,7 @@ class Machines:
         agents = {AGENT: {"cwd": str(self.agent_folders[name])}}
         self.monkeypatch.setattr(tier_folders, "tier_agents", lambda: agents)
         self.monkeypatch.setattr(tier_holder, "tier_agents", lambda: agents)
+        self.monkeypatch.setattr(tier_sight, "agent_folder_of", tier_folders.agent_folder_of)
         self.env.guard.configure(machine_name=name, deck_books_dir=str(self.env.root / f"books-{name}"),
                                  agent_message_peers={other: {"url": URLS[other], "address": ADDRESSES[other], **self.peer_options[name]}})
 

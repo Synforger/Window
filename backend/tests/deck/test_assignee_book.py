@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.deck.doors import assignee_book, tier_folders, tier_holder
+from backend.deck.doors import assignee_book, tier_folders, tier_holder, tier_sight
 from backend.deck.doors.tier_folders import folders_of_tier
 from backend.deck.store.book_declarations import read_declarations
 from backend.tests.deck.deck_env import AGENT, COMPANY_TIER_ID, DECK_TIER, deck_env  # noqa: F401
@@ -35,6 +35,7 @@ def agents(deck_env, monkeypatch) -> None:
     over = deck_env.root / "agents" / OVER_AGENT
     over.mkdir(parents=True)
     monkeypatch.setattr(tier_folders, "tier_agents", lambda: {AGENT: {"cwd": str(outside)}, FIRM_AGENT: {"cwd": str(inside)}, OVER_AGENT: {"cwd": str(over)}})
+    monkeypatch.setattr(tier_sight, "agent_folder_of", tier_folders.agent_folder_of)
     company_place = str(deck_env.root / "firm")
     deck_env.guard.answer(covers={"unreadable": {"conv-ses_deck": [company_place], "conv-ses_client": [company_place]}, "reaches": {str(over): [company_place]}})
 

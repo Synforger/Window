@@ -5,7 +5,7 @@ tier up in the table of accounts by tier). Step 5 (renaming the tiers) changes o
 """
 from __future__ import annotations
 
-from backend.terminal.tier import DEFAULT_TIER, parent_tier, tier_names
+from backend.terminal.tier import DEFAULT_TIER, TIERS_FOLDER, parent_tier, parse_tier, tier_names
 
 SEPARATOR = ":"
 
@@ -19,6 +19,19 @@ def split_tier_id(text: str) -> tuple[str, str] | None:
     """`(agent id, tier)` of a tier id, None for a text that is not one."""
     agent_id, separator, tier = text.partition(SEPARATOR)
     return (agent_id, tier) if separator and agent_id and tier else None
+
+
+def is_tier_id(text: str) -> bool:
+    """Whether `text` is, whole, the id of a tier (`split_tier_id` also splits other texts with a colon, as `<machine>:<tab id>`)."""
+    parts = split_tier_id(text)
+    if parts is None or "/" in parts[0] or any(letter.isspace() for letter in parts[0]):
+        return False
+    return parts[1] == DEFAULT_TIER or (parts[1].startswith(f"{TIERS_FOLDER}/") and parse_tier(parts[1]) == parts[1])
+
+
+def party_in_log(party: str | None) -> str | None:
+    """`party` (whom a notice goes to) as a line of the log says it: every tab may read the log, and the id of a tier says where it works."""
+    return "a tier" if party is not None and is_tier_id(party) else party
 
 
 def tiers_above(tier_id: str) -> list[str]:

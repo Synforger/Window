@@ -16,7 +16,7 @@ from backend._common.errors import raise_error
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import deck_wake
 from backend.deck.doors.open_books import database_of
-from backend.deck.doors.tier_id import split_tier_id
+from backend.deck.doors.tier_id import party_in_log, split_tier_id
 from backend.deck.store import tier_close_rows
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.daily_backup import ensure_daily_copy
@@ -42,7 +42,7 @@ def close_tier_book(tier_id: str, *, dry_run: bool = False) -> dict[str, Any]:
             ensure_daily_copy(Path(database.path), database.today())
             found = tier_close_rows.hide_tier_rows(database, tier_id)
             deck_wake.changed(book.name)
-            logger.warning("deck tier closed: book=%s tier=%s count=%d ids=%s", book.name, tier_id, len(found.ids), list(found.ids))
+            logger.warning("deck tier closed: book=%s tier=%s count=%d ids=%s", book.name, party_in_log(tier_id), len(found.ids), list(found.ids))
         hidden += len(found.ids)
         permanent += found.permanent_count
     return {"hidden": hidden, "permanent": permanent, "assigned_elsewhere": elsewhere}
@@ -62,7 +62,7 @@ def reopen_tier_book(tier_id: str, *, dry_run: bool = False) -> dict[str, Any]:
         ensure_daily_copy(Path(database.path), database.today())
         count = tier_close_rows.restore_tier_rows(database, tier_id)
         deck_wake.changed(book.name)
-        logger.warning("deck tier reopened: book=%s tier=%s count=%d", book.name, tier_id, count)
+        logger.warning("deck tier reopened: book=%s tier=%s count=%d", book.name, party_in_log(tier_id), count)
         restored += count
     return {"restored": restored}
 
