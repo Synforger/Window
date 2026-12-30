@@ -266,11 +266,44 @@ def _put_back_text(body: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _request_words_line(body: dict[str, Any]) -> str:
+    """The line under a row just made whose `--request` words were not found in the conversation, or cannot be looked for yet; else nothing."""
+    if "request_found" not in body or body["request_found"]:
+        return ""
+    if body["request_found"] is None:
+        return "\n--request の言葉は、 まだ確かめられていません (相手の機械が答えません。 見回りで確かめます)"
+    return ("\n--request の言葉は、 このタブの会話の操作者の発話に見つかりませんでした (着手しても実行中に入りません。 "
+            "操作者が頼んだ行なら `tabs deck run <番号> --operator-said` か --operator-quote <原文> で入れてください)")
+
+
+# Why a row is not put into the run, by the code (the part before `:`).
+RUN_REFUSALS = {
+    "run_needs_operator_words": "根拠がありません。 操作者がこの会話で頼んだ言葉を付けてください (--operator-said か --operator-quote <原文>)",
+    "run_not_yours": "この行を持つ段でも頼んだ段でもありません。 持つ段のタブに頼んでください",
+    "run_stopped_by_operator": "操作者が画面で止めた行です。 戻すのは、 操作者がもう一度押すか、 やってよいと言った言葉を付けた時だけです (--operator-said か --operator-quote <原文>)",
+    "already_running": "もう実行中です",
+    "not_runnable": "実行中に入れられる状態ではありません (タスクの未着手・待ち・進行中だけ。 別の帳面の行を待つ物も入りません)",
+    "not_found": "その行はありません",
+}
+
+
+def _run_text(body: dict[str, Any]) -> str:
+    """What `run` did: the rows now in the run, and each one left as it was with why."""
+    started = body["started"]
+    lines = [f"実行中に入れました: {', '.join(f'#{number}' for number in started)}" if started else "実行中に入れた行はありません"]
+    for row in body.get("refused") or []:
+        code = str(row["code"])
+        lines.append(f"入れなかった行: #{row['item']} [{code}] {RUN_REFUSALS.get(code.partition(':')[0], '')}".rstrip())
+    return "\n".join(lines)
+
+
 def wrote_text(body: dict[str, Any], verb: str) -> str:
     """The line a write prints: what was done, to which row, and whom the backend tells."""
     told = f"  (知らせる相手: {', '.join(body['told'])})" if body.get("told") else ""
     if "moved" in body:
         return _put_back_text(body)
+    if "started" in body:
+        return _run_text(body)
     if "proposal" in body and "item" in body:
         return f"提案しました: {row_line(body['item'])}  (束 {body['proposal']}。 操作者が決めるまで着手しません)"
     if "proposal" in body:
@@ -287,7 +320,7 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         logged = f"  (置き場の log.md に「{'問いと答え' if verb == ANSWER_VERB else '済'}」の 1 件を足しました)" if body.get("log_written") else ""
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}"
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

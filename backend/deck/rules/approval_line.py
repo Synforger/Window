@@ -24,6 +24,8 @@ NEEDS_APPROVAL = "needs_approval"
 NOT_THE_REQUESTER = "not_the_requester"
 # The mark a line of the record carries when a tab wrote it on its own and the operator is to be told (box 2).
 REVIEW_KEY = "review"
+# The mark of Deck's own look for the words of a row's request in the conversation: the part the operator said, or null.
+REQUEST_WORDS_KEY = "request_words"
 # The words of a row that make what was asked: the title and the done condition. A project's deliverable is told too.
 GUARDED_TEXT_FIELDS = ("title", "done_condition")
 PROJECT_REVIEWED_FIELDS = ("deliverable",)
@@ -48,16 +50,39 @@ class Requester:
     tier: str | None = None
 
 
+def _asking_line(events: Sequence[Event]) -> Event | None:
+    """The line that made the row or last gave it to its assignee."""
+    return next((event for event in reversed(events) if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED)), None)
+
+
 def requester_of(events: Sequence[Event]) -> Requester | None:
     """Who asked for the row the record `events` belongs to: whoever made it or last gave it to its assignee. `None` for a record
     that does not say (a line written before the record kept the tier)."""
-    for event in reversed(events):
-        if event.kind not in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED):
-            continue
-        if event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said"):
-            return Requester(human=True)
-        return Requester(human=False, tier=event.payload.get("by_tier"))
-    return None
+    event = _asking_line(events)
+    if event is None:
+        return None
+    if event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said"):
+        return Requester(human=True)
+    return Requester(human=False, tier=event.payload.get("by_tier"))
+
+
+def asking_tier_of(events: Sequence[Event]) -> str | None:
+    """The tier of the tab that made the row or last gave it to its assignee, on the operator's words or not. `None` when the operator did it on the screen or
+    the record does not say."""
+    event = _asking_line(events)
+    return event.payload.get("by_tier") if event is not None else None
+
+
+def was_asked_by_operator(events: Sequence[Event]) -> bool:
+    """Whether the operator asked for the row the record `events` belongs to at any time: they made or gave it, a tab did so on their words, or Deck found the
+    words of the row's request in the conversation it came out of. This is what puts a row into the run and asks a reason of one held back; what a tab must ask
+    the operator about goes by `requester_of`, which the look does not change."""
+    for event in events:
+        if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED) and (event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said")):
+            return True
+        if event.kind is EventKind.PATROLLED and event.payload.get(REQUEST_WORDS_KEY):
+            return True
+    return False
 
 
 def writer_words(writer: Writer) -> dict[str, str]:

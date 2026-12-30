@@ -1,6 +1,7 @@
-"""The mouth of the operator's run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
+"""The mouth of the run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
 called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them),
-the `run` field of the rows the screen reads, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py` and `check_loop.py`.
+the `run` field of the rows the screen reads, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
+add to the run, which tells through `tell_put_in`) and `check_loop.py`.
 """
 from __future__ import annotations
 
@@ -51,8 +52,7 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
         pressed = await asyncio.to_thread(run_service.press, database, writer, item_ids)
         started += [{"book": declaration.name, "item": item_id} for item_id in pressed.started]
         refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
-        notice_sender.tell(declaration.name, database, pressed.replacements)
-        await _tell(declaration.name, database, NoticeKind.RUN_START, pressed.calls)
+        await tell_put_in(declaration.name, database, pressed)
         if pressed.started:
             deck_wake.changed(declaration.name)
     for book, item_ids in remote:
@@ -63,6 +63,12 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
         started += answer.get("started", [])
         refused += answer.get("refused", [])
     return {"ok": True, "started": started, "refused": refused}
+
+
+async def tell_put_in(book: str, database: DeckDatabase, put_in: run_service.PutIn) -> None:
+    """Send what rows put into the run owe: the stops written again without them, and the start of the ones to be told now."""
+    notice_sender.tell(book, database, put_in.replacements)
+    await _tell(book, database, NoticeKind.RUN_START, put_in.calls)
 
 
 async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:

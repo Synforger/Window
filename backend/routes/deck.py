@@ -18,7 +18,7 @@ from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import actual_fill, answer_door, book_reader, change_notice, deck_wake, notice_sender, work_door
+from backend.deck.doors import actual_fill, answer_door, book_reader, change_notice, deck_wake, notice_sender, request_check, run_door, work_door
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
 from backend.deck.doors.caller import Caller, caller_of
@@ -48,7 +48,7 @@ from backend.deck.rules.origin_link import with_conversation_origin
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.source_key import split_source_key
 from backend.deck.service import (calendar_service, follow_service, item_service, label_service, link_service, proposal_service,
-                                  question_service, read_service)
+                                  question_service, read_service, run_service)
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -59,7 +59,7 @@ from backend._generated.http_endpoints import (
     PostDeckProposalsBookRowsRequest, PostDeckItemsBookItemActualRequest,
     PostDeckItemsBookItemAnswerRequest, PostDeckItemsBookItemAskRequest, PostDeckItemsBookItemLabelsRequest, PostDeckItemsBookItemStartRequest,
     PostDeckItemsBookItemLogRequest, PostDeckItemsBookItemStateRequest, PostDeckItemsBookItemWorkRequest, PostDeckItemsBookReorderRequest,
-    PostDeckItemsRequest, PostDeckLabelsBookRequest, PostDeckLinksRequest)
+    PostDeckItemsBookRunRequest, PostDeckItemsRequest, PostDeckLabelsBookRequest, PostDeckLinksRequest)
 
 router = APIRouter(route_class=RelayRoute)
 Result = TypeVar("Result")
@@ -396,7 +396,10 @@ async def post_item(request: Request, body: PostDeckItemsRequest) -> dict:
 
     result = await _write(declaration, judged_text(fields, said, *(body.labels or ()), parties=database.parties), work)
     _tell(caller, declaration, database, result)
-    return {"ok": True, "book": declaration.name, "created": result.created,
+    looked = {}
+    if result.created and said is None and not is_blank(result.item.request_text):
+        looked["request_found"] = await request_check.look_at_made(declaration, database, result.item)
+    return {"ok": True, "book": declaration.name, "created": result.created, **looked,
             "item": await _in_thread(_row, declaration, database, result.item.id or 0)}
 
 
@@ -425,7 +428,8 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckItems
     else:
         writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
 
-    waits = {name: value for name, value in (("next_check", body.next_check), ("waiting_on", body.waiting_on), ("wait_condition", body.wait_condition))
+    waits = {name: value for name, value in (("next_check", body.next_check), ("waiting_on", body.waiting_on), ("wait_condition", body.wait_condition),
+                                             ("hold_reason", body.hold_reason))
              if value is not None}
     ask = _wait_ask(waits, caller, body.depends or (), body.no_row)
 
@@ -456,6 +460,18 @@ async def post_start(request: Request, book: str, item: int, body: PostDeckItems
         database, caller.writer, item, body.session_id, at=body.at))
     _tell(caller, declaration, database, result)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item)}
+
+
+@router.post("/deck/items/{book}/run")
+async def post_run(request: Request, book: str, body: PostDeckItemsBookRunRequest) -> dict:
+    """Put rows into the run for a tab, each judged on its own (`run_service.add`): what was asked for in a conversation, and what it needs first. A tab has no
+    door that takes a row out."""
+    caller = await _serve(request, body.tab)
+    declaration, database = await _book(caller, book)
+    writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
+    put_in = await _write(declaration, judged_text({}, said), lambda: run_service.add(database, writer, body.items))
+    await run_door.tell_put_in(declaration.name, database, put_in)
+    return {"ok": True, "started": list(put_in.started), "refused": [{"item": item_id, "code": code} for item_id, code in put_in.refused]}
 
 
 @router.post("/deck/items/{book}/{item}/actual")

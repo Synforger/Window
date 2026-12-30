@@ -1,5 +1,6 @@
-// A card of "Running": a started row with how it stands. A done card is pressed to show its result; a card at the operator's turn has a button that opens the
-// row, where it is answered or marked done. A dashed card is a row that is waited for and does not run. Used by `RunView.jsx`.
+// A card of "Running": a started row with how it stands, a mark when it came in from a conversation and why it is held back when it says so. A done card is
+// pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
+// is waited for and does not run. Used by `RunView.jsx`.
 
 import { holderText } from '../holderLabel.js'
 import { openRow } from '../sheetState.js'
@@ -33,33 +34,53 @@ function lineOf(card, who, now, t) {
   return t(`deck.state_${card.row.item.state}`)
 }
 
+/** Why a row is held back, on one line cut with "…" (the whole of it is in the card's tooltip); nothing for a row that says none. */
+function HoldLine({ reason, t }) {
+  return reason ? <span className="deck-run-card-hold" data-testid="deck-run-card-hold">{t('deck.run_card_hold', { text: reason })}</span> : null
+}
+
+/** The tooltip of a card, a line each: its title, who holds it, that it came in from a conversation (the mark is last on the card's line, and a narrow card cuts it) and the whole reason it is held back. */
+function tooltipOf(item, holderWords, t) {
+  return [item.title, holderWords, item.run?.by === 'talk' && t('deck.run_from_talk'), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
+}
+
 /** @param {{ card: object, t: Function, now: number, withAgent: boolean, style?: object, isOpen: boolean, onResult: (key: string) => void }} props */
 export default function RunningCard({ card, t, now, withAgent, style, isOpen, onResult }) {
   if (card.kind !== 'run') {
     const title = card.row ? card.row.item.title : card.need.book
+    const reason = card.row?.item.hold_reason
     return (
-      <div className="deck-run-card deck-run-card-ghost" title={title} style={style} data-testid="deck-run-card" data-status={card.kind}>
+      <div className={`deck-run-card deck-run-card-ghost${reason ? ' deck-run-card-held' : ''}`} title={card.row ? tooltipOf(card.row.item, '', t) : title} style={style} data-testid="deck-run-card" data-status={card.kind}>
         <b>{title}</b>
         <span>{card.kind === 'going' ? t('deck.state_doing') : t('deck.run_card_stops_here')}</span>
+        <HoldLine reason={reason} t={t} />
       </div>
     )
   }
   const { item, holder } = card.row
   const whole = holder ? holderText(holder, { t, withAgent }) : ''
   const words = lineOf(card, shortName(holder, whole), now, t)
-  const shared = { className: `deck-run-card deck-run-card-${card.status}`, title: [item.title, whole].filter(Boolean).join('\n'), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
+  const shared = { className: `deck-run-card deck-run-card-${card.status}${item.hold_reason ? ' deck-run-card-held' : ''}`, title: tooltipOf(item, whole, t), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
+  const body = (
+    <>
+      <b>{item.title}</b>
+      <span>
+        {words}
+        {item.run.by === 'talk' && <>{t('deck.run_join')}<em className="deck-run-from-talk" data-testid="deck-run-from-talk">{t('deck.run_from_talk')}</em></>}
+      </span>
+      <HoldLine reason={item.hold_reason} t={t} />
+    </>
+  )
   if (card.status === 'done') {
     return (
       <button type="button" {...shared} aria-expanded={isOpen} onClick={() => onResult(card.key)}>
-        <b>{item.title}</b>
-        <span>{words}</span>
+        {body}
       </button>
     )
   }
   return (
     <div {...shared}>
-      <b>{item.title}</b>
-      <span>{words}</span>
+      {body}
       {card.status === 'ask' && (
         <button type="button" className="deck-run-answer" onClick={() => openRow(item)} data-testid="deck-run-answer">{hasQuestion(item) ? t('deck.run_answer') : t('deck.run_open')}</button>
       )}

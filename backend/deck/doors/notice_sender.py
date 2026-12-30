@@ -66,8 +66,10 @@ SENTENCES = {
 
 # What the words of a press hold for money, things that cannot be undone and things that reach people: pressing run is not a yes to them.
 RUN_LIMITS = "人や外へ届く物・金・戻せない物は、 今までどおり問いで止まってください"
+# What the rows of the run are, whichever way they came in: the receiving tab's rules read the words of the press in it.
+RUN_ROWS = "操作者が画面で実行を押した行か、 会話の頼みで実行中に入った行"
 # What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
-RUN_SENTENCE = f"実行中の行です。 始めてください (操作者が画面で実行を押した行です。 {RUN_LIMITS})"
+RUN_SENTENCE = f"実行中の行です。 始めてください ({RUN_ROWS}です。 {RUN_LIMITS})"
 RUN_UNBLOCKED_SENTENCE = "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました"
 
 _tasks: set[asyncio.Task] = set()
@@ -121,12 +123,11 @@ def _run_text(notice: Notice, book: str) -> str:
             lines.append(f"{_numbers(queued)} は始めないでください")
     else:
         numbers = run_state.numbers_of(notice.detail)
-        head = ("操作者が画面で実行を押した行です" if notice.kind is NoticeKind.RUN_START
-                else "知らせ直しです。 操作者が画面で実行を押した行が、 まだ始まっていません")
+        head = f"{RUN_ROWS}です" if notice.kind is NoticeKind.RUN_START else f"知らせ直しです。 {RUN_ROWS}が、 まだ始まっていません"
         lines = [f"{head} (帳面 {book}): {_numbers(numbers)}", f"着手してください (`tabs deck start <番号> --book {book}`)"]
         if len(numbers) > 1:
             lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
-        lines.append(f"選んだ行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
+        lines.append(f"名指した行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
     body = "。 ".join(lines)
     return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
             f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")

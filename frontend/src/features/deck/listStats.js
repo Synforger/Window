@@ -31,8 +31,8 @@ export function progressOf(item, { groups }, level) {
 
 /**
  * What holds a row back: the rows it depends on that are not closed (with who holds each: the operator, a person or a tier), the books it waits for (named,
- * nothing of what they hold) and, while it is waiting, what it waits for.
- * @returns {({ kind: 'row', title: string, holder: ReturnType<typeof holderOf> } | { kind: 'book', book: string } | { kind: 'wait', text: string })[]}
+ * nothing of what they hold), while it is waiting, what it waits for, and why it is held back (`hold_reason`, which the backend gives only while it holds).
+ * @returns {({ kind: 'row', title: string, holder: ReturnType<typeof holderOf> } | { kind: 'book', book: string } | { kind: 'wait' | 'hold', text: string })[]}
  */
 export function blockersOf(item, { byId, links, tierOf }) {
   const held = []
@@ -43,5 +43,7 @@ export function blockersOf(item, { byId, links, tierOf }) {
     else if (!other && link.external_db) held.push({ kind: 'book', book: link.external_db })
   }
   const waiting = item.state === 'waiting' ? [item.wait_condition, item.waiting_on].filter(Boolean).join(' / ') : ''
-  return waiting ? [...held, { kind: 'wait', text: waiting }] : held
+  if (waiting) held.push({ kind: 'wait', text: waiting })
+  if (item.hold_reason) held.push({ kind: 'hold', text: item.hold_reason })
+  return held
 }

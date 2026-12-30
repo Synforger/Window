@@ -83,11 +83,16 @@ def _is_command_row(row: dict) -> bool:
 
 
 def operator_utterances(record: Path | None) -> list[str]:
-    """Every utterance of the operator in `record`, newest first: each prompt a person typed, each `<operator-said>` another tab's
-    message carried (the backend writes it there only after it read it from the sender's own record), and each `<said>` of the
-    `<operator-last>` of the envelope of a rollover that started the conversation (the client writes it from the closed conversation's
-    record). Only the envelopes at the head of a prompt are read, each by its own tag. [] when it cannot be read."""
-    found: list[str] = []
+    """The words of `timed_utterances`."""
+    return [words for _, words in timed_utterances(record)]
+
+
+def timed_utterances(record: Path | None) -> list[tuple[str, str]]:
+    """Every utterance of the operator in `record` as `(time of the row that holds it, words)`, newest first: each prompt a person typed, each
+    `<operator-said>` another tab's message carried (the backend writes it there only after it read it from the sender's own record), and each `<said>` of the
+    `<operator-last>` of the envelope of a rollover that started the conversation (the client writes it from the closed conversation's record). Only the
+    envelopes at the head of a prompt are read, each by its own tag. [] when it cannot be read."""
+    found: list[tuple[str, str]] = []
     if record is None:
         return found
     try:
@@ -102,10 +107,11 @@ def operator_utterances(record: Path | None) -> list[str]:
             if not text:
                 continue
             blocks, _ = client_blocks_in(text)
-            found += [said.group(1) for _, tag, block in blocks if tag == AGENT_MESSAGE_TAG and (said := _CARRIED_RE.search(block))]
-            found += [words for _, tag, block in blocks if tag == ROLLOVER_TAG for words in _carried_over_rollover(block)]
+            at = str(row.get("timestamp") or "")
+            found += [(at, said.group(1)) for _, tag, block in blocks if tag == AGENT_MESSAGE_TAG and (said := _CARRIED_RE.search(block))]
+            found += [(at, words) for _, tag, block in blocks if tag == ROLLOVER_TAG for words in _carried_over_rollover(block)]
             if words := operator_words_in(text):
-                found.append(words)
+                found.append((at, words))
     except OSError:
         return []
     return found

@@ -178,7 +178,7 @@ def test_a_command_the_operator_ran_is_not_their_word(database: DeckDatabase) ->
     ids = build_tree(database)
     assert not after_a_command().answers_for_human and not after_a_command().answers_human_row and after_a_command().operator_said is None and not has_grounds(after_a_command())
     assert codes(lambda: item_service.update_item(database, after_a_command(), ids["goal"], {"deadline": "2027-01-31"})) == ["needs_approval:deadline"]
-    asked = item_service.create_item(database, SAID, task(parent_id=ids["project"], title="Asked")).id or 0
+    asked = item_service.create_item(database, SAID, task(parent_id=ids["project"], title="Asked", hold_reason="its day is set")).id or 0
     assert codes(lambda: item_service.update_item(database, after_a_command(), asked, {"title": "Another"})) == ["needs_approval:title"]
 
 
@@ -220,7 +220,7 @@ def a_row(ids: dict[str, int], **changes):
 
 def test_a_task_the_operator_asked_for_that_someone_else_did_is_news_until_seen_and_for_fourteen_days(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please write the note")).id
+    asked = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please write the note", hold_reason="its day is set")).id
     item_service.move_state(database, ALPHA, asked, State.DOING)
     item_service.move_state(database, ALPHA, asked, State.DONE, evidence="Written https://example.test/proof")
     (news,) = read_your_turn([("personal", database)])["news"]
@@ -232,7 +232,7 @@ def test_a_task_the_operator_asked_for_that_someone_else_did_is_news_until_seen_
 def test_a_row_without_the_operators_words_or_done_by_the_operator_is_no_news(database: DeckDatabase) -> None:
     ids = build_tree(database)
     plain = item_service.create_item(database, ALPHA, a_row(ids)).id
-    own = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please")).id
+    own = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please", hold_reason="its day is set")).id
     for row in (plain, own):
         item_service.move_state(database, ALPHA, row, State.DOING)
     item_service.move_state(database, ALPHA, plain, State.DONE, evidence="Written https://example.test/proof")

@@ -31,12 +31,15 @@ tabs deck add <goal|project|task> <title> --parent N --assignee me --done-condit
 tabs deck set <id> --<field> <value> ... [--depends N[,N] | --no-depends]
 tabs deck start <id> [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
                                        take it up: it becomes `doing` and this conversation is written down (the actuals are counted from here)
+tabs deck run <id>... [--operator-said | --operator-quote <words>]
+                                       put work asked for in a conversation into 実行中, the list the operator's screen shows (below)
 tabs deck done <id> --evidence <text|@file> [--operator-said | --operator-quote <words> | --operator-ran] [--actual-head-pct %] [--actual-children-pct %] [--actual-hours H]
                                        a task is done only with its proof (first paragraph: what can be done now; after a blank line a commit, a PR, a URL, a file, one on each line) and its three actuals
                                        (an actual left out is counted from the records of the tab, see below)
 tabs deck wait <id> --next-check <day> [--waiting-on <whom>] [--wait-condition <text>] [--depends <id>[,<id>]] [--no-row "<why>"]
                                        wait, with the line to the row it waits on (below)
 tabs deck todo <id> | someday <id> | cancel <id> --reason "..."
+                                       `add`, `set`, `wait`, `someday` and `todo` take `--hold-reason "<why not now>"` (below)
 tabs deck work <id> [--name <short name>]
                                        make the folder of a project or a task (`work/<number>-<short name>/`, with its `log.md`) and keep its path in the row (`work_path`); the work you wrote with `log` while the row had no folder is copied into the new `log.md`, oldest first
                                        only a tab of the tier that holds the row (a task's assignee, a project's owner) may: any other is refused (`not_your_row`),
@@ -256,7 +259,17 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **`<deck-notice kind="recheck" ...>`: a task you gave the operator is still open the day after its due.** Deck asks once for each due day (the mark is a line of the row's record) whether it is still needed;
   until you answer, the operator's card says "the maker is checking". Read it with `tabs deck show <id>`, then close it (`done` with the proof, or `cancel --reason`) when it is no longer needed, or move its `--due` when it is. A
   task the operator made themselves is not asked about.
-- **The operator runs rows from the screen: `<deck-notice kind="run_start" ...>`.** They ticked tasks and pressed run, and the notice names the ones of your tier that can start now. That press is their order to do these
+- **Work the operator asks for in a conversation goes into 実行中, and you start it.** 実行中 is the list on their screen of the work that is running; a row left out of it is one nobody sees standing still. Put the row in with their words and take it up:
+  `tabs deck run <id> --operator-said` (or `--operator-quote "<what they said>"`), then `tabs deck start <id>`. `start` alone puts a row in when the record already says they asked for it (they made it or gave it on the screen, or a tab wrote it with their words).
+  A row you made by copying their words into `--request` counts as asked too, once Deck has found those words among what they typed in your conversation: copy them as they were typed (your own remarks go round them, in other sentences).
+  `add` says so in one line when it did not find them; then put the row in with their words.
+  Only the tier that holds the row or asked for it may (`run_not_yours`), and only with grounds (`run_needs_operator_words`): their words on the command, a record that says they asked (`--request` alone does not, since a tab can write it: see below), or the row being needed first
+  (through any number of `depends` lines) by a row in 実行中, so name the prerequisites of an asked-for row in the same command. Rows in todo, waiting or doing go in, each judged on its own. A row of your own tier is only written down as told: untaken for 20 minutes it is told
+  again, and 20 minutes later shown to the operator as stuck. A row of another tier sends that tier the start. **You cannot take a row out**: only the operator's screen does, and a row they stopped stays out (`start` leaves it, `run` refuses `run_stopped_by_operator`) until they press run again or say to go on and you pass their words.
+- **Holding back what they asked for takes a reason they can read (`--hold-reason`).** For a row the record says they asked for, or one that keeps `--request`, the write that puts it into waiting or someday, or moves its start or due day to a day later than today, is refused
+  `missing_field:hold_reason` without one in that same write (a reason written before does not count; a new row is asked too). Say why it is not done now, in one plain sentence with no row number, hash or slip name (`unreadable_words:hold_reason:<words>`). It is not asked of the operator's
+  tasks, of proposals, or of a question put with `ask` (the question is the reason). The operator sees it while the row is held.
+- **The operator runs rows from the screen: `<deck-notice kind="run_start" ...>`.** They ticked tasks and pressed run, or a tab put them in for a request of theirs, and the notice names the ones of your tier that can start now. It is their order to do these
   rows: read each (`tabs deck show <id> --book <book>`) and take it up (`tabs deck start <id>`) without asking again; when it names two or more, hand each to a child tab and let them go at once. A row of the run that waits for another
   comes later, as an `unblocked` or `answered` notice that also says to start; an `unblocked` that does not say so only means that work already under way may go on. The press is not a yes to money, to what cannot be undone or to what reaches people: stop there with `tabs deck ask`, as ever.
   `kind="run_nudge"` says a row you were told to start is still untaken: start it, or write why it cannot move (`wait`, `ask`, or `log`), else the operator's screen shows it as stuck. `kind="run_stop"` says they stopped the run: bring the rows it names

@@ -1123,7 +1123,7 @@ class PostDeckItemsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tab: str  # the id of the tab that writes
     book: Optional[str] = None  # the book to write; left out, the tab's default book
-    fields: dict[str, Any]  # the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab
+    fields: dict[str, Any]  # the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab
     depends: Optional[list[int]] = None  # rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`)
     needed_by: Optional[int] = None  # the task the new one is made for: the new task goes under its parent (a parent of its own only when that task has none; else `needed_by_sets_parent`), takes its due day and start when none is given, and that task depends on the new one, all in the same write (`needed_by_only_task`, `not_found:needed_by`)
     source: Optional[str] = None  # `<name>:<id>`, cut at the first colon: the key of the row in an outside list. A row with that key is mended in the fields given (its state is kept unless `state` is given); there is none, it is made, and with no `state` given it is made `provisional`
@@ -1139,6 +1139,7 @@ class PostDeckItemsResponse(BaseModel):
     ok: bool
     book: str
     created: bool  # false when `source` named a row that was there and it was mended
+    request_found: Optional[bool] = None  # only for a row just made with `request_text` and neither `operator_said` nor `operator_quote`: whether the backend found those words among what the operator typed in the conversation the row came out of; null when it cannot be told yet (the other machine does not answer), which the patrol looks at again
     item: dict[str, Any]
 
 
@@ -1172,6 +1173,7 @@ class PostDeckItemsBookItemStateRequest(BaseModel):
     next_check: Optional[str] = None  # for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move
     waiting_on: Optional[str] = None  # for a move to waiting: whom the row waits on, written in the same write
     wait_condition: Optional[str] = None  # for a move to waiting: what must happen for the row to go on, written in the same write
+    hold_reason: Optional[str] = None  # why the row is not done now, written in the same write as the move; a move to waiting or someday, or one that brings a row back with a later due day, of a row the operator asked for is refused without it (400 deck_refused `missing_field:hold_reason`)
     depends: Optional[list[int]] = None  # rows of the book the row waits on (`--depends`): a `depends` line is drawn to each in the same write as the move
     no_row: Optional[str] = None  # why the wait has no line to a row (`--no-row`): the wait is then not refused for the line it lacks (400 deck_refused `wait_line_missing`, `wait_line_missing:<row>`), and the reason is kept in the record
     operator_said: Optional[bool] = None  # write on the operator's own words: the backend reads what the operator last typed in the tab's conversation (the reader `tabs send --operator-said` uses; `no_operator_words` when it holds none) and the write carries it. What waits for the operator (box 3 of the approval line: a deadline, the goals, the words and the cancel of a row the operator asked for) is refused as 403 deck_refused `needs_approval:<field or move>` without words
@@ -1202,6 +1204,39 @@ class PostDeckItemsBookItemStartResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     item: dict[str, Any]
+
+
+class PostAgentMessagesDeckRequestWordsRequest(BaseModel):
+    """POST /agent-messages/deck/request-words request body"""
+    model_config = ConfigDict(extra="forbid")
+    tab: str  # the id of the tab on this machine
+    at: str  # what was typed later than this time (ISO 8601 with an offset) is not counted
+    text: str  # the words the row keeps as asked
+
+
+class PostAgentMessagesDeckRequestWordsResponse(BaseModel):
+    """POST /agent-messages/deck/request-words response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    known: bool  # whether this machine has the tab or a record of it
+    found: Optional[str] = None  # the part of `text` the operator said, null when none of it
+
+
+class PostDeckItemsBookRunRequest(BaseModel):
+    """POST /deck/items/{book}/run request body"""
+    model_config = ConfigDict(extra="forbid")
+    tab: str
+    items: list[int]  # the numbers of the rows, each judged on its own
+    operator_said: Optional[bool] = None  # the rows are put in on what the operator last typed in the tab's conversation (`no_operator_words` when it holds none)
+    operator_quote: Optional[str] = None  # the rows are put in on a quote of the operator's words in the tab's conversation (409 deck_refused `operator_quote_not_found` when it is not there)
+
+
+class PostDeckItemsBookRunResponse(BaseModel):
+    """POST /deck/items/{book}/run response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    started: list[int]  # the rows now in the run
+    refused: list[dict[str, Any]]  # the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book), `run_needs_operator_words` (no grounds) or `run_stopped_by_operator` (the operator stopped the row and the call carries none of their words)
 
 
 class PostDeckItemsBookItemActualRequest(BaseModel):
@@ -2735,6 +2770,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "PATCH", "/deck/items/{book}/{item}"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/state"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/start"): "agent",
+    ("main", "POST", "/agent-messages/deck/request-words"): "agent",
+    ("main", "POST", "/deck/items/{book}/run"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/actual"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/work"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/log"): "agent",

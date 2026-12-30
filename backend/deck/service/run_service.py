@@ -1,6 +1,7 @@
-"""Put rows into the operator's run and take them out (`items.run_at`), and keep, as lines of the record, when their holders were told to start. Every choice of
-what to write is made inside one transaction, so a press, the end of a wait and the patrol do not tell the same row to start twice. Nothing is sent here: the
-caller sends what it is given. Called by `doors/run_door.py` and `doors/notice_sender.py`.
+"""Put rows into the run (the operator's press, or a tab's add of what was asked for in a conversation) and take them out (`items.run_at`), and keep, as lines of
+the record, when their holders were told to start. Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
+tell the same row to start twice. Nothing is sent here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py` and
+`service/item_service.py` (a row asked for by the operator goes into the run when it is taken up).
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.rules import run_state
+from backend.deck.rules.approval_line import asking_tier_of, was_asked_by_operator
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows
@@ -30,11 +32,13 @@ class Call:
 
 
 @dataclass(frozen=True, slots=True)
-class Pressed:
+class PutIn:
+    """What putting rows into the run did: `started` went in, `refused` were left, each with its code, and `calls` are owed the word to start."""
+
     started: tuple[int, ...]
     refused: tuple[tuple[int, str], ...]
     calls: tuple[Call, ...]
-    #: A stop still owed that named a row pressed again, written again for the other rows it names.
+    #: A stop still owed that named a row put in again, written again for the other rows it names.
     replacements: tuple[Notice, ...] = ()
 
 
@@ -81,6 +85,16 @@ class _Board:
                   if link.kind is LinkKind.DEPENDS and link.item_id == item.id and link.other_id is not None]
         return run_state.trace(self.record(item.id or 0), [self.record(other_id) for other_id in needed])
 
+    def asked_by_operator(self, item_id: int) -> bool:
+        return was_asked_by_operator(self.record(item_id))
+
+    def is_held_or_asked_by(self, item: Item, tier: str | None) -> bool:
+        """Whether `tier` holds the row or asked for it."""
+        return tier is not None and tier in (run_state.holder_of(item), asking_tier_of(self.record(item.id or 0)))
+
+    def stopped_by_operator(self, item_id: int) -> bool:
+        return run_state.stopped_by_operator(self.record(item_id))
+
     def note(self, item_id: int, now: str, word: str) -> None:
         """Write a line of the run on the row (Deck's own, which is no touch of the row)."""
         event_log.append(self._connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word})
@@ -95,30 +109,79 @@ class _Board:
         return after
 
 
-def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> Pressed:
-    """Put the rows into the run. → the rows put in, the ones refused each with its code, and the holders to tell to start now (the rows whose waits are
-    over; the rest are told when theirs end)."""
+def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutIn:
+    """Put the rows into the run on the operator's press. → the rows put in, the ones refused each with its code, and the holders to tell to start now (the rows
+    whose waits are over; the rest are told when theirs end)."""
     now = database.now()
-    started: list[int] = []
     refused: list[tuple[int, str]] = []
-    calls: list[Call] = []
     with database.transaction() as connection:
         board = _Board(connection)
+        taken: list[int] = []
         for item_id in dict.fromkeys(item_ids):
             item = board.items.get(item_id) if item_id in board.shown else None
             code = "not_found" if item is None else run_state.refusal(item, board.links)
-            if code is not None:
+            if code is None:
+                taken.append(item_id)
+            else:
                 refused.append((item_id, code))
-                continue
-            board.set_run_at(item, now, writer, now)
-            started.append(item_id)
-        for item_id in started:
-            item = board.items[item_id]
-            if run_state.ready(item, board.links, board.items):
-                board.note(item_id, now, run_state.TOLD)
-                calls.append(Call(item_id, run_state.holder_of(item) or ""))
-        replacements = _withdraw_stops(connection, now, set(started))
-    return Pressed(tuple(started), tuple(refused), tuple(calls), tuple(replacements))
+        calls, replacements = _put_in(connection, board, now, writer, taken)
+    return PutIn(tuple(taken), tuple(refused), calls, replacements)
+
+
+def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutIn:
+    """Put rows into the run for a tab, each judged on its own: the tab's tier holds the row or asked for it (`run_not_yours`), the row can be run
+    (`not_runnable:<state>`, `already_running`), and there are grounds for it (`run_needs_operator_words`): the operator's words the write carries, the record
+    saying that the operator asked for the row, or the row being needed first by a row in the run. A row the operator stopped goes back only on their words
+    (`run_stopped_by_operator`). → as `press`; the tier of the writer is not among the
+    holders to tell, which has the row in hand, and its telling is written down all the same so that the patrol looks after the row."""
+    now = database.now()
+    with database.transaction() as connection:
+        board = _Board(connection)
+        codes: dict[int, str | None] = {}
+        for item_id in dict.fromkeys(item_ids):
+            item = board.items.get(item_id) if item_id in board.shown else None
+            if item is None:
+                codes[item_id] = "not_found"
+            elif not board.is_held_or_asked_by(item, writer.tier):
+                codes[item_id] = "run_not_yours"
+            else:
+                codes[item_id] = run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES)
+        candidates = [item_id for item_id, code in codes.items() if code is None]
+        stopped = {item_id for item_id in candidates if board.stopped_by_operator(item_id)}
+        grounded = run_state.grounded_adds(
+            candidates, on_words=writer.answers_for_human, asked_by_operator=[item_id for item_id in candidates if board.asked_by_operator(item_id)],
+            in_run=[item_id for item_id, item in board.items.items() if run_state.is_in_run(item)], stopped=stopped, links=board.links)
+        codes.update({item_id: "run_stopped_by_operator" if item_id in stopped else "run_needs_operator_words" for item_id in candidates if item_id not in grounded})
+        taken = [item_id for item_id in candidates if item_id in grounded]
+        calls, replacements = _put_in(connection, board, now, writer, taken)
+    refused = tuple((item_id, code) for item_id, code in codes.items() if code is not None)
+    return PutIn(tuple(taken), refused, calls, replacements)
+
+
+def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> None:
+    """Put a row a tab takes up into the run when the record says the operator asked for it, inside the transaction of the take-up. A row that is in the run
+    already, that cannot be run, that nobody but a tab asked for, or that the operator stopped is left as it is."""
+    board = _Board(connection)
+    item = board.items.get(item_id)
+    if (item is not None and run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is None and board.asked_by_operator(item_id)
+            and not board.stopped_by_operator(item_id)):
+        board.set_run_at(item, now, writer, now)
+
+
+def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, item_ids: Sequence[int]) -> tuple[tuple[Call, ...], tuple[Notice, ...]]:
+    """Mark the rows run, and write down the telling of the ones that can start now. → the holders of those that are not the writer's own tier, and the stops
+    still owed that named one of the rows, written again for the others."""
+    for item_id in item_ids:
+        board.set_run_at(board.items[item_id], now, writer, now)
+    calls: list[Call] = []
+    for item_id in item_ids:
+        item = board.items[item_id]
+        if run_state.ready(item, board.links, board.items):
+            board.note(item_id, now, run_state.TOLD)
+            holder = run_state.holder_of(item) or ""
+            if holder != writer.tier:
+                calls.append(Call(item_id, holder))
+    return tuple(calls), tuple(_withdraw_stops(connection, now, set(item_ids)))
 
 
 def stop(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> Stopped:

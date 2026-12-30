@@ -28,8 +28,9 @@ class Item:
     (the tab writes it); `for_whom` is who receives what a project makes. `next_check` is the day a waiting row is looked at next (asked when a row enters `waiting`, and when it is past the owner is told);
     `due_follows` is what the due day was fitted to (`deadline:<row>`, `event:<id>`, `after:<row>` or `operator`, `rules/due_follows.py`): a row with none holds a due day that is only an estimate. A task that holds neither shows the ones of the row above (`rules/why_of.py`).
     `overview` is the overview of a theme (level `goal`): what there is under it and what it was put up to aim at; the screens call it 概要.
-    `no_depends` is the writer's word that nothing is needed first (drawing a `depends` line takes it back); `run_at` is when the operator set the row
-    running, written by the operator's screen only."""
+    `no_depends` is the writer's word that nothing is needed first (drawing a `depends` line takes it back); `run_at` is when the row was put into the run,
+    written by the run of the operator's screen and by a tab's `run` or `start` (`service/run_service.py`). `hold_reason` is why a row the operator asked for
+    is held back: a tab says it with the write that holds the row (`rules/hold_reason.py`)."""
 
     id: int | None = None
     level: Level = Level.TASK
@@ -85,6 +86,7 @@ class Item:
     overview: str | None = None
     no_depends: bool = False
     run_at: str | None = None
+    hold_reason: str | None = None
 
     @property
     def is_operators_task(self) -> bool:
@@ -99,7 +101,7 @@ class Item:
 FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Item))
 # What `update_item` may change. The rest moves through its own mouth: the level and the parent are fixed when the row is
 # made, the state and the reason of a cancel move with `move_state`, the position with `reorder_children`, and the first words of
-# what was asked (`request_text`) are written once and kept; the place of the row's writing (`work_path`) moves with `set_work_path`; `run_at` is written when the operator sets a row running.
+# what was asked (`request_text`) are written once and kept; the place of the row's writing (`work_path`) moves with `set_work_path`; `run_at` is written when a row is put into the run.
 EDITABLE_FIELDS: frozenset[str] = frozenset(FIELD_NAMES) - {
     "id", "level", "parent_id", "state", "cancel_reason", "position", "permanent_key", "source_name", "source_id",
     "created_at", "updated_at", "request_text", "work_path", "question_due", "since_last", "now_state", "outcomes",

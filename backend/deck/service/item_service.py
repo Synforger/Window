@@ -31,7 +31,7 @@ from backend.deck.rules.state_moves import back_problems, move_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
 from backend.deck.rules.why_end_rules import done_problems, write_problems
-from backend.deck.service import link_service, wait_line_service
+from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
@@ -110,6 +110,7 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         for name in labels:
             attach_listed(connection, now, writer, made.id or 0, name)
         wait_line_service.check_within(connection, now, writer, None, made, wait)
+        hold_reason_service.check_within(connection, writer, None, made, made.hold_reason, now=now)
         return _inserted(made, writer)
 
 
@@ -127,6 +128,7 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
         if depends:
             result = ChangeResult(_load(connection, item_id)[0], result.notices)
         wait_line_service.check_within(connection, now, writer, before, result.item, wait)
+        hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now)
         return result
 
 
@@ -180,22 +182,27 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
         changed = _update(connection, now, writer, item_id, changes) if changes else None
         moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
         wait_line_service.check_within(connection, now, writer, before, moved.item, wait)
+        hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now)
         return moved if changed is None else ChangeResult(moved.item, (*changed.notices, *moved.notices))
 
 
 def start_item(database: DeckDatabase, writer: Writer, item_id: int, session_id: str, *, at: str | None = None) -> ChangeResult:
     """Take a row up: move it to `doing` and write `session_id`, the conversation that takes the work, into the record as a
     `started` line. A row that is already `doing` is not moved; the line is added all the same, so that a
-    session taking over from another leaves a point to cut the actuals at."""
+    session taking over from another leaves a point to cut the actuals at. A task the operator asked for goes into the run
+    with it (`run_service.add_taken_up_within`)."""
     if not session_id.strip():
         raise Refused(["session_id_required"])
     now = database.stamp(at)
     with database.transaction() as connection:
         before, _ = _load(connection, item_id)
         if before.state is not State.DOING:
-            return _move(connection, now, writer, item_id, State.DOING, None, None, session_id)
-        event_log.append(connection, item_id, now, writer, EventKind.STARTED, {"session_id": session_id})
-        return ChangeResult(before)
+            result = _move(connection, now, writer, item_id, State.DOING, None, None, session_id)
+        else:
+            event_log.append(connection, item_id, now, writer, EventKind.STARTED, {"session_id": session_id})
+            result = ChangeResult(before)
+        run_service.add_taken_up_within(connection, now, writer, item_id)
+        return ChangeResult(_load(connection, item_id)[0], result.notices)
 
 
 def set_work_path(database: DeckDatabase, writer: Writer, item_id: int, work_path: str, *, at: str | None = None) -> ChangeResult:
@@ -258,8 +265,11 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
         if existing is None:
             made_from = {**fields, "state": fields.get("state") or State.PROVISIONAL.value}
             made = checked_insert(connection, now, writer, Item(source_name=source_name, source_id=source_id, **_coerce_values(made_from)), from_outside_list=True)
-            return _inserted(made, writer)
-        return _mend(connection, now, writer, existing, dict(fields))
+            result = _inserted(made, writer)
+        else:
+            result = _mend(connection, now, writer, existing, dict(fields))
+        hold_reason_service.check_within(connection, writer, existing, result.item, fields.get("hold_reason"), now=now)
+        return result
 
 
 def reorder_children(database: DeckDatabase, writer: Writer, parent_id: int | None, ordered_ids: Sequence[int], *,

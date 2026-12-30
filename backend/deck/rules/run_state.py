@@ -1,6 +1,7 @@
-"""What the operator's run is worked out from, with nothing read or written: why a row cannot be run, whether a run row may be started, what the record says its
-holder was already told, the words a notice of the run carries in its detail, and the `run` field of a row as the screen reads it. The only column of a run is
-`items.run_at` (the time the operator pressed run); everything else is read from the record. Used by `service/run_service.py` and `doors/notice_sender.py`.
+"""What the run is worked out from, with nothing read or written: why a row cannot be run, which rows a tab may put in, whether a run row may be started, what the
+record says its holder was already told, the words a notice of the run carries in its detail, and the `run` field of a row as the screen reads it. The only column of
+a run is `items.run_at` (the time the row was put in: run pressed on the screen, or added by a tab for a request made in a conversation); everything else, which of
+the two it was among it, is read from the record. Used by `service/run_service.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -28,8 +29,12 @@ TOLD = "told"
 NUDGED = "nudged"
 STUCK = "stuck"
 
-# The states a row is run from.
+# The states a row is run from by the operator's screen, and by a tab (which also adds the row it is already working on).
 RUNNABLE_STATES = frozenset({State.TODO, State.WAITING})
+TAB_RUNNABLE_STATES = RUNNABLE_STATES | {State.DOING}
+# Who put a row into the run (`by` of its `run` field).
+BY_SCREEN = "screen"
+BY_TALK = "talk"
 
 # The end of the detail of an `unblocked` or `answered` notice that also tells its holder to start (it crosses to the other machine with the detail).
 _START_MARK = "\x1frun"
@@ -65,16 +70,55 @@ def _needs(item: Item, links: Sequence[Link]) -> list[Link]:
     return [link for link in links if link.kind is LinkKind.DEPENDS and link.item_id == item.id]
 
 
-def refusal(item: Item, links: Sequence[Link]) -> str | None:
-    """The code the run of `item` is refused with, None when it may be run."""
+def refusal(item: Item, links: Sequence[Link], states: Collection[State] = RUNNABLE_STATES) -> str | None:
+    """The code the run of `item` is refused with, None when it may be run from one of `states`."""
     if item.run_at is not None:
         return "already_running"
-    if item.level is not Level.TASK or item.state not in RUNNABLE_STATES:
+    if item.level is not Level.TASK or item.state not in states:
         return f"not_runnable:{item.state.value}"
     # an end of a wait on another book cannot be seen, so such a row would never start
     if any(link.external_db or link.other_id is None for link in _needs(item, links)):
         return "not_runnable:other_book"
     return None
+
+
+def is_in_run(item: Item) -> bool:
+    """Whether the row is in the run and not closed."""
+    return item.run_at is not None and item.state not in CLOSED_STATES
+
+
+def needed_first(roots: Collection[int], links: Sequence[Link]) -> set[int]:
+    """The numbers of the rows the rows `roots` need first, directly or through others (a row of another book is not followed)."""
+    needs: dict[int, list[int]] = {}
+    for link in links:
+        if link.kind is LinkKind.DEPENDS and link.other_id is not None:
+            needs.setdefault(link.item_id, []).append(link.other_id)
+    found: set[int] = set()
+    pending = list(roots)
+    while pending:
+        for other_id in needs.get(pending.pop(), ()):
+            if other_id not in found:
+                found.add(other_id)
+                pending.append(other_id)
+    return found
+
+
+def stopped_by_operator(events: Sequence[Event]) -> bool:
+    """Whether the last line that wrote `run_at` of the record is the operator taking the row out of the run."""
+    last = max((line for line in events if isinstance(line.payload.get("run_at"), dict)), key=lambda line: line.id, default=None)
+    return last is not None and not last.payload["run_at"].get("to") and last.writer_kind is WriterKind.HUMAN
+
+
+def grounded_adds(candidates: Collection[int], *, on_words: bool, asked_by_operator: Collection[int], in_run: Collection[int],
+                  stopped: Collection[int], links: Sequence[Link]) -> set[int]:
+    """The rows of `candidates` a tab may put into the run: all of them when its write carries the operator's words (`on_words`); else, of the ones the operator
+    did not stop (`stopped`), those the record says the operator asked for (`asked_by_operator`) and those needed first by them or by a row in the run already
+    (`in_run`)."""
+    if on_words:
+        return set(candidates)
+    free = set(candidates) - set(stopped)
+    asked = free & set(asked_by_operator)
+    return asked | (free & needed_first({*asked, *in_run}, links))
 
 
 def may_go_on(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
@@ -107,9 +151,16 @@ def _is_work(line: Event) -> bool:
     return line.writer_kind is WriterKind.TAB and line.writer_id != CHECK_WRITER_ID and line.kind is not EventKind.DEPENDENCY_RESOLVED
 
 
+def _put_in_line(events: Sequence[Event]) -> Event | None:
+    """The last line of the record that put the row into the run."""
+    return max((line for line in events if isinstance(line.payload.get("run_at"), dict) and line.payload["run_at"].get("to")),
+               key=lambda line: line.id, default=None)
+
+
 def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]]) -> Trace:
     """The `Trace` of a row from its record (`events`) and the records of the rows it needs."""
-    pressed = max((line.id for line in events if isinstance(line.payload.get("run_at"), dict) and line.payload["run_at"].get("to")), default=0)
+    put_in = _put_in_line(events)
+    pressed = put_in.id if put_in else 0
     floor = max([pressed, *(line.id for record in prerequisite_events for line in record if _moved_to(line, CLOSED_STATES))])
     told = _latest(events, TOLD, floor)
     nudged = _latest(events, NUDGED, told.id) if told else None
@@ -126,15 +177,18 @@ def is_due(line: Event, now: datetime) -> bool:
 
 
 def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool) -> dict[str, Any] | None:
-    """`{at, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the
-    operator marks seen; a row the operator closed themself has none and counts as seen, as does one done longer ago than the news of it is kept."""
+    """`{at, by, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `by` is `talk` when a tab put
+    the row in and `screen` when the operator did. `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
+    seen, as does one done longer ago than the news of it is kept."""
     if item.run_at is None or item.state is State.CANCELLED:
         return None
     done = item.state is State.DONE
     line = closing_line(events) if done else None
     closed_at = parse_time(line.at) if line is not None else None
     seen = done and (line is None or line.id in seen_lines or (closed_at is not None and now - closed_at >= timedelta(days=DONE_NEWS_DAYS)))
-    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
+    put_in = _put_in_line(events)
+    by = BY_TALK if put_in is not None and put_in.writer_kind is WriterKind.TAB else BY_SCREEN
+    return {"at": item.run_at, "by": by, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
 
 
 def with_start_mark(notice: Notice) -> Notice:

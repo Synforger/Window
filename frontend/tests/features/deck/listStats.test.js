@@ -52,4 +52,11 @@ describe('what holds a task back', () => {
     expect(blockersOf(waiting, linked)).toEqual([{ kind: 'row', title: 'With subtasks', holder: null }, { kind: 'wait', text: 'the review / Apple' }])
     expect(blockersOf({ ...at(7), state: 'waiting' }, linked)).toEqual([{ kind: 'book', book: 'company' }])
   })
+
+  it('says why a task is held back after what it waits for, whatever its state, and nothing for a row without the field', () => {
+    const waiting = { ...at(6), state: 'waiting', waiting_on: 'Apple', hold_reason: 'the store is closed' }
+    expect(blockersOf(waiting, linked).slice(1)).toEqual([{ kind: 'wait', text: 'Apple' }, { kind: 'hold', text: 'the store is closed' }])
+    expect(blockersOf({ ...at(3), state: 'someday', hold_reason: 'next quarter' }, linked)).toEqual([{ kind: 'hold', text: 'next quarter' }])
+    expect(blockersOf({ ...at(3), hold_reason: null }, linked)).toEqual([])
+  })
 })
