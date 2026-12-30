@@ -49,7 +49,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}{_question_place_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -320,8 +320,20 @@ def _hold_words(codes: list[str]) -> str:
     """` (…)` that says when a reason is asked and how to write it, for a write that holds a row the operator asked for and says none."""
     if "missing_field:hold_reason" not in codes:
         return ""
-    return (" (操作者が頼んだ行を待ち・いつかにする時と、 始める日か期日を明日以降に置く時は、 なぜ今やらないかを同じ命令に付けます: "
-            "--hold-reason <操作者が読める 1 文>。 前に書いた理由は数えません)")
+    return (" (操作者が頼んだ行を待ち・いつかにする時、 始める日か期日を明日以降に置く時、 未着手のまま済んでいない行への depends の線を引く時は、 "
+            "なぜ今やらないかを同じ命令に付けます: --hold-reason <操作者が読める 1 文>。 前に書いた理由は数えません)")
+
+
+def _question_place_words(codes: list[str]) -> str:
+    """` (…)` that says where a wait for the operator's answer is kept, and what to do instead, for a write that would leave a row the operator asked for
+    waiting with no question of its own; and the line a reason goes with."""
+    if "hold_reason_only_on_depends" in codes:
+        return " (--hold-reason は depends の線にだけ付けます。 ほかの線は行を待たせません)"
+    if "question_not_on_this_row" not in codes:
+        return ""
+    return (" (操作者の返事を待てるのは、 その行に自分の問いが在る時だけです。 操作者の答えが要るなら、 この行に `tabs deck ask <問い> --under <番号> ...` で問いを出します。 "
+            "前に許可が出ている仕事なら、 待たせずに始めます。 操作者が待てと言ったのなら、 その言葉を --operator-said か --operator-quote で付けます。 "
+            "ほかの人の返事なら、 --waiting-on に相手を書きます)")
 
 
 def _task_parent_words(codes: list[str]) -> str:

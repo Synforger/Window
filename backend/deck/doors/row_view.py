@@ -21,14 +21,14 @@ from backend.deck.vocabulary import Level, Mark
 
 
 def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[Mark] = (), rank: int | None = None,
-             done_at: str | None = None, *, today: date | None = None) -> dict[str, Any]:
+             done_at: str | None = None, *, today: date | None = None, waits_on_line: bool = False) -> dict[str, Any]:
     """The row with every field, and the book, labels, marks, place in the one order and the time the record moved it into done. `hold_reason` is given only
-    while the row is held back on `today` (the day of this machine when left out)."""
+    while the row is held back on `today` (the day of this machine when left out); `waits_on_line` says that a `depends` line of the row is not met."""
     values: dict[str, Any] = {name: getattr(item, name) for name in FIELD_NAMES}
     for name, value in values.items():
         if isinstance(value, Enum):
             values[name] = value.value
-    values["hold_reason"] = shown_hold_reason(item, today or date.today())
+    values["hold_reason"] = shown_hold_reason(item, today or date.today(), waits_on_line=waits_on_line)
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
     if item.level is Level.TASK:

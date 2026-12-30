@@ -99,11 +99,14 @@
                                              number (`#12`) has no line (`wait_line_missing:12`), or when `--waiting-on` is another tier or tab and there is no line to any open
                                              row (`wait_line_missing`); `--no-row "<why>"` when there is no such row (the reason is kept in the record)
     tabs deck todo <id> | someday <id> | cancel <id> --reason <text>   move the state
-    ... --hold-reason <text>                 on `add`, `set`, `wait`, `someday` (and `todo`): why the row is not done now, in a sentence the operator can read (no number of
-                                             a row, hash or slip: `unreadable_words:hold_reason:<words>`). A row the operator asked for (their words in the
-                                             record, or --request) is refused `missing_field:hold_reason` when a tab puts it into waiting or someday, or
-                                             moves its start or due day to a later day than today, without it in that same write (a reason written before
-                                             does not count)
+    ... --hold-reason <text>                 on `add`, `set`, `wait`, `someday`, `link ... depends` (and `todo`): why the row is not done now, in a sentence the operator can
+                                             read (no number of a row, hash or slip: `unreadable_words:hold_reason:<words>`). A row the operator asked for (their words
+                                             in the record, or --request) is refused `missing_field:hold_reason` when a tab puts it into waiting or someday, moves
+                                             its start or due day to a later day than today, or draws a `depends` line that leaves it not taken up and waiting on an
+                                             open row, without it in that same write (a reason written before does not count)
+                                             such a row waits for the operator's answer only on a question of its own (`ask --under <its number>`): a line to a row
+                                             that asks, a wait on the operator with no question, and a reason that reads as such a wait are refused
+                                             `question_not_on_this_row`, unless the write carries the operator's words
     tabs deck work <id> [--name <short name>]
                                              make the folder of a project or a task (`work/<number>-<short name>/` in the folder of the tier that
                                              holds it, or inside its project's folder) with its `log.md`, and keep the path in the row (`work_path`);
@@ -151,6 +154,7 @@
                                              with its due day) are left as they are and told; a task of the operator's goes back
     tabs deck actual <id> [--head-pct %] [--children-pct %] [--hours H]
     tabs deck link <id> depends|related|duplicate <other id> | --external <book>   /   unlink <line id>
+              [--hold-reason <text>] [--operator-said | --operator-quote <words>]     (--hold-reason on a `depends` line only)
                                              a dependency joins rows of the same level only (a task to a task, a project to a project: `depends_same_level` otherwise; a task that
                                              waits for a project depends on the last task in it);
                                              a row that waits on a project waits until it is done, as it does for a task

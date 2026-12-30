@@ -20,7 +20,7 @@ def _waiting_pair(database) -> tuple[int, int]:
     ids = build_tree(database)
     first = item_service.create_item(database, HUMAN, task(parent_id=ids["project"], title="first", **ACTUALS)).id or 0
     waiting = item_service.create_item(database, HUMAN, task(parent_id=ids["project"], title="waiting", **ESTIMATES)).id or 0
-    link_service.add_link(database, ALPHA, waiting, LinkKind.DEPENDS, first)
+    link_service.add_link(database, ALPHA, waiting, LinkKind.DEPENDS, first, hold_reason="It needs the first one")
     return first, waiting
 
 
@@ -52,7 +52,7 @@ def test_a_row_whose_prerequisite_is_closed_is_no_longer_held_back_in_the_order_
 def test_cutting_the_last_open_line_tells_the_holder_when_the_other_row_waited_for_was_cancelled(database) -> None:
     first, waiting = _waiting_pair(database)
     second = item_service.create_item(database, HUMAN, task(parent_id=_parent_of(database, first), title="second")).id or 0
-    line = link_service.add_link(database, ALPHA, waiting, LinkKind.DEPENDS, second)
+    line = link_service.add_link(database, ALPHA, waiting, LinkKind.DEPENDS, second, hold_reason="It needs the second one too")
     assert item_service.move_state(database, HUMAN, first, State.CANCELLED, reason="not needed").notices == ()
     notices = link_service.remove_link(database, ALPHA, line.id or 0)
     assert [(notice.kind, notice.item_id) for notice in notices] == [(NoticeKind.UNBLOCKED, waiting)]

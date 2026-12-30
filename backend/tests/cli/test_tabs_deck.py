@@ -68,6 +68,9 @@ def test_the_words_make_the_call_the_doors_expect() -> None:
     assert plan_of("start", ["5"], "ses_a", "conv-1").first is None and plan_of("done", ["5"], "ses_a", None).first is None
     assert plan("link", "3", "depends", "4")[2] == {"tab": "ses_a", "item_id": 3, "kind": "depends", "other_id": 4}
     assert plan("link", "3", "depends", "--external", "shared")[2]["external_db"] == "shared"
+    assert plan("link", "3", "depends", "4", "--hold-reason", "It needs the other one", "--operator-said")[2] == {
+        "tab": "ses_a", "item_id": 3, "kind": "depends", "other_id": 4, "hold_reason": "It needs the other one", "operator_said": True}
+    assert plan("link", "3", "depends", "4", "--operator-quote", "wait for it")[2]["operator_quote"] == "wait for it"
     assert plan("reorder", "root", "2", "1")[2] == {"tab": "ses_a", "parent_id": None, "ids": [2, 1]}
     assert plan("unlabel", "3", "a b")[:2] == ("DELETE", "/deck/items/{book}/3/labels/a%20b?tab=ses_a")
     assert plan("labels", "--book", "personal") == ("GET", "/deck/labels?tab=ses_a&book=personal", None)

@@ -1,6 +1,7 @@
 """Tie two rows with a line (a dependency, a relation, a duplicate, a milestone line, a theme line), or cut it. A dependency, a theme line or a milestone line that would close a loop is
-refused; a wait on another Deck file is a line with that file's name and no title. Cutting a dependency
-that was the last wait of a row names the tab to tell. Called by the HTTP and command mouths.
+refused; a wait on another Deck file is a line with that file's name and no title. A tab that draws a dependency is asked why the row now waits, as for any write
+that holds a row back (`service/hold_reason_service.py`). Cutting a dependency that was the last wait of a row names the tab to tell. Called by the HTTP and command
+mouths.
 """
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ from backend.deck.notice import Notice
 from backend.deck.refused import Refused
 from backend.deck.rules.link_rules import link_problems
 from backend.deck.rules.notices import unblocked_notice
+from backend.deck.rules.required_fields import is_blank
+from backend.deck.service import hold_reason_service
 from backend.deck.service.milestone_question_service import refresh_within
 from backend.deck.store import event_log, item_rows, link_rows
 from backend.deck.store.deck_database import DeckDatabase
@@ -19,12 +22,19 @@ from backend.deck.writer import Writer
 
 
 def add_link(database: DeckDatabase, writer: Writer, item_id: int, kind: LinkKind | str, other_id: int | None = None, *,
-             external_db: str | None = None, at: str | None = None) -> Link:
+             external_db: str | None = None, at: str | None = None, hold_reason: str | None = None) -> Link:
     """Tie `item_id` to the row `other_id` (or to the Deck file named `external_db`). Tying the same two rows again gives
-    back the line that is there."""
+    back the line that is there. `hold_reason` is why the row is not done now, kept in it; only a `depends` line carries one."""
     now = database.stamp(at)
+    kind = LinkKind(kind)
+    if kind is not LinkKind.DEPENDS and not is_blank(hold_reason):
+        raise Refused(["hold_reason_only_on_depends"])
     with database.transaction() as connection:
-        return add_within(connection, now, writer, item_id, LinkKind(kind), other_id, external_db)
+        lines_before = hold_reason_service.lines_of(connection, item_id)
+        link = add_within(connection, now, writer, item_id, kind, other_id, external_db)
+        if kind is LinkKind.DEPENDS:
+            hold_reason_service.check_line_within(connection, now, writer, item_id, hold_reason, lines_before=lines_before)
+        return link
 
 
 def add_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, kind: LinkKind, other_id: int | None = None,

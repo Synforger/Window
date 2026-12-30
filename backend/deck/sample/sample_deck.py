@@ -85,7 +85,7 @@ def build_sample(database: DeckDatabase) -> SampleRows:
     task_blocked = make(CLIENT_TAB.with_operator_said("put the deadline on this task"), level=Level.TASK, parent_id=project_deck, title="Doors for the tabs", assignee=TIER_CLIENT,
                         done_condition="`tabs deck mine` answers", deadline="2026-12-14", deadline_with="the operator",
                         start_planned="2026-12-12", due="2026-12-14", hold_reason="The tables it reads are not made yet")
-    link_service.add_link(database, DECK_TAB, task_blocked, LinkKind.DEPENDS, task_blocking)
+    link_service.add_link(database, DECK_TAB, task_blocked, LinkKind.DEPENDS, task_blocking, hold_reason="The tables it reads are not made yet")
     link_service.add_link(database, DECK_TAB, task_blocked, LinkKind.DEPENDS, external_db="shared")
     task_provisional = make(DECK_TAB, level=Level.TASK, parent_id=project_deck, title="Maybe a map screen", assignee=TIER_CLIENT,
                             done_condition="A map of the screens is in the plan", start_planned="2026-12-14", due="2026-12-19", state=State.PROVISIONAL)
