@@ -169,6 +169,9 @@ def test_a_wait_on_the_operator_without_a_question_is_refused_and_one_with_it_is
     assert codes(lambda: made(database, ALPHA, ids, state=State.WAITING, waiting_on=OPERATOR, next_check=LATER, hold_reason=REASON)) == ELSEWHERE
     assert item_service.update_item(database, ALPHA, question, {"due": LATER, "hold_reason": ANSWER_WAITED}).item.due == LATER
 
+    wait(database, ALPHA, row, waiting_on="someone else", hold_reason=REASON)
+    assert codes(lambda: item_service.update_item(database, ALPHA, row, {"waiting_on": OPERATOR})) == ELSEWHERE  # the one waited on is changed later
+
 
 def test_a_reason_that_reads_as_a_wait_for_an_answer_is_refused_on_any_write_that_carries_it(book) -> None:
     database, ids = book
@@ -205,6 +208,8 @@ def test_a_row_asked_about_together_with_others_may_wait_behind_their_question_a
     ("操作者の承認のあとに別の班のタブが直します", "the other tab", True),
     ("The operator has to answer first", None, False),
     ("Held until the operator can decide", None, False),
+    ("操作者が決めてから始めます", None, False),
+    ("操作者の決めを待っています", None, False),
     ("返事待ちです", None, False),
     ("承認が出るまで待ちます", None, False),
     ("許可が下りるのを待っています", OPERATOR, False),
@@ -221,6 +226,9 @@ def test_a_reason_that_waits_for_the_operators_answer(reason: str, waiting_on: s
     ("操作者の画面で読める形にする直しが先です", None, False),
     ("返事は届きました。次の版を待ちます", None, False),
     ("返事の中身を直してから次の版が出るのを待ちます", None, False),
+    ("操作者が決めた順に、 後の週でやります", None, False),
+    ("操作者の前の決めに沿って、 来週の版に入れます", None, False),
+    ("It follows the operator's earlier decision", None, False),
     ("The other side answers next week", None, False),
     ("The cooperator approves it next week", None, False),
 ])

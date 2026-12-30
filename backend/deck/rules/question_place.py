@@ -39,6 +39,7 @@ def question_place_problems(before: Item | None, after: Item, *, writer: Writer,
     behind = needed if holds_back(before, after, today) else drawn
     behind_a_question = after.state is not State.DOING and any(_asks_now(row) for row in behind)
     enters_wait = after.state is State.WAITING and (before is None or before.state is not State.WAITING)
+    names_operator_now = after.state is not State.DOING and (before is None or not waits_on_operator(before))
     said = not is_blank(given) and reads_as_waiting_for_operator(given or "", waiting_on=after.waiting_on,
                                                                   needs_open_row=any(not is_met(row) for row in needed))
-    return [NOT_ON_THIS_ROW] if behind_a_question or (enters_wait and waits_on_operator(after)) or said else []
+    return [NOT_ON_THIS_ROW] if behind_a_question or ((enters_wait or names_operator_now) and waits_on_operator(after)) or said else []
