@@ -45,8 +45,8 @@ describe('a pull request and a commit', () => {
   it('follow the repository of the number before them in a list and for its commit, and the longer word wins (`上流の型` is not `型`)', () => {
     const { container } = render(<RefText text="器 #58・#59、上流の型 #30、番人の #375 `1d81f08`、資料の道具 #216・#217" />)
     expect(linksOf(container).map(([, href]) => href.replace('https://github.com/Synforger/', ''))).toEqual([
-      'agent-platform/pull/58', 'agent-platform/pull/59', 'personal-template/pull/30', 'guard-dispatcher/pull/375', 'guard-dispatcher/commit/1d81f08',
-      'pptx-agent-maker/pull/216', 'pptx-agent-maker/pull/217',
+      'Manifest/pull/58', 'Manifest/pull/59', 'Cubit/pull/30', 'Pitch/pull/375', 'Pitch/commit/1d81f08',
+      'Plank/pull/216', 'Plank/pull/217',
     ])
   })
 

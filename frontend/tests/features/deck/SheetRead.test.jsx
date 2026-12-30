@@ -224,11 +224,11 @@ describe('the questions and the deliverables of the open sheet', () => {
   it('lists what the work made once each, from the proof of done and the work done: a pull request, a commit, a command and a path', async () => {
     await open(5)
     // The last one comes from the work done, which is read after the row.
-    await waitFor(() => expect(screen.getAllByTestId('deck-sheet-artifact').at(-1).textContent).toBe('claude-pwa-client #8'))
+    await waitFor(() => expect(screen.getAllByTestId('deck-sheet-artifact').at(-1).textContent).toBe('Window #8'))
     const found = screen.getAllByTestId('deck-sheet-artifact').map((node) => [node.dataset.kind, node.textContent])
     expect(found.map(([kind]) => kind)).toEqual(['pr', 'commit', 'command', 'path', 'pr'])
-    expect(found[0][1]).toBe('claude-pwa-client #7')
-    expect(found.at(-1)[1]).toBe('claude-pwa-client #8')
+    expect(found[0][1]).toBe('Window #7')
+    expect(found.at(-1)[1]).toBe('Window #8')
   })
 
   it('has no section for a row that made nothing', async () => {
