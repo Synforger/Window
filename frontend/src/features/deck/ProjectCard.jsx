@@ -38,7 +38,7 @@ export default function ProjectCard({ node, children }) {
                 <ProgressFigure progress={tasks} wordsKey="deck.list_project_progress" testId="deck-list-project-progress" />
                 <DerivedState item={item} />
                 <Days item={item} />
-                <EstimateFigure progress={item.progress} />
+                <EstimateFigure item={item} />
                 <SituationChip item={item} />
               </>
             )}

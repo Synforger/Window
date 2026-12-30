@@ -3,10 +3,11 @@
 // what it has cost and what is left, and a mark when the plan is more than what is left. On a narrow view (an iPhone) each account is
 // one line (its name, what is left, the plan and the mark) that opens to the card when pressed, so the screen below keeps its room.
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useIsWide } from '../../_common/useIsWide.js'
+import { getSnapshot, subscribe } from './boardState.js'
 import { labelOr } from './labelOr.js'
-import { accountCells } from './outlookData.js'
+import { accountCells, staleAccountsRead } from './outlookData.js'
 import { useSeats } from './seatState.js'
 
 // From this width of the view the cards stand open; below it each account is a line.
@@ -80,6 +81,18 @@ function Accounts({ accounts, t }) {
   )
 }
 
+/** The label of a stale table over every book of the board, this machine's and the others'; read by the clock as the store is read. */
+function staleRead() {
+  const { books, machines } = getSnapshot()
+  return staleAccountsRead([...books, ...machines.flatMap((machine) => machine.books)], Date.now())
+}
+
+/** One line saying how old the other machine's account table is, only while it is older than an hour. */
+function OtherMachineRead({ t }) {
+  const time = useSyncExternalStore(subscribe, staleRead)
+  return time && <p className="deck-note" data-testid="deck-outlook-accounts-read">{t('deck.outlook_accounts_read', { time })}</p>
+}
+
 export default function OutlookBand({ outlook, failed, t }) {
   const { outlookOpen, choose } = useSeats()
   if (failed) return <p className="deck-note" data-testid="deck-outlook-failed">{t('deck.outlook_failed')}</p>
@@ -92,6 +105,7 @@ export default function OutlookBand({ outlook, failed, t }) {
         {!outlookOpen && anyOver && <span className="deck-outlook-over" data-testid="deck-outlook-fold-over">⚠ {t('deck.outlook_over')}</span>}
       </button>
       {outlookOpen && <Accounts accounts={outlook.accounts} t={t} />}
+      {outlookOpen && <OtherMachineRead t={t} />}
     </div>
   )
 }

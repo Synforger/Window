@@ -7,6 +7,7 @@
 /** @typedef {import('../../../../contracts/_generated/http-endpoints.ts').GetDeckOperatorOutlookResponse['accounts'][number]} Account */
 
 const PCT_DIGITS = 2
+const STALE_AFTER_MS = 60 * 60 * 1000
 
 const pad = (number) => String(number).padStart(2, '0')
 
@@ -16,6 +17,14 @@ export function resetLabel(iso) {
   const time = new Date(iso)
   if (Number.isNaN(time.getTime())) return null
   return `${time.getMonth() + 1}/${time.getDate()} ${pad(time.getHours())}:${pad(time.getMinutes())}`
+}
+
+/** When the other machine's account table was last received, as `resetLabel` writes it, only when that is older than an hour; null otherwise (`accounts_read_at` of each book's picture, null for a book that needs none). */
+export function staleAccountsRead(books, now) {
+  const read = books.map((book) => Date.parse(book.accounts_read_at ?? '')).filter((time) => !Number.isNaN(time))
+  if (read.length === 0) return null
+  const oldest = Math.min(...read)
+  return now - oldest > STALE_AFTER_MS ? resetLabel(new Date(oldest).toISOString()) : null
 }
 
 export const formatPct = (pct) => `${pct.toFixed(PCT_DIGITS)}%`
