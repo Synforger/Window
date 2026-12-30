@@ -35,7 +35,8 @@ def read_outlook(books: Sequence[tuple[str, DeckDatabase]], today: date) -> dict
     # an account this machine's usage records say nothing of resets when the machine that runs on it last said
     resets = {account: at for table in yardstick.others.values() for account, at in table.resets.items()}
     ends = {account: _end_of(row.get("seven_day_resets_at") or resets.get(account)) for account, row in usage.items()}
-    windows = {account: Window((end - timedelta(days=WINDOW_DAYS)).astimezone().date(), end.astimezone().date())
+    windows = {account: Window((end - timedelta(days=WINDOW_DAYS)).astimezone().date(), end.astimezone().date(),
+                               end - timedelta(days=WINDOW_DAYS), end)
                for account, end in ends.items() if end is not None}
     figures = {account: AccountFigures() for account in windows}
     for database, reckoning in reckonings:

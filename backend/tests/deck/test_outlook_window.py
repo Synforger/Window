@@ -2,13 +2,13 @@
 dollars and the hours going to the head account and the children's dollars to the child account."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from backend.deck.doors.outlook import read_outlook
 from backend.deck.item import Item
 from backend.deck.rules.account_use import MachineTable, Reckoning
 from backend.deck.rules.outlook_window import Window, figures_by_account
-from backend.deck.rules.spent_part import HEAD, SpentPart
+from backend.deck.rules.spent_part import HEAD, JAPAN, SpentPart
 from backend.deck.rules.totals import Amounts
 from backend.deck.vocabulary import State
 from backend.tests.deck.builders import goal, project, task
@@ -117,3 +117,12 @@ def test_a_side_the_table_leaves_open_is_counted_for_the_default_account() -> No
     row = task(assignee="agent:tiers/X", due="2026-12-08", estimate_head_pct=0.3, estimate_children_pct=0.7, estimate_hours=1.0)
     counted = figures_by_account(tree(row), {**WINDOWS, "personal": next(iter(WINDOWS.values()))}, reckoned(accounts.of))
     assert counted["personal"].planned.head_pct == 0.3 and counted["personal"].planned.hours == 1.0
+
+
+def test_what_was_used_on_the_day_a_window_resets_is_in_it_only_from_the_hour_of_the_reset() -> None:
+    window = Window(date(2026, 12, 5), date(2026, 12, 12), datetime(2026, 12, 5, 18, tzinfo=JAPAN), datetime(2026, 12, 12, 18, tzinfo=JAPAN))
+    used = [SpentPart(HEAD, "personal", "home", day, pct=pct, hour=hour)
+            for day, hour, pct in (("2026-12-05", 17, 1.0), ("2026-12-05", 18, 2.0), ("2026-12-12", 17, 4.0), ("2026-12-12", 18, 8.0),
+                                   ("2026-12-05", None, 16.0), ("2026-12-12", None, 32.0))]
+    found = figures_by_account(tree(task(due="2026-12-08", estimate_hours=1.0)), {"personal": window}, reckoned(parts={3: used}))
+    assert found["personal"].actual.head_pct == 2.0 + 4.0 + 16.0

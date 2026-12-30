@@ -18,8 +18,8 @@ from backend.deck.rules.account_use import Stamp
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.last_writer import last_tab_writer
 from backend.deck.rules.outlook_window import holder_of
-from backend.deck.rules.spent_part import (ACTUAL_PARTS, HEAD, SIDES, SpentPart, japan_day, recounted, replaced,
-                                           shared_out)
+from backend.deck.rules.spent_part import (ACTUAL_PARTS, HEAD, SIDES, SpentPart, japan_day, japan_hour, recounted,
+                                           replaced, shared_out)
 from backend.deck.store import estimate_stamp_rows, event_log, item_rows, spent_part_rows
 from backend.deck.store.deck_database import DeckDatabase, scales_of_book
 from backend.deck.store.scale import RowScales, Scale, ScaleSource
@@ -67,7 +67,7 @@ def date_first_done(connection: sqlite3.Connection, now: str, item_id: int) -> N
     done_before = any(event.kind is EventKind.STATE_CHANGED and event.payload.get("to") == State.DONE.value
                       for event in event_log.read(connection, item_id))
     if not done_before:
-        spent_part_rows.date_assumed(connection, item_id, japan_day(parse_time(now)))
+        spent_part_rows.date_assumed(connection, item_id, japan_day(parse_time(now)), japan_hour(parse_time(now)))
 
 
 def recount(database: DeckDatabase, item_id: int, machine: str, parts: Sequence[SpentPart], fields: Sequence[str]) -> bool:
@@ -171,4 +171,4 @@ def _assumed(side: str, measure: str, value: float, scales: RowScales, now: str)
     scale = scales.head if side == HEAD else scales.children
     amounts = {"pct": value, "cost_per_pct": scale.cost_per_pct} if measure == "pct" else {"hours": value}
     return SpentPart(side, scale.account, scales.machine, japan_day(parse_time(now)), assumed=True,
-                     provisional=scales.provisional, **amounts)
+                     provisional=scales.provisional, hour=japan_hour(parse_time(now)), **amounts)

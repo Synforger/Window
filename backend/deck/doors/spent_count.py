@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple, Sequence
 
 from backend.deck.rules.actual_span import SECONDS_PER_HOUR
-from backend.deck.rules.spent_part import CHILDREN, HEAD, SpentPart, grouped, japan_day
+from backend.deck.rules.spent_part import CHILDREN, HEAD, SpentPart, grouped, japan_day, japan_hour
 from backend.deck.rules.totals import DIGITS
 from backend.deck.store.scale import RowScales
 from backend.usage import answer_accounts
@@ -38,7 +38,7 @@ def pct_parts(side: str, uses: Sequence[Use], scales: RowScales, weight_of: Call
         if weight is None:
             return None
         parts.append(SpentPart(side, account, scales.machine, japan_day(use.at), pct=use.amount / weight, cost_per_pct=weight,
-                               assumed=assumed))
+                               assumed=assumed, hour=japan_hour(use.at)))
     if not parts:
         return [SpentPart(side, table.account, scales.machine, day, pct=0.0, cost_per_pct=table.cost_per_pct)]
     return [_rounded(part) for part in grouped(parts)]
@@ -48,7 +48,8 @@ def hour_parts(uses: Sequence[Use], scales: RowScales, day: str) -> list[SpentPa
     """The head's hours by account and day."""
     table = scales.head
     used = [use for use in uses if use.amount]
-    parts = [SpentPart(HEAD, account, scales.machine, japan_day(use.at), hours=use.amount / SECONDS_PER_HOUR, assumed=assumed)
+    parts = [SpentPart(HEAD, account, scales.machine, japan_day(use.at), hours=use.amount / SECONDS_PER_HOUR, assumed=assumed,
+                       hour=japan_hour(use.at))
              for use, (account, assumed) in zip(used, _accounts(used, table.account))]
     if not parts:
         return [SpentPart(HEAD, table.account, scales.machine, day, hours=0.0)]
@@ -81,4 +82,4 @@ def _accounts(uses: Sequence[Use], table_account: str | None) -> list[tuple[str 
 def _rounded(part: SpentPart) -> SpentPart:
     return SpentPart(part.side, part.account, part.machine, part.day,
                      None if part.pct is None else round(part.pct, DIGITS), part.cost_per_pct,
-                     None if part.hours is None else round(part.hours, DIGITS), part.assumed)
+                     None if part.hours is None else round(part.hours, DIGITS), part.assumed, hour=part.hour)

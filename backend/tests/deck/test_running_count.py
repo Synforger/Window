@@ -32,7 +32,12 @@ def book(machine):  # noqa: F811
 
 
 def head_pct(database: DeckDatabase, row: int) -> list[tuple]:
-    return [(part[1], part[3], part[5]) for part in parts(database, row) if part[0] == "head" and part[3] is not None]
+    """(account, %, assumed) of the head's side, the parts of one account's days and hours added up."""
+    found: dict[tuple, float] = {}
+    for side, account, _day, pct, _hours, assumed in parts(database, row):
+        if side == "head" and pct is not None:
+            found[(account, assumed)] = found.get((account, assumed), 0.0) + pct
+    return [(account, pct, assumed) for (account, assumed), pct in found.items()]
 
 
 def test_each_count_of_a_row_at_work_takes_the_place_of_the_last_and_writes_no_line(machine, book) -> None:  # noqa: F811

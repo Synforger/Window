@@ -26,7 +26,8 @@ JAPAN = timezone(timedelta(hours=9))
 class SpentPart:
     """`pct` is None in a part that holds hours alone, `hours` in one that holds a % alone. `assumed` says the account and
     the day were not read from the records: the account of the table and the day of the done stand in. `provisional` says
-    that the table used was not the one of the machine of the tab that wrote it, which had not been received yet."""
+    that the table used was not the one of the machine of the tab that wrote it, which had not been received yet. `hour` is the hour of the
+    day in Japan the use fell in (0 to 23), None where only the day is known: a window resets within a day."""
 
     side: str
     account: str | None
@@ -37,6 +38,7 @@ class SpentPart:
     hours: float | None = None
     assumed: bool = False
     provisional: bool = False
+    hour: int | None = None
 
     def as_json(self) -> dict[str, object]:
         return asdict(self)
@@ -48,6 +50,7 @@ class SpentPart:
             return None
         account, machine, day, assumed = (body.get(name) for name in ("account", "machine", "day", "assumed"))
         provisional = body.get("provisional", False)
+        hour = body.get("hour")  # a machine of the version before tells none
         numbers = [body.get(name) for name in ("pct", "cost_per_pct", "hours")]
         if not (account is None or isinstance(account, str)) or not all(isinstance(flag, bool) for flag in (assumed, provisional)):
             return None
@@ -55,7 +58,9 @@ class SpentPart:
             return None
         if not all(number is None or isinstance(number, (int, float)) for number in numbers):
             return None
-        return cls(body["side"], account, machine, day, *numbers, assumed, provisional)
+        if not (hour is None or (isinstance(hour, int) and not isinstance(hour, bool) and 0 <= hour <= 23)):
+            return None
+        return cls(body["side"], account, machine, day, *numbers, assumed, provisional, hour)
 
 
 def japan_day(moment: datetime) -> str:
@@ -63,11 +68,16 @@ def japan_day(moment: datetime) -> str:
     return moment.astimezone(JAPAN).date().isoformat()
 
 
+def japan_hour(moment: datetime) -> int:
+    """The hour (0 to 23) of `moment` in Japan."""
+    return moment.astimezone(JAPAN).hour
+
+
 def grouped(parts: Sequence[SpentPart]) -> list[SpentPart]:
     """`parts` with those that differ in their amounts alone added into one."""
     found: dict[tuple, SpentPart] = {}
     for part in parts:
-        key = (part.side, part.account, part.machine, part.day, part.cost_per_pct, part.assumed, part.provisional)
+        key = (part.side, part.account, part.machine, part.day, part.hour, part.cost_per_pct, part.assumed, part.provisional)
         held = found.get(key)
         found[key] = part if held is None else replace(held, pct=_sum(held.pct, part.pct), hours=_sum(held.hours, part.hours))
     return list(found.values())
