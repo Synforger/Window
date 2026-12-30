@@ -77,7 +77,7 @@ def _amounts(first: dict[str, float], second: dict[str, float]) -> dict[str, flo
 
 
 def merge_outlook(local: dict[str, Any], answers: list[dict[str, Any]]) -> dict[str, Any]:
-    """The outlook: what the rows of the other machine's books add up to is added to the same account's figures here (the window and what is left of it are this machine's own)."""
+    """The outlook: what the rows of the other machine's books add up to is added to the same account's figures here (the window and what is left of it are this machine's own, or the other's for an account whose usage this machine does not know)."""
     accounts = []
     for entry in local.get("accounts", []):
         merged = dict(entry)
@@ -86,6 +86,8 @@ def merge_outlook(local: dict[str, Any], answers: list[dict[str, Any]]) -> dict[
             if part is not None:
                 merged["planned"], merged["planned_open"], merged["actual"] = (_amounts(merged[name], part[name]) for name in ("planned", "planned_open", "actual"))
                 merged["rows"] = merged.get("rows", 0) + part.get("rows", 0)
+                if merged.get("remaining_pct") is None and part.get("remaining_pct") is not None:
+                    merged.update({name: part.get(name) for name in ("window_start", "window_end", "used_pct", "remaining_pct")})
                 merged["unknown"] = bool(merged.get("unknown")) or bool(part.get("unknown"))
         merged["over"] = over_of(merged["planned_open"]["pct"], merged.get("remaining_pct"), bool(merged.get("unknown")))
         accounts.append(merged)

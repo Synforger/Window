@@ -1,7 +1,7 @@
 """The past of the done rows, split by account once: for a row whose actuals were counted from the records and are held as
 assumed parts (the ones of the version before), the records say which accounts and days the work was done on, and the
-amounts are shared out as they show, the totals as they were. A row with a record that is gone, or whose records do not say,
-stays assumed, as does a value written by hand. A row is looked at once; one whose count a machine could not give is looked
+amounts are shared out as they show, the totals as they were. A row whose records do not say, or with a record that is gone
+and a count that no longer comes to the amount the row holds, stays assumed, as does a value written by hand. A row is looked at once; one whose count a machine could not give is looked
 at again after the next start. Goes slowly, one row at a time. Used by `deck/loops.py`.
 """
 from __future__ import annotations
@@ -24,18 +24,21 @@ logger = logging.getLogger(__name__)
 
 #: The rest between two rows, so that the count of the past never takes the machine
 PAUSE_SEC = 2.0
+#: How far from the amount the row holds a count that lacks a record may be and still be taken as whole, as a share of it
+SAME_AMOUNT_SHARE = 0.01
 
 
 async def split_in_books(pause_sec: float = PAUSE_SEC) -> int:
     """Look at every done row not looked at yet, in every declared book that has a file here. → how many were shared out."""
     total = 0
+    away: set[str] = set()
     for declaration in read_declarations().books:
         if not declaration.database_file.is_file():
             continue
         database = await asyncio.to_thread(database_of, declaration)
         shared = 0
         for item_id, fields in await asyncio.to_thread(rows_to_split, database):
-            shared += await asyncio.to_thread(split_row, database, item_id, fields)
+            shared += await asyncio.to_thread(split_row, database, item_id, fields, away)
             await asyncio.sleep(pause_sec)
         if shared:
             logger.info("deck past split: %d rows of the book %s split by account", shared, declaration.name)
@@ -65,19 +68,25 @@ def rows_to_split(database: DeckDatabase) -> list[tuple[int, list[str]]]:
     return found
 
 
-def split_row(database: DeckDatabase, item_id: int, fields: list[str]) -> bool:
-    """Count the row's stretches again and share its assumed amounts out as they show. → whether any was."""
+def split_row(database: DeckDatabase, item_id: int, fields: list[str], away: set[str] | None = None) -> bool:
+    """Count the row's stretches again and share its assumed amounts out as they show; `away` is the machines that did not
+    answer in this pass. → whether any was."""
     items = read_service.list_items(database)
     by_id = {item.id: item for item in items}
     done_at = parse_time(read_service.done_times_of_all(database).get(item_id))
     spans = actual_fill.spans_of(database, item_id, done_at)
-    found = actual_fill.count_by_machine(spans, holder_of(by_id[item_id], by_id)) if spans and item_id in by_id else []
+    found = actual_fill.count_by_machine(spans, holder_of(by_id[item_id], by_id), away) if spans and item_id in by_id else []
     if any(counted.blocked for _machine, counted in found):
         return False  # a machine that is away, or no price table: the next start looks again
-    complete = bool(found) and not any(counted.missing for _machine, counted in found)
-    fields = [name for name in fields if complete and all(counted.values[name] is not None for _machine, counted in found)]
+    whole = not any(counted.missing for _machine, counted in found)
+    fields = [name for name in fields if found and all(counted.values[name] is not None for _machine, counted in found)
+              and (whole or _is_same(sum(counted.values[name] or 0.0 for _machine, counted in found), getattr(by_id[item_id], name)))]
     parts = [part for _machine, counted in found for part in counted.parts or ()]
     return spent_service.split_past(database, item_id, parts, fields)
+
+
+def _is_same(counted: float, held: float | None) -> bool:
+    return held is not None and abs(counted - held) <= SAME_AMOUNT_SHARE * held
 
 
 def _filled_by_the_count(events: list[Event]) -> set[str]:

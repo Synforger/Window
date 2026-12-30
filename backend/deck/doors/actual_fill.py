@@ -142,9 +142,11 @@ def _count_on_every_machine(spans: list[WorkSpan], holder: str | None) -> Actual
     return total
 
 
-def count_by_machine(spans: list[WorkSpan], holder: str | None) -> list[tuple[str | None, ActualCounted]]:
+def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] | None = None) -> list[tuple[str | None, ActualCounted]]:
     """The stretches of the tabs of each machine counted by that machine: None for this one, whose records are read here.
-    Every value counted comes with its parts."""
+    Every value counted comes with its parts. `away` is for a caller that counts many rows in one look: the machines that did
+    not answer are added to it and are not asked again, so that one that sleeps is waited for once."""
+    away = set() if away is None else away
     here: list[WorkSpan] = []
     there: dict[str, list[WorkSpan]] = {}
     for span in spans:
@@ -155,7 +157,11 @@ def count_by_machine(spans: list[WorkSpan], holder: str | None) -> list[tuple[st
             here.append(span)
     found = [(None, _with_stand_ins(count_here(here, holder), here, holder, None))] if here else []
     for machine, theirs in there.items():
-        found.append((machine, _with_stand_ins(actual_peer.ask(machine, theirs, holder), theirs, holder, machine)))
+        unreachable = actual_peer.unreachable(machine)
+        answered = unreachable if machine in away else actual_peer.ask(machine, theirs, holder)
+        if answered.blocked == unreachable.blocked:
+            away.add(machine)
+        found.append((machine, _with_stand_ins(answered, theirs, holder, machine)))
     return found
 
 

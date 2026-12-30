@@ -124,3 +124,32 @@ def test_a_past_row_with_a_record_that_is_gone_or_a_value_written_by_hand_stays_
     item_service.move_state(book, ALPHA, gone, State.DOING)
     item_service.record_actual(book, ALPHA, gone, head_pct=4.0)
     assert past_split.rows_to_split(book) == []
+
+
+def test_a_machine_that_does_not_answer_is_asked_once_in_a_look(machine, book, monkeypatch) -> None:  # noqa: F811
+    asked: list[str] = []
+
+    def away(name, spans, holder):
+        asked.append(name)
+        return actual_peer.unreachable(name)
+
+    monkeypatch.setattr(actual_peer, "ask", away)
+    for row in (started(book), started(book)):
+        item_service.start_item(book, tab("alpha", "home:tab-far"), row, "sess-far", at=iso(20))
+    assert running_count.count_book(book, at=iso(50))[0] == 2 and asked == ["home"]
+    running_count.count_book(book, at=iso(50))
+    assert asked == ["home", "home"]
+
+
+@pytest.mark.parametrize(("held", "shared"), [(1.0, True), (1.5, False)])
+def test_a_past_row_that_lacks_a_record_is_shared_out_only_where_the_count_still_comes_to_what_it_holds(
+        machine, book, monkeypatch, held, shared) -> None:  # noqa: F811
+    row = done_on_two_accounts(machine, book)
+    counted = ActualCounted({"actual_head_pct": 1.0, "actual_children_pct": 0.0, "actual_hours": 0.0}, missing=True,
+                            parts=[SpentPart("head", "work", "office", "2026-12-13", pct=2.0, cost_per_pct=1.0)])
+    monkeypatch.setattr(past_split.actual_fill, "count_by_machine", lambda spans, holder, away=None: [(None, counted)])
+    with book.transaction() as writing:
+        writing.execute("UPDATE items SET actual_head_pct = ? WHERE id = ?", (held, row))
+    as_before_the_version(book, row, held)
+    assert past_split.split_row(book, row, ["actual_head_pct"]) is shared
+    assert head_pct(book, row) == ([("work", 2.0, False)] if shared else [("personal", held, True)])

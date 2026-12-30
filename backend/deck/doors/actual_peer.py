@@ -22,18 +22,23 @@ ACTUALS_PATH = "/agent-messages/deck/actuals"
 ACTUALS_TIMEOUT_SEC = 20.0
 
 
+def unreachable(machine: str) -> ActualCounted:
+    """The count of a machine that does not answer."""
+    return ActualCounted(blocked=f"machine_unreachable:{machine}")
+
+
 def ask(machine: str, spans: list[WorkSpan], holder: str | None) -> ActualCounted:
     """What `machine` counts for the stretches `spans` of its tabs, for a row the tier `holder` holds. A machine that does
     not give it is a `blocked` count that names it. Blocking, and not for a thread that runs an event loop."""
     peer = _config.AGENT_MESSAGE_PEERS.get(machine)
     if peer is None:
-        return ActualCounted(blocked=f"machine_unreachable:{machine}")
+        return unreachable(machine)
     body = {"holder": holder, "spans": [{"tab": span.tab, "start": span.start.isoformat(), "end": span.end.isoformat()} for span in spans]}
     reply = asyncio.run(call_peer(machine, peer, ACTUALS_PATH, body, timeout=ACTUALS_TIMEOUT_SEC))
     if reply.status == 404 and not isinstance(reply.body.get("detail"), dict):
         return ActualCounted(blocked=f"machine_version_old:{machine}")
     counted = ActualCounted.from_json(reply.body) if reply.status == 200 else None
-    return counted if counted is not None else ActualCounted(blocked=f"machine_unreachable:{machine}")
+    return counted if counted is not None else unreachable(machine)
 
 
 def request_of(body: dict) -> tuple[list[WorkSpan], str | None]:

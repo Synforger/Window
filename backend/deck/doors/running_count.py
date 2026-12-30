@@ -25,12 +25,13 @@ logger = logging.getLogger(__name__)
 async def look_in_books() -> int:
     """One count of the rows at work in every declared book that has a file here. → how many rows changed."""
     changed = 0
+    away: set[str] = set()
     for declaration in read_declarations().books:
         if not declaration.database_file.is_file():
             continue
         database = await asyncio.to_thread(database_of, declaration)
         started = time.monotonic()
-        counted, moved = await asyncio.to_thread(count_book, database)
+        counted, moved = await asyncio.to_thread(count_book, database, away=away)
         if counted:
             logger.info("deck running count: book %s, %d rows in %.1fs, %d changed", declaration.name, counted,
                         time.monotonic() - started, moved)
@@ -40,11 +41,12 @@ async def look_in_books() -> int:
     return changed
 
 
-def count_book(database: DeckDatabase, at: str | None = None) -> tuple[int, int]:
-    """Count the rows at work of one book up to `at` (now). → (how many were counted, how many changed)."""
+def count_book(database: DeckDatabase, at: str | None = None, away: set[str] | None = None) -> tuple[int, int]:
+    """Count the rows at work of one book up to `at` (now); `away` is the machines that did not answer in this look. → (how many were counted, how many changed)."""
     items = read_service.list_items(database)
     by_id = {item.id: item for item in items}
     now = parse_time(database.stamp(at))
+    away = set() if away is None else away
     counted = moved = 0
     for item in items:
         fields = [name for name in actual_fill.ACTUAL_FIELDS if getattr(item, name) is None]
@@ -55,7 +57,7 @@ def count_book(database: DeckDatabase, at: str | None = None) -> tuple[int, int]
             continue
         counted += 1
         changed = False
-        for machine, found in actual_fill.count_by_machine(spans, holder_of(item, by_id)):
+        for machine, found in actual_fill.count_by_machine(spans, holder_of(item, by_id), away):
             answered = [] if found.blocked else [name for name in fields if found.values[name] is not None]
             if answered and spent_service.recount(database, item.id, machine or _config.MACHINE_NAME, found.parts or [], answered):
                 changed = True
