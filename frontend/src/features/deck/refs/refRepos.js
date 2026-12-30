@@ -13,12 +13,12 @@ export default {
     "資料の道具": "pptx-agent-maker"
   },
   "repos": {
-    "agent-template": "Synforger/agent-template",
-    "claude-code-statusline": "Synforger/claude-code-statusline",
-    "claude-pwa-client": "Synforger/claude-pwa-client",
-    "guard-dispatcher": "Synforger/guard-dispatcher",
-    "manifest": "Synforger/agent-platform",
-    "personal-template": "Synforger/personal-template",
-    "pptx-agent-maker": "Synforger/pptx-agent-maker"
+    "agent-template": "Synforger/Keel",
+    "claude-code-statusline": "Synforger/Lantern",
+    "claude-pwa-client": "Synforger/Window",
+    "guard-dispatcher": "Synforger/Pitch",
+    "manifest": "Synforger/Manifest",
+    "personal-template": "Synforger/Cubit",
+    "pptx-agent-maker": "Synforger/Plank"
   }
 }

@@ -43,5 +43,5 @@
 100644 c12336bc56fe16b411cf156e746eb86898109c15 .tooling/template/ci_choices.py
 100644 da38b6c865a8d7a4931426136e2210b826fdde02 .tooling/template/manifest.py
 100644 8584fd112f3b7b65d213448ce4d0e065c4a96927 .tooling/template/paths.base.txt
-100644 aeff47c769a9fa1b6b199de7ac49712addca7779 .tooling/template/sync.py
-100644 27aefd89f89866cbf956caf5136b2f01e90ff819 CONTRIBUTING.md
+100644 73c769da3053182eb4e016d17f2f3581d0f6a951 .tooling/template/sync.py
+100644 619fd513eeb084e2b98929bf10955fb7926bcbe6 CONTRIBUTING.md
