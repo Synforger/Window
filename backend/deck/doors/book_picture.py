@@ -23,7 +23,7 @@ def _is_working_child(session_id: str) -> bool:
 
 def book_picture(book: BookDeclaration, database: DeckDatabase) -> dict[str, Any]:
     rows = book_reader.read_rows(database, book.name)
-    return {"name": book.name, "kind": book.kind, "items": rows, "accounts_read_at": account_tables.accounts_read_at(),
+    return {"name": book.name, "kind": book.kind, "items": rows, "accounts_read_at": account_tables.accounts_read_at(database),
             "links": [link_json(link) for link in read_service.list_links(database)],
             "health_advice": {str(item_id): health.value for item_id, health in read_service.health_advice(database).items()},
             "obstacles": {str(item_id): titles for item_id, titles in read_service.late_task_titles(database).items()},

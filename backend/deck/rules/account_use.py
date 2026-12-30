@@ -24,10 +24,12 @@ Key = tuple[str, "str | None"]
 
 @dataclass(frozen=True, slots=True)
 class Stamp:
-    """The account an estimate was written for and the cost that made 1% of its window then."""
+    """The account an estimate was written for and the cost that made 1% of its window then. `provisional` says that the
+    table used was not the one of the machine of the tab that wrote it, which had not been received yet."""
 
     account: str | None
     cost_per_pct: float | None
+    provisional: bool = False
 
 
 #: side → the stamp of its estimate

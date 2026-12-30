@@ -7,13 +7,14 @@ itself; what each filled value is made of by account and day goes with it (`spen
 add up. When a value cannot be counted (no record, no price table, no yardstick for the account, an answer with no price, a record in the stretch whose parent is
 not known, a machine that does not answer) nothing is written for it and the reason is a code (`actuals_not_filled:<reason>`) that is added to the refusal that
 follows; a tab whose own record is not found has its children left uncounted too. Reads the conversation records and the price table; called by
-`routes/deck.py` and `routes/deck_operator.py`, and `count_here` by `routes/deck_peer.py`.
+`routes/deck.py` and `routes/deck_operator.py`, `count_here` by `routes/deck_peer.py`, and the count by machine by
+`doors/running_count.py` and `doors/past_split.py`.
 """
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -31,7 +32,7 @@ from backend.deck.rules.actual_span import WorkSpan
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.outlook_window import holder_of
 from backend.deck.rules.required_fields import entry_value_problems
-from backend.deck.rules.spent_part import CHILDREN, HEAD, SpentPart, japan_day
+from backend.deck.rules.spent_part import ACTUAL_PARTS, CHILDREN, HEAD, SpentPart, japan_day
 from backend.deck.service import item_service, read_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.deck_database import DeckDatabase
@@ -61,6 +62,7 @@ class _Costs:
     head_uses: list[spent_count.Use] = field(default_factory=list)
     children_uses: list[spent_count.Use] = field(default_factory=list)
     work_uses: list[spent_count.Use] = field(default_factory=list)
+    missing: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,9 +109,7 @@ def fill_values(database: DeckDatabase, item_id: int, *, at: str | None = None) 
                if code.startswith("missing_field:actual_")]
     if not missing:
         return Fill({}, [])
-    starts = [point._replace(tab=_local_tab(point.tab)) for point in actual_span.start_points(read_service.events_of(database))]
-    done_at = parse_time(database.stamp(at))
-    spans = actual_span.work_spans(starts, item_id, done_at) if done_at is not None else []
+    spans = spans_of(database, item_id, parse_time(database.stamp(at)))
     if not spans:
         return Fill({}, [f"{CODE}:no_stretch"])
     items = read_service.list_items(database)
@@ -122,6 +122,12 @@ def fill_values(database: DeckDatabase, item_id: int, *, at: str | None = None) 
                 {name: models for name, models in counted.substituted.items() if name in found}, tuple(counted.parts or ()))
 
 
+def spans_of(database: DeckDatabase, item_id: int, end: datetime | None) -> list[WorkSpan]:
+    """The stretches counted for the row `item_id` up to `end`."""
+    starts = [point._replace(tab=_local_tab(point.tab)) for point in actual_span.start_points(read_service.events_of(database))]
+    return actual_span.work_spans(starts, item_id, end) if end is not None else []
+
+
 def _local_tab(tab: str) -> str:
     """`tab` without the name of this machine, for a line that names one of this machine's tabs with it."""
     machine, separator, local = tab.partition(TAB_SEPARATOR)
@@ -129,7 +135,16 @@ def _local_tab(tab: str) -> str:
 
 
 def _count_on_every_machine(spans: list[WorkSpan], holder: str | None) -> ActualCounted:
-    """The stretches of the tabs of this machine counted here, those of each other machine by that machine, added up."""
+    """The stretches of every machine (`count_by_machine`), added up."""
+    total = ActualCounted()
+    for _machine, counted in count_by_machine(spans, holder):
+        total.add(counted)
+    return total
+
+
+def count_by_machine(spans: list[WorkSpan], holder: str | None) -> list[tuple[str | None, ActualCounted]]:
+    """The stretches of the tabs of each machine counted by that machine: None for this one, whose records are read here.
+    Every value counted comes with its parts."""
     here: list[WorkSpan] = []
     there: dict[str, list[WorkSpan]] = {}
     for span in spans:
@@ -138,14 +153,27 @@ def _count_on_every_machine(spans: list[WorkSpan], holder: str | None) -> Actual
             there.setdefault(machine, []).append(span._replace(tab=tab))
         else:
             here.append(span)
-    total = count_here(here, holder) if here else ActualCounted()
+    found = [(None, _with_stand_ins(count_here(here, holder), here, holder, None))] if here else []
     for machine, theirs in there.items():
-        answered = actual_peer.ask(machine, theirs, holder)
-        if answered.parts is None:
-            day = japan_day(max(span.end for span in theirs))
-            answered.parts = spent_count.stand_in_parts(answered.values, Yardstick.read().scales_of(holder), machine, day)
-        total.add(answered)
-    return total
+        found.append((machine, _with_stand_ins(actual_peer.ask(machine, theirs, holder), theirs, holder, machine)))
+    return found
+
+
+def _with_stand_ins(counted: ActualCounted, spans: list[WorkSpan], holder: str | None, machine: str | None) -> ActualCounted:
+    """`counted` with an assumed part for each value that came without parts (a machine whose version tells none, or a side
+    whose accounts cannot all be weighed), and the parts of another machine under its name."""
+    if counted.blocked:
+        return counted
+    parts = [part if machine is None else replace(part, machine=machine) for part in counted.parts or ()]
+    lacking = {name: value if not any(part.side == side and getattr(part, measure) is not None for part in parts) else None
+               for name, value in counted.values.items() for side, measure in (ACTUAL_PARTS[name],)}
+    if any(value is not None for value in lacking.values()):
+        writer = () if machine is None else (f"{machine}{TAB_SEPARATOR}{spans[0].tab}",)
+        scales = Yardstick.read().scales_of(holder, *writer)
+        parts += spent_count.stand_in_parts(lacking, scales, machine or scales.machine,
+                                            japan_day(max(span.end for span in spans)))
+    counted.parts = parts
+    return counted
 
 
 def count_here(spans: list[WorkSpan], holder: str | None) -> ActualCounted:
@@ -160,7 +188,8 @@ def count_here(spans: list[WorkSpan], holder: str | None) -> ActualCounted:
     head_pct = _pct_of(costs, "actual_head_pct", costs.head_cost, scales.head)
     children_pct = _pct_of(costs, "actual_children_pct", costs.children_cost, scales.children)
     return ActualCounted({"actual_head_pct": head_pct, "actual_children_pct": children_pct, "actual_hours": costs.hours},
-                         costs.why, costs.substituted, parts=_parts(costs, spans, scales, yardstick, head_pct, children_pct))
+                         costs.why, costs.substituted, parts=_parts(costs, spans, scales, yardstick, head_pct, children_pct),
+                         missing=costs.missing)
 
 
 def _parts(costs: _Costs, spans: list[WorkSpan], scales: RowScales, yardstick: Yardstick, head_pct: float | None,
@@ -198,11 +227,14 @@ def _count(spans: list[WorkSpan], prices: dict) -> _Costs:
     counted = _Costs()
     for span in spans:
         head = head_records(span.tab)
+        counted.missing = counted.missing or any(not path.is_file() for path in tab_records.of(span.tab))
         if not head:
             # the tab is not known here, so what it opened is not either: none of the three is a 0
             counted.head_cost = counted.children_cost = counted.hours = None
             counted.why.update(dict.fromkeys(ACTUAL_FIELDS, "no_record"))
             continue
+        # a record last written before the stretch holds nothing of it: the conversations a tab left long ago are not read
+        head = [path for path in head if _written_since(path, span.start)]
         read = record_cost.answers_within(head, [(span.start, span.end)], prices)
         spent = record_cost.add_up(read)
         counted.head_uses += _cost_uses(read)
@@ -237,6 +269,7 @@ def _count_children(counted: _Costs, span: WorkSpan, prices: dict) -> None:
     for row in family:
         by_tab.setdefault(row.tab, []).append(row.path)
     included = [path for paths in by_tab.values() if any(_created_in(path, span) for path in paths) for path in paths]
+    counted.missing = counted.missing or any(not row.path.is_file() for row in family)
     read = record_cost.answers_within([path for path in included if path.is_file()], [(span.start, span.end)], prices)
     spent = record_cost.add_up(read)
     counted.children_uses += _cost_uses(read)
@@ -255,13 +288,17 @@ def _cost_uses(read: list[record_cost.Read]) -> list[spent_count.Use]:
 
 def _created_in(record: Path, span: WorkSpan) -> bool:
     """Whether the first line of `record` that has a time falls in the stretch: the tab was opened in it."""
-    try:
-        if record.stat().st_mtime < span.start.timestamp():
-            return False
-    except OSError:
+    if not _written_since(record, span.start):
         return False
     first = _first_time(record)
     return first is not None and span.start <= first < span.end
+
+
+def _written_since(record: Path, moment: datetime) -> bool:
+    try:
+        return record.stat().st_mtime >= moment.timestamp()
+    except OSError:
+        return False
 
 
 def _first_time(record: Path) -> datetime | None:

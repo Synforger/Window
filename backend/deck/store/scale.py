@@ -28,17 +28,20 @@ class Scale:
 
 @dataclass(frozen=True, slots=True)
 class RowScales:
-    """The scales of the head side and the children side of a row, and the machine whose table and yardstick they are."""
+    """The scales of the head side and the children side of a row, and the machine they were asked for. `provisional` says
+    that the table of that machine had not been received and this machine's stands in."""
 
     head: Scale
     children: Scale
     machine: str = ""
+    provisional: bool = False
 
 
 class ScaleSource(Protocol):
-    """What gives the scales of the tier that holds a row (a holder that names no tier gets the default's)."""
+    """What gives the scales of the tier that holds a row (a holder that names no tier gets the default's), by the table
+    of the machine of the tab `writer` (this machine's where none is named)."""
 
-    def scales_of(self, holder: str | None) -> RowScales: ...
+    def scales_of(self, holder: str | None, writer: str | None = None) -> RowScales: ...
 
 
 # What a step that needs the yardstick is given: a function that reads it when the step asks (a file with no amount asks for none).

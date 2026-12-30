@@ -21,17 +21,19 @@ class ActualCounted:
     """A value of `values` is None when it could not be counted, and `why` says why (both by actual field). `substituted`
     is, by actual field, each model that was counted at another's price (`{model: that one}`). `blocked` is a reason that
     nothing at all could be counted (the values then mean nothing). `parts` is what the values are made of; None from a
-    machine whose version tells none."""
+    machine whose version tells none. `missing` says that a record noted for one of the tabs is not there."""
 
     values: dict[str, float | None] = field(default_factory=_zeros)
     why: dict[str, str] = field(default_factory=dict)
     substituted: dict[str, dict[str, str]] = field(default_factory=dict)
     blocked: str | None = None
     parts: list[SpentPart] | None = field(default_factory=list, compare=False)
+    missing: bool = field(default=False, compare=False)
 
     def add(self, other: ActualCounted) -> None:
         """Add what another machine counted: a value either side could not count stays uncounted."""
         self.blocked = self.blocked or other.blocked
+        self.missing = self.missing or other.missing
         for name in ACTUAL_FIELDS:
             mine, theirs = self.values[name], other.values[name]
             self.values[name] = None if mine is None or theirs is None else mine + theirs
@@ -62,4 +64,4 @@ class ActualCounted:
                 return None
         return cls({name: values[name] for name in ACTUAL_FIELDS}, dict(why),
                    {name: {str(model): str(other) for model, other in models.items()} for name, models in substituted.items()}, blocked,
-                   parts)
+                   parts, body.get("missing") is True)

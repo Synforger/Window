@@ -57,9 +57,10 @@ def test_the_rows_the_record_and_the_actuals_stay_and_the_accounts_are_filled_fr
     assert (read(path, f"SELECT {KEPT} FROM items ORDER BY id"), read(path, "SELECT * FROM events")) == before
     assert read(path, "SELECT estimate_head_account, estimate_head_cost_per_pct, estimate_children_account FROM items ORDER BY id") == [
         ("work", 24.0, None), ("personal", 56.0, "personal"), (None, None, None)]
-    assert read(path, "SELECT item_id, side, account, machine, day, pct, cost_per_pct, hours, assumed FROM spent_parts ORDER BY id") == [
-        (1, "head", "work", "home", "2026-12-04", 0.5, 24.0, 2.0, 1),
-        (1, "children", "personal", "home", "2026-12-04", 0.25, 56.0, None, 1)]
+    assert read(path, "SELECT item_id, side, account, machine, day, pct, cost_per_pct, hours, assumed, provisional FROM spent_parts ORDER BY id") == [
+        (1, "head", "work", "home", "2026-12-04", 0.5, 24.0, 2.0, 1, 1),
+        (1, "children", "personal", "home", "2026-12-04", 0.25, 56.0, None, 1, 1)]
+    assert read(path, "SELECT estimate_head_provisional, past_split FROM items ORDER BY id") == [(1, 0), (1, 0), (0, 0)]
 
 
 def test_running_the_step_again_changes_nothing(tmp_path) -> None:

@@ -3,7 +3,7 @@ them. That is the day's copy of each book file (`store/daily_backup.py`), checke
 yet, and the patrol that sends again the notices still owed to tabs (`doors/notice_sender.py`), once soon after the start and
 then every few minutes, the reading of the calendars of each book that has a key file (`calendar_loop.py`) and the writing of Deck's own
 events to the CalDAV calendar of each book that has a CalDAV key file (`caldav_loop.py`) and the push to the operator's device of what is new
-in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about), the look over the answers the talks of rows still wait for (`doors/talk_replies.py`), and the one look after the start that tells the tabs what a deploy changed (`after_deploy`). The backend
+in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about; the same timer receives the other machines' tables of accounts and counts what the rows at work have used), the look over the answers the talks of rows still wait for (`doors/talk_replies.py`), the one look after the start that tells the tabs what a deploy changed (`after_deploy`), and the one split by account of the past done rows (`doors/past_split.py`). The backend
 calls `start_loops()` once at start (`main.py` holds that one line). No new resident is added: the tasks run in the backend's
 own loop.
 """
@@ -26,6 +26,8 @@ from backend.deck.store.open_book import open_declared
 
 logger = logging.getLogger(__name__)
 
+# How long after the start the past rows are split: after the first look of the ten-minute timer, which receives the tables of accounts.
+PAST_SPLIT_DELAY_SEC = 180.0
 # How often the loop looks whether the day's copy is made.
 BACKUP_CHECK_INTERVAL_SEC = 3600.0
 # How long after the start the patrol first looks (the tabs of the backend are known by then), and how often it looks after.
@@ -115,6 +117,35 @@ async def look_at_runs() -> int:
     return await run_door.look_in_books()
 
 
+async def receive_accounts() -> int:
+    """Receive the other machines' tables of accounts (the mouth is loaded here, when first needed). → how many."""
+    from backend.deck.doors import peer_accounts  # noqa: PLC0415
+    return await peer_accounts.receive()
+
+
+async def count_rows_at_work() -> int:
+    """One count of the rows at work in every book (the mouth is loaded here, when first needed). → how many changed."""
+    from backend.deck.doors import running_count  # noqa: PLC0415
+    return await running_count.look_in_books()
+
+
+async def split_past_rows() -> int:
+    """Split the past done rows of every book by account (the mouth is loaded here, when first needed). → how many."""
+    from backend.deck.doors import past_split  # noqa: PLC0415
+    return await past_split.split_in_books()
+
+
+async def past_split_pass(split: Callable[[], Awaitable[int]] = split_past_rows, delay_sec: float = PAST_SPLIT_DELAY_SEC) -> None:
+    """Split once, `delay_sec` after the start."""
+    try:
+        await asyncio.sleep(delay_sec)
+        await split()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("deck past split failed")
+
+
 async def deploy_pass(follow: Callable[[], Awaitable[int]] = after_deploy, first_look_sec: float = NOTICE_FIRST_LOOK_SEC) -> None:
     """Look once, `first_look_sec` after the start (the tabs of the backend are known by then): `follow` is what a deploy owes the tabs."""
     try:
@@ -153,12 +184,16 @@ def start_loops(book_files: BookFiles = declared_book_files, resend: ResendNotic
                 calendar_books: calendar_loop.CalendarBooks = calendar_loop.declared_calendar_books,
                 caldav_books: caldav_loop.CaldavBooks = caldav_loop.declared_caldav_books,
                 push_look: push_loop.Look = look_in_declared_books, follow: Callable[[], Awaitable[int]] = after_deploy,
-                check: check_loop.LookInBooks = look_at_requests, runs: check_loop.LookInBooks = look_at_runs) -> list[asyncio.Task]:
+                check: check_loop.LookInBooks = look_at_requests, runs: check_loop.LookInBooks = look_at_runs,
+                accounts: check_loop.LookInBooks = receive_accounts, running: check_loop.LookInBooks = count_rows_at_work,
+                split: Callable[[], Awaitable[int]] = split_past_rows) -> list[asyncio.Task]:
     """Start Deck's timers in the running event loop. → their tasks, for the backend to cancel at stop. `book_files` lists
     the files to copy (every declared book's by default); `resend` sends the owed notices again; `calendar_books` lists the
-    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator and `runs` the look at the rows of the operator's run, on the same timer."""
+    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator, `runs` the look at the rows of the operator's run, `accounts` the receipt of the other machines' tables and `running` the count of the rows at work, on the same timer; `split` is the one split of the past rows."""
     return [asyncio.create_task(backup_loop(book_files)), asyncio.create_task(notice_loop(resend)),
             asyncio.create_task(calendar_loop.calendar_loop(calendar_books, open_book=_open_with_yardstick)),
             asyncio.create_task(caldav_loop.caldav_loop(caldav_books, open_book=_open_with_yardstick)),
-            asyncio.create_task(push_loop.push_loop(push_look)), asyncio.create_task(check_loop.check_loop(check, runs=runs)),
+            asyncio.create_task(push_loop.push_loop(push_look)),
+            asyncio.create_task(check_loop.check_loop(check, runs=runs, accounts=accounts, running=running)),
+            asyncio.create_task(past_split_pass(split)),
             asyncio.create_task(deploy_pass(follow)), asyncio.create_task(talk_replies.sweep_loop())]

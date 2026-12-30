@@ -423,7 +423,7 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
         _refuse(confirm_problems(after, parent))
     after = after.with_changes(updated_at=now)
     item_rows.replace(connection, after, answered_by=writer.id)
-    follow_amounts(connection, now, before, after, counted=counted)
+    follow_amounts(connection, now, writer, before, after, counted=counted)
     if after.state is not before.state:
         event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED, {"from": before.state.value, "to": after.state.value})
     for kind, details in change_events.field_events(before, after, frozenset(values) - {"state"}):

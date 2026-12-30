@@ -1681,6 +1681,17 @@ class GetAgentMessagesDeckDecidedDecisionIdResponse(BaseModel):
     note: str
 
 
+class GetAgentMessagesDeckAccountsResponse(BaseModel):
+    """GET /agent-messages/deck/accounts response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    machine: str  # this machine's name
+    default: dict[str, Any]  # the accounts of a tier no row of the table covers
+    rows: dict[str, Any]  # by the mark of a tier (the hash of its path): the accounts of its tab and of its child tabs, `only` applied and every open side filled with the default account
+    weights: dict[str, Any]  # by account id: what makes 1% of its 7-day window
+    resets: dict[str, Any]  # by account id: when its 7-day window resets (epoch seconds), for the accounts whose usage is recorded here
+
+
 class PostAgentMessagesDeckActualsRequest(BaseModel):
     """POST /agent-messages/deck/actuals request body"""
     model_config = ConfigDict(extra="forbid")
@@ -2754,6 +2765,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/agent-messages/deck/change-notices"): "agent",
     ("main", "POST", "/agent-messages/deck/decide"): "operator",
     ("main", "GET", "/agent-messages/deck/decided/{decision_id}"): "operator",
+    ("main", "GET", "/agent-messages/deck/accounts"): "agent",
     ("main", "POST", "/agent-messages/deck/actuals"): "agent",
     ("main", "POST", "/agent-messages/deck/relay"): "operator",
     ("main", "GET", "/agent-messages/deck/relayed/{relay_id}"): "operator",

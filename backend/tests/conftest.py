@@ -246,6 +246,7 @@ def isolated_peer_files(monkeypatch, tmp_path):
     must not leave a kept message or an id in the developer's data folder, nor ask the developer's tailnet."""
     from types import SimpleNamespace
 
+    from backend.deck.store import peer_account_tables
     from backend.peers import decided_store, outbox_store, peer_health, peer_health_store, said_store, seen_message_ids
 
     # the tailnet is not asked: a test that wants an answer from it sets `peer_health.tailnet_peers` itself
@@ -256,6 +257,7 @@ def isolated_peer_files(monkeypatch, tmp_path):
     monkeypatch.setattr(seen_message_ids, "SEEN_MESSAGE_IDS_PATH", tmp_path / "seen_message_ids.json")
     monkeypatch.setattr(said_store, "PEER_SAID_DIR", tmp_path / "peer_said")
     monkeypatch.setattr(decided_store, "PEER_DECIDED_DIR", tmp_path / "peer_decided")
+    monkeypatch.setattr(peer_account_tables, "PEER_ACCOUNTS_PATH", tmp_path / "deck_peer_accounts.json")
 
 
 @pytest.fixture(autouse=True)

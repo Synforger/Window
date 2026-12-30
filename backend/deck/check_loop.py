@@ -1,6 +1,7 @@
 """The timer that looks at the requests made for the operator (`doors/check_door.py`), in the backend's own event loop (what one look does is given by `loops.py`, which holds the mouths): once soon after the start, then every ten minutes,
 the requests whose `done_check` holds are closed and the requests open the day after their due are asked about. Only the books this machine holds are looked at, so a request made
-on the other machine is looked at by that machine's backend. The same timer looks at the rows of the operator's run that can start and have not (what that look does is given by `loops.py` too). Started by `loops.start_loops()`.
+on the other machine is looked at by that machine's backend. The same timer receives the other machines' tables of accounts, looks at the rows of the operator's run that can start and have not, and counts
+what the rows at work have used (what each of those does is given by `loops.py` too). Started by `loops.start_loops()`.
 """
 from __future__ import annotations
 
@@ -18,28 +19,27 @@ CHECK_PATROL_INTERVAL_SEC = 600.0
 LookInBooks = Callable[[], Awaitable[int]]
 
 
-async def check_loop(look: LookInBooks, *, runs: LookInBooks | None = None, first_look_sec: float = CHECK_FIRST_LOOK_SEC,
+async def check_loop(look: LookInBooks, *, runs: LookInBooks | None = None, accounts: LookInBooks | None = None,
+                     running: LookInBooks | None = None, first_look_sec: float = CHECK_FIRST_LOOK_SEC,
                      interval_sec: float = CHECK_PATROL_INTERVAL_SEC) -> None:
-    """Look after `first_look_sec`, then every `interval_sec` seconds. A look that fails is logged and the next one is tried."""
+    """Look after `first_look_sec`, then every `interval_sec` seconds: `accounts` first (what the others look at rests on
+    it), then `look`, `runs` and `running`. A look that fails is logged and the others are tried."""
     logger.info("deck check loop started (first look in %ss, then every %ss)", first_look_sec, interval_sec)
+    looks = ((accounts, "deck check loop: %d tables of accounts received", "deck check loop: the receipt of the accounts failed"),
+             (look, "deck check loop: %d requests closed or asked about", "deck check loop iteration failed"),
+             (runs, "deck check loop: %d run rows told or marked stuck", "deck check loop: the look at the run failed"),
+             (running, "deck check loop: %d rows at work counted anew", "deck check loop: the count of the rows at work failed"))
     try:
         await asyncio.sleep(first_look_sec)
         while True:
-            try:
-                done = await look()
-                if done:
-                    logger.info("deck check loop: %d requests closed or asked about", done)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("deck check loop iteration failed")
-            try:
-                if runs is not None and (told := await runs()):
-                    logger.info("deck check loop: %d run rows told or marked stuck", told)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("deck check loop: the look at the run failed")
+            for one, told, failed in looks:
+                try:
+                    if one is not None and (done := await one()):
+                        logger.info(told, done)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception(failed)
             await asyncio.sleep(interval_sec)
     except asyncio.CancelledError:
         logger.info("deck check loop cancelled")

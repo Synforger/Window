@@ -113,6 +113,7 @@ main /agent-messages/deck/notice-sent/{book}/{notice_id}
 main /agent-messages/deck/items
 main /agent-messages/deck/export/{book}
 main /agent-messages/deck/your-turn
+main /agent-messages/deck/accounts
 main /agent-messages/tickets
 main /agent-messages/tickets/held
 main /agent-messages/tickets/{ticket}
