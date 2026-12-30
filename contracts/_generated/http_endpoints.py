@@ -1088,7 +1088,7 @@ class GetDeckMineResponse(BaseModel):
     back_marked: list[dict[str, Any]]  # the rows of the tier that were put back to provisional (`tabs deck provisional`) and whose shape the operator has not confirmed yet: they are in `items` like any row of the tier (in the state they were put back from, and the tab may start, wait, close or cancel them and mend their fields), named here so that `mine` marks them; a row made provisional (a proposal) is not one, and is only counted in `provisional_count`
     missing_summary: list[dict[str, Any]]  # the open bundles of the tab's tier (those `/deck/proposals` gives it) that have no summary, for the tab to withdraw and put forward again with one; none when every bundle has a summary
     off_rule: list[dict[str, Any]]  # the rows of the tab's tier (and the entries of its proposals) that the rules would refuse now, each with its codes, until they are mended
-    changes: list[dict[str, Any]]  # the changes of Deck this tab has not been told (each said once: the read marks it told to this tab); a tab that was running when Deck was deployed was sent them as a message
+    changes: list[dict[str, Any]]  # the notes this tab has not been told: changes of Deck the repo declares and notices a tab put out (`POST /deck/notices`), each said once (the read marks it told to this tab); a note told `now` was sent to the tabs that were running. A note that names other tiers, is past its last day or was put out before the tab was opened is not here
 
 
 class GetDeckOrderResponse(BaseModel):
@@ -1578,6 +1578,32 @@ class PostDeckLabelsBookResponse(BaseModel):
     added: bool  # false when the name was on the list already; nothing is changed then
 
 
+class PostDeckNoticesRequest(BaseModel):
+    """POST /deck/notices request body"""
+    model_config = ConfigDict(extra="forbid")
+    tab: str
+    title: str
+    what: str  # what changed
+    do: str  # what the tab that reads it does
+    when: Optional[str] = None  # `now` or `next_start`; left out, next_start
+    to: Optional[list[str]] = None  # tiers (a tier id, `tiers/...`, a tab's id or name, `me`); left out, every tier
+    until: Optional[str] = None  # the last day it is told (YYYY-MM-DD); left out, 14 days from today
+
+
+class PostDeckNoticesResponse(BaseModel):
+    """POST /deck/notices response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    notice: dict[str, Any]
+
+
+class GetDeckNoticesResponse(BaseModel):
+    """GET /deck/notices response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    notices: list[dict[str, Any]]
+
+
 class GetDeckOutlookResponse(BaseModel):
     """GET /deck/outlook response"""
     model_config = ConfigDict(extra="forbid")
@@ -1670,6 +1696,11 @@ class PostAgentMessagesDeckChangeNoticesRequest(BaseModel):
     title: str
     what: str  # what changed
     do: str  # what the tab does
+    when: Optional[Literal["now", "next_start"]] = None  # left out, next_start
+    to: Optional[list[str]] = None  # tier ids; left out or empty, every tier
+    until: Optional[str] = None  # the last day it is told; left out, 14 days after `at`
+    at: Optional[str] = None  # when it was put out; left out, the day at the head of `id` (not known when there is none)
+    issued_by: Optional[Literal["declaration", "command"]] = None  # left out, declaration
 
 
 class PostAgentMessagesDeckChangeNoticesResponse(BaseModel):
@@ -2792,6 +2823,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "DELETE", "/deck/items/{book}/{item}/labels/{name}"): "agent",
     ("main", "GET", "/deck/labels"): "agent",
     ("main", "POST", "/deck/labels/{book}"): "agent",
+    ("main", "POST", "/deck/notices"): "agent",
+    ("main", "GET", "/deck/notices"): "agent",
     ("main", "GET", "/deck/outlook"): "agent",
     ("main", "GET", "/deck/calendar"): "agent",
     ("main", "POST", "/deck/calendar"): "agent",

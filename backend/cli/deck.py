@@ -174,6 +174,12 @@
                                              only the number of open proposals with no summary, over all tiers of the books this tab may read
                                              (no title, no text); it takes no other word
     tabs deck outlook [--book a,b]           each account's 7-day window: what is due in it, what it costs, what is left
+    tabs deck notice add --title <text> --what <text> --do <text> [--when now|next_start] [--to <tier>[,<tier>]] [--until <day>]
+                                             put a notice out to the tabs (only a tab of a tier the machine's configuration lists in `deck_notice_tiers`:
+                                             `notice_not_yours` otherwise). Told once: at each tab's next `mine` (the default, nothing is sent to a running tab) or,
+                                             with `--when now`, at once to the running tabs; to every tier unless `--to` (a tier and those below it), for 14 days
+                                             unless `--until`; a tab opened after it was put out is not told it
+    tabs deck notice list                    the notes that are not past their last day (notices and Deck's changes), each with how many tabs got it
     tabs deck calendar <from> <to> [--book B]   the events of the book (this tier's by default) between two ISO 8601 times
     tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
                                              keep an event only Deck has in the book (a meeting no calendar holds; nothing is written to a
@@ -193,12 +199,12 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from backend.cli import deck_labels, deck_text
+from backend.cli import deck_labels, deck_notices, deck_text
 from backend.cli.deck_plan import BOOK_HOLE, BadWords, Plan, plan_of
 
 #: The calls that change a book wait as long as a send that wakes a tab can take
 LONG_TIMEOUT_SEC = 300.0
-READING = {"books", "mine", "order", "review", "proposals", "marks", "list", "milestone", "show", "record", "totals", "outlook", "calendar", "labels"}
+READING = {"books", "mine", "order", "review", "proposals", "marks", "list", "milestone", "show", "record", "totals", "outlook", "calendar", "labels", "notice"}
 JSON_SWITCH = "--json"
 #: What a write says it did, by word
 WROTE = {"run": "実行中に入れました", "add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
@@ -213,9 +219,9 @@ READERS: dict[str, Callable[[dict[str, Any]], str]] = {
     "milestone": lambda body: deck_text.rows_text(body["items"], "マイルストーンはありません"),
     "review": deck_text.review_text, "proposals": deck_text.proposals_text, "marks": deck_text.marks_text, "show": deck_text.one_text,
     "record": deck_text.record_text, "totals": deck_text.totals_text, "outlook": deck_text.outlook_text,
-    "calendar": deck_text.calendar_text, "labels": deck_labels.labels_text,
+    "calendar": deck_text.calendar_text, "labels": deck_labels.labels_text, "notice": deck_notices.notices_text,
 }
-USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|run|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|provisional> ... (使い方の全部: backend/cli/deck.py)"
+USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|run|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|notice|provisional> ... (使い方の全部: backend/cli/deck.py)"
 
 #: The backend's call: (path, form, method, timeout, body) → (HTTP status, JSON body); status 0 when nothing answered
 Call = Callable[..., tuple[int, object]]
@@ -285,6 +291,8 @@ def _printed(word: str, body: dict[str, Any], reads: bool) -> str:
         return READERS[word](body) + deck_text.unreachable_books_text(body)
     if word == "labels":
         return deck_labels.added_text(body)
+    if word == "notice":
+        return deck_notices.added_text(body)
     return deck_text.wrote_text(body, WROTE.get(word, "書きました"))
 
 

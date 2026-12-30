@@ -1948,12 +1948,20 @@ export interface GetDeckMineResponse {
       /** empty for a row, `提案 <name> の項目 <number>` for an entry of a proposal */
       where: string
     })[]
-  /** the changes of Deck this tab has not been told (each said once: the read marks it told to this tab); a tab that was running when Deck was deployed was sent them as a message */
+  /** the notes this tab has not been told: changes of Deck the repo declares and notices a tab put out (`POST /deck/notices`), each said once (the read marks it told to this tab); a note told `now` was sent to the tabs that were running. A note that names other tiers, is past its last day or was put out before the tab was opened is not here */
   changes: ({
       id: string
       title: string
       what: string
       do: string
+      when?: "now" | "next_start"
+      /** tier ids; the note reaches them and the tiers below them, every tier when empty */
+      to?: string[]
+      /** the last day it is told (YYYY-MM-DD), null for no end */
+      until?: string | null
+      /** when it was put out: a day, or a time with its offset */
+      at?: string | null
+      issued_by?: "declaration" | "command"
     })[]
 }
 
@@ -4959,6 +4967,70 @@ export interface PostDeckLabelsBookResponse {
   added: boolean
 }
 
+/** POST /deck/notices request body */
+export interface PostDeckNoticesRequest {
+  tab: string
+  title: string
+  /** what changed */
+  what: string
+  /** what the tab that reads it does */
+  do: string
+  /** `now` or `next_start`; left out, next_start */
+  when?: string | null
+  /** tiers (a tier id, `tiers/...`, a tab's id or name, `me`); left out, every tier */
+  to?: string[] | null
+  /** the last day it is told (YYYY-MM-DD); left out, 14 days from today */
+  until?: string | null
+}
+
+/** POST /deck/notices response */
+export interface PostDeckNoticesResponse {
+  ok: boolean
+  notice: {
+    id: string
+    title: string
+    what: string
+    do: string
+    when: "now" | "next_start"
+    /** tier ids; every tier when empty */
+    to: string[]
+    /** the last day it is told (YYYY-MM-DD), null for no end */
+    until?: string | null
+    /** when it was put out: a day, or a time with its offset */
+    at?: string | null
+    issued_by: "declaration" | "command"
+    /** how many tabs of this machine got it (sent, or read in `mine`) */
+    told_tabs: number
+    told_peers: string[]
+    /** the other machines that have not taken it; they are asked again after the next start of the backend */
+    waiting_peers: string[]
+  }
+}
+
+/** GET /deck/notices response */
+export interface GetDeckNoticesResponse {
+  ok: boolean
+  notices: ({
+      id: string
+      title: string
+      what: string
+      do: string
+      when: "now" | "next_start"
+      /** tier ids; every tier when empty */
+      to: string[]
+      /** the last day it is told (YYYY-MM-DD), null for no end */
+      until?: string | null
+      /** when it was put out: a day, or a time with its offset */
+      at?: string | null
+      issued_by: "declaration" | "command"
+      /** how many tabs of this machine got it (sent, or read in `mine`) */
+      told_tabs: number
+      told_peers: string[]
+      /** the other machines that have not taken it; they are asked again after the next start of the backend */
+      waiting_peers: string[]
+    })[]
+}
+
 /** GET /deck/outlook response */
 export interface GetDeckOutlookResponse {
   /** the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`) */
@@ -5684,6 +5756,16 @@ export interface PostAgentMessagesDeckChangeNoticesRequest {
   what: string
   /** what the tab does */
   do: string
+  /** left out, next_start */
+  when?: "now" | "next_start"
+  /** tier ids; left out or empty, every tier */
+  to?: string[]
+  /** the last day it is told; left out, 14 days after `at` */
+  until?: string | null
+  /** when it was put out; left out, the day at the head of `id` (not known when there is none) */
+  at?: string | null
+  /** left out, declaration */
+  issued_by?: "declaration" | "command"
 }
 
 /** POST /agent-messages/deck/change-notices response */

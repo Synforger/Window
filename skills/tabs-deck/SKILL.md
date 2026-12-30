@@ -77,6 +77,8 @@ tabs deck withdraw <proposal id>       take back a proposal this tier put forwar
 tabs deck decide <proposal id> [--entry N] --operator-said | --operator-quote <words>   decide a proposal on the operator's own words
 tabs deck provisional <id>... --proposal <name> --summary <s> --reason <r> --context <c> --since-last <l> --now <n> --if-passed <i> --operator-said | --operator-quote <words>   put open rows back to provisional
 tabs deck outlook                      each account's 7-day window: what is due in it, what it costs, what is left
+tabs deck notice add --title <t> --what <w> --do <d> [--when now|next_start] [--to <tier>[,<tier>]] [--until <day>]   put a notice out to the tabs (below)
+tabs deck notice list                  the notes still told, each with how many tabs got it
 tabs deck calendar <from> <to> [--book B]   the events of the book (this tab's by default) between two ISO 8601 times (with their offset)
 tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
                                        keep an event in the calendar of the book (a meeting no calendar holds)
@@ -84,9 +86,12 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 
 - **Start and end with `tabs deck mine`.** At the start it is the list of what this tab owes; at the end, anything you took up
   and left open is written back (`wait` with what it waits for, `set --waiting-on ... --wait-condition ...`, or `done`).
-  Its last lines may carry two more things: `Deck の変更 <title>` (a change of Deck you have not been told: what changed and what you do, said once; a running tab got it as a message
-  `<deck-notice kind="changed" ...>` when Deck was deployed) and `決まりに合わない行 N 本` (rows of yours, or entries of your proposals, that the rules would refuse now; mend them,
+  Its last lines may carry two more things: `Deck の変更 <title>` (a change of Deck you have not been told) or `器の知らせ <title>` (a notice a tab put out), each with what changed and what you do, said once (one told at once reached a running tab as a message
+  `<deck-notice kind="changed" ...>`), and `決まりに合わない行 N 本` (rows of yours, or entries of your proposals, that the rules would refuse now; mend them,
   they stay there until you do).
+- **A notice to the tabs (`tabs deck notice add`)** is only for a tab of a tier the machine's configuration lists (`notice_not_yours` otherwise). Use it for something a tab has to learn once (a number or a place moved, a date): a new way of
+  typing from now on goes into the rules or the skill, not into a notice, and what one tier has to do is a task of theirs. Leave `--when` out (each tab reads it at its next `mine`, nothing is sent) unless something breaks or the operator gets more work
+  if the tabs do not change what they are doing now; then `--when now` with `--to` naming only the tiers it concerns. It runs out after 14 days (`--until`), and a tab opened later is not told it.
 - **Deck derives the state, the progress and the standing of a project, and a theme has none. Do not move them to follow the rows below.** A project shows `derived_state`
   (`todo`: every row below is not started, or there is none; `doing`: one is under way or done; `done_ready`: no row below is open and one is done), `progress` (done / total, and how many are doing, waiting
   and not started, with the estimate and the actual in %; a cancelled row is not counted) and, for a project and a milestone (it looks at the open tasks under the projects tied to it), `situation` (`on_track`, `at_risk` or `late`, with the reasons), all

@@ -18,7 +18,8 @@ from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import actual_fill, answer_door, book_reader, change_notice, deck_wake, notice_sender, request_check, run_door, work_door
+from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_sender, request_check, run_door,
+                                work_door)
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
 from backend.deck.doors.caller import Caller, caller_of
@@ -59,7 +60,7 @@ from backend._generated.http_endpoints import (
     PostDeckProposalsBookRowsRequest, PostDeckItemsBookItemActualRequest,
     PostDeckItemsBookItemAnswerRequest, PostDeckItemsBookItemAskRequest, PostDeckItemsBookItemLabelsRequest, PostDeckItemsBookItemStartRequest,
     PostDeckItemsBookItemLogRequest, PostDeckItemsBookItemStateRequest, PostDeckItemsBookItemWorkRequest, PostDeckItemsBookReorderRequest,
-    PostDeckItemsBookRunRequest, PostDeckItemsRequest, PostDeckLabelsBookRequest, PostDeckLinksRequest)
+    PostDeckItemsBookRunRequest, PostDeckItemsRequest, PostDeckLabelsBookRequest, PostDeckLinksRequest, PostDeckNoticesRequest)
 
 router = APIRouter(route_class=RelayRoute)
 Result = TypeVar("Result")
@@ -250,6 +251,21 @@ def _bundles_without_summary(caller: Caller, book: str, database: DeckDatabase) 
     """The caller's bundles of the book that still have something to decide and say in no sentence what they do, each as book, number, name and how many rows."""
     return [{"book": book, "id": bundle["id"], "name": bundle["name"], "entry_count": len(bundle["entries"])}
             for bundle in _proposals_of(caller, book, database) if bundle["id"] is not None and is_blank(bundle["summary"])]
+
+
+@router.post("/deck/notices")
+async def post_notice(request: Request, body: PostDeckNoticesRequest) -> dict:
+    """A tab puts a notice out to the tabs (`doors/change_notice_post.py`: only a tab of a tier the configuration lists)."""
+    caller = await _serve(request, body.tab)
+    notice = await change_notice_post.post(caller, title=body.title, what=body.what, do=body.do, when=body.when, to=body.to, until=body.until)
+    return {"ok": True, "notice": notice}
+
+
+@router.get("/deck/notices")
+async def get_notices(request: Request, tab: str) -> dict:
+    """The notes that are not past their last day, each with who got it."""
+    await _serve(request, tab)
+    return {"ok": True, "notices": await asyncio.to_thread(change_notice.listed)}
 
 
 @router.get("/deck/order")

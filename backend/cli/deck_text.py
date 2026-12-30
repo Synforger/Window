@@ -71,7 +71,7 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
     count = body.get("provisional_count") or 0
     if count:
         lines.append(f"仮 {count} 件 (操作者の確定待ち。 着手しない)")
-    lines += [f"Deck の変更 [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
+    lines += [f"{_note_heading(note)} [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
     off = body.get("off_rule") or []
     if off:
         lines.append(f"決まりに合わない行 {len(off)} 本 (今の決まりだと断られます。 `tabs deck show <番号>` で読んで直します。 直るまで出続けます):")
@@ -79,6 +79,11 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
     if marked:
         lines.append(f"仮へ戻した行 {len(marked)} 件 (上の行の [{BACK_MARK_WORD}] の印。 形を操作者が確定していないだけで、 着手・待ち・済・取りやめ・欄の直しは今まで通り)")
     return "\n".join(lines)
+
+
+def _note_heading(note: dict[str, Any]) -> str:
+    """What a note of `mine` is called: a change of Deck the repo declares, or a notice a tab put out. A backend of an older version says neither, and tells only changes."""
+    return "器の知らせ" if note.get("issued_by") == "command" else "Deck の変更"
 
 
 def _off_rule_line(found: dict[str, Any]) -> str:

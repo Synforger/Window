@@ -537,6 +537,12 @@ def _labels(rest: list[str], tab: str, session: str | None) -> Plan:
     return labels_plan(rest, tab, session)
 
 
+def _notice(rest: list[str], tab: str, session: str | None) -> Plan:
+    """`tabs deck notice add ... | list`: made in `cli/deck_notices.py` (which takes this module's option reading, so it is read when this word is used)."""
+    from backend.cli.deck_notices import notice_plan
+    return notice_plan(rest, tab)
+
+
 def _reorder(rest: list[str], tab: str, session: str | None) -> Plan:
     plain, given, on = _options(rest, {"--book", "--at", QUOTE_OPTION}, {SAID_OPTION})
     if len(plain) < 2:
@@ -683,6 +689,7 @@ _HANDLERS = {
     "label": lambda rest, tab, session: _label("label", rest, tab, session),
     "unlabel": lambda rest, tab, session: _label("unlabel", rest, tab, session),
     "labels": lambda rest, tab, session: _labels(rest, tab, session),
+    "notice": _notice,
     "reorder": _reorder,
     "calendar": _calendar,
     "wait": _wait,
