@@ -5,6 +5,8 @@ the other machine (`RemoteBook`) it raises `RelayRequired` there. A router made 
 the answer is the other machine's door's, as it was given (what it would write in a folder is done here: `folder_ops.py`). A tab's call carries the tab (`Caller`) and the operator's words it rests on (or the time of a command they ran), read here from the tab's own record
 (`said_words.py`), and its words are judged for the place of the book first; the operator's call from the screen carries the operator.
 
+The answer to a tab of this machine, whichever machine's door gave it, leaves here with the tiers the tab may not be shown hidden (`answer_tiers.py`).
+
 A door made with `RelayRoute` also ends quietly when its caller closed before the request was read (a screen that was shut while a read was being answered): nobody
 is left to answer, and it is no error of the backend.
 """
@@ -22,6 +24,7 @@ from starlette.requests import ClientDisconnect
 from backend._common import config as _config
 from backend.deck.book_declaration import RemoteBook
 from backend.deck.doors.caller import Caller
+from backend.deck.relay.answer_tiers import hide_from_reader, without_vouched
 from backend.deck.relay.folder_ops import ANSWER_KEY, replay
 from backend.deck.relay.relay_call import READ_METHODS, call_of
 from backend.deck.relay.relay_judge import judge_write
@@ -56,7 +59,7 @@ async def _relayed(route: APIRoute, request: Request, needed: RelayRequired) -> 
         if call.method not in READ_METHODS:
             await judge_write(needed.remote, call.body, words)
     answer = await carry(needed.remote, call, caller, words)
-    body = answer.body
+    body = without_vouched(request, answer.body)
     if isinstance(body, dict) and ANSWER_KEY in body:
         # what the door would write in a folder is done here, in the folders of the machine of the tab (the row's `work_path` and its record were written by the keeper)
         refused = await asyncio.to_thread(replay, body.get(ANSWER_KEY))
@@ -73,9 +76,10 @@ class RelayRoute(APIRoute):
         async def handler(request: Request) -> Response:
             try:
                 try:
-                    return await door(request)
+                    answer = await door(request)
                 except RelayRequired as needed:
-                    return await _relayed(self, request, needed)
+                    answer = await _relayed(self, request, needed)
+                return await hide_from_reader(request, answer)
             except ClientDisconnect:
                 logger.info("deck: the caller closed before its request was read: %s %s", request.method, request.url.path)
                 return Response(status_code=CLIENT_CLOSED_STATUS)

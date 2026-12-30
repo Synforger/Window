@@ -7,7 +7,7 @@ calling machine keeps, for the call that gives words to a tab here, `talk_carry.
 carries the operator's words (a read is not written down, so not asked), the machine says it carried exactly this call (it is asked back at `GET /agent-messages/deck/relayed/<relay id>`, `relay_store.py`): then the words are
 the operator's, as the machine read them. The door that runs is the one a tab or the screen of this machine would have used, with the carried caller in place of the tab
 (`relayed_caller.py`); its writer is recorded as `<machine>:<tab>` or `operator@<machine>`. What the door refuses is answered as it refused. What the door would write in a folder (a row's `work` folder and `log.md`) is not written here but answered as `folder_ops` for the machine
-of the tab to do (`folder_ops.py`).
+of the tab to do (`folder_ops.py`). An answer to a tab names beside it the tiers of this machine that lie in no boundary, which the calling machine cannot judge (`answer_tiers.py`).
 
 Used by `routes/deck_peer.py`.
 """
@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from backend._common.errors import raise_error
 from backend.deck.book_declaration import BookDeclarations
 from backend.deck.relay import relay_store, talk_carry
+from backend.deck.relay.answer_tiers import with_vouched
 from backend.deck.relay.relay_door import run_door
 from backend.deck.relay.book_names import names_of
 from backend.deck.relay.folder_ops import ANSWER_KEY, recording
@@ -104,6 +105,8 @@ async def take(app: FastAPI, machine: str, peer: dict, body: dict) -> JSONRespon
         raise_error(409, "deck_relay_unverified", f"{machine} の機械が、 この呼びを運んだと認めませんでした", machine=machine)
     with recording() as ops:
         status, answer = await run_door(app, call["method"], call["path"], call["query"], call["body"], caller)
+    if status < 400 and not caller.from_screen:
+        answer = await with_vouched(answer, caller)
     return JSONResponse({**answer, ANSWER_KEY: ops} if ops and status < 400 else answer, status_code=status)
 
 

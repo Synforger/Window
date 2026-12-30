@@ -24,7 +24,7 @@ from backend.deck.doors.notice_relay.notice_carry import Carried, carry
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
 from backend.deck.doors.open_books import database_of
 from backend.deck.event import Event
-from backend.deck.doors.tier_id import make_tier_id, split_tier_id
+from backend.deck.doors.tier_id import make_tier_id, party_in_log, split_tier_id
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.pending_notice import PendingNotice
 from backend.deck.rules import run_state
@@ -240,7 +240,7 @@ async def _placed_holder(book: str, tier_id: str) -> str | None:
     try:
         return await named_tab([tier_id], declaration, may_place=True)
     except Exception:  # noqa: BLE001 (the notice stays owed and the patrol tries again)
-        logger.warning("deck run: no tab could be placed for %s", tier_id, exc_info=True)
+        logger.warning("deck run: no tab could be placed for %s of book %s", party_in_log(tier_id), book, exc_info=True)
         return None
 
 
@@ -331,11 +331,11 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
         # a tier whose tab is on neither machine is told by whoever has one: this machine's tab of the tier, and owed (not counted) when it has none either
         return await _send_here(book, database, pending)
     if carried is Carried.FAILED or carried is Carried.NO_TAB:
-        logger.warning("deck notice not delivered book=%s notice=%s to=%s on %s", book, pending.id, route.tab or route.tier, machine)
+        logger.warning("deck notice not delivered book=%s notice=%s to=%s on %s", book, pending.id, party_in_log(route.tab or route.tier), machine)
         await asyncio.to_thread(pending_notice_service.count_failed_try, database, pending.id)
         return False
     await _mark_delivered_for_sure(database, pending.id)
-    logger.info("deck notice delivered book=%s notice=%s kind=%s to=%s on %s", book, pending.id, pending.notice.kind.value, route.tab or route.tier, machine)
+    logger.info("deck notice delivered book=%s notice=%s kind=%s to=%s on %s", book, pending.id, pending.notice.kind.value, party_in_log(route.tab or route.tier), machine)
     return True
 
 
@@ -362,7 +362,7 @@ async def resend_owed() -> int:
             continue
         database = await asyncio.to_thread(database_of, declaration)
         for gone in await asyncio.to_thread(pending_notice_service.give_up_old, database):
-            logger.warning("deck notice given up book=%s notice=%s to=%s", declaration.name, gone.id, gone.notice.to)
+            logger.warning("deck notice given up book=%s notice=%s to=%s", declaration.name, gone.id, party_in_log(gone.notice.to))
         for pending in await asyncio.to_thread(pending_notice_service.owed_notices, database):
             delivered += await send_one(declaration.name, database, pending, unreachable=unreachable)
     return delivered

@@ -17,6 +17,7 @@ from fastapi.routing import APIRoute
 from backend._common import config as _config
 from backend.deck.book_declaration import RemoteBook
 from backend.deck.doors.caller import Caller
+from backend.deck.relay.answer_tiers import without_vouched
 from backend.deck.relay.relay_call import RelayCall, call_of
 from backend.deck.relay.relay_send import carry
 
@@ -65,5 +66,5 @@ async def joined(request: Request, caller: Caller | None, local: dict[str, Any],
     assert isinstance(route, APIRoute)
     call = await call_of(request, route, remotes[0].name)
     results = await asyncio.gather(*(_read(remote, call, _caller_json(caller)) for remote in remotes))
-    answers = [answer for answer, _ in results if answer is not None]
+    answers = [without_vouched(request, answer) for answer, _ in results if answer is not None]
     return {**merge(local, answers), "unreachable_books": [down for _, down in results if down is not None]}
