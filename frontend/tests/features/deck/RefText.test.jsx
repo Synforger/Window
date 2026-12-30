@@ -35,10 +35,10 @@ describe('a pull request and a commit', () => {
   it('link to the repository the word before them names, whether the word is a name of the table or a repository\'s own name', () => {
     const { container } = render(<RefText text="client #735 は develop に入り、型 #368 (43e64e0) と claude-pwa-client #12 も済" />)
     expect(linksOf(container)).toEqual([
-      ['#735', 'https://github.com/Synforger/claude-pwa-client/pull/735'],
-      ['#368', 'https://github.com/Synforger/agent-template/pull/368'],
-      ['43e64e0', 'https://github.com/Synforger/agent-template/commit/43e64e0'],
-      ['#12', 'https://github.com/Synforger/claude-pwa-client/pull/12'],
+      ['#735', 'https://github.com/Synforger/Window/pull/735'],
+      ['#368', 'https://github.com/Synforger/Keel/pull/368'],
+      ['43e64e0', 'https://github.com/Synforger/Keel/commit/43e64e0'],
+      ['#12', 'https://github.com/Synforger/Window/pull/12'],
     ])
   })
 
@@ -57,12 +57,12 @@ describe('a pull request and a commit', () => {
   })
 
   it('go to the repository the screen names as its default, and an `owner/repo#number` or a web address needs no table', () => {
-    const { container } = render(<RefText defaultRepo="claude-pwa-client" text="PR #731 と 9c852615、Synforger/pptx-agent-maker#290、https://github.com/Synforger/claude-pwa-client/actions/runs/1." />)
+    const { container } = render(<RefText defaultRepo="claude-pwa-client" text="PR #731 と 9c852615、Synforger/Plank#290、https://github.com/Synforger/Window/actions/runs/1." />)
     expect(linksOf(container)).toEqual([
-      ['PR #731', 'https://github.com/Synforger/claude-pwa-client/pull/731'],
-      ['9c852615', 'https://github.com/Synforger/claude-pwa-client/commit/9c852615'],
-      ['Synforger/pptx-agent-maker#290', 'https://github.com/Synforger/pptx-agent-maker/pull/290'],
-      ['https://github.com/Synforger/claude-pwa-client/actions/runs/1', 'https://github.com/Synforger/claude-pwa-client/actions/runs/1'],
+      ['PR #731', 'https://github.com/Synforger/Window/pull/731'],
+      ['9c852615', 'https://github.com/Synforger/Window/commit/9c852615'],
+      ['Synforger/Plank#290', 'https://github.com/Synforger/Plank/pull/290'],
+      ['https://github.com/Synforger/Window/actions/runs/1', 'https://github.com/Synforger/Window/actions/runs/1'],
     ])
   })
 
@@ -75,7 +75,7 @@ describe('a pull request and a commit', () => {
     const onRowPress = vi.fn()
     render(<div onClick={onRowPress}><RefText text="client #735" /></div>)
     fireEvent.click(screen.getByText('#735'))
-    expect(outside.openInBrowser).toHaveBeenCalledWith('https://github.com/Synforger/claude-pwa-client/pull/735')
+    expect(outside.openInBrowser).toHaveBeenCalledWith('https://github.com/Synforger/Window/pull/735')
     expect(onRowPress).not.toHaveBeenCalled()
   })
 })
@@ -114,7 +114,7 @@ describe('a command', () => {
     fireEvent.click(screen.getByRole('button'))
     await waitFor(() => expect(screen.getByRole('button').textContent).toBe('✓'))
     expect(writeText).toHaveBeenCalledWith('tabs deck mine')
-    expect(linksOf(container)).toEqual([['0f35de4e', 'https://github.com/Synforger/claude-pwa-client/commit/0f35de4e']])
+    expect(linksOf(container)).toEqual([['0f35de4e', 'https://github.com/Synforger/Window/commit/0f35de4e']])
   })
 
   it('does not look inside a command for links', () => {
@@ -137,7 +137,7 @@ describe('the number of another row', () => {
   it('stays as written without a screen that can open it, and `client#520` is a pull request, not a row', () => {
     const { container } = render(<RefText text="personal#325、client#520" titleOf={() => 'T'} />)
     expect(container.textContent).toBe('personal#325、client#520')
-    expect(linksOf(container)).toEqual([['client#520', 'https://github.com/Synforger/claude-pwa-client/pull/520']])
+    expect(linksOf(container)).toEqual([['client#520', 'https://github.com/Synforger/Window/pull/520']])
   })
 })
 

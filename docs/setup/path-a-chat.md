@@ -16,8 +16,8 @@
 ## バックエンド (= `task setup` で 1 発)
 
 ```bash
-git clone https://github.com/Synforger/claude-pwa-client.git
-cd claude-pwa-client
+git clone https://github.com/Synforger/Window.git
+cd Window
 
 # task コマンドが未 install なら:
 #   brew install go-task/tap/go-task    (macOS)

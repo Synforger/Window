@@ -29,7 +29,7 @@ PWA を**使うだけ**なら読む必要はありません。 [../README.md](..
    - **audit-w2-residue** (= `frontend/src/state/` `features/` `layout/` `*.css` のいずれかが staged の時のみ、 状態二重管理 / orphan setter / CSS absolute anchor を検出。 `task lint` でも走る)
    - **ios-privacy-check** (= `frontend/src/` か `shell/ios/App/App/` が staged の時のみ、 iPhone の app が使う機能 (= カメラ・マイクなど) の許可の文が `Info.plist` に在るかを確かめる。 iOS は文の無い機能に触った瞬間に app を終わらせる。 種類と書き方は script の `USES`。 `task lint` でも走る)
 
-型が配る file (= 上の hook・`ci.yml`・`.tooling/Taskfile.yml` の共通の task・`.tooling/local-ci/` の共通の script) はこの repo で直さず、 型の repo ([Synforger/personal-template](https://github.com/Synforger/personal-template)) へ PR を出し、 `task template:sync` で取り込む。 `task ci` は型の段 (= 型の file のずれ → 約束の表 → docs → 道具の版) の後に、 この repo の段 `ci:repo` (= lint → test → contracts:check) を流す。
+型が配る file (= 上の hook・`ci.yml`・`.tooling/Taskfile.yml` の共通の task・`.tooling/local-ci/` の共通の script) はこの repo で直さず、 型の repo ([Synforger/Cubit](https://github.com/Synforger/Cubit)) へ PR を出し、 `task template:sync` で取り込む。 `task ci` は型の段 (= 型の file のずれ → 約束の表 → docs → 道具の版) の後に、 この repo の段 `ci:repo` (= lint → test → contracts:check) を流す。
 
 `task ci` が使う依存 (= backend の Python と、 `frontend/` ・ `contracts/` の pnpm) は `task setup` が全部入れる。 macOS では `task test` が `engines/apple-speech/` も build して部品のテストを回す (= Swift の compiler が要る。 他の OS では飛ばす)。 e2e (= `tests/e2e/`) は `task ci` に入っておらず、 版を切る時に develop → main の昇格 PR の CI (= `.github/workflows/e2e.yml`) が GitHub の機械で全部を流す。 手元では流さない (= 例外は、 その CI の赤を直す頭のタブが当たる 1 本だけ。 手順は `skills/client-operations/SKILL.md`)。
 
