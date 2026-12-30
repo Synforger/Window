@@ -9,7 +9,7 @@ from typing import Sequence
 
 from backend.deck.rules.spent_part import SpentPart
 
-_FIELDS = ("side", "account", "machine", "day", "pct", "cost_per_pct", "hours", "assumed", "provisional")
+_FIELDS = ("side", "account", "machine", "day", "pct", "cost_per_pct", "hours", "assumed", "provisional", "hour")
 _SELECT = f"SELECT item_id, {', '.join(_FIELDS)} FROM spent_parts"
 
 
@@ -43,6 +43,6 @@ def provisional_items(connection: sqlite3.Connection) -> list[int]:
     return [row[0] for row in connection.execute("SELECT DISTINCT item_id FROM spent_parts WHERE provisional = 1")]
 
 
-def date_assumed(connection: sqlite3.Connection, item_id: int, day: str) -> None:
-    """Give the assumed parts of a row the day `day`."""
-    connection.execute("UPDATE spent_parts SET day = ? WHERE item_id = ? AND assumed = 1", (day, item_id))
+def date_assumed(connection: sqlite3.Connection, item_id: int, day: str, hour: int) -> None:
+    """Give the assumed parts of a row the day `day` and the hour `hour` of it."""
+    connection.execute("UPDATE spent_parts SET day = ?, hour = ? WHERE item_id = ? AND assumed = 1", (day, hour, item_id))

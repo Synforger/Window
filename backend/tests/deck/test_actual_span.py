@@ -42,6 +42,12 @@ def test_a_second_row_taken_up_by_the_same_tab_cuts_the_first_where_it_started_a
     assert spans(starts, 2, 60) == [("tab-a", 20, 60)]
 
 
+def test_rows_taken_up_by_one_tab_at_the_same_moment_are_counted_once_and_the_ones_before_the_last_hold_nothing() -> None:
+    starts = [point(0, 1), point(0, 2), point(0, 3)]
+    assert [spans(starts, row, 50) for row in (1, 2, 3)] == [[("tab-a", 0, 0)], [("tab-a", 0, 0)], [("tab-a", 0, 50)]]
+    assert spans([point(0, 1, "tab-a"), point(0, 2, "tab-b")], 1, 50) == [("tab-a", 0, 50)]
+
+
 def test_a_row_taken_up_by_another_tab_does_not_cut_a_row_of_this_one_but_a_take_over_of_the_same_row_does() -> None:
     assert spans([point(0, 1, "tab-a"), point(10, 2, "tab-b")], 1, 50) == [("tab-a", 0, 50)]
     taken_over = [point(0, 1, "tab-a"), point(30, 1, "tab-b")]

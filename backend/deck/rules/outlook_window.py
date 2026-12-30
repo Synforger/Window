@@ -8,26 +8,37 @@ run of days `[start, end)`. A cancelled row, and what lies under it, is left out
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime, time
 from typing import Mapping, Sequence
 
 from backend.deck.item import Item
 from backend.deck.rules.account_use import Reckoning, holds_a_value, use_of_row
 from backend.deck.rules.dates import parse_date
-from backend.deck.rules.spent_part import CHILDREN, HEAD, SIDES, SpentPart
+from backend.deck.rules.spent_part import CHILDREN, HEAD, JAPAN, SIDES, SpentPart
 from backend.deck.rules.totals import Amounts
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, State
 
 
 @dataclass(frozen=True, slots=True)
 class Window:
-    """The days of an account's 7-day window: `start` is the first day, `end` the day it resets (not in the window)."""
+    """The days of an account's 7-day window: `start` is the first day, `end` the day it resets (not in the window).
+    `resets_from` and `resets_at` are the moments it started and resets, where they are known: what was used on one of those
+    two days is in the window or not by its hour."""
 
     start: date
     end: date
+    resets_from: datetime | None = None
+    resets_at: datetime | None = None
 
     def holds(self, day: date) -> bool:
         return self.start <= day < self.end
+
+    def holds_use(self, day: date, hour: int | None) -> bool:
+        """Whether what was used on `day` in Japan, in its hour `hour`, came out of this window; by the day alone where the
+        hour or the moments are not known."""
+        if hour is None or self.resets_from is None or self.resets_at is None:
+            return self.holds(day)
+        return self.resets_from <= datetime.combine(day, time(hour), JAPAN) < self.resets_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +111,7 @@ def _plan(counted: dict[str, AccountFigures], leaf: Item, by_id: Mapping[int | N
 def _use(counted: dict[str, AccountFigures], parts: Sequence[SpentPart], windows: Mapping[str, Window]) -> None:
     for part in parts:
         day = parse_date(part.day)
-        if part.account in windows and day is not None and windows[part.account].holds(day):
+        if part.account in windows and day is not None and windows[part.account].holds_use(day, part.hour):
             _add(counted, part.account, AccountFigures(actual=_amounts(part.side, part.pct, part.hours or 0.0)))
 
 
