@@ -159,6 +159,17 @@ def test_a_read_with_no_answer_is_unreachable(screen, peers):
     assert _code(screen.get(f"/jsonl/history/{TIER_TAB}")) == "peer_tab_unreachable"
 
 
+def test_the_502_of_the_proxy_before_a_stopped_backend_counts_as_no_answer(screen, peers):
+    bad_gateway = (502, {"content-type": "text/plain"}, b"")
+    peers.home.replies[("POST", f"/pty/{TIER_TAB}/send")] = bad_gateway
+    peers.home.replies[("GET", f"/jsonl/history/{TIER_TAB}")] = bad_gateway
+    sent = screen.post(f"/pty/{TIER_TAB}/send", json={"text": "a"})
+    assert (sent.status_code, _code(sent)) == (504, "peer_tab_unconfirmed")
+    read = screen.get(f"/jsonl/history/{TIER_TAB}")
+    assert (read.status_code, _code(read)) == (503, "peer_tab_unreachable")
+    assert len(peers.home.doors()) == 2
+
+
 def test_a_machine_that_is_gone_refuses_the_send_and_keeps_its_rows(screen, peers):
     peers.home.close()
     response = screen.post(f"/pty/{TIER_TAB}/send", json={"text": "a"})

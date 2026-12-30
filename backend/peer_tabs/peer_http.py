@@ -3,7 +3,8 @@ stays free while the other machine takes its time. Used by `peer_board.py`, `scr
 and `connect` by `peer_stream.py`.
 
 A request is sent once. Whether it may have arrived is told apart by the exception: `PeerUnreachable` (no connection, so
-nothing was sent) and `PeerUnconfirmed` (sent, and no answer came).
+nothing was sent) and `PeerUnconfirmed` (sent, and no answer came: a 502 is one too, since it is the word of the proxy in
+front of a backend that is stopped or went away in the middle).
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ CONNECT_TIMEOUT_SEC = 3.0
 READ_TIMEOUT_SEC = 10.0
 #: How long to wait for the answer of a send (= the other machine types it into a terminal before it answers).
 SEND_TIMEOUT_SEC = 60.0
+#: What the proxy of the other machine answers when its backend does not. No door that is passed on answers it itself.
+BAD_GATEWAY = 502
 
 _Result = TypeVar("_Result")
 
@@ -90,11 +93,14 @@ def _send_once(url: str, method: str, target: str, headers: Iterable[tuple[str, 
         cut.hold(connection.sock)
         connection.request(method, prefix + target, body=body, headers=dict(headers))
         response = connection.getresponse()
-        return PeerAnswer(response.status, response.getheaders(), response.read())
+        answer = PeerAnswer(response.status, response.getheaders(), response.read())
     except (OSError, ValueError, http.client.HTTPException) as error:
         raise PeerUnconfirmed(str(error)) from error
     finally:
         connection.close()
+    if answer.status == BAD_GATEWAY:
+        raise PeerUnconfirmed("the proxy of the machine got no answer from its backend")
+    return answer
 
 
 async def _on_own_thread(work: Callable[[], _Result]) -> _Result:
