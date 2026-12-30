@@ -273,4 +273,3 @@ def test_a_tab_closed_while_a_note_goes_round_is_passed_over_and_the_rest_are_to
 
     assert asyncio.run(change_notice.announce(running=lambda tab_id: True, deliver=deliver, peers={}, call=world.call)) == 1
     assert [tab_id for tab_id, _ in world.sent] == ["a"]
-
