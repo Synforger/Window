@@ -48,15 +48,16 @@ def start_points(events: Sequence[Event]) -> list[StartPoint]:
 
 def work_spans(starts: Sequence[StartPoint], item_id: int, done_at: datetime) -> list[WorkSpan]:
     """The stretches counted for the row `item_id` done at `done_at`: one from each of its `started` lines, ended by the next
-    line (of any row) of the same tab or the next line of the same row (of any tab), at the latest by the done. A stretch with no length is left out."""
+    line (of any row) of the same tab or the next line of the same row (of any tab), at the latest by the done. Lines of the
+    same moment follow each other by the number of their row, so the work of a tab that took several rows up at once is
+    counted for the last of them; the others keep a stretch with no length, which counts as 0."""
+    ordered = sorted(starts, key=lambda point: (point.at, point.item_id))
     spans = []
-    for point in starts:
+    for place, point in enumerate(ordered):
         if point.item_id != item_id or point.at >= done_at:
             continue
-        later = [other.at for other in starts if other.at > point.at and (other.tab == point.tab or other.item_id == item_id)]
-        end = min([done_at, *later])
-        if end > point.at:
-            spans.append(WorkSpan(point.tab, point.at, end))
+        following = [other.at for other in ordered[place + 1:] if other.tab == point.tab or other.item_id == item_id]
+        spans.append(WorkSpan(point.tab, point.at, min([done_at, *following])))
     return spans
 
 
