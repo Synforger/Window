@@ -11,6 +11,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules import marks as marks_rules
+from backend.deck.rules.account_use import Stamp
 from backend.deck.rules.operator_waits import operator_waits
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.derived_progress import Derived, derive_all
@@ -20,11 +21,13 @@ from backend.deck.rules.priority_order import RANKED_LEVELS, priority_order
 from backend.deck.rules.milestone_progress import MilestoneProgress, milestone_progress_all
 from backend.deck.rules.rows_under import rows_under
 from backend.deck.rules.situation import Situation, situation_all
+from backend.deck.rules.spent_part import SpentPart
 from backend.deck.rules.theme_counts import ThemeCounts, theme_counts_all
 from backend.deck.rules.timeline_entries import TimelineEntry, timeline_of
 from backend.deck.rules.totals import Totals, totals_of
 from backend.deck.rules.working_children import working_children
-from backend.deck.store import calendar_rows, event_log, item_rows, label_rows, link_rows, proposal_rows
+from backend.deck.store import (calendar_rows, estimate_stamp_rows, event_log, item_rows, label_rows, link_rows, proposal_rows,
+                                spent_part_rows)
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Holding, Mark, State
 
@@ -127,6 +130,30 @@ def ordered_items(database: DeckDatabase, *, today: date | None = None) -> list[
         everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     return priority_order(everything, links, today or database.today())
+
+
+def spent_parts_of_all(database: DeckDatabase) -> dict[int, list[SpentPart]]:
+    """What each row has used, by account and day, by row id."""
+    with database.reading() as connection:
+        return spent_part_rows.by_item(connection)
+
+
+def estimate_stamps_of_all(database: DeckDatabase) -> dict[int, dict[str, Stamp]]:
+    """The account each estimate was written for, by row id and side."""
+    with database.reading() as connection:
+        return estimate_stamp_rows.by_item(connection)
+
+
+def events_of_rows_carried(database: DeckDatabase) -> list[Event]:
+    """The lines of the rows a tab of another machine ever wrote."""
+    with database.reading() as connection:
+        return event_log.read_of_rows_carried(connection)
+
+
+def rows_past_split(database: DeckDatabase) -> set[int]:
+    """The done rows whose past has been looked at for its split by account."""
+    with database.reading() as connection:
+        return estimate_stamp_rows.split_rows(connection)
 
 
 def done_times_of_all(database: DeckDatabase) -> dict[int, str]:

@@ -18,7 +18,7 @@ OLD_DECK = "agent_b:tiers/AP/tiers/Deck"
 NEW_DECK = "new_b:tiers/AP/tiers/Deck"
 AGENT_IDS = {"agent_b": "new_b", "agent_a": "new_a"}
 MACHINE = "company"
-TABLES = ("items", "links", "labels", "item_labels", "events", "pending_notices", "proposals", "proposal_entries", "questions", "views", "push_marks", "calendar_entries")
+TABLES = ("items", "links", "labels", "item_labels", "events", "pending_notices", "proposals", "proposal_entries", "questions", "views", "push_marks", "calendar_entries", "spent_parts")
 
 
 def request(run: str = "apply", *, book: str = "personal", into: str = "personal", **more: Any) -> MergeRequest:
@@ -60,6 +60,8 @@ def build_source(path: Path, book: str = "personal") -> tuple[DeckDatabase, Samp
                            "SELECT ?, 'table', '{}', '[]', '[]', 'all', 1, 1, 1, '2026-12-01T00:00:00Z'", (f"item:{book}:{rows.goal}",))
         connection.execute("INSERT INTO views (page_key, kind, filters, sort, hidden_columns, closed_mode, show_requests, show_provisional, show_cancelled, updated_at) "
                            "SELECT ?, 'table', '{}', '[]', '[]', 'all', 1, 1, 1, '2026-12-01T00:00:00Z'", (f"book:{book}",))
+        connection.execute("INSERT INTO spent_parts (item_id, side, account, machine, day, pct, cost_per_pct, assumed) VALUES (?, 'head', 'work', 'office', '2026-12-09', 0.5, 20.0, 0)",
+                           (rows.task_done,))
         connection.executemany("INSERT INTO push_marks (key, sent_at) VALUES (?, '2026-12-11T00:00:00Z')",
                                [("baseline",), (f"turn:{book}:{rows.task_question}",), (f"done:{book}:{rows.task_done}",), (f"proposal:{book}:{bundle}",), (f"changed:{book}:tab-deck:2026-12-12",)])
         connection.execute("INSERT INTO calendar_entries (calendar_id, entry_id, title, starts_at, ends_at, all_day, deck_only, span_start, span_end, created_at, updated_at) "

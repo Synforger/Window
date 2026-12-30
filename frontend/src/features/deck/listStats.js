@@ -1,33 +1,15 @@
 // What a goal, a project, a task shows besides its own fields, worked out from every row of the book: how many of the rows below it
-// are done, the estimate and the actual added up from the leaves, and what holds a task back. The sums are the ones of `backend/deck/rules/totals.py`, so the screen and `tabs deck totals` say the same. No screen, no request.
+// are done and what holds a task back. No sum of shares is made here (a row carries its own, account by account: `accountUse.js`). No screen, no request.
 
 import { childrenByParent, isClosed } from './boardData.js'
 import { holderOf } from './holderLabel.js'
 import { tierResolver } from './tierId.js'
-
-const ESTIMATE_FIELDS = ['estimate_head_pct', 'estimate_children_pct', 'estimate_hours']
-const ACTUAL_FIELDS = ['actual_head_pct', 'actual_children_pct', 'actual_hours']
 
 /** @typedef {{ groups: Map<number | null, import('./boardData.js').Item[]>, byId: Map<number, import('./boardData.js').Item>, links: object[], tierOf: (item: object) => import('./tierId.js').Tier | null }} BookFacts */
 
 /** The lookups every figure below is worked out from, made once for a book as it is read. */
 export function bookFacts(book) {
   return { groups: childrenByParent(book.items), byId: new Map(book.items.map((item) => [item.id, item])), links: book.links || [], tierOf: tierResolver(book.items) }
-}
-
-/** The numbers under `item` that `names` hold, from the lowest rows that hold a value (a row with estimated rows below counts as them, not twice); null when none is held. */
-function leafSum(item, groups, names) {
-  const below = (groups.get(item.id) || []).map((child) => leafSum(child, groups, names)).filter(Boolean)
-  if (below.length > 0) return below.reduce((sum, part) => sum.map((value, at) => value + part[at]))
-  const values = names.map((name) => item[name])
-  return values.every((value) => value === null || value === undefined) ? null : values.map((value) => value || 0)
-}
-
-const toFigures = (sum) => (sum ? { pct: sum[0] + sum[1], hours: sum[2] } : null)
-
-/** @returns {{ estimate: { pct: number, hours: number } | null, actual: { pct: number, hours: number } | null }} */
-export function totalsOf(item, { groups }) {
-  return { estimate: toFigures(leafSum(item, groups, ESTIMATE_FIELDS)), actual: toFigures(leafSum(item, groups, ACTUAL_FIELDS)) }
 }
 
 /** How many rows of `level` under `item` are done out of all of them (cancelled rows are not counted). */

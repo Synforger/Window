@@ -36,6 +36,14 @@ def read(connection: sqlite3.Connection, item_id: int | None = None) -> list[Eve
     return [_event(row, parties_of(connection)) for row in rows]
 
 
+def read_of_rows_carried(connection: sqlite3.Connection) -> list[Event]:
+    """The lines of the rows that a tab of another machine (`<machine>:<tab id>`) ever wrote, oldest first: no other row's
+    last tab can be one."""
+    rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT item_id FROM events WHERE writer_kind = ? "
+                              "AND instr(writer_id, ':') > 0) ORDER BY id", (WriterKind.TAB.value,))
+    return [_event(row, parties_of(connection)) for row in rows]
+
+
 def _event(row: sqlite3.Row, parties: PartyForm) -> Event:
     return Event(row["id"], row["item_id"], row["at"], WriterKind(row["writer_kind"]), row["writer_id"],
                  EventKind(row["kind"]), _turned(json.loads(row["payload"]), parties.read))

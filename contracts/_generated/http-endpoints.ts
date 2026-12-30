@@ -1380,6 +1380,25 @@ export interface GetDeckItemsResponse {
         head?: string | null
         child?: string | null
       }
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1547,6 +1566,25 @@ export interface GetDeckItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -1793,6 +1831,25 @@ export interface GetDeckMineResponse {
         head?: string | null
         child?: string | null
       }
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2001,6 +2058,25 @@ export interface GetDeckOrderResponse {
         head?: string | null
         child?: string | null
       }
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2179,6 +2255,25 @@ export interface GetDeckReviewResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2393,6 +2488,25 @@ export interface PostDeckItemsResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2575,6 +2689,25 @@ export interface PatchDeckItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2771,6 +2904,25 @@ export interface PostDeckItemsBookItemStateResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -2955,6 +3107,25 @@ export interface PostDeckItemsBookItemStartResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3131,6 +3302,25 @@ export interface PostDeckItemsBookItemActualResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3311,6 +3501,25 @@ export interface PostDeckItemsBookItemWorkResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3494,6 +3703,25 @@ export interface PostDeckItemsBookItemLogResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3685,6 +3913,25 @@ export interface PostDeckItemsBookItemAskResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -3871,6 +4118,25 @@ export interface PostDeckItemsBookItemAnswerResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4052,6 +4318,25 @@ export interface PostDeckItemsBookReorderResponse {
         head?: string | null
         child?: string | null
       }
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4247,6 +4532,25 @@ export interface PostDeckProposalsBookRowsResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4587,6 +4891,8 @@ export interface GetDeckOutlookResponse {
       actual: Record<string, unknown>
       /** true when planned_open is more than remaining_pct; null when that cannot be said */
       over?: boolean | null
+      /** planned and planned_open leave out amounts that could not be turned into this account's % (a weight is not known) */
+      unknown?: boolean
       /** how many rows count in the window */
       rows: number
     })[]
@@ -4746,6 +5052,25 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -4921,6 +5246,25 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5104,6 +5448,25 @@ export interface GetAgentMessagesDeckItemsResponse {
             head?: string | null
             child?: string | null
           }
+          /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+          account_use?: {
+            estimate: ({
+                side: "head" | "children"
+                account?: string | null
+                pct?: number | null
+              })[]
+            spent: ({
+                side: "head" | "children"
+                account?: string | null
+                pct: number
+                assumed: boolean
+              })[]
+            left: ({
+                side: "head" | "children"
+                account?: string | null
+                pct?: number | null
+              })[]
+          } | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5169,6 +5532,8 @@ export interface GetAgentMessagesDeckItemsResponse {
       health_advice: Record<string, string>
       obstacles: Record<string, string[]>
       working_children: Record<string, number>
+      /** when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone */
+      accounts_read_at?: string | null
     })[]
   /** the name the other machine's screen writes for this machine (`machine_display_name` of the settings, else `machine_name`; a version before this gave none: the screen then writes the machine's name) */
   machine_display_name?: string
@@ -5272,6 +5637,27 @@ export interface GetAgentMessagesDeckDecidedDecisionIdResponse {
   note: string
 }
 
+/** GET /agent-messages/deck/accounts response */
+export interface GetAgentMessagesDeckAccountsResponse {
+  ok: boolean
+  /** this machine's name */
+  machine: string
+  /** the accounts of a tier no row of the table covers */
+  default: {
+    parent?: string | null
+    child?: string | null
+  }
+  /** by the mark of a tier (the hash of its path): the accounts of its tab and of its child tabs, `only` applied and every open side filled with the default account */
+  rows: Record<string, {
+      parent?: string | null
+      child?: string | null
+    }>
+  /** by account id: what makes 1% of its 7-day window */
+  weights: Record<string, number>
+  /** by account id: when its 7-day window resets (epoch seconds), for the accounts whose usage is recorded here */
+  resets: Record<string, number>
+}
+
 /** POST /agent-messages/deck/actuals request body */
 export interface PostAgentMessagesDeckActualsRequest {
   /** the tier id that holds the row, whose accounts' windows the % is of */
@@ -5296,6 +5682,20 @@ export interface PostAgentMessagesDeckActualsResponse {
   substituted: Record<string, unknown>
   /** the reason code when nothing at all could be counted (the values then mean nothing) */
   blocked?: string | null
+  /** what the values are made of, by account and day (a version before this gave none) */
+  parts?: ({
+      side: "head" | "children"
+      account?: string | null
+      machine: string
+      /** YYYY-MM-DD, in Japan */
+      day: string
+      pct?: number | null
+      /** what made 1% of the account's window */
+      cost_per_pct?: number | null
+      hours?: number | null
+      assumed: boolean
+      provisional?: boolean
+    })[]
 }
 
 /** POST /agent-messages/deck/relay request body */
@@ -5489,6 +5889,25 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5685,6 +6104,25 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -5872,6 +6310,25 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6075,6 +6532,25 @@ export interface GetDeckOperatorYourTurnResponse {
               head?: string | null
               child?: string | null
             }
+            /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+            account_use?: {
+              estimate: ({
+                  side: "head" | "children"
+                  account?: string | null
+                  pct?: number | null
+                })[]
+              spent: ({
+                  side: "head" | "children"
+                  account?: string | null
+                  pct: number
+                  assumed: boolean
+                })[]
+              left: ({
+                  side: "head" | "children"
+                  account?: string | null
+                  pct?: number | null
+                })[]
+            } | null
             /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
             state_at?: string | null
             /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6317,6 +6793,25 @@ export interface GetDeckOperatorChangesResponse {
           head?: string | null
           child?: string | null
         }
+        /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+        account_use?: {
+          estimate: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+          spent: ({
+              side: "head" | "children"
+              account?: string | null
+              pct: number
+              assumed: boolean
+            })[]
+          left: ({
+              side: "head" | "children"
+              account?: string | null
+              pct?: number | null
+            })[]
+        } | null
         /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
         state_at?: string | null
         /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6520,6 +7015,25 @@ export interface GetDeckOperatorItemsResponse {
             head?: string | null
             child?: string | null
           }
+          /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+          account_use?: {
+            estimate: ({
+                side: "head" | "children"
+                account?: string | null
+                pct?: number | null
+              })[]
+            spent: ({
+                side: "head" | "children"
+                account?: string | null
+                pct: number
+                assumed: boolean
+              })[]
+            left: ({
+                side: "head" | "children"
+                account?: string | null
+                pct?: number | null
+              })[]
+          } | null
           /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
           state_at?: string | null
           /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6594,6 +7108,8 @@ export interface GetDeckOperatorItemsResponse {
       obstacles: Record<string, string[]>
       /** by row id of an open task: how many child tabs that took it up (a `started` line of its record) are working now; a task with none is left out */
       working_children: Record<string, number>
+      /** when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone */
+      accounts_read_at?: string | null
     })[]
   /** a block for each other machine that gave its picture this time, read each time the screen asks and kept nowhere; read only (the screen offers no write for these rows) */
   machines: ({
@@ -6705,6 +7221,25 @@ export interface GetDeckOperatorItemsResponse {
                 head?: string | null
                 child?: string | null
               }
+              /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+              account_use?: {
+                estimate: ({
+                    side: "head" | "children"
+                    account?: string | null
+                    pct?: number | null
+                  })[]
+                spent: ({
+                    side: "head" | "children"
+                    account?: string | null
+                    pct: number
+                    assumed: boolean
+                  })[]
+                left: ({
+                    side: "head" | "children"
+                    account?: string | null
+                    pct?: number | null
+                  })[]
+              } | null
               /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
               state_at?: string | null
               /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -6770,6 +7305,8 @@ export interface GetDeckOperatorItemsResponse {
           health_advice?: Record<string, string>
           obstacles?: Record<string, string[]>
           working_children?: Record<string, number>
+          /** when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone */
+          accounts_read_at?: string | null
         })[]
     })[]
   /** as `book_kinds` of `GET /deck/operator/your-turn`: by the name of every declared book of this machine, the books kept on another machine included (one that does not answer too, so that `books` being short of a book does not change what the screen splits by) */
@@ -6911,6 +7448,8 @@ export interface GetDeckOperatorOutlookResponse {
       actual: Record<string, unknown>
       /** true when planned_open is more than remaining_pct; null when that cannot be said */
       over?: boolean | null
+      /** planned and planned_open leave out amounts that could not be turned into this account's % (a weight is not known) */
+      unknown?: boolean
       /** how many rows count in the window */
       rows: number
     })[]
@@ -7190,6 +7729,25 @@ export interface PostDeckOperatorAnswerResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7507,6 +8065,25 @@ export interface PostDeckOperatorConfirmResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7739,6 +8316,25 @@ export interface PostDeckOperatorItemsResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -7912,6 +8508,25 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8089,6 +8704,25 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       head?: string | null
       child?: string | null
     }
+    /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+    account_use?: {
+      estimate: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+      spent: ({
+          side: "head" | "children"
+          account?: string | null
+          pct: number
+          assumed: boolean
+        })[]
+      left: ({
+          side: "head" | "children"
+          account?: string | null
+          pct?: number | null
+        })[]
+    } | null
     /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
     state_at?: string | null
     /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
@@ -8293,6 +8927,25 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         head?: string | null
         child?: string | null
       }
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
       /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
       state_at?: string | null
       /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */

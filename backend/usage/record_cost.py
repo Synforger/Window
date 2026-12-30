@@ -54,14 +54,23 @@ def _moment(stamp: object) -> datetime | None:
 
 class Answer(NamedTuple):
     """An answer a conversation record holds: `id` of its message, the time it was given, its cost in USD (None =
-    its model has no price), its model, and the model whose price it was counted at instead of its own (None when it was
-    counted at its own, or not counted)."""
+    its model has no price), its model, the model whose price it was counted at instead of its own (None when it was
+    counted at its own, or not counted), and the session that made it (the row's `session_id`, which a copy of the line
+    keeps; "" in a row without it)."""
 
     id: object
     at: datetime
     cost: float | None
     model: str
     substitute: str | None
+    producer: str = ""
+
+
+class Read(NamedTuple):
+    """An answer and the record it was read from."""
+
+    record: Path
+    answer: Answer
 
 
 class Spent(NamedTuple):
@@ -91,17 +100,15 @@ def answer_of(line: str, prices: dict) -> Answer | None:
     model = str(message.get("model") or "")
     cost = answer_cost(message.get("usage") or {}, model, prices)
     stood_in = priced_as(model, prices) if cost else None
-    return Answer(message.get("id"), at, cost, model, stood_in if stood_in != model else None)
+    return Answer(message.get("id"), at, cost, model, stood_in if stood_in != model else None, str(row.get("session_id") or ""))
 
 
-def spent(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict) -> Spent:
-    """What the answers the records hold within any of `spans` add up to. An answer is
-    counted once even when two records hold it (= a resumed or forked conversation copies lines). A byte that is not
-    UTF-8 is read as a replacement character, so that one broken line costs only itself."""
+def answers_within(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict) -> list[Read]:
+    """The answers the records hold within any of `spans`, each
+    once even when two records hold it (= a resumed or forked conversation copies lines). A byte that is not UTF-8 is read
+    as a replacement character, so that one broken line costs only itself."""
     seen: set[object] = set()
-    usd, unpriced = 0.0, 0
-    unpriced_models: set[str] = set()
-    substituted: dict[str, str] = {}
+    found: list[Read] = []
     for record in records:
         try:
             with record.open(encoding="utf-8", errors="replace") as handle:
@@ -110,13 +117,28 @@ def spent(records: Iterable[Path], spans: list[tuple[datetime, datetime]], price
                     if answer is None or answer.id in seen or not any(start <= answer.at < end for start, end in spans):
                         continue
                     seen.add(answer.id)
-                    if answer.cost is None:
-                        unpriced += 1
-                        unpriced_models.add(answer.model)
-                        continue
-                    usd += answer.cost
-                    if answer.substitute is not None:
-                        substituted[answer.model] = answer.substitute
+                    found.append(Read(record, answer))
         except OSError:
             logger.info("record not read for cost: %s", record, exc_info=True)
+    return found
+
+
+def add_up(read: Iterable[Read]) -> Spent:
+    """What the answers of `read` cost together."""
+    usd, unpriced = 0.0, 0
+    unpriced_models: set[str] = set()
+    substituted: dict[str, str] = {}
+    for _record, answer in read:
+        if answer.cost is None:
+            unpriced += 1
+            unpriced_models.add(answer.model)
+            continue
+        usd += answer.cost
+        if answer.substitute is not None:
+            substituted[answer.model] = answer.substitute
     return Spent(usd, unpriced, tuple(sorted(unpriced_models)), substituted)
+
+
+def spent(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict) -> Spent:
+    """What the answers the records hold within any of `spans` add up to (`answers_within`)."""
+    return add_up(answers_within(records, spans, prices))

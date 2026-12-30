@@ -4,7 +4,7 @@
 
 import { railsOf } from './railLayout.js'
 import { asksOperator, hasHours, isEstimated, isOperatorRow, isOutsideWait, isPickable, openNeeds } from './runRows.js'
-import { estimatedByAccount } from './tokenSums.js'
+import { estimatedByAccount, leftByAccount } from './tokenSums.js'
 
 const PICKED = 'picked'
 
@@ -74,6 +74,7 @@ export function pickPlan(index, pickedKeys) {
       immediate: mine.filter((card) => card.atOnce).length,
       hours: Math.max(0, ...picked.map((key) => ends.get(key))),
       tokens: estimatedByAccount(counted.map((card) => card.row.item)),
+      left: leftByAccount(counted.map((card) => card.row.item)),
       asks: mine.filter((card) => asksOperator(card.row.item)).length,
       outside: mine.filter((card) => card.outside).length,
       blocked: mine.filter((card) => card.stopped && !card.looped).length,

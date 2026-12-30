@@ -3,10 +3,11 @@
 // what it has cost and what is left, and a mark when the plan is more than what is left. On a narrow view (an iPhone) each account is
 // one line (its name, what is left, the plan and the mark) that opens to the card when pressed, so the screen below keeps its room.
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useIsWide } from '../../_common/useIsWide.js'
+import { getSnapshot, subscribe } from './boardState.js'
 import { labelOr } from './labelOr.js'
-import { accountCells } from './outlookData.js'
+import { accountCells, staleAccountsRead } from './outlookData.js'
 import { useSeats } from './seatState.js'
 
 // From this width of the view the cards stand open; below it each account is a line.
@@ -29,6 +30,7 @@ function Account({ account, compact, open, onToggle, t }) {
   const cells = accountCells(account)
   const name = labelOr(t, `deck.account_${cells.name}`, cells.name)
   const unknown = t('deck.outlook_unknown')
+  const planned = cells.isPartial ? t('deck.outlook_planned_partial', { value: cells.planned }) : cells.planned
   const showsCells = !compact || open
   return (
     <div className={`deck-outlook-card${cells.over ? ' deck-outlook-card-over' : ''}`} data-testid="deck-outlook-account" data-account={cells.name}>
@@ -37,7 +39,7 @@ function Account({ account, compact, open, onToggle, t }) {
           <span className="deck-outlook-name">{name}</span>
           {!open && (
             <span className="deck-outlook-brief" data-testid="deck-outlook-brief">
-              {t('deck.outlook_remaining')} {cells.remaining ?? unknown} · {t('deck.outlook_planned_short')} {cells.planned}
+              {t('deck.outlook_remaining')} {cells.remaining ?? unknown} · {t('deck.outlook_planned_short')} {planned}
             </span>
           )}
           {cells.over && <span className="deck-outlook-over-icon" aria-label={t('deck.outlook_over')} title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">⚠</span>}
@@ -52,7 +54,7 @@ function Account({ account, compact, open, onToggle, t }) {
       {showsCells && (
         <div className="deck-outlook-cells">
           <Cell label={t('deck.outlook_reset')} value={cells.reset ?? unknown} testId="deck-outlook-reset" />
-          <Cell label={t('deck.outlook_planned')} value={cells.planned} testId="deck-outlook-planned" />
+          <Cell label={t('deck.outlook_planned')} value={planned} testId="deck-outlook-planned" />
           <Cell label={t('deck.outlook_actual')} value={cells.actual} testId="deck-outlook-actual" />
           <Cell label={t('deck.outlook_remaining')} value={cells.remaining ?? unknown} testId="deck-outlook-remaining" />
         </div>
@@ -80,6 +82,18 @@ function Accounts({ accounts, t }) {
   )
 }
 
+/** The label of a stale table over every book of the board, this machine's and the others'; read by the clock as the store is read. */
+function staleRead() {
+  const { books, machines } = getSnapshot()
+  return staleAccountsRead([...books, ...machines.flatMap((machine) => machine.books)], Date.now())
+}
+
+/** One line saying how old the other machine's account table is, only while it is older than an hour. */
+function OtherMachineRead({ t }) {
+  const time = useSyncExternalStore(subscribe, staleRead)
+  return time && <p className="deck-note" data-testid="deck-outlook-accounts-read">{t('deck.outlook_accounts_read', { time })}</p>
+}
+
 export default function OutlookBand({ outlook, failed, t }) {
   const { outlookOpen, choose } = useSeats()
   if (failed) return <p className="deck-note" data-testid="deck-outlook-failed">{t('deck.outlook_failed')}</p>
@@ -92,6 +106,7 @@ export default function OutlookBand({ outlook, failed, t }) {
         {!outlookOpen && anyOver && <span className="deck-outlook-over" data-testid="deck-outlook-fold-over">⚠ {t('deck.outlook_over')}</span>}
       </button>
       {outlookOpen && <Accounts accounts={outlook.accounts} t={t} />}
+      {outlookOpen && <OtherMachineRead t={t} />}
     </div>
   )
 }

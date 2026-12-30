@@ -34,3 +34,14 @@ def test_the_outlook_adds_the_other_machines_rows_to_the_same_account_and_says_a
     assert len(merged) == 1 and merged[0]["rows"] == 3 and merged[0]["planned"]["pct"] == 6.0 and merged[0]["planned_open"]["pct"] == 7.0 and merged[0]["over"] is True
     unknown = relay_merge.merge_outlook({"accounts": [{**entry, "remaining_pct": None}]}, [{"accounts": [part]}])["accounts"][0]
     assert unknown["over"] is None
+    left_out = relay_merge.merge_outlook({"accounts": [{**entry, "remaining_pct": 50.0}]}, [{"accounts": [{**part, "unknown": True}]}])["accounts"][0]
+    assert left_out["unknown"] is True and left_out["over"] is None
+
+
+def test_an_account_whose_usage_this_machine_does_not_know_takes_the_window_and_what_is_left_from_the_other():
+    entry = {"account": "work", "window_start": None, "window_end": None, "used_pct": None, "remaining_pct": None, "planned": AMOUNTS, "planned_open": AMOUNTS, "actual": AMOUNTS, "rows": 1, "over": None}
+    part = {**entry, "window_start": "s", "window_end": "e", "used_pct": 98.0, "remaining_pct": 2.0}
+    merged = relay_merge.merge_outlook({"accounts": [entry]}, [{"accounts": [part]}])["accounts"][0]
+    assert (merged["window_start"], merged["window_end"], merged["used_pct"], merged["remaining_pct"], merged["over"]) == ("s", "e", 98.0, 2.0, True)
+    own = relay_merge.merge_outlook({"accounts": [{**entry, "window_end": "mine", "used_pct": 10.0, "remaining_pct": 90.0}]}, [{"accounts": [part]}])["accounts"][0]
+    assert (own["window_end"], own["remaining_pct"], own["over"]) == ("mine", 90.0, False)

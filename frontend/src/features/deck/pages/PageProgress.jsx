@@ -2,6 +2,7 @@
 // head and children), what is moving, waiting and not begun, the last thing done, the days the waiting tasks are to be looked at again, and for a goal the projects that are late or at risk with the reasons Deck gives.
 // Nothing here is written by anyone. Used by `Page.jsx`.
 
+import { SIDES, progressFigures, sharesText } from '../accountUse.js'
 import { dayOfTime } from '../doneDay.js'
 import { dayText, pctText } from '../listFormat.js'
 import LevelTag from '../LevelTag.jsx'
@@ -20,10 +21,18 @@ function lookAgainDays(items, row) {
 /** The projects of a goal that are not on track, with the reasons. */
 const flaggedProjects = (items, goal) => childrenOf(items, goal.id).filter((row) => row.level === 'project' && row.situation && row.situation.level !== 'on_track')
 
-/** The split of a share into the head's and the children's, when the row says both. */
-const splitText = (item, t) => (item.estimate_head_pct != null && item.estimate_children_pct != null
-  ? t('deck.page_progress_split_shares', { head: pctText(item.estimate_head_pct), children: pctText(item.estimate_children_pct) })
-  : '')
+/** The head's and the children's words of the estimate (`prefix` estimate, `kind` estimate) or of the actual (actual, spent), account by account when the row says them; empty unless both are written. */
+function splitText(item, { prefix, kind, key }, t) {
+  const [head, children] = SIDES.map((side) => {
+    if (item.account_use) return sharesText(item.account_use[kind].filter((share) => share.side === side), t)
+    const pct = item[`${prefix}_${side}_pct`]
+    return pct === null || pct === undefined ? '' : pctText(pct)
+  })
+  return head && children ? t(key, { head, children }) : ''
+}
+
+const ESTIMATE_SPLIT = { prefix: 'estimate', kind: 'estimate', key: 'deck.page_progress_split_shares' }
+const SPENT_SPLIT = { prefix: 'actual', kind: 'spent', key: 'deck.page_progress_spent_shares' }
 
 /** @param {{ item: object, book: { items: object[] }, today: string | null, t: Function }} props `item` is the row of a goal or a project */
 export default function PageProgress({ item, book, today, t }) {
@@ -37,9 +46,8 @@ export default function PageProgress({ item, book, today, t }) {
   const again = lookAgainDays(items, item)
   const flagged = item.level === 'goal' ? flaggedProjects(items, item) : []
   const share = barShare(progress.done, progress.total)
-  const spent = item.actual_head_pct != null && item.actual_children_pct != null
-    ? t('deck.page_progress_spent_shares', { head: pctText(item.actual_head_pct), children: pctText(item.actual_children_pct) })
-    : ''
+  const { estimate, actual, bar } = progressFigures(item, progress, t)
+  const shares = [t('deck.page_progress_window'), splitText(item, ESTIMATE_SPLIT, t), splitText(item, SPENT_SPLIT, t)].filter(Boolean).join(' · ')
   return (
     <section className="deck-page-progress" aria-label={t('deck.page_progress')} data-testid="deck-page-progress">
       <div className="deck-page-progress-cell">
@@ -53,11 +61,11 @@ export default function PageProgress({ item, book, today, t }) {
       </div>
       <div className="deck-page-progress-cell">
         <div className="deck-page-big" data-testid="deck-page-progress-estimate">
-          {progress.estimate_pct === null ? t('deck.page_progress_no_estimate') : t('deck.page_progress_estimate', { estimate: pctText(progress.estimate_pct) })}
-          {progress.estimate_pct !== null && progress.actual_pct !== null && <small>{t('deck.page_progress_actual', { actual: pctText(progress.actual_pct) })}</small>}
+          {estimate === null ? t('deck.page_progress_no_estimate') : t('deck.page_progress_estimate', { estimate })}
+          {estimate !== null && actual !== null && <small>{t('deck.page_progress_actual', { actual })}</small>}
         </div>
-        {progress.estimate_pct !== null && <div className="deck-page-meter deck-page-meter-estimate" aria-hidden="true"><i style={{ width: `${barShare(progress.actual_pct ?? 0, progress.estimate_pct)}%` }} /></div>}
-        <p className="deck-page-sub" data-testid="deck-page-progress-shares">{[t('deck.page_progress_window'), splitText(item, t), spent].filter(Boolean).join(' · ')}</p>
+        {bar && <div className="deck-page-meter deck-page-meter-estimate" aria-hidden="true"><i style={{ width: `${barShare(bar.part, bar.whole)}%` }} /></div>}
+        <p className="deck-page-sub" data-testid="deck-page-progress-shares">{shares}</p>
       </div>
       {(lastDone || again.total > 0) && (
         <p className="deck-page-sub deck-page-progress-full" data-testid="deck-page-progress-last">

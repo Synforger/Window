@@ -10,6 +10,7 @@ import sqlite3
 from backend.deck.item import ESTIMATE_FIELDS
 from backend.deck.rules import change_events
 from backend.deck.rules.estimate_rollup import rolled_up
+from backend.deck.service.spent_service import follow_amounts
 from backend.deck.store import event_log, item_rows
 from backend.deck.writer import Writer
 
@@ -25,5 +26,6 @@ def roll_up_from(connection: sqlite3.Connection, now: str, writer: Writer, paren
     for after in rolled_up(items, parent_id):
         before = items[after.id]
         item_rows.replace(connection, after.with_changes(updated_at=now))
+        follow_amounts(connection, now, writer, before, after)
         for kind, details in change_events.field_events(before, after, frozenset(ESTIMATE_FIELDS)):
             event_log.append(connection, after.id or 0, now, writer, kind, {**details, "auto": AUTO_SUMMED})
