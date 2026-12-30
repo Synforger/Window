@@ -47,6 +47,7 @@ import { setDrawerOpen } from './dockedDrawerOpen.js'
 import { accountLabelOf, pinTargetOf, unpinTargetOf } from './sessionAccounts.js'
 import SameLoginNote from '../../_common/SameLoginNote.jsx'
 import { formatContext, isApiTab } from '../../_common/apiTab.js'
+import { peerOf } from '../../_common/peerTab.js'
 import { childrenKey, loadOpened, toggleOpened } from './sessionTree.js'
 import { OTHER_FOLDER_KEY, folderTree, loadToggledFolders, toggleFolder } from './folderTree.js'
 import { sendTreeReport, treeReport } from './treeReport.js'
@@ -163,8 +164,9 @@ export default function SessionDrawer() {
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef(null)
   const globalMenuRef = useRef(null)
-  // The last Claude tab cannot be removed (an API tab is no tab to work in: it has no menu and is removed in the configuration)
-  const isLastSession = sessions.filter(s => !isApiTab(s)).length <= 1
+  // The last Claude tab cannot be removed (an API tab is no tab to work in: it has no menu and is removed in the
+  // configuration; a peer tab is another machine's and is not one of this machine's to count)
+  const isLastSession = sessions.filter(s => !isApiTab(s) && !peerOf(s)).length <= 1
   // 総合メニュー (= ⚙) に出す項目は、 設定を開く・文字の大きさ・言語で、 常にあるので ⚙ は常に表示される。
   const hasGlobalMenuItems = true
 
@@ -518,6 +520,10 @@ export default function SessionDrawer() {
             // renamed and removed in the configuration).
             const isApi = isApiTab(s)
             const contextLabel = isApi ? formatContext(s.context_tokens, s.context_window) : null
+            // A peer tab runs on another machine: it is looked at and written to from here, and nothing its menu holds
+            // (name, accounts, folder, pin, closing, notifications) can be done to it, so it has no menu
+            const isPeer = peerOf(s) !== null
+            const hasMenu = !isApi && !isPeer
             return (
               <div
                 key={s.id}
@@ -604,21 +610,23 @@ export default function SessionDrawer() {
                         )}
                       </span>
                     )}
-                    {!isApi && (s.wake === 'waking'
-                      ? <span className="drawer-item-waking" data-testid="session-waking">{t('drawer.waking')}</span>
-                      : s.asleep && <span className="drawer-item-asleep" data-testid="session-asleep">💤</span>)}
+                    {!isApi && (isPeer && s.unreachable
+                      ? <span className="drawer-item-waking" data-testid="session-unreachable">{t('peer.unreachable')}</span>
+                      : s.wake === 'waking'
+                        ? <span className="drawer-item-waking" data-testid="session-waking">{t('drawer.waking')}</span>
+                        : s.asleep && <span className="drawer-item-asleep" data-testid="session-asleep">💤</span>)}
                     {!isApi && permissionWindowSids.has(s.id) && (
                       <span className="drawer-item-permission" data-testid="session-permission-window" title={t('drawer.permission_window')}>🔐</span>
                     )}
                     {isFolded && <span className="drawer-item-hidden" title={t('drawer.hidden', { count: hidden })}>+{hidden}</span>}
-                    <AccountPinMark session={s} accountCount={accounts.length} />
+                    {!isPeer && <AccountPinMark session={s} accountCount={accounts.length} />}
                     {accountLabel && <span className="drawer-item-account">{accountLabel}</span>}
                     {contextLabel && <span className="drawer-item-context" data-testid="session-context">{contextLabel}</span>}
                     {badge && <span className={`tab-badge ${badge.kind}`}>{badge.label}</span>}
                   </button>
                 )}
 
-                {!isRenaming && !isApi && (
+                {!isRenaming && hasMenu && (
                   <button
                     className="drawer-item-menu"
                     onClick={(e) => {
@@ -639,7 +647,7 @@ export default function SessionDrawer() {
                   </button>
                 )}
 
-                {isMenuOpen && !isApi && (
+                {isMenuOpen && hasMenu && (
                   <div
                     ref={keepMenuInReach}
                     className={`drawer-item-popup ${menuFlipUp ? 'flip-up' : ''}`}

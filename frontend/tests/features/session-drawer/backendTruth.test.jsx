@@ -76,7 +76,7 @@ describe('the list after the page wakes with a copy an older build kept', () => 
   })
 
   it('becomes the backend\'s rows, and the tree comes out, once the backend answers', async () => {
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     const { sessions, hook, tree } = await startPage()
     await hook.refetchFromBackend()
     const rows = sessions.getSnapshot().sessions
@@ -87,14 +87,14 @@ describe('the list after the page wakes with a copy an older build kept', () => 
 
   it('takes the rows of the backend even when its set of tabs is the same as the copy\'s', async () => {
     // The overview snapshot only says which tabs exist; with the same ids it never asks for the rows.
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     const { sessions, hook } = await startPage()
     await hook.reconcileSessionIds(['ses_a', 'ses_b', 'ses_c'])
     expect(sessions.getSnapshot().sessions.find(s => s.id === 'ses_b').child).toBe(true)
   })
 
   it('does not ask again for the same ids once the backend has answered', async () => {
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     const { hook } = await startPage()
     await hook.reconcileSessionIds(['ses_a', 'ses_b', 'ses_c'])
     apiFetch.mockClear()
@@ -105,42 +105,42 @@ describe('the list after the page wakes with a copy an older build kept', () => 
 
 describe('when the first fetch fails (= the network is not back yet as the page wakes)', () => {
   it('keeps the copy on screen and asks again at the next snapshot, even with the same ids', async () => {
-    serve({ '/sessions': null, '/agents': null })
+    serve({ '/sessions?peers=1': null, '/agents': null })
     const { sessions, hook } = await startPage()
     await hook.refetchFromBackend()
     expect(sessions.getSnapshot().sessions).toEqual(OLD_COPY)
     expect(hook.hasServerRows()).toBe(false)
 
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     await hook.reconcileSessionIds(['ses_a', 'ses_b', 'ses_c'])
     expect(hook.hasServerRows()).toBe(true)
     expect(sessions.getSnapshot().sessions.find(s => s.id === 'ses_c').tier).toBe('tiers/Harbor')
   })
 
   it('takes the agents even when the list failed, and the list even when the agents failed', async () => {
-    serve({ '/sessions': null, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': null, '/agents': AGENTS })
     const { sessions, hook } = await startPage()
     await hook.refetchFromBackend()
     expect(sessions.getSnapshot().agents).toEqual(AGENTS)
     expect(hook.hasServerRows()).toBe(false)
 
-    serve({ '/sessions': SERVER_ROWS, '/agents': null })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': null })
     await hook.refetchFromBackend()
     expect(hook.hasServerRows()).toBe(true)
     expect(sessions.getSnapshot().agents).toEqual(AGENTS)
   })
 
   it('asks one request at a time: a second call waits for the one in flight', async () => {
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     const { hook } = await startPage()
     await Promise.all([hook.refetchFromBackend(), hook.refetchFromBackend()])
-    expect(apiFetch.mock.calls.filter(([path]) => path === '/sessions')).toHaveLength(1)
+    expect(apiFetch.mock.calls.filter(([path]) => path === '/sessions?peers=1')).toHaveLength(1)
   })
 })
 
 describe('when the page comes back to the front', () => {
   it('reports the rows it woke with, then takes the backend\'s rows', async () => {
-    serve({ '/sessions': SERVER_ROWS, '/agents': AGENTS })
+    serve({ '/sessions?peers=1': SERVER_ROWS, '/agents': AGENTS })
     const { sessions, hook } = await startPage()
     renderHook(() => hook.useSessions())
     await vi.waitFor(() => expect(hook.hasServerRows()).toBe(true))
