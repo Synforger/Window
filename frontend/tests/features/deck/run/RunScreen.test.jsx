@@ -98,7 +98,7 @@ describe('picking rows in the table', () => {
     fireEvent.click(box('Draw the arrows'))
     expect(screen.getByTestId('deck-run-pick-head').textContent).toContain('To run: 2')
     expect(screen.getByTestId('deck-run-hours').textContent).toContain('about 1.5 h')
-    expect(screen.getByTestId('deck-run-tokens').textContent).toContain('Tokens (personal) about 0.60% (left of the 7-day window 62.00% → 61.40%)')
+    expect(screen.getByTestId('deck-run-tokens').textContent).toContain('Tokens (Personal) about 0.60% (left of the 7-day window 62.00% → 61.40%)')
     expect(screen.getByTestId('deck-run-warnings').textContent).toContain('1 will not start because what comes before is not picked')
     expect(cardOf('Draw the arrows').dataset.tone).toBe('blocked')
     expect(cardOf('Add the order').dataset.tone).toBe('ghost')

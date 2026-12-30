@@ -1,6 +1,7 @@
 // The fields of the sheet of a row, in the order they are read: every field the row has, an empty one too (the sheet says "none" for it, so that a
 // field that is not written is told from one that is not shown). Words come from the caller's `t`. No screen, no request.
 
+import { SIDES, byAccount, sharesText } from './accountUse.js'
 import { dayText, hoursText, pctText } from './listFormat.js'
 import { timeText } from './recordLines.js'
 import { dueKindText } from './dueKind.js'
@@ -35,6 +36,19 @@ function amountText(head, children, hours, t) {
   if (children !== null && children !== undefined) parts.push(t('deck.sheet_amount_children', { value: pctText(children) }))
   if (hours !== null && hours !== undefined) parts.push(hoursText(hours))
   return parts.join(' · ')
+}
+
+/**
+ * The lines of the estimate or of the actual: each side with its account when the row says its accounts (`account_use`), one line while each side is of one
+ * account and a line for each side once one is of more; the % fields as they are for a row that does not.
+ */
+function amountLines(item, prefix, kind, t) {
+  const hours = item[`${prefix}_hours`]
+  if (!item.account_use) return lines(amountText(item[`${prefix}_head_pct`], item[`${prefix}_children_pct`], hours, t))
+  const sides = SIDES.map((side) => ({ side, shares: byAccount(item.account_use[kind].filter((share) => share.side === side)) })).filter(({ shares }) => shares.length > 0)
+  const parts = sides.map(({ side, shares }) => t(`deck.sheet_amount_${side}`, { value: sharesText(shares, t) }))
+  if (hours !== null && hours !== undefined) parts.push(hoursText(hours))
+  return sides.some(({ shares }) => shares.length > 1) ? parts : lines(parts.join(' · '))
 }
 
 function dependencyLines(item, links, byId, t) {
@@ -93,8 +107,8 @@ export function sheetFields(item, { t, today, byId, links, withAgent }) {
     { key: 'recommendation', lines: lines(item.recommendation) },
     { key: 'candidates', lines: item.candidates ?? [] },
     { key: 'answer', lines: lines(item.answer) },
-    { key: 'estimate', lines: [...lines(amountText(item.estimate_head_pct, item.estimate_children_pct, item.estimate_hours, t)), ...(hasEstimateBelow(item, [...byId.values()]) ? [t('deck.sheet_estimate_summed')] : [])] },
-    { key: 'actual', lines: lines(amountText(item.actual_head_pct, item.actual_children_pct, item.actual_hours, t)) },
+    { key: 'estimate', lines: [...amountLines(item, 'estimate', 'estimate', t), ...(hasEstimateBelow(item, [...byId.values()]) ? [t('deck.sheet_estimate_summed')] : [])] },
+    { key: 'actual', lines: amountLines(item, 'actual', 'spent', t) },
     { key: 'start_planned', lines: lines(dayText(item.start_planned, today)) },
     { key: 'start_actual', lines: lines(dayText(item.start_actual, today)) },
     { key: 'due', lines: lines(dayText(item.due, today)) },

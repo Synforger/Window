@@ -2,8 +2,8 @@
 // how it is going (only when it is at risk or late, with the reasons for a tooltip), and the note that done and cancelled rows under it are kept out. A row that carries none of it (a book of a machine
 // that does not send them) says what it can by its own state and the counts the list makes.
 
+import { progressFigures } from './accountUse.js'
 import { isClosed } from './boardData.js'
-import { pctText } from './listFormat.js'
 import { useListBook } from './ListContext.js'
 import Progress from './Progress.jsx'
 import { shownStateOf } from './table/progressOf.js'
@@ -34,12 +34,13 @@ export function ProgressFigure({ progress, wordsKey, testId }) {
 }
 
 /** "Estimate 22.10% of which actual 5.70%", for a project that has an estimate. */
-export function EstimateFigure({ progress }) {
+export function EstimateFigure({ item }) {
   const { t } = useListBook()
-  if (!progress || progress.estimate_pct == null) return null
+  const { estimate, actual } = item.progress ? progressFigures(item, item.progress, t) : { estimate: null }
+  if (estimate === null) return null
   return (
     <span data-testid="deck-list-totals">
-      {t('deck.list_estimate_actual', { estimate: pctText(progress.estimate_pct), actual: progress.actual_pct == null ? '—' : pctText(progress.actual_pct) })}
+      {t('deck.list_estimate_actual', { estimate, actual: actual ?? '—' })}
     </span>
   )
 }

@@ -12,7 +12,8 @@ import { blockerText } from '../RowNotes.jsx'
 import { doneDayOf } from '../doneDay.js'
 import { holderOf, holderText } from '../holderLabel.js'
 import { isEstimateDue } from '../dueKind.js'
-import { dayText, pctText } from '../listFormat.js'
+import { progressFigures } from '../accountUse.js'
+import { dayText } from '../listFormat.js'
 import { milestoneLeftText } from '../milestoneData.js'
 import RunWord from '../run/RunWord.jsx'
 import { openProposals } from '../seatState.js'
@@ -217,6 +218,7 @@ export function ProgressCell({ row }) {
 export function EstimateCell({ row }) {
   const { t } = useTableBook()
   const { progress } = row
-  const text = progress && progress.estimate_pct !== null ? t('deck.table_estimate', { estimate: pctText(progress.estimate_pct), actual: progress.actual_pct === null ? '—' : pctText(progress.actual_pct) }) : ''
+  const { estimate, actual } = progress ? progressFigures(row.item, progress, t) : { estimate: null }
+  const text = estimate === null ? '' : t('deck.table_estimate', { estimate, actual: actual ?? '—' })
   return <div className="deck-table-cell" data-column="estimate" data-label={t('deck.table_column_estimate')} data-testid="deck-table-estimate">{text}</div>
 }
