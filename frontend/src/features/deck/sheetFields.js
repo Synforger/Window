@@ -101,6 +101,7 @@ export function sheetFields(item, { t, today, byId, links, withAgent }) {
     { key: 'deliverable', lines: lines(item.deliverable) },
     { key: 'done_evidence', lines: lines(item.done_evidence) },
     { key: 'wait', lines: [...lines(item.waiting_on), ...lines(item.wait_condition)] },
+    ...(item.hold_reason ? [{ key: 'hold_reason', lines: lines(item.hold_reason) }] : []),
     { key: 'next_check', lines: lines(dayText(item.next_check, today)) },
     { key: 'next_step', lines: lines(item.next_step) },
     { key: 'conclusion', lines: lines(item.conclusion) },

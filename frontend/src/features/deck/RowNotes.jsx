@@ -1,4 +1,4 @@
-// The lines under the title of a row of the list: what the task does next, who it waits for and why a row was cancelled. Each draws nothing when the row has none.
+// The lines under the title of a row of the list: what the task does next, who it waits for, why it is held back and why a row was cancelled. Each draws nothing when the row has none.
 
 import { isClosed } from './boardData.js'
 import { holderText } from './holderLabel.js'
@@ -11,11 +11,12 @@ import { rowOf } from './yourTurnRow.js'
 export function blockerText(blocker, { t, withAgent }) {
   if (blocker.kind === 'book') return t('deck.list_blocked_by_book', { book: blocker.book })
   if (blocker.kind === 'wait') return t('deck.list_waiting', { text: blocker.text })
+  if (blocker.kind === 'hold') return t('deck.hold_reason', { text: blocker.text })
   if (!blocker.holder) return t('deck.list_blocked_by', { title: blocker.title })
   return t('deck.list_blocked_by_holder', { title: blocker.title, holder: holderText(blocker.holder, { t, withAgent }) })
 }
 
-/** "Waiting for: <row> (<who holds it>)", one line for each row, book or wait that holds the row back. */
+/** "Waiting for: <row> (<who holds it>)", one line for each row, book or wait that holds the row back, and the reason it is held back. */
 export function Blockers({ item }) {
   const book = useListBook()
   return blockersOf(item, book.facts).map((blocker) => (

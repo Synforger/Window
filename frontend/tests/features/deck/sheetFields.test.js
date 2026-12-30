@@ -159,6 +159,21 @@ describe('the estimate of a row that has an estimate below it', () => {
   })
 })
 
+describe('why a row is held back on its sheet', () => {
+  const keysOf = (extra) => sheetFields({ ...rows[2], ...extra }, { t, today: TODAY, byId, links: [], advice: {}, withAgent: false }).map(({ key }) => key)
+
+  it('has its own place after what the row waits for, only when the row says a reason', () => {
+    const keys = keysOf({ hold_reason: 'the store is closed' })
+    expect(keys[keys.indexOf('wait') + 1]).toBe('hold_reason')
+    expect(fieldsOf({ ...rows[2], hold_reason: 'the store is closed' }).hold_reason).toEqual(['the store is closed'])
+  })
+
+  it('is the sheet it was for a row of a backend that has no such field, or gives none', () => {
+    expect(keysOf({ hold_reason: null })).toEqual(keysOf({}))
+    expect(keysOf({})).not.toContain('hold_reason')
+  })
+})
+
 describe('the why of a row on its sheet', () => {
   const asked = (why, extra = {}) => fieldsOf(row(9, 'task', 2, 3, 'Asked', { ...extra, why: { origin: null, purpose: null, for_whom: null, from_above: [], for_whom_is_operator: false, ...why } }))
 

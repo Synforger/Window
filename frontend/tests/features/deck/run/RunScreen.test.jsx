@@ -180,6 +180,47 @@ describe('"Running"', () => {
     expect(getSheet().target).toEqual({ kind: 'row', book: 'personal', id: 111 })
   })
 
+  it('marks a card that came in from a conversation, and none that was pressed on the screen or comes from an older backend', async () => {
+    await open(changed({ 102: { run: started({ by: 'talk' }) }, 111: { run: started({ by: 'screen' }) } }, RUNNING))
+    expect(within(cardOf('Add the order')).getByTestId('deck-run-from-talk').textContent).toBe('From talk')
+    expect(within(cardOf('Decide the order of questions')).queryByTestId('deck-run-from-talk')).toBeNull()
+    expect(within(cardOf('Sort the questions')).queryByTestId('deck-run-from-talk')).toBeNull()
+  })
+
+  it('says on a card why it is held back, the whole of it in the tooltip, also on a row that is only waited for', async () => {
+    const reason = 'The store review is not back yet'
+    await open(changed({ 112: { run: started(), hold_reason: reason }, 101: { run: null, state: 'waiting', hold_reason: reason } }, RUNNING))
+    for (const title of ['Sort the questions', 'Write the dependencies']) {
+      expect(within(cardOf(title)).getByTestId('deck-run-card-hold').textContent).toBe(`Why: ${reason}`)
+      expect(cardOf(title).title).toContain(`Why it is held: ${reason}`)
+      expect(cardOf(title).className).toContain('deck-run-card-held')
+    }
+  })
+
+  it('draws the card of a row with neither field as it drew it before there were any', async () => {
+    await open()
+    const card = cardOf('Add the order')
+    expect([...card.children].map((node) => node.tagName)).toEqual(['B', 'SPAN'])
+    expect(card.querySelector('span').children).toHaveLength(0)
+    expect(card.querySelector('span').textContent).toMatch(/^▶ /)
+    expect(card.className).toBe('deck-run-card deck-run-card-doing')
+    expect(card.title.split('\n')).toHaveLength(2)
+    expect(screen.queryByTestId('deck-run-card-hold')).toBeNull()
+  })
+
+  it('writes the reason under the title of a line of the table, and no line for a row without one', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({ 102: { state: 'waiting', hold_reason: 'The store review is not back yet' } })))
+    await mount()
+    expect(within(lineOf('Add the order')).getByTestId('deck-table-hold-reason').textContent).toBe('Why it is held: The store review is not back yet')
+    expect(screen.getAllByTestId('deck-table-hold-reason')).toHaveLength(1)
+    expect(within(lineOf('Write the dependencies')).queryByTestId('deck-table-hold-reason')).toBeNull()
+    // cut to one line until it is pressed, as the next step is
+    const line = screen.getByTestId('deck-table-hold-reason')
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(line)
+    expect(line.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('shows the first paragraph of the proof of a done card', async () => {
     await open()
     await act(async () => { fireEvent.click(cardOf('Write the dependencies')) })
