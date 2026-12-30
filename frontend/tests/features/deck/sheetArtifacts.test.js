@@ -12,7 +12,7 @@ describe('the sentences that may name what the work made', () => {
 describe('what the work made', () => {
   it('is each pull request, commit, address, path and command once, in the order first written, and a number with no repository is none', () => {
     const found = artifactsOf(['client #7 (abc1234) and `task check`', 'client #7 again, scripts/x.py and https://example.test/a, PR #9', '`task check`'])
-    expect(found.map((part) => [part.kind, labelOf(part)])).toEqual([['pr', 'claude-pwa-client #7'], ['commit', 'abc1234'], ['command', 'task check'], ['path', 'scripts/x.py'], ['url', 'https://example.test/a']])
+    expect(found.map((part) => [part.kind, labelOf(part)])).toEqual([['pr', 'Window #7'], ['commit', 'abc1234'], ['command', 'task check'], ['path', 'scripts/x.py'], ['url', 'https://example.test/a']])
   })
 
   it('is none for sentences that name nothing', () => {
