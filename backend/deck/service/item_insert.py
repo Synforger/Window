@@ -65,7 +65,7 @@ def insert_with_record(connection: sqlite3.Connection, now: str, writer: Writer,
     """Add `item` without judging it. → the row as kept."""
     stored = item.with_changes(position=item_rows.next_position(connection, item.parent_id), created_at=now, updated_at=now)
     stored = stored.with_changes(id=item_rows.add(connection, stored))
-    follow_amounts(connection, now, None, stored)
+    follow_amounts(connection, now, writer, None, stored)
     event_log.append(connection, stored.id or 0, now, writer, EventKind.CREATED,
                      {"level": stored.level.value, "title": stored.title, "parent_id": stored.parent_id, "state": stored.state.value,
                       **({MADE_FOR_KEY: made_for} if made_for is not None else {}), **writer_words(writer)})

@@ -2,13 +2,16 @@
 came out of, the machine that counted it, the day, the % of that account's 7-day window, the weight of 1% of it and, on
 the head side, the hours. The same values cross between the machines as JSON.
 
-Pure. Made by `doors/spent_count.py`, kept by `store/spent_part_rows.py`, read by `rules/account_use.py`.
+Pure. Made by `doors/spent_count.py` and `service/spent_service.py`, kept by `store/spent_part_rows.py`, read by
+`rules/account_use.py`.
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
+
+from backend.deck.rules.totals import DIGITS
 
 HEAD = "head"
 CHILDREN = "children"
@@ -22,7 +25,8 @@ JAPAN = timezone(timedelta(hours=9))
 @dataclass(frozen=True, slots=True)
 class SpentPart:
     """`pct` is None in a part that holds hours alone, `hours` in one that holds a % alone. `assumed` says the account and
-    the day were not read from the records: the account of the table and the day of the done stand in."""
+    the day were not read from the records: the account of the table and the day of the done stand in. `provisional` says
+    that the table used was not the one of the machine of the tab that wrote it, which had not been received yet."""
 
     side: str
     account: str | None
@@ -32,6 +36,7 @@ class SpentPart:
     cost_per_pct: float | None = None
     hours: float | None = None
     assumed: bool = False
+    provisional: bool = False
 
     def as_json(self) -> dict[str, object]:
         return asdict(self)
@@ -42,14 +47,15 @@ class SpentPart:
         if not isinstance(body, dict) or body.get("side") not in SIDES:
             return None
         account, machine, day, assumed = (body.get(name) for name in ("account", "machine", "day", "assumed"))
+        provisional = body.get("provisional", False)
         numbers = [body.get(name) for name in ("pct", "cost_per_pct", "hours")]
-        if not (account is None or isinstance(account, str)) or not isinstance(assumed, bool):
+        if not (account is None or isinstance(account, str)) or not all(isinstance(flag, bool) for flag in (assumed, provisional)):
             return None
         if not all(isinstance(text, str) for text in (machine, day)):
             return None
         if not all(number is None or isinstance(number, (int, float)) for number in numbers):
             return None
-        return cls(body["side"], account, machine, day, *numbers, assumed)
+        return cls(body["side"], account, machine, day, *numbers, assumed, provisional)
 
 
 def japan_day(moment: datetime) -> str:
@@ -61,7 +67,7 @@ def grouped(parts: Sequence[SpentPart]) -> list[SpentPart]:
     """`parts` with those that differ in their amounts alone added into one."""
     found: dict[tuple, SpentPart] = {}
     for part in parts:
-        key = (part.side, part.account, part.machine, part.day, part.cost_per_pct, part.assumed)
+        key = (part.side, part.account, part.machine, part.day, part.cost_per_pct, part.assumed, part.provisional)
         held = found.get(key)
         found[key] = part if held is None else replace(held, pct=_sum(held.pct, part.pct), hours=_sum(held.hours, part.hours))
     return list(found.values())
@@ -76,6 +82,30 @@ def replaced(parts: Sequence[SpentPart], side: str, measure: str, new: Sequence[
     taken = [replace(part, **{other: None, **({"cost_per_pct": None} if measure == "hours" else {})})
              for part in new if part.side == side and getattr(part, measure) is not None]
     return grouped([part for part in [*kept, *taken] if part.pct is not None or part.hours is not None])
+
+
+def recounted(parts: Sequence[SpentPart], machine: str, counted: Sequence[SpentPart], fields: Sequence[str]) -> list[SpentPart]:
+    """`parts` with the amounts of the actual fields `fields` that `machine` counted before taken from `counted`, what it
+    counts now; what other machines counted stays."""
+    mine = [part for part in parts if part.machine == machine]
+    for name in fields:
+        mine = replaced(mine, *ACTUAL_PARTS[name], counted)
+    return [*(part for part in parts if part.machine != machine), *mine]
+
+
+def shared_out(given: Sequence[SpentPart], counted: Sequence[SpentPart], measure: str) -> list[SpentPart] | None:
+    """The amount of `given` (assumed parts of one side) shared among `counted` as they are to each other, the total as it
+    was: a % through what each part cost, hours as they are. None where the shares cannot be told."""
+    def worth(part: SpentPart) -> float | None:
+        if measure == "hours":
+            return part.hours
+        return None if part.pct is None or part.cost_per_pct is None else part.pct * part.cost_per_pct
+
+    totals, shares = [worth(part) for part in given], [worth(part) for part in counted]
+    if None in totals or None in shares or not sum(shares) or any(part.assumed for part in counted):
+        return None
+    factor = sum(totals) / sum(shares)
+    return [replace(part, **{measure: round(getattr(part, measure) * factor, DIGITS)}) for part in counted]
 
 
 def _sum(mine: float | None, theirs: float | None) -> float | None:

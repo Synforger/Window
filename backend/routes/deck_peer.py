@@ -7,6 +7,9 @@ Two doors are about the operator's decision of a proposal on the other machine's
 that machine carried and writes it in a book given here (`peer_take.py`), and `GET decided/<id>` answers its ask-back with what this machine wrote down when it carried a decision there
 (`peers/decided_store.py`). Both answer the configured other machine's address only.
 
+One door gives this machine's table of accounts by tier to the other machine (`GET accounts`, `doors/peer_accounts.py`): accounts by
+the mark of a tier, weights and window resets, no path, label or title.
+
 One door is about a done of a book the other machine keeps, whose row a tab of this machine took up (`docs/reference/deck.md`, "着手で見積もり、 済で実績"): `POST actuals`
 counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers, reason codes and the parts by account id and day only (`doors/actual_peer.py`).
 
@@ -23,7 +26,7 @@ from fastapi.responses import JSONResponse
 
 from backend._common import config as _config
 from backend._common.errors import raise_error
-from backend.deck.doors import actual_fill, change_notice, peer_given, peer_take
+from backend.deck.doors import actual_fill, change_notice, peer_accounts, peer_given, peer_take
 from backend.deck.doors.actual_peer import ACTUALS_PATH, request_of
 from backend.deck.doors.agent_names import agent_names, machine_display_name
 from backend.deck.doors.peer_books import PEER_ITEMS_PATH, PEER_YOUR_TURN_PATH
@@ -93,6 +96,13 @@ async def get_peer_relayed(request: Request, relay_id: str) -> dict:
     if row is None:
         raise_error(404, "deck_relay_unknown", "その呼びは運んでいません")
     return row
+
+
+@router.get(peer_accounts.PEER_ACCOUNTS_PATH)
+async def get_peer_accounts(request: Request) -> dict:
+    """This machine's table of accounts by tier mark, what makes 1% of each account's window and when each resets."""
+    require_peer(request)
+    return {"ok": True, "machine": _config.MACHINE_NAME, **(await asyncio.to_thread(peer_accounts.given)).as_json()}
 
 
 @router.post(ACTUALS_PATH)

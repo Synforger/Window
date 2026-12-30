@@ -62,7 +62,7 @@ def stand_in_parts(values: dict[str, float | None], scales: RowScales, machine: 
     given = ((HEAD, scales.head, {"pct": head_pct, "cost_per_pct": scales.head.cost_per_pct}, head_pct),
              (CHILDREN, scales.children, {"pct": children_pct, "cost_per_pct": scales.children.cost_per_pct}, children_pct),
              (HEAD, scales.head, {"hours": hours}, hours))
-    return [SpentPart(side, scale.account, machine, day, assumed=True, **amounts)
+    return [SpentPart(side, scale.account, machine, day, assumed=True, provisional=scales.provisional, **amounts)
             for side, scale, amounts, value in given if value is not None]
 
 

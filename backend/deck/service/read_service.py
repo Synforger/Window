@@ -144,6 +144,18 @@ def estimate_stamps_of_all(database: DeckDatabase) -> dict[int, dict[str, Stamp]
         return estimate_stamp_rows.by_item(connection)
 
 
+def events_of_rows_carried(database: DeckDatabase) -> list[Event]:
+    """The lines of the rows a tab of another machine ever wrote."""
+    with database.reading() as connection:
+        return event_log.read_of_rows_carried(connection)
+
+
+def rows_past_split(database: DeckDatabase) -> set[int]:
+    """The done rows whose past has been looked at for its split by account."""
+    with database.reading() as connection:
+        return estimate_stamp_rows.split_rows(connection)
+
+
 def done_times_of_all(database: DeckDatabase) -> dict[int, str]:
     """The time each row was last moved into done (the line of its record that says so), by id; a row never done is left out."""
     with database.reading() as connection:

@@ -47,6 +47,16 @@ class AccountFigures:
                               self.actual.plus(other.actual), self.rows + other.rows, self.unknown or other.unknown)
 
 
+def over_of(open_pct: float, remaining: float | None, unknown: bool) -> bool | None:
+    """Whether what is left to use is more than what is left of the window; None when that cannot be said (`unknown`: some
+    amount is left out of `open_pct` because it could not be turned into the account's %)."""
+    if remaining is None:
+        return None
+    if open_pct > remaining:
+        return True
+    return None if unknown else False
+
+
 def figures_by_account(items: Sequence[Item], windows: Mapping[str, Window], reckoning: Reckoning, *,
                        today: date | None = None) -> dict[str, AccountFigures]:
     """The figures of each account that has a window, over the rows of one book."""

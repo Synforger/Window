@@ -1,0 +1,126 @@
+"""The count of the rows at work and the split of the past: a row at work holds what it has used so far without a line in
+its record, each count takes the place of the last one, a machine that does not answer leaves what it counted before, the
+done takes the last value, and the assumed parts of a past row are shared out by account and day with the totals as they
+were."""
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from backend.deck.doors import actual_peer, past_split, running_count
+from backend.deck.doors.yardstick import Yardstick
+from backend.deck.rules.actual_counted import ActualCounted
+from backend.deck.rules.spent_part import SpentPart
+from backend.deck.service import item_service, read_service
+from backend.deck.store import spent_part_rows
+from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
+from backend.deck.vocabulary import State
+from backend.tests.deck.builders import tab
+from backend.tests.deck.test_spent_by_account import (  # noqa: F401 (the fixture `machine`)
+    ALPHA, DOLLAR, done, iso, machine, parts, started,
+)
+
+
+@pytest.fixture
+def book(machine):  # noqa: F811
+    with DeckDatabase.open(MEMORY_PATH, scale_source=Yardstick.read) as opened:
+        yield opened
+
+
+def head_pct(database: DeckDatabase, row: int) -> list[tuple]:
+    return [(part[1], part[3], part[5]) for part in parts(database, row) if part[0] == "head" and part[3] is not None]
+
+
+def test_each_count_of_a_row_at_work_takes_the_place_of_the_last_and_writes_no_line(machine, book) -> None:  # noqa: F811
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR), (65, DOLLAR)])
+    lines = read_service.events_of(book, row)
+    assert running_count.count_book(book, at=iso(50)) == (1, 1)
+    assert head_pct(book, row) == [("personal", 0.5, False)]
+    assert running_count.count_book(book, at=iso(50))[1] == 0
+    assert running_count.count_book(book, at=iso(70))[1] == 1
+    assert head_pct(book, row) == [("personal", 1.0, False)]
+    assert read_service.events_of(book, row) == lines and read_service.get_item(book, row).actual_head_pct is None
+    item = done(book, row)
+    assert item.actual_head_pct == 0.5 and head_pct(book, row) == [("personal", 0.5, False)]
+
+
+def test_a_machine_that_does_not_answer_leaves_what_it_counted_before(machine, book, monkeypatch) -> None:  # noqa: F811
+    row = started(book)
+    item_service.start_item(book, tab("alpha", "home:tab-far"), row, "sess-far", at=iso(20))
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    there = ActualCounted({"actual_head_pct": 3.0, "actual_children_pct": 0.0, "actual_hours": 1.0},
+                          parts=[SpentPart("head", "work", "its-own-name", "2026-12-13", pct=3.0, cost_per_pct=1.0)])
+    monkeypatch.setattr(actual_peer, "ask", lambda name, spans, holder: replace(there, parts=list(there.parts)))
+    running_count.count_book(book, at=iso(50))
+    assert head_pct(book, row) == [("personal", 0.5, False), ("work", 3.0, False)]
+    monkeypatch.setattr(actual_peer, "ask", lambda name, spans, holder: ActualCounted(blocked=f"machine_unreachable:{name}"))
+    machine.record("personal", "sess-a2", [(10, DOLLAR)])
+    running_count.count_book(book, at=iso(50))
+    assert head_pct(book, row) == [("personal", 1.0, False), ("work", 3.0, False)]
+
+
+def test_a_value_given_by_hand_is_not_counted_over(machine, book) -> None:  # noqa: F811
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    item_service.record_actual(book, ALPHA, row, head_pct=9.0)
+    running_count.count_book(book, at=iso(50))
+    assert head_pct(book, row) == [("personal", 9.0, True)]
+
+
+def test_the_timer_looks_in_the_books_kept_here(machine, book, monkeypatch) -> None:  # noqa: F811
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    declared = SimpleNamespace(books=[SimpleNamespace(database_file=Path(__file__), name="personal")])
+    monkeypatch.setattr(running_count, "read_declarations", lambda: declared)
+    monkeypatch.setattr(running_count, "database_of", lambda declaration: book)
+    assert asyncio.run(running_count.look_in_books()) == 1
+    assert head_pct(book, row) == [("personal", 0.5, False)]
+
+
+def as_before_the_version(database: DeckDatabase, row: int, pct: float) -> None:
+    """The row as step 28 leaves a done row of the version before: one assumed part on the account of the table."""
+    with database.transaction() as connection:
+        spent_part_rows.replace(connection, row, [SpentPart("head", "personal", "office", "2026-12-13", pct=pct,
+                                                            cost_per_pct=2.0, assumed=True)])
+
+
+def done_on_two_accounts(machine, book) -> int:  # noqa: F811
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    machine.record("work", "sess-b", [(15, DOLLAR)])
+    done(book, row)
+    as_before_the_version(book, row, 1.0)
+    return row
+
+
+def split(monkeypatch, book: DeckDatabase) -> int:
+    declared = SimpleNamespace(books=[SimpleNamespace(database_file=Path(__file__), name="personal")])
+    monkeypatch.setattr(past_split, "read_declarations", lambda: declared)
+    monkeypatch.setattr(past_split, "database_of", lambda declaration: book)
+    return asyncio.run(past_split.split_in_books(pause_sec=0))
+
+
+def test_the_past_is_shared_out_by_account_with_the_total_as_it_was_and_looked_at_once(machine, book, monkeypatch) -> None:  # noqa: F811
+    row = done_on_two_accounts(machine, book)
+    assert split(monkeypatch, book) == 1
+    assert head_pct(book, row) == [("personal", 0.5, False), ("work", 1.0, False)]
+    found = read_service.spent_parts_of_all(book)[row]
+    assert sum(part.pct * part.cost_per_pct for part in found if part.side == "head" and part.pct) == 1.0 * 2.0
+    assert read_service.get_item(book, row).actual_head_pct == 1.0
+    as_before_the_version(book, row, 1.0)
+    assert split(monkeypatch, book) == 0
+
+
+def test_a_past_row_with_a_record_that_is_gone_or_a_value_written_by_hand_stays_assumed(machine, book, monkeypatch) -> None:  # noqa: F811
+    gone = done_on_two_accounts(machine, book)
+    (machine.folder / "work" / "projects" / "-work" / "sess-b.jsonl").unlink()
+    assert split(monkeypatch, book) == 0
+    assert head_pct(book, gone) == [("personal", 1.0, True)]
+    item_service.move_state(book, ALPHA, gone, State.DOING)
+    item_service.record_actual(book, ALPHA, gone, head_pct=4.0)
+    assert past_split.rows_to_split(book) == []

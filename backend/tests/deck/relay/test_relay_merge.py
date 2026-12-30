@@ -34,3 +34,5 @@ def test_the_outlook_adds_the_other_machines_rows_to_the_same_account_and_says_a
     assert len(merged) == 1 and merged[0]["rows"] == 3 and merged[0]["planned"]["pct"] == 6.0 and merged[0]["planned_open"]["pct"] == 7.0 and merged[0]["over"] is True
     unknown = relay_merge.merge_outlook({"accounts": [{**entry, "remaining_pct": None}]}, [{"accounts": [part]}])["accounts"][0]
     assert unknown["over"] is None
+    left_out = relay_merge.merge_outlook({"accounts": [{**entry, "remaining_pct": 50.0}]}, [{"accounts": [{**part, "unknown": True}]}])["accounts"][0]
+    assert left_out["unknown"] is True and left_out["over"] is None

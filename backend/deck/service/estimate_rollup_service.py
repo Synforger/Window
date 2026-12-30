@@ -26,6 +26,6 @@ def roll_up_from(connection: sqlite3.Connection, now: str, writer: Writer, paren
     for after in rolled_up(items, parent_id):
         before = items[after.id]
         item_rows.replace(connection, after.with_changes(updated_at=now))
-        follow_amounts(connection, now, before, after)
+        follow_amounts(connection, now, writer, before, after)
         for kind, details in change_events.field_events(before, after, frozenset(ESTIMATE_FIELDS)):
             event_log.append(connection, after.id or 0, now, writer, kind, {**details, "auto": AUTO_SUMMED})

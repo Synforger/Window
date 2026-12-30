@@ -4891,6 +4891,8 @@ export interface GetDeckOutlookResponse {
       actual: Record<string, unknown>
       /** true when planned_open is more than remaining_pct; null when that cannot be said */
       over?: boolean | null
+      /** planned and planned_open leave out amounts that could not be turned into this account's % (a weight is not known) */
+      unknown?: boolean
       /** how many rows count in the window */
       rows: number
     })[]
@@ -5635,6 +5637,27 @@ export interface GetAgentMessagesDeckDecidedDecisionIdResponse {
   note: string
 }
 
+/** GET /agent-messages/deck/accounts response */
+export interface GetAgentMessagesDeckAccountsResponse {
+  ok: boolean
+  /** this machine's name */
+  machine: string
+  /** the accounts of a tier no row of the table covers */
+  default: {
+    parent?: string | null
+    child?: string | null
+  }
+  /** by the mark of a tier (the hash of its path): the accounts of its tab and of its child tabs, `only` applied and every open side filled with the default account */
+  rows: Record<string, {
+      parent?: string | null
+      child?: string | null
+    }>
+  /** by account id: what makes 1% of its 7-day window */
+  weights: Record<string, number>
+  /** by account id: when its 7-day window resets (epoch seconds), for the accounts whose usage is recorded here */
+  resets: Record<string, number>
+}
+
 /** POST /agent-messages/deck/actuals request body */
 export interface PostAgentMessagesDeckActualsRequest {
   /** the tier id that holds the row, whose accounts' windows the % is of */
@@ -5671,6 +5694,7 @@ export interface PostAgentMessagesDeckActualsResponse {
       cost_per_pct?: number | null
       hours?: number | null
       assumed: boolean
+      provisional?: boolean
     })[]
 }
 
@@ -7424,6 +7448,8 @@ export interface GetDeckOperatorOutlookResponse {
       actual: Record<string, unknown>
       /** true when planned_open is more than remaining_pct; null when that cannot be said */
       over?: boolean | null
+      /** planned and planned_open leave out amounts that could not be turned into this account's % (a weight is not known) */
+      unknown?: boolean
       /** how many rows count in the window */
       rows: number
     })[]

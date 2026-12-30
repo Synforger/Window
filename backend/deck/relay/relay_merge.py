@@ -6,6 +6,9 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from backend.deck.rules.outlook_window import over_of
+
+
 def _added(local: dict[str, Any], answers: Iterable[dict[str, Any]], *lists: str, counts: tuple[str, ...] = ()) -> dict[str, Any]:
     merged = dict(local)
     answered = list(answers)
@@ -83,7 +86,7 @@ def merge_outlook(local: dict[str, Any], answers: list[dict[str, Any]]) -> dict[
             if part is not None:
                 merged["planned"], merged["planned_open"], merged["actual"] = (_amounts(merged[name], part[name]) for name in ("planned", "planned_open", "actual"))
                 merged["rows"] = merged.get("rows", 0) + part.get("rows", 0)
-        remaining = merged.get("remaining_pct")
-        merged["over"] = None if remaining is None else merged["planned_open"]["pct"] > remaining
+                merged["unknown"] = bool(merged.get("unknown")) or bool(part.get("unknown"))
+        merged["over"] = over_of(merged["planned_open"]["pct"], merged.get("remaining_pct"), bool(merged.get("unknown")))
         accounts.append(merged)
     return {**local, "accounts": accounts}

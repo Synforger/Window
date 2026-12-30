@@ -2,7 +2,9 @@
 the account it was written for and the cost that made 1% of its window then (two columns of `items` for each side). The
 rows already there are filled by the table of accounts and the yardstick of the machine that opens the file: an estimate
 is stamped with the accounts of the tier that holds its row, and the actuals become one assumed part for each side, on
-the day the record moved the row into done (the day it was last written for a row that is not done). `items` itself and
+the day the record moved the row into done (the day it was last written for a row that is not done). What it fills is
+marked provisional: the table of the other machine may be the one that speaks for a row
+(`service/spent_service.py` settles it once that table has been received). `items` itself and
 the record are not changed. A file with no % to fill needs no yardstick; one with some, opened by a caller that gave
 none, is stopped with nothing written. Running it again changes nothing. Listed in `store/migration_list.py`.
 """
@@ -28,12 +30,16 @@ CREATE TABLE IF NOT EXISTS spent_parts (
     pct REAL,
     cost_per_pct REAL,
     hours REAL,
-    assumed INTEGER NOT NULL DEFAULT 0
+    assumed INTEGER NOT NULL DEFAULT 0,
+    provisional INTEGER NOT NULL DEFAULT 0
 )
 """
 _INDEX = "CREATE INDEX IF NOT EXISTS spent_parts_of_item ON spent_parts (item_id)"
 _COLUMNS = {"estimate_head_account": "TEXT", "estimate_head_cost_per_pct": "REAL",
-            "estimate_children_account": "TEXT", "estimate_children_cost_per_pct": "REAL"}
+            "estimate_head_provisional": "INTEGER NOT NULL DEFAULT 0", "estimate_children_account": "TEXT",
+            "estimate_children_cost_per_pct": "REAL", "estimate_children_provisional": "INTEGER NOT NULL DEFAULT 0",
+            # 1 once the past of a done row has been looked at for its split by account (`doors/past_split.py`)
+            "past_split": "INTEGER NOT NULL DEFAULT 0"}
 
 
 def _run(connection: sqlite3.Connection, inputs: MigrationInputs) -> None:
@@ -72,8 +78,8 @@ def _stamp(connection: sqlite3.Connection, rows: list[sqlite3.Row], by_id: dict[
         scales = source.scales_of(holder_of(by_id[row["id"]], by_id))
         for side, scale in ((HEAD, scales.head), (CHILDREN, scales.children)):
             if row[f"estimate_{side}_pct"] is not None and row[f"estimate_{side}_account"] is None:
-                connection.execute(f"UPDATE items SET estimate_{side}_account = ?, estimate_{side}_cost_per_pct = ? WHERE id = ?",
-                                   (scale.account, scale.cost_per_pct, row["id"]))
+                connection.execute(f"UPDATE items SET estimate_{side}_account = ?, estimate_{side}_cost_per_pct = ?, "
+                                   f"estimate_{side}_provisional = 1 WHERE id = ?", (scale.account, scale.cost_per_pct, row["id"]))
 
 
 def _part(connection: sqlite3.Connection, rows: list[sqlite3.Row], by_id: dict[int, Item], source: ScaleSource) -> None:
@@ -88,8 +94,8 @@ def _part(connection: sqlite3.Connection, rows: list[sqlite3.Row], by_id: dict[i
             if pct is None and hours is None:
                 continue
             connection.execute(
-                "INSERT INTO spent_parts (item_id, side, account, machine, day, pct, cost_per_pct, hours, assumed) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                "INSERT INTO spent_parts (item_id, side, account, machine, day, pct, cost_per_pct, hours, assumed, provisional) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)",
                 (row["id"], side, scale.account, scales.machine, day, pct, scale.cost_per_pct if pct is not None else None, hours))
 
 

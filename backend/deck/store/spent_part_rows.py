@@ -9,13 +9,13 @@ from typing import Sequence
 
 from backend.deck.rules.spent_part import SpentPart
 
-_FIELDS = ("side", "account", "machine", "day", "pct", "cost_per_pct", "hours", "assumed")
+_FIELDS = ("side", "account", "machine", "day", "pct", "cost_per_pct", "hours", "assumed", "provisional")
 _SELECT = f"SELECT item_id, {', '.join(_FIELDS)} FROM spent_parts"
 
 
 def _part(row: sqlite3.Row) -> SpentPart:
     values = {name: row[name] for name in _FIELDS}
-    values["assumed"] = bool(values["assumed"])
+    values["assumed"], values["provisional"] = bool(values["assumed"]), bool(values["provisional"])
     return SpentPart(**values)
 
 
@@ -36,6 +36,11 @@ def replace(connection: sqlite3.Connection, item_id: int, parts: Sequence[SpentP
     marks = ", ".join("?" for _ in _FIELDS)
     connection.executemany(f"INSERT INTO spent_parts (item_id, {', '.join(_FIELDS)}) VALUES (?, {marks})",
                            [(item_id, *(getattr(part, name) for name in _FIELDS)) for part in parts])
+
+
+def provisional_items(connection: sqlite3.Connection) -> list[int]:
+    """The rows that hold a provisional part."""
+    return [row[0] for row in connection.execute("SELECT DISTINCT item_id FROM spent_parts WHERE provisional = 1")]
 
 
 def date_assumed(connection: sqlite3.Connection, item_id: int, day: str) -> None:
