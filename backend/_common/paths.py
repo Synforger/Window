@@ -122,6 +122,9 @@ TIER_TABS_PATH = DATA_DIR / "tier_tabs.json"
 PEER_HEALTH_PATH = DATA_DIR / "peer_health.json"
 PEER_OUTBOX_DIR = DATA_DIR / "peer_outbox"
 SEEN_MESSAGE_IDS_PATH = DATA_DIR / "seen_message_ids.json"
+# The rows of the tabs of other machines this screen lists, as last read, so that a restart still lists them and still
+# sends to their machine (600). Written by backend/peer_tabs/row_store.py.
+PEER_TABS_PATH = DATA_DIR / "peer_tabs.json"
 # The operator's words this machine carried to another machine, one `<message id>.json` each, for that machine to ask back.
 PEER_SAID_DIR = DATA_DIR / "peer_said"
 # The operator's decisions of a proposal this machine carried to another machine (`backend/peers/decided_store.py`), one `<decision id>.json` each, for that machine to ask back.

@@ -1,0 +1,154 @@
+"""The one place a request for a tab of another machine is told apart, before it reaches a router: passed on, answered
+here or refused, by the table of `door_table.py`. A request that names no such tab goes through untouched after one
+look. Installed by `backend/main.py` inside the other middleware, so that the origin table, the operator's doors and the
+compression see these requests as they see any other.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from types import SimpleNamespace
+from typing import Any
+from urllib.parse import parse_qsl, quote
+
+from starlette.routing import compile_path, get_route_path
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from backend._common.local_door import from_this_machine_scope
+from backend._generated.http_endpoints import CALLER_BY_DOOR as HTTP_DOORS
+from backend._generated.ws_channels import CALLER_BY_DOOR as WS_DOORS
+from backend.peer_tabs import refusals
+from backend.peer_tabs.door_table import ANSWER_HERE, FORM_BODY, JSON_BODY, Door, open_door
+from backend.peer_tabs.peer_board import ShownPeer, board
+from backend.peer_tabs.peer_http import PeerUnconfirmed, PeerUnreachable, ask
+from backend.peer_tabs.request_rewrite import (
+    carried_answer_headers,
+    carried_request_headers,
+    file_query,
+    form_without_local_fields,
+    json_without_local_fields,
+)
+
+logger = logging.getLogger(__name__)
+
+#: Paths that carry a folder's name of this machine, which may well be the id of the other machine's tab.
+FREE_PATHS = ("/file/view/",)
+WEBSOCKET_POLICY_VIOLATION = 1008
+#: Every door of the main app as the ledger writes it, to name the route of a request no router will see.
+_LEDGER = tuple((method, template, compile_path(template)[0])
+                for app, method, template in {**HTTP_DOORS, **WS_DOORS} if app == "main")
+
+
+def _peer_tab(scope: Scope) -> tuple[ShownPeer, str] | None:
+    """The other machine's tab the request names in its path or its `session_id`, and the machine; None for none."""
+    path = get_route_path(scope)
+    if not path.startswith(FREE_PATHS):
+        for segment in path.split("/"):
+            if (peer := board.owner_of(segment)) is not None:
+                return peer, segment
+    if query := scope.get("query_string"):
+        for name, value in parse_qsl(query.decode("latin-1")):
+            if name == "session_id" and (peer := board.owner_of(value)) is not None:
+                return peer, value
+    return None
+
+
+def _name_route(scope: Scope) -> None:
+    """Put the route's template into the scope, as the router would: the watch of the operator's doors and the count of
+    origins read it from there."""
+    method = "WS" if scope["type"] == "websocket" else scope.get("method")
+    path = get_route_path(scope)
+    for door_method, template, pattern in _LEDGER:
+        if door_method == method and pattern.match(path):
+            scope["route"] = SimpleNamespace(path_format=template)
+            return
+
+
+async def _send(send: Send, status: int, headers: list[tuple[bytes, bytes]], body: bytes) -> None:
+    await send({"type": "http.response.start", "status": status,
+                "headers": [*headers, (b"content-length", str(len(body)).encode("ascii"))]})
+    await send({"type": "http.response.body", "body": body})
+
+
+async def _refuse(send: Send, code: str, peer: ShownPeer) -> None:
+    status, detail = refusals.refusal(code, peer.name)
+    body = json.dumps({"detail": detail}, ensure_ascii=False).encode("utf-8")
+    await _send(send, status, [(b"content-type", b"application/json")], body)
+
+
+async def _read_body(receive: Receive) -> bytes | None:
+    """The whole body of the request, None when the sender left before the end of it."""
+    chunks = []
+    while True:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            return None
+        chunks.append(message.get("body") or b"")
+        if not message.get("more_body"):
+            return b"".join(chunks)
+
+
+class PeerGate:
+    """Pure ASGI middleware: the requests for a tab of another machine stop here."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        found = _peer_tab(scope) if scope["type"] in ("http", "websocket") else None
+        if found is None:
+            await self.app(scope, receive, send)
+            return
+        peer, tab_id = found
+        _name_route(scope)
+        is_program_here = from_this_machine_scope(scope)
+        if scope["type"] == "websocket":
+            code = refusals.SCREEN_ONLY if is_program_here else refusals.NOT_HERE
+            await send({"type": "websocket.close", "code": WEBSOCKET_POLICY_VIOLATION, "reason": code})
+            return
+        door = open_door(scope["method"], get_route_path(scope), tab_id)
+        if door is None:
+            await _refuse(send, refusals.NOT_HERE, peer)
+        elif is_program_here:
+            await _refuse(send, refusals.SCREEN_ONLY, peer)
+        elif door.handling == ANSWER_HERE:
+            await self.app(scope, receive, send)
+        else:
+            await self._pass_on(scope, receive, send, door, peer, tab_id)
+
+    async def _pass_on(self, scope: Scope, receive: Receive, send: Send, door: Door, peer: ShownPeer,
+                       tab_id: str) -> None:
+        body = await _read_body(receive)
+        if body is None:
+            return
+        headers = carried_request_headers(scope.get("headers") or ())
+        if door.body == JSON_BODY:
+            body = json_without_local_fields(body)
+        elif door.body == FORM_BODY:
+            body = form_without_local_fields(dict(headers).get("content-type", ""), body)
+        if body is None:  # what cannot be read cannot be cleaned
+            await _refuse(send, refusals.NOT_HERE, peer)
+            return
+        query = scope.get("query_string", b"").decode("latin-1")
+        if door.is_named_by_query:
+            query = file_query(query, tab_id)
+        target = quote(get_route_path(scope)) + (f"?{query}" if query else "")
+        is_read = door.method == "GET"
+        try:
+            answer = await ask(peer.url, door.method, target, headers=headers, body=None if is_read else body,
+                               timeout_sec=door.timeout_sec)
+        except PeerUnreachable as error:
+            logger.warning("peer tabs: %s could not be reached: %s", peer.name, error)
+            board.note_unreachable(peer.name)
+            await _refuse(send, refusals.UNREACHABLE, peer)
+        except PeerUnconfirmed as error:
+            logger.warning("peer tabs: %s gave no answer to %s %s: %s", peer.name, door.method, door.template, error)
+            # a read that got no answer delivered nothing
+            await _refuse(send, refusals.UNREACHABLE if is_read else refusals.UNCONFIRMED, peer)
+        else:
+            await _send(send, answer.status, carried_answer_headers(answer.headers), answer.body)
+
+
+def install(app: Any) -> None:
+    """Register the gate on the main app (called from `backend/main.py` before the other middleware is added)."""
+    app.add_middleware(PeerGate)

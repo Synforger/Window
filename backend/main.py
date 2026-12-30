@@ -128,6 +128,7 @@ import backend.child_watch.watch_patrol as child_watch  # noqa: E402
 import backend.machine_load.load_watch as load_watch  # noqa: E402
 import backend.engine_wake.wake_patrol as engine_wake  # noqa: E402
 import backend.peers as peers  # noqa: E402
+import backend.peer_tabs as peer_tabs  # noqa: E402
 from backend.cli_spool import spool_patrol  # noqa: E402
 from backend.peers.seen_message_ids import forget_in_flight  # noqa: E402
 from backend._internal.stop_signal import accept_work, end_work, on_stop_signal  # noqa: E402
@@ -488,6 +489,7 @@ async def lifespan(app: FastAPI):
     tier_tabs_task.cancel()
     api_tabs_task.cancel()
     peer_task.cancel()
+    peer_tabs.board.close()
     cli_spool_task.cancel()
     prompt_detector_task.cancel()
     loop_stall_task.cancel()
@@ -511,6 +513,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+# The requests for a tab of another machine (`backend/peer_tabs/`). Added first, so it is the innermost middleware: the
+# origin table, the operator's doors, the compression and the rest see these requests as they see any other.
+peer_tabs.install(app)
 
 # ADR-012 observability: W3C traceparent middleware を全 endpoint に適用。
 # 受信 request の `traceparent` を ContextVar に set + response header に echo、 全 SSE event /

@@ -197,15 +197,46 @@ def cwd_to_project_dir(cwd: str, account_id: str | None = None) -> Path:
 PEER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 
+# A tier as `show_tabs.tiers` names it: the agent's own folder, or `tiers/<A>/tiers/<B>/...` below it.
+SHOWN_TIER_RE = re.compile(r"^(?:normal|tiers/[^/]+(?:/tiers/[^/]+)*)$")
+SHOW_TABS_KEYS = ("agent", "as_agent", "tiers")
+
+
+def _show_tabs(raw: object) -> dict[str, Any] | None:
+    """`show_tabs` of one peer (= which of its tabs this machine's screen lists), None when it is not of the shape."""
+    if not isinstance(raw, dict) or set(raw) != set(SHOW_TABS_KEYS):
+        return None
+    agent, as_agent, tiers = (raw[key] for key in SHOW_TABS_KEYS)
+    if not all(isinstance(name, str) and name for name in (agent, as_agent)):
+        return None
+    if not (isinstance(tiers, list) and tiers):
+        return None
+    for tier in tiers:
+        if not (isinstance(tier, str) and SHOWN_TIER_RE.match(tier)) or {".", ".."} & set(tier.split("/")):
+            return None
+    return {"agent": agent, "as_agent": as_agent, "tiers": list(tiers)}
+
+
+def _show_tabs_problems(raw: object) -> list[str]:
+    """The `show_tabs` of the peers that are not of the shape, so that none of those tabs is listed."""
+    return [f"config.agent_message_peers.{name}.show_tabs ignored: it takes exactly agent, as_agent (both names) and "
+            "tiers (a list of normal or tiers/<name>)"
+            for name, entry in (raw.items() if isinstance(raw, dict) else ())
+            if isinstance(entry, dict) and "show_tabs" in entry and _show_tabs(entry["show_tabs"]) is None]
+
+
 def _agent_message_peers(raw: Any) -> dict[str, dict[str, Any]]:
     """config の `agent_message_peers` のうち、 形の正しい相手だけを返す (= 1 件の書き損じで全部は消えない)。
 
         {"<名前>": {"url": "https://...", "address": "<その相手からの呼び出しが届く時の接続元>",
-                    "accounts": ["<この相手と連絡してよいタブの account>", ...], "operator_said": true}}
+                    "accounts": ["<この相手と連絡してよいタブの account>", ...], "operator_said": true,
+                    "show_tabs": {"agent": "<its agent>", "as_agent": "<an agent here>", "tiers": ["normal", ...]}}}
 
     accounts は省ける (= 省けば全部のタブ)。 operator_said は、 この相手が運んでくる人の発話を (この機械の検査を通した上で)
     封筒に入れてよいか (= bool。 省けば true)。 url はこちらから送る先、 address は向こうから届いた呼び出しを
     その相手の物と認める接続元 (= 両方が揃って 1 つの相手)。
+    `show_tabs` (optional) lists tabs of that machine on this screen (`backend/peer_tabs/`); one that is not of the
+    shape is left out by itself and the rest of the entry stays.
     """
     peers: dict[str, dict[str, Any]] = {}
     if not isinstance(raw, dict):
@@ -224,6 +255,9 @@ def _agent_message_peers(raw: Any) -> dict[str, dict[str, Any]]:
         if not isinstance(trusted, bool):
             continue
         peers[name] = {"url": url.rstrip("/"), "address": address.strip(), "accounts": accounts, "operator_said": trusted}
+        shown = _show_tabs(entry.get("show_tabs"))
+        if shown is not None:
+            peers[name]["show_tabs"] = shown
     return peers
 
 
@@ -646,6 +680,7 @@ def validate_runtime_paths() -> None:
         )
     for problem in (_scan_extensions()[1] + _scan_calendar()[1] + _scan_page_origin()[1] + _scan_documents()[1]
                     + tier_setting_problems(cfg.get("agents"))
+                    + _show_tabs_problems(cfg.get("agent_message_peers"))
                     + _scan_message_receivers(cfg.get("agent_message_receivers"))[1]
                     + _scan_request_origin()[1] + _scan_child_usage_line(cfg.get("child_usage_line_pct"))[1]):
         logger.warning("runtime check: %s", problem)

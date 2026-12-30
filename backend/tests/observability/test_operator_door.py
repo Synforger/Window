@@ -83,7 +83,7 @@ def test_the_apps_keep_the_middleware_and_the_order_the_backend_serves_them_with
     # The first is the outermost: the count of requests sees every one, the operator's door sits just inside it.
     assert [one.cls.__name__ for one in app.user_middleware] == [
         "RequestOriginMiddleware", "OperatorDoorMiddleware", "JsonGzipMiddleware", "ServerTimingMiddleware",
-        "CorrelationMiddleware"]
+        "CorrelationMiddleware", "PeerGate"]
     assert [one.cls.__name__ for one in assembled_page_app().user_middleware] == [
         "RequestOriginMiddleware", "OperatorDoorMiddleware"]
 

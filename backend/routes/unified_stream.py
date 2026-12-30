@@ -31,6 +31,10 @@ frame 形式 (= data 行 JSON、 SSE id 行は使わない。 offset は frame �
     {"ch":"overview","data":{<sid>: {...}}}
     {"ch":"subagents","sid":"<sid>","data":{"subagents":[...],"workflows":[...]}}
     {"ch":"deck","data":{"revisions":{<book>: N},"your_turn":N}}   # Deck の帳面ごとの版と「あなたの番」の数 (backend/deck/doors/deck_feed.py)
+
+A screen's stream also carries the listed tabs of other machines (`backend/peer_tabs/`): their rows in `status` and
+`overview`, and the `jsonl` and `subagents` frames of those it subscribes. A stream a program on this machine opens, and
+one another backend holds, is no screen and carries this machine's tabs only.
 """
 from __future__ import annotations
 
@@ -40,9 +44,10 @@ import logging
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
-from backend import api_tabs
+from backend import api_tabs, peer_tabs
+from backend._common.local_door import from_this_machine
 from backend.jsonl import chain, message_window
 from backend.jsonl.routes import (
     HISTORY_WINDOW_MAX_ROWS,
@@ -100,6 +105,11 @@ class UnifiedConn:
     initial_offsets: dict[str, int | None] = field(default_factory=dict)
     subagents_sid: str | None = None
     subagents_task: asyncio.Task | None = None
+    #: Whether a screen holds the stream (= neither a program on this machine nor another backend).
+    is_screen: bool = False
+    #: The subscriptions of the query that are no tab of this machine, and what follows them.
+    initial_peer_offsets: dict[str, int | None] = field(default_factory=dict)
+    peers: peer_tabs.ScreenFollow | None = None
 
 
 # conn_id → UnifiedConn。 接続 generator が register / cleanup する (= 制御 POST は
@@ -290,11 +300,11 @@ async def _status_pump(
         while True:
             await ev.wait()
             ev.clear()
-            status_payload = json.dumps(_build_all_status())
+            status_payload = json.dumps(_build_all_status(with_peers=conn.is_screen))
             if status_payload != last_status:
                 last_status = status_payload
                 await conn.queue.put({"ch": "status", "data": json.loads(status_payload)})
-            overview_payload = json.dumps(_build_sessions_overview())
+            overview_payload = json.dumps(_build_sessions_overview(with_peers=conn.is_screen))
             if overview_payload != last_overview:
                 last_overview = overview_payload
                 await conn.queue.put({"ch": "overview", "data": json.loads(overview_payload)})
@@ -332,6 +342,21 @@ async def _jsonl_pump(conn: UnifiedConn, q: asyncio.Queue) -> None:
         await conn.queue.put({"ch": "jsonl", "pos": pos, "ev": event})
 
 
+def _open_peers(conn: UnifiedConn, initial_view: str | None) -> None:
+    """Count the screen for the other machines and follow what it subscribed of them (returns at once)."""
+    peer_tabs.board.screen_opened()
+    conn.peers = peer_tabs.ScreenFollow(peer_tabs.board, conn.queue.put_nowait)
+    conn.peers.look_at(initial_view)
+    conn.peers.follow(conn.initial_peer_offsets)
+
+
+def _close_peers(conn: UnifiedConn) -> None:
+    if conn.peers is not None:
+        conn.peers.close()
+        conn.peers = None
+        peer_tabs.board.screen_closed()
+
+
 async def _unified_gen(conn: UnifiedConn, initial_view: str | None):
     """統合 SSE generator 本体。 接続 = conn 登録、 切断 = 全 cleanup。"""
     _conns[conn.conn_id] = conn
@@ -357,6 +382,8 @@ async def _unified_gen(conn: UnifiedConn, initial_view: str | None):
         jsonl_q = jsonl_event_broadcaster.subscribe(ALL_SUBSCRIBER_KEY)
         pumps.append(asyncio.create_task(_jsonl_pump(conn, jsonl_q)))
         deck_ev = deck_wake.subscribe()
+        if conn.is_screen and peer_tabs.shown_peers():
+            _open_peers(conn, initial_view)
 
         # 2) warmup + replay は購読 sid のみ (= 旧 /all の全 sid sweep を廃止)。
         #    warmup (= 端末の起動の保証) は背景で走らせ、 replay を待たせない
@@ -368,8 +395,8 @@ async def _unified_gen(conn: UnifiedConn, initial_view: str | None):
 
         # 3) 初期 snapshot (= status / overview。 旧 stream の接続直後 snapshot と同じ)。
         #    broadcaster の subscribe は上で済ませてある (= 隙間の notify 取りこぼしなし)
-        initial_status = json.dumps(_build_all_status())
-        initial_overview = json.dumps(_build_sessions_overview())
+        initial_status = json.dumps(_build_all_status(with_peers=conn.is_screen))
+        initial_overview = json.dumps(_build_sessions_overview(with_peers=conn.is_screen))
         yield _frame({"ch": "status", "data": json.loads(initial_status)})
         yield _frame({"ch": "overview", "data": json.loads(initial_overview)})
 
@@ -421,6 +448,7 @@ async def _unified_gen(conn: UnifiedConn, initial_view: str | None):
         if deck_ev is not None:
             deck_wake.unsubscribe(deck_ev)
         _stop_subagents_watcher(conn)
+        _close_peers(conn)
         # 再接続で同 conn_id が新 generator に置き換わっている場合は一切消さない
         # (= 旧接続の遅れた後始末が新接続の view 登録を消すと、 「見てるのに通知が鳴る」
         # 逆方向バグになる。 views は conn 登録と同じ identity 判定で守る)
@@ -453,10 +481,12 @@ async def stream_unified(request: Request):
             offsets.setdefault(entry, None)  # type: ignore[arg-type]
     view = (request.query_params.get("view") or "").strip() or None
 
-    conn = UnifiedConn(conn_id=conn_id)
+    is_screen = not from_this_machine(request) and not conn_id.startswith(peer_tabs.PEER_CONN_PREFIX)
+    conn = UnifiedConn(conn_id=conn_id, is_screen=is_screen)
     known = set(sessions_meta.keys()) | set(api_tabs.current_table().ids())
     conn.jsonl_sids = {sid for sid in offsets if sid in known}
     conn.initial_offsets = {sid: offsets.get(sid) for sid in conn.jsonl_sids}
+    conn.initial_peer_offsets = {sid: offset for sid, offset in offsets.items() if sid not in known}
     return StreamingResponse(
         _unified_gen(conn, view),
         media_type="text/event-stream",
@@ -464,8 +494,46 @@ async def stream_unified(request: Request):
     )
 
 
+def _peer_offsets(entries: list, known: set[str]) -> dict[str, int | None]:
+    """The entries of a `jsonl` control that are no tab of this machine, each with its offset."""
+    offsets: dict[str, int | None] = {}
+    for entry in entries:
+        sid = (entry or {}).get("sid")
+        if isinstance(sid, str) and sid and sid not in known:
+            start = entry.get("from")
+            offsets[sid] = start if isinstance(start, int) and start >= 0 else None
+    return offsets
+
+
+def _refused(code: str, peer: str) -> HTTPException:
+    status, detail = peer_tabs.refusal(code, peer)
+    return HTTPException(status_code=status, detail=detail)
+
+
+def _peer_named(sid: object, request: Request | None) -> peer_tabs.ShownPeer | None:
+    """The machine of the tab a control names, None for a tab of this one. A program on this machine is refused."""
+    peer = peer_tabs.board.owner_of(sid) if isinstance(sid, str) else None
+    if peer is not None and (request is None or from_this_machine(request)):
+        raise _refused(peer_tabs.SCREEN_ONLY, peer.name)
+    return peer
+
+
+async def _stop_on_peer(follow: peer_tabs.ScreenFollow | None, sid: str, peer: peer_tabs.ShownPeer) -> Response:
+    """Pass a stop on to the tab's machine and give back what it answered."""
+    if follow is None:  # the stream itself was opened by no screen
+        raise _refused(peer_tabs.SCREEN_ONLY, peer.name)
+    try:
+        answer = await follow.stop(sid, peer)
+    except peer_tabs.PeerUnreachable:
+        peer_tabs.board.note_unreachable(peer.name)
+        raise _refused(peer_tabs.UNREACHABLE, peer.name) from None
+    except peer_tabs.PeerUnconfirmed:
+        raise _refused(peer_tabs.UNCONFIRMED, peer.name) from None
+    return Response(content=answer.body, status_code=answer.status, media_type="application/json")
+
+
 @router.post("/stream/unified/{conn_id}/control")
-async def stream_unified_control(conn_id: str, body: dict):
+async def stream_unified_control(conn_id: str, body: dict, request: Request = None):
     """統合 stream の上り制御。 op:
 
     - {"op":"jsonl","sids":[{"sid":..,"from":<int|null>},..]} : 購読 set 差替。
@@ -475,11 +543,15 @@ async def stream_unified_control(conn_id: str, body: dict):
       差替。 古い画面の {"op":"voice","sids":[..]} は、 両方が点いているとして読む
     - {"op":"stop","sid":<sid>}        : Stop 意思の権威記録 (= busy 強制 false)
     - {"op":"subagents","sid":<sid|null>} : subagents channel の対象 sid 切替 (null = 停止)
+
+    For a tab of another machine these go to that machine (`backend/peer_tabs/`). A program on this machine may not:
+    `jsonl` leaves such tabs out, the other three answer 403 `peer_tab_screen_only`.
     """
     conn = _conns.get(conn_id)
     if conn is None:
         raise HTTPException(status_code=404, detail="unknown conn")
     op = body.get("op")
+    follow = conn.peers if request is not None and not from_this_machine(request) else None
 
     if op == "jsonl":
         entries = body.get("sids") or []
@@ -498,13 +570,20 @@ async def stream_unified_control(conn_id: str, body: dict):
         conn.jsonl_sids = new_set
         # 端末の起動の保証は背景で (= replay と応答を待たせない)
         _warm_ptys(sorted(added))
+        followed: list[str] = []
+        if follow is not None:
+            follow.follow(_peer_offsets(entries, known))
+            followed = follow.followed()
         for sid in sorted(added):
             for f in await asyncio.to_thread(_replay_frames, sid, froms.get(sid)):
                 await conn.queue.put(f)
-        return {"ok": True, "subscribed": sorted(new_set)}
+        return {"ok": True, "subscribed": sorted(new_set | set(followed))}
 
     if op == "view":
         sid = body.get("sid")
+        _peer_named(sid, request)
+        if follow is not None:
+            follow.look_at(sid if isinstance(sid, str) and sid else None)
         if isinstance(sid, str) and sid:
             views_by_conn[conn_id] = sid
         else:
@@ -528,12 +607,17 @@ async def stream_unified_control(conn_id: str, body: dict):
         sid = body.get("sid")
         if not (isinstance(sid, str) and sid):
             raise HTTPException(status_code=422, detail="sid required")
+        if (peer := _peer_named(sid, request)) is not None:
+            return await _stop_on_peer(follow, sid, peer)
         return {"ok": _mark_user_stopped(sid)}
 
     if op == "subagents":
         sid = body.get("sid")
+        peer = _peer_named(sid, request)
         _stop_subagents_watcher(conn)
-        if isinstance(sid, str) and sid:
+        if follow is not None:
+            follow.watch_subagents(sid if isinstance(sid, str) and sid and sid not in sessions_meta else None)
+        if peer is None and isinstance(sid, str) and sid:
             conn.subagents_sid = sid
             task = asyncio.create_task(_subagents_watcher(conn, sid))
             # fire-and-forget の例外は誰にも報告されず task に握られたまま沈む

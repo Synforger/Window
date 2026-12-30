@@ -49,6 +49,8 @@ endpoints:
   - method: GET
     path: /sessions
     description: "セッション一覧取得 (= the Claude tabs, then the API tabs: tabs with no Claude Code, backend/api_tabs/)"
+    request_query:
+      peers: { type: boolean, description: "1 adds, after the rows of this machine, the listed tabs of other machines (agent_message_peers.<name>.show_tabs, backend/peer_tabs/), for a screen only" }
     response:
       type: array
       items:
@@ -75,6 +77,7 @@ endpoints:
           kind:        { type: string, enum: [api], description: "api = a tab with no Claude Code whose conversation a program outside the client writes to a record file and the client only shows (id api_<name>, account_id = its wallet, tier null, never asleep). A Claude tab's row has no kind" }
           context_tokens: { type: integer, nullable: true, description: "API tabs only: how much of the context the conversation holds. A tab of api_tabs counts it from its record (= input_tokens + cache_read_input_tokens + cache_creation_input_tokens of the last answer that carries a usage); a tab an api_tab_sources file lists has the amount its program wrote (0 right after the program rolled the conversation over). null when there is none, never 0 for none" }
           context_window: { type: integer, nullable: true, description: "API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none" }
+          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, and parent_id, pin and pin_folder are null and list_in_other is false. A row of this machine has no peer" }
         required: [sid, title, agent_id]
     response_kind: json
     auth: tailnet
@@ -5483,6 +5486,7 @@ endpoints:
       - "query `conn` (= client 生成 id) 必須、 `view` で視認中 sid を同時申告可"
       - "keep-alive は {ch:sys,_hb:1} を 25s 間隔"
       - "切断で views 登録 / conn 登録が自動消滅 (= /views/ws の TCP FIN と等価の stale-free)"
+      - "a screen's stream also carries the listed tabs of other machines (backend/peer_tabs/, docs/reference/peer-tabs.md): their rows in status and overview, the overview rows with `peer` (the machine) and `unreachable` (the machine does not answer: the last row stays, busy and waiting_input false), and the jsonl and subagents frames of those it subscribes. A stream a program on this machine opens directly, and one another backend holds, carries this machine's tabs only"
     implementation: backend/routes/unified_stream.py
 
   - method: POST
@@ -5514,6 +5518,7 @@ endpoints:
       - "op=stop: user_stopped 権威記録 + busy 強制 false (= 旧 /views/ws stop メッセージと同義)"
       - "op=subagents: watch 対象 sid 切替 (= null で停止)、 対象 1 接続 1 sid"
       - "不明 conn は 404 (= 接続が先、 制御が後)"
+      - "for a tab of another machine, jsonl / view / stop / subagents go to that machine's stream; a stop answers what the machine answered, 503 peer_tab_unreachable or 504 peer_tab_unconfirmed. A program on this machine asking directly: jsonl leaves such tabs out, view / stop / subagents answer 403 peer_tab_screen_only"
     implementation: backend/routes/unified_stream.py
 
   - method: POST

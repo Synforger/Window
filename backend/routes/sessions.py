@@ -20,15 +20,16 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from backend import api_tabs
+from backend import api_tabs, peer_tabs
 from backend._common import state
 from backend._common import config as _config
 from backend._common.config import get_config
 from backend._common.errors import raise_error
 from backend._common import list_pins
 from backend._common.list_folder import parse_list_folder
+from backend._common.local_door import from_this_machine
 from backend._common.list_pin_moves import ACTIONS as PIN_ACTIONS, NotPinned, PIN
 from backend._common.state import (
     SessionDef,
@@ -90,16 +91,22 @@ def session_row(meta: SessionDef) -> dict:
 
 # --- セッション CRUD ---
 @router.get("/sessions")
-def list_sessions():
+def list_sessions(request: Request = None, peers: bool = False):
     """The tabs as the screen and `tabs list` list them. A sleeping tab carries `account_on_wake`, the account it runs
     on once woken (`account_fallback.accounts_on_wake`; null for a tab that is awake). The API tabs (`kind: "api"`,
     `backend/api_tabs/`) follow the Claude tabs. This handler runs in a worker thread, which is where the usage log it
-    reads may block."""
+    reads may block.
+
+    `?peers=1` adds the listed tabs of other machines (`backend/peer_tabs/`, rows with `peer`), for a screen only: a
+    program on this machine gets this machine's tabs, as without it."""
     from backend.account_fallback.fallback_patrol import accounts_on_wake  # noqa: PLC0415 (= imports the routes)
     from backend.usage.usage import read_all_rate_limits_tail  # noqa: PLC0415
     on_wake = accounts_on_wake(read_all_rate_limits_tail)
     claude_rows = [{**session_row(m), "account_on_wake": on_wake.get(m.id)} for m in sessions_meta.values()]
-    return claude_rows + api_tabs.list_rows()
+    rows = claude_rows + api_tabs.list_rows()
+    if peers and request is not None and not from_this_machine(request):
+        rows += peer_tabs.board.list_rows()
+    return rows
 
 
 @router.post("/sessions")
