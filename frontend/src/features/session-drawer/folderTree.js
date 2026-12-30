@@ -26,6 +26,7 @@
 // from the device's last (`windowGet`).
 
 import { isApiTab } from '../../_common/apiTab.js'
+import { peerOf } from '../../_common/peerTab.js'
 import { windowGet, windowSet } from '../../_common/storage.js'
 import { orderByLanding, pinnedIds } from './landingOrder.js'
 import { childrenKey, sessionTree } from './sessionTree.js'
@@ -120,10 +121,12 @@ function newFolder(key, name, tier = null) {
 }
 
 // The tab the backend placed for the tier of `folder` and that sits in it as its own: neither a fork nor a child. The
-// first of `ordered` (= the tabs of the folder in landing order) when several were placed.
+// first of `ordered` (= the tabs of the folder in landing order) when several were placed, a tab of this machine ahead
+// of a peer tab.
 function tierTabOf(folder, ordered) {
   if (folder.tier === null) return null
-  return ordered.find(s => s.tier_tab === folder.tier && !s.child && !s.parent_id) ?? null
+  const placed = ordered.filter(s => s.tier_tab === folder.tier && !s.child && !s.parent_id)
+  return placed.find(s => !peerOf(s)) ?? placed[0] ?? null
 }
 
 // The key of an agent's folder is the agent's id alone (inside "Other", after its prefix); a folder below it adds

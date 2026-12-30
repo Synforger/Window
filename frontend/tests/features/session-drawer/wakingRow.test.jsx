@@ -23,7 +23,7 @@ vi.mock('../../../src/transport/select.ts', () => ({
 }))
 const server = vi.hoisted(() => ({ rows: [] }))
 vi.mock('../../../src/_common/api.js', () => ({
-  apiFetch: (path) => Promise.resolve({ ok: true, json: () => Promise.resolve(path === '/sessions' ? server.rows : []) }),
+  apiFetch: (path) => Promise.resolve({ ok: true, json: () => Promise.resolve(path === '/sessions?peers=1' ? server.rows : []) }),
 }))
 vi.mock('../../../src/features/permission-window/useOpenPermissionWindows.js', () => ({ useOpenPermissionWindows: () => new Set() }))
 

@@ -2,11 +2,15 @@
 // row can be added for, which rows are hierarchies, and the request a card sends (an update of `PUT /settings`, or the
 // body of the write of a hierarchy). Pure.
 
+import { peerOf } from '../../_common/peerTab.js'
+
 /** mark → the name of its tier, for the tiers a tab of the list works in. The settings answer gives the mark of each
  *  tab (`tab_marks`) and no name; the name comes from the tab's row of the list (`tier`). */
 export function tierNames(table, sessions) {
   const names = {}
   for (const session of sessions) {
+    // the table is of this machine's accounts, which a peer tab does not run on
+    if (peerOf(session)) continue
     const mark = table.tab_marks?.[session.id]
     if (mark && session.tier) names[mark] = session.tier
   }

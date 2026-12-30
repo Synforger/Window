@@ -49,6 +49,7 @@ import PlanApprovalBubble from '../features/plan-approval/PlanApprovalBubble.jsx
 import PermissionWindowDialog from '../features/permission-window/PermissionWindowDialog.jsx'
 import { usePageOpen } from './usePageOpen.js'
 import { isApiTab } from '../_common/apiTab.js'
+import { peerOf, peerRefusal } from '../_common/peerTab.js'
 import { useT } from '../i18n/t.js'
 
 // 起動時の初回 GC 遅延 (= localStorage 復元 + 初期 fetch の messages 確定を待つ)。
@@ -110,6 +111,9 @@ export default function ChatPanel({ sid }) {
   // An API tab (no Claude Code behind it, `backend/api_tabs/`) is only shown: no input, no terminal, no stop, no
   // attachments, no fork, no plan approval. Its conversation is drawn as any other.
   const isApi = isApiTab(activeSession)
+  // A peer tab (a tab of another machine) is read and written to from here; it is not forked, and the screen's VS Code
+  // window says nothing to it.
+  const isPeer = peerOf(activeSession) !== null
 
   // タブごとの表示モード ('chat' | 'terminal')。 hidden ラッパは viewMode 派生で gate する。 API のタブに端末は無い。
   const activeViewMode = useMemo(
@@ -252,7 +256,8 @@ export default function ChatPanel({ sid }) {
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)
   }, [fetchLatest, setActiveId])
 
-  const handleOpenPath = useCallback((path) => openLinkedPath(path), [])
+  // `activeSid` names the tab whose replies are on screen (= a path in a peer tab's reply is a file of its machine)
+  const handleOpenPath = useCallback((path) => openLinkedPath(path, { tabId: activeSid }), [activeSid])
 
   const handleStopClick = useCallback(() => setOverlay('confirmStop', true), [])
   // `voice` = 入力だけの聞き取りで文を足した下書きの送信 (= 'input')
@@ -377,7 +382,7 @@ export default function ChatPanel({ sid }) {
           viewMode={listMode}
           displayMessages={displayMessages}
           onOpenFile={handleOpenPath}
-          onFork={activeSid && !isApi ? handleFork : null}
+          onFork={activeSid && !isApi && !isPeer ? handleFork : null}
           showScrollBtn={showScrollBtn}
           hasNew={hasNew}
           scrollToBottom={scrollToBottom}
@@ -417,7 +422,7 @@ export default function ChatPanel({ sid }) {
           onChange={handleFileSelect}
         />
         {/* VS Code の横の欄で開いた時だけ、 エディタで見ている場所を入力欄のすぐ上に出す */}
-        <IdePlaceChip />
+        {!isPeer && <IdePlaceChip />}
         <ChatInput
           activeSid={activeSid}
           activeSession={activeSession}
@@ -446,11 +451,13 @@ export default function ChatPanel({ sid }) {
           onClose={() => setOverlay('planOpen', false)}
           onChoose={async (key) => {
             if (!activeSid) return
-            await apiFetch(`/pty/${encodeURIComponent(activeSid)}/send`, {
+            const response = await apiFetch(`/pty/${encodeURIComponent(activeSid)}/send`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ text: key, enter: true, answers_choice: true }),
-            }).catch(() => {})
+            }).catch(() => null)
+            const refusal = await peerRefusal(activeSid, response)
+            if (refusal !== null) globalThis.alert?.(refusal)
             setOverlay('planOpen', false)
           }}
         />

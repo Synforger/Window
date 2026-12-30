@@ -12,11 +12,13 @@ import { subscribe as subscribeVoice, getSnapshot as getVoiceSnapshot } from '..
 import { hasAppCall, showCallPicture } from '../voice/voice.js'
 import { useOutsideClick } from '../../_common/useOutsideClick.js'
 import { isApiTab } from '../../_common/apiTab.js'
+import { peerOf } from '../../_common/peerTab.js'
 import { useT } from '../../i18n/t.js'
 
 // ⋯ メニュー: ファイル添付 / ファイルツリー / ⌨↔💬 表示切替 / チャット再取得 / 通話の小窓 / セッション終了 の集約。
 // 「小窓で表示」 は iPhone の app の中で、 そのタブの通話がつながっている時だけ出る。
 // 置き場はステータスバーの右端 (= 2026-09-23 に上部バーから移設、 上部バーの右端は拡張のボタンが使う)。
+// 相手のタブ (= 別の機械のタブ) には、 端末の画面・通話の小窓・セッション終了は無い (= この画面からは出来ない)。
 // セッションが無い時は出さない。 開いているセッションと表示モードは自前で store から引く
 // (= ADR-010 props 自己解決契約)。 状態 (open) はローカル useState、 outside click で閉じる。
 // ファイル添付は fileInputRef を直接触らず ephemeral の attachmentPickerBump を上げ、
@@ -29,6 +31,10 @@ export default function MoreMenu() {
   const activeIsApi = useSyncExternalStore(subscribeSessions, () => {
     const snapshot = getSessionsSnapshot()
     return isApiTab(snapshot.sessions.find(s => s.id === snapshot.activeId))
+  })
+  const activeIsPeer = useSyncExternalStore(subscribeSessions, () => {
+    const snapshot = getSessionsSnapshot()
+    return peerOf(snapshot.sessions.find(s => s.id === snapshot.activeId)) !== null
   })
   const activeViewMode = useMemo(
     () => (activeSid ? (ui.viewModes[activeSid] || 'chat') : 'chat'),
@@ -45,11 +51,12 @@ export default function MoreMenu() {
       activeSid={activeSid}
       activeViewMode={activeViewMode}
       setActiveViewMode={setActiveViewMode}
+      isPeer={activeIsPeer}
     />
   )
 }
 
-function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode }) {
+function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode, isPeer }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   useOutsideClick(rootRef, () => setOpen(false))
@@ -82,16 +89,18 @@ function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode }) {
           >
             {t('topbar.menu.file_tree')}
           </button>
-          <button
-            className="more-menu-item"
-            onClick={() => {
-              setActiveViewMode(activeViewMode === 'terminal' ? 'chat' : 'terminal')
-              close()
-            }}
-            data-testid="view-toggle"
-          >
-            {activeViewMode === 'terminal' ? t('topbar.menu.chat_view') : t('topbar.menu.terminal_view')}
-          </button>
+          {!isPeer && (
+            <button
+              className="more-menu-item"
+              onClick={() => {
+                setActiveViewMode(activeViewMode === 'terminal' ? 'chat' : 'terminal')
+                close()
+              }}
+              data-testid="view-toggle"
+            >
+              {activeViewMode === 'terminal' ? t('topbar.menu.chat_view') : t('topbar.menu.terminal_view')}
+            </button>
+          )}
           {/* チャット再取得: SSE 取りこぼし / offset ズレで表示が実 JSONL と食い違った時の
               手動復旧。 実装は features/chat (= refetchChat module export、 endSession と同じ
               流儀) で、 Topbar は呼ぶだけ。 */}
@@ -102,7 +111,7 @@ function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode }) {
           >
             {t('topbar.menu.refetch_chat')}
           </button>
-          {hasAppCall(activeSid) && (
+          {!isPeer && hasAppCall(activeSid) && (
             <button
               className="more-menu-item"
               onClick={() => { showCallPicture(activeSid); close() }}
@@ -113,13 +122,16 @@ function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode }) {
           )}
           {/* 2026-07-03: Language toggle は SessionDrawer ⋯ に移設。 通知 / アプリ更新と同じ
               「PWA レベル設定」 の並びに寄せた方が意味的に自然。 */}
-          <button
-            className="more-menu-item"
-            onClick={() => { setOverlay('confirmEnd', true); close() }}
-            style={{ color: '#ff5f57' }}
-          >
-            {t('topbar.menu.end_session')}
-          </button>
+          {!isPeer && (
+            <button
+              className="more-menu-item"
+              onClick={() => { setOverlay('confirmEnd', true); close() }}
+              style={{ color: '#ff5f57' }}
+              data-testid="more-menu-end-session"
+            >
+              {t('topbar.menu.end_session')}
+            </button>
+          )}
         </div>
       )}
     </span>

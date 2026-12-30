@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useT } from '../../i18n/t.js'
 import { apiFetch } from '../../_common/api.js'
+import { peerRefusal } from '../../_common/peerTab.js'
 
 // prompt_state.input_mode に応じた quick-reply UI (= Phase 4a)。
 //
@@ -24,11 +25,13 @@ export function cursorOnTypeSomething(entry) {
 
 export async function sendRawKey(sid, key, enter) {
   try {
-    await apiFetch(`/pty/${encodeURIComponent(sid)}/send-raw-key`, {
+    const response = await apiFetch(`/pty/${encodeURIComponent(sid)}/send-raw-key`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key, enter: !!enter }),
     })
+    const refusal = await peerRefusal(sid, response)
+    if (refusal !== null) globalThis.alert?.(refusal)
   } catch { /* 送信失敗はサイレント (= 通常 chip が消えないだけ、 再 tap で復帰) */ }
 }
 

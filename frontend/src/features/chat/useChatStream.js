@@ -12,6 +12,7 @@ import { logSendFailed } from './sendFailedLog.js'
 import { postSend } from './postSend.js'
 import { currentDraft } from './draftSource.js'
 import { markDraftVoice } from '../../state/draftVoice.js'
+import { PEER_UNCONFIRMED_CODE, peerErrorCode, peerErrorText, peerOfTab, peerRefusal } from '../../_common/peerTab.js'
 import { ideWindow } from '../ide/index.js'
 import { fetchHistory, ingestHistory, removeSavedMessages } from './historyCatchUp.js'
 import { noteRecord } from './historyState.js'
@@ -350,14 +351,21 @@ export function useChatStream({
   }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
+  // → false when a peer tab's machine refused it (the sentence is shown); any other failure is kept to the screen
   const sendToPty = useCallback(async (targetSid, body) => {
     try {
-      await apiFetch(`/pty/${encodeURIComponent(targetSid)}/send`, {
+      const response = await apiFetch(`/pty/${encodeURIComponent(targetSid)}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      const refusal = await peerRefusal(targetSid, response)
+      if (refusal !== null) {
+        globalThis.alert?.(refusal)
+        return false
+      }
     } catch { /* 送信失敗は握りつぶす (= 次操作で復帰) */ }
+    return true
   }, [])
 
   // Sends of one tab go to the backend one after another, in the order they were made. The bubble of each appears at
@@ -477,11 +485,12 @@ export function useChatStream({
     // 二重で session-end 直後の SSE publish race を踏むと誤発火する false positive 経路だった、
     // 2026-06-30 撤去)。
     const startedAt = Date.now()
-    // why = what the send answered (path, HTTP status or error, backend reason); written with the time it took
-    const failBubble = (extraInput, why) => {
+    // why = what the send answered (path, HTTP status or error, backend reason); written with the time it took.
+    // sendError = `{ code, peer }` when a peer tab's machine says why
+    const failBubble = (extraInput, why, sendError = null) => {
       logSendFailed(to, { ...why, send_id, textLen: text.length, files: files.length, elapsedMs: Date.now() - startedAt })
       setMessages(prev => {
-        const failed = failUserBubble(prev[to] || [], m => m.id === optimisticUserId)
+        const failed = failUserBubble(prev[to] || [], m => m.id === optimisticUserId, sendError)
         return failed ? { ...prev, [to]: failed.next } : prev
       })
       setLoading(prev => ({ ...prev, [to]: false }))
@@ -489,19 +498,26 @@ export function useChatStream({
       if (extraInput) setInput(prev => withTextPutBack(prev, to, text, voice === 'input'))
       try { onSendFailed?.(to, text) } catch { /* ignore consumer error */ }
     }
-    // The backend keeps the text until the window of the tab closes: the bubble says so, and no turn is awaited.
-    const holdBubble = () => {
+    // The backend keeps the text until the window of the tab closes, or a peer tab's machine gave no answer: the bubble
+    // says so, and no turn is awaited.
+    const holdBubble = (mark) => {
       setMessages(prev => {
-        const held = holdUserBubble(prev[to] || [], m => m.id === optimisticUserId)
+        const held = holdUserBubble(prev[to] || [], m => m.id === optimisticUserId, mark)
         return held ? { ...prev, [to]: held } : prev
       })
       setLoading(prev => ({ ...prev, [to]: false }))
       optimisticRef.current[to] = null
     }
     await earlier
+    // A tab of another machine has no window of VS Code to name, and its refusals carry a sentence of their own
+    const peer = peerOfTab(to)
+    const peerSendError = (detail) => {
+      const code = peer === null ? null : peerErrorCode(detail)
+      return code === null ? null : { code, peer }
+    }
     // A message sent from the side panel of VS Code names its window. An answer to a question does not: the backend
     // leaves the window of the tab as it was for an answer.
-    const ideWindowId = ideWindow()?.id
+    const ideWindowId = peer === null ? ideWindow()?.id : undefined
     if (files.length > 0) {
       // multipart: backend がファイルを uploads/tmp に保存して path を本文に追記して
       // tmux に送る (= claude が Read tool で読む)。
@@ -515,6 +531,7 @@ export function useChatStream({
       }
       let uploadOk = true
       let uploadErrDetail = ''
+      let sendError = null
       let tries = 0
       try {
         const r = await postSend(`/pty/${encodeURIComponent(to)}/send-with-files`, {
@@ -524,7 +541,13 @@ export function useChatStream({
         if (!r || !r.ok) {
           uploadOk = false
           uploadErrDetail = `HTTP ${r?.status ?? '???'}`
-          try { uploadErrDetail = translateHttpErrorDetail((await r.json())?.detail, uploadErrDetail) } catch { /* ignore parse */ }
+          try {
+            const detail = (await r.json())?.detail
+            sendError = peerSendError(detail)
+            uploadErrDetail = sendError
+              ? peerErrorText(sendError.code, sendError.peer)
+              : translateHttpErrorDetail(detail, uploadErrDetail)
+          } catch { /* ignore parse */ }
         } else {
           // HTTP 200 でも本文が届かなかったことがある (= claude 起動中で打鍵を断られた等)。
           // status だけ見ていると成功に見えて、 送ったつもりの本文が消える。
@@ -546,12 +569,17 @@ export function useChatStream({
       }
       if (uploadOk) {
         clearAttachments(to)
+      } else if (sendError?.code === PEER_UNCONFIRMED_CODE) {
+        // it may have arrived: nothing is put back to be sent again, and the bubble says to look
+        logSendFailed(to, { path: 'files', reason: sendError.code, send_id, tries })
+        holdBubble({ sendError })
+        clearAttachments(to)
       } else {
         // 添付送信失敗時の UI 復旧 (= 2026-06-22 lifecycle sweep + 2026-06-24 共通化):
         // 旧実装は alert だけで楽観 user bubble + 空 streaming agent bubble + loading=true が
         // 残ったまま → 「…」 永続表示 + 送信ボタン無効化 stuck で reload しないと回復不能だった。
         // 共通 failBubble へ集約 (= 2026-06-24)。
-        failBubble(true, { path: 'files', reason: uploadErrDetail, tries })
+        failBubble(true, { path: 'files', reason: uploadErrDetail, tries }, sendError)
         alert(tRaw('alert.attach_failed', { detail: uploadErrDetail }))
       }
     } else {
@@ -578,11 +606,16 @@ export function useChatStream({
         error = `${e?.name || 'Error'}: ${e?.message || String(e)}`
         result = { ok: false }
       }
-      if (!result.ok) {
+      const sendError = peerSendError(result.detail)
+      if (sendError?.code === PEER_UNCONFIRMED_CODE) {
+        // it may have arrived: nothing is put back to be sent again, and the bubble says to look
+        logSendFailed(to, { path: 'text', status, reason: sendError.code, send_id, tries })
+        holdBubble({ sendError })
+      } else if (!result.ok) {
         // HTTP 即時 fail = 共通 failBubble へ集約 (= 2026-06-24)。
         // 旧来の setInput 経路は failBubble 内に内包済 (= F-36 ChatInput.localText の onSendFailed
         // callback も同関数内で呼ぶ)。
-        failBubble(true, { path: 'text', status, error, reason: result.reason || null, tries })
+        failBubble(true, { path: 'text', status, error, reason: sendError?.code || result.reason || null, tries }, sendError)
       } else if (result.held) {
         holdBubble()
       } else {
@@ -660,17 +693,22 @@ export function useChatStream({
     // 送信ボタン → 停止ボタンに切り替える (= 楽観フラグも置く、 backend busy が追いつくまで保留)。
     setLoading(prev => ({ ...prev, [targetSid]: true }))
     optimisticRef.current[targetSid] = { want: 'busy', startedAt: Date.now() }
+    // A peer tab's machine refused: the question stays unanswered
+    const notTaken = () => {
+      setLoading(prev => ({ ...prev, [targetSid]: false }))
+      optimisticRef.current[targetSid] = null
+    }
     if (isFree) {
       // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
       // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
       // (= 自由記述が届かない原因)。 先に "Type something"(= 選択肢数+1 番) を選んで
       // 自由入力モードに入れてから、 テキスト + Enter を送る。
       const typeNum = String((optionCount || 0) + 1)
-      await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })
+      if (!await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })) return notTaken()
       await new Promise(r => setTimeout(r, 150))
-      await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })
-    } else {
-      await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })
+      if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
+    } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
+      return notTaken()
     }
     setMessages(prev => {
       const cur = prev[targetSid] || []

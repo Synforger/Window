@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useDeferredValue, useMemo } from 'react'
+import React, { useState, useEffect, useDeferredValue, useMemo, useContext } from 'react'
 import { useT } from '../../i18n/t.js'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -7,11 +7,12 @@ import { useThrottledStreamingText } from './useThrottledStreamingText.js'
 import { apiFetch, apiUrl } from '../../_common/api.js'
 import { openInBrowser } from '../../_common/externalBrowser.js'
 import { onScreenHost } from '../../_common/localUrl.js'
+import { fileQuery, peerTabId } from '../../_common/peerTab.js'
 import WebLink from './WebLink.jsx'
 import CodeBlock from './code/CodeBlock.jsx'
 import ReplyImage from './images/ReplyImage.jsx'
 import RelativeFileLink from './RelativeFileLink.jsx'
-import { RELATIVE_PATH_SOURCE, RELATIVE_PATH_WHOLE } from './writtenPath.js'
+import { RELATIVE_PATH_SOURCE, RELATIVE_PATH_WHOLE, ReplyTabContext } from './writtenPath.js'
 import { HOME_PATH_START } from '../../_common/homeFolder.js'
 import MathTex from './math/MathTex.jsx'
 import { mathFences } from './math/mathFences.js'
@@ -437,20 +438,20 @@ const IMAGE_REFUSALS = { 403: 'markdown.image_forbidden', 404: 'markdown.image_f
 // The mark of an image that cannot be shown: its description, and for an image on the host the reason the backend gives.
 // The reason is asked once, by reading the same address again when the mark first stands (the picture's own read does
 // not hand its status over), and the body of that answer is not taken.
-function MissingImage({ alt, local }) {
+function MissingImage({ alt, local, tabId }) {
   const t = useT()
   const [status, setStatus] = useState(null)
   useEffect(() => {
     if (local == null) return undefined
     let cancelled = false
-    apiFetch(`/file/raw?path=${encodeURIComponent(local)}`, { cache: 'no-cache', retry: 0 })
+    apiFetch(`/file/raw?${fileQuery(local, tabId)}`, { cache: 'no-cache', retry: 0 })
       .then((response) => {
         response.body?.cancel().catch(() => {})
         if (!cancelled) setStatus(response.status)
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [local])
+  }, [local, tabId])
   const reason = IMAGE_REFUSALS[status]
   return <span className="md-image-missing">🖼 {alt || t('markdown.image_missing')}{reason && ` — ${t(reason)}`}</span>
 }
@@ -461,17 +462,22 @@ function MissingImage({ alt, local }) {
 // it, taken from the address as written: nothing more is asked for it.
 function MarkdownImage({ src, alt, onOpenFile, shrink }) {
   const [failed, setFailed] = useState(false)
+  // In a peer tab's reply a path names a file of that tab's machine
+  const tabId = peerTabId(useContext(ReplyTabContext))
   const local = src ? localPathOf(src) : null
-  const missing = <MissingImage alt={alt} local={local} />
+  const missing = <MissingImage alt={alt} local={local} tabId={tabId} />
   if (!src || failed) return missing
   const open = () => {
     if (local != null) onOpenFile(local)
     else openInBrowser(src)
   }
-  if (local != null && shrink) return <ReplyImage path={local} alt={alt || ''} onOpen={open} missing={missing} />
+  if (local != null && shrink) {
+    return <ReplyImage path={local} tabId={tabId} alt={alt || ''} onOpen={open} missing={missing} />
+  }
   // The site of a web image is not told the address of the screen.
   const picture = (
-    <img className="md-image" src={src} alt={alt || ''} loading="lazy" referrerPolicy="no-referrer"
+    <img className="md-image" src={local != null && tabId ? apiUrl(`/file/raw?${fileQuery(local, tabId)}`) : src}
+      alt={alt || ''} loading="lazy" referrerPolicy="no-referrer"
       onError={() => setFailed(true)} onClick={open} />
   )
   const host = local == null ? hostOf(src) : ''

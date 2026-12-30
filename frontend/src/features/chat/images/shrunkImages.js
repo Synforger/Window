@@ -7,6 +7,7 @@
 // again, so each showing asks for the version, and the bytes of the same version are not taken.
 
 import { apiFetch } from '../../../_common/api.js'
+import { fileQuery } from '../../../_common/peerTab.js'
 import { makeFittedImage } from '../../attachments/imageResize.js'
 
 // A bubble shows an image at most about 360 CSS px wide on a phone and half the screen high (`.md-image` in
@@ -16,13 +17,17 @@ export const SHOWN_MAX_HEIGHT_PX = 1280
 // How many pictures are held; the one unused for longest goes first.
 export const KEPT_IMAGE_LIMIT = 100
 
-const keptByPath = new Map() // path → { version, url }, the one unused for longest first
-const loadByPath = new Map() // path → the Promise of a read in progress
+const keptByPath = new Map() // file → { version, url }, the one unused for longest first
+const loadByPath = new Map() // file → the Promise of a read in progress
 let decodeQueue = Promise.resolve()
 
-/** The URL of the held picture, or null. Lets a bubble that mounts again show it on its first render. */
-export function peekShrunkImage(path) {
-  return keptByPath.get(path)?.url ?? null
+// What a picture is held under: the same path on a peer tab's machine is another file
+const fileOf = (path, tabId) => (tabId ? `${tabId}\n${path}` : path)
+
+/** The URL of the held picture, or null. Lets a bubble that mounts again show it on its first render.
+ *  `tabId` = the peer tab whose machine holds the file, none for a file of this machine. */
+export function peekShrunkImage(path, tabId = null) {
+  return keptByPath.get(fileOf(path, tabId))?.url ?? null
 }
 
 /**
@@ -30,37 +35,39 @@ export function peekShrunkImage(path) {
  * image. When the backend is out of reach it is the held picture (null without one). Calls for one path at the same time
  * read it once.
  */
-export function loadShrunkImage(path) {
-  let load = loadByPath.get(path)
+export function loadShrunkImage(path, tabId = null) {
+  const file = fileOf(path, tabId)
+  let load = loadByPath.get(file)
   if (!load) {
-    load = read(path)
-      .catch(() => peekShrunkImage(path))
-      .finally(() => loadByPath.delete(path))
-    loadByPath.set(path, load)
+    load = read(path, tabId)
+      .catch(() => peekShrunkImage(path, tabId))
+      .finally(() => loadByPath.delete(file))
+    loadByPath.set(file, load)
   }
   return load
 }
 
-async function read(path) {
-  const response = await apiFetch(`/file/raw?path=${encodeURIComponent(path)}`, { cache: 'no-cache' })
+async function read(path, tabId) {
+  const file = fileOf(path, tabId)
+  const response = await apiFetch(`/file/raw?${fileQuery(path, tabId)}`, { cache: 'no-cache' })
   if (!response.ok) {
     // A 4xx says this path cannot be shown, so its picture is given up; a 5xx is a passing failure, so it stays.
-    if (response.status >= 500) return peekShrunkImage(path)
-    forget(path)
+    if (response.status >= 500) return peekShrunkImage(path, tabId)
+    forget(file)
     return null
   }
   const version = response.headers.get('etag') || response.headers.get('last-modified')
-  const kept = keptByPath.get(path)
+  const kept = keptByPath.get(file)
   if (kept && version && kept.version === version) {
     response.body?.cancel().catch(() => {})
-    keep(path, kept)
+    keep(file, kept)
     return kept.url
   }
   const small = await oneAtATime(await response.blob())
-  forget(path)
+  forget(file)
   if (!small) return null
   const url = URL.createObjectURL(small)
-  keep(path, { version, url })
+  keep(file, { version, url })
   return url
 }
 

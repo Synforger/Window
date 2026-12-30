@@ -12,6 +12,7 @@ const INITIAL = {
     notes: false,
     settings: false,
     previewPath: null,
+    previewTab: null,     // the peer tab whose machine `previewPath` is read on (null = this machine)
     treeOpen: null,
     confirmEnd: false,
     confirmStop: false,
@@ -50,8 +51,11 @@ const BAND_OVERLAYS = ['extensionOpen', 'deck']
 
 export function setOverlay(key, value) {
   store.setState(prev => {
-    if (prev.overlays[key] === value) return prev
+    // A preview opened by its path alone is of this machine, also when it takes over from one of a peer tab
+    const leavesPeer = key === 'previewPath' && prev.overlays.previewTab !== null
+    if (prev.overlays[key] === value && !leavesPeer) return prev
     const overlays = { ...prev.overlays, [key]: value }
+    if (leavesPeer) overlays.previewTab = null
     if (value && BAND_OVERLAYS.includes(key)) {
       for (const other of BAND_OVERLAYS) {
         if (other !== key) overlays[other] = INITIAL.overlays[other]
@@ -59,6 +63,11 @@ export function setOverlay(key, value) {
     }
     return { ...prev, overlays }
   })
+}
+
+/** Opens the preview of a file of a peer tab's machine: the path and the tab are set together. */
+export function openPeerPreview(path, tabId) {
+  store.setState(prev => ({ ...prev, overlays: { ...prev.overlays, previewPath: path, previewTab: tabId } }))
 }
 
 export function setScroll(patch) {
