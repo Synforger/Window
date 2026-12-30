@@ -8,7 +8,7 @@ from typing import Any
 
 from backend.deck.item import Item
 from backend.deck.refused import Refused
-from backend.deck.rules.approval_line import requester_of
+from backend.deck.rules.approval_line import was_asked_by_operator
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.hold_reason import hold_reason_problems
 from backend.deck.store import event_log
@@ -21,8 +21,8 @@ def check_within(connection: sqlite3.Connection, writer: Writer, before: Item | 
     compared with. Asked once the lines of the write are in the record."""
     written = parse_time(now)
     assert written is not None
-    requester = requester_of(event_log.read(connection, after.id))
-    problems = hold_reason_problems(before, after, writer=writer, asked_by_operator=requester is not None and requester.human,
+    asked = was_asked_by_operator(event_log.read(connection, after.id))
+    problems = hold_reason_problems(before, after, writer=writer, asked_by_operator=asked,
                                     given=given if isinstance(given, str) else None, today=written.astimezone().date())
     if problems:
         raise Refused(problems)

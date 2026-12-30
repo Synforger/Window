@@ -163,6 +163,37 @@ def test_a_book_kept_on_the_other_machine_takes_the_add_with_the_words_read_here
     assert rows_of(env)[ids["task"]]["run"]["by"] == "talk"
 
 
+def test_a_row_the_operator_stopped_goes_back_only_by_their_press_or_their_words(deck_env):
+    project = make_tree(deck_env)["project"]
+    needed = made(deck_env, project, "Needed first")
+    asked = made(deck_env, project, "Asked", needs=(needed,), by_operator=True)
+
+    def screen(path: str, *items: int):
+        assert deck_env.screen.post(path, json={"rows": [{"book": "personal", "item": item} for item in items]}).status_code == 200
+
+    screen(run_door.RUN_PATH, needed, asked)
+    screen(run_door.STOP_PATH, needed)
+
+    assert add(deck_env, needed).json()["refused"] == [{"item": needed, "code": "run_stopped_by_operator"}]
+    screen(run_door.STOP_PATH, asked)
+    assert add(deck_env, needed, asked).json()["refused"] == [{"item": needed, "code": "run_stopped_by_operator"},
+                                                              {"item": asked, "code": "run_stopped_by_operator"}]
+    closed = deck_env.screen.post(f"/deck/operator/items/personal/{needed}/state", json={"to": "cancelled", "reason": "not needed"})
+    assert closed.status_code == 200
+    started = deck_env.client.post(f"/deck/items/personal/{asked}/start", json={"tab": "ses_deck", "session_id": "conv-ses_deck"})
+    assert started.status_code == 200 and rows_of(deck_env)[asked]["run_at"] is None
+
+    assert add(deck_env, asked, operator_said=True).json()["started"] == [asked]
+
+
+def test_the_operators_press_puts_a_stopped_row_back(deck_env):
+    item = made(deck_env, make_tree(deck_env)["project"], "Stopped", by_operator=True)
+    for path in (run_door.RUN_PATH, run_door.STOP_PATH, run_door.RUN_PATH):
+        assert deck_env.screen.post(path, json={"rows": [{"book": "personal", "item": item}]}).status_code == 200
+
+    assert rows_of(deck_env)[item]["run"]["by"] == "screen"
+
+
 class Clock:
     """A clock that stands still until a test moves it."""
 

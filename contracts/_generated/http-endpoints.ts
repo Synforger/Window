@@ -2404,6 +2404,8 @@ export interface PostDeckItemsResponse {
   book: string
   /** false when `source` named a row that was there and it was mended */
   created: boolean
+  /** only for a row just made with `request_text` and neither `operator_said` nor `operator_quote`: whether the backend found those words among what the operator typed in the conversation the row came out of; null when it cannot be told yet (the other machine does not answer), which the patrol looks at again */
+  request_found?: boolean | null
   item: {
     id: number
     book: string
@@ -3220,6 +3222,25 @@ export interface PostDeckItemsBookItemStartResponse {
   }
 }
 
+/** POST /agent-messages/deck/request-words request body */
+export interface PostAgentMessagesDeckRequestWordsRequest {
+  /** the id of the tab on this machine */
+  tab: string
+  /** what was typed later than this time (ISO 8601 with an offset) is not counted */
+  at: string
+  /** the words the row keeps as asked */
+  text: string
+}
+
+/** POST /agent-messages/deck/request-words response */
+export interface PostAgentMessagesDeckRequestWordsResponse {
+  ok: boolean
+  /** whether this machine has the tab or a record of it */
+  known: boolean
+  /** the part of `text` the operator said, null when none of it */
+  found?: string | null
+}
+
 /** POST /deck/items/{book}/run request body */
 export interface PostDeckItemsBookRunRequest {
   tab: string
@@ -3236,7 +3257,7 @@ export interface PostDeckItemsBookRunResponse {
   ok: boolean
   /** the rows now in the run */
   started: number[]
-  /** the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `run_needs_operator_words` (no grounds) */
+  /** the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book), `run_needs_operator_words` (no grounds) or `run_stopped_by_operator` (the operator stopped the row and the call carries none of their words) */
   refused: ({
       item: number
       code: string

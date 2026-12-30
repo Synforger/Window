@@ -18,7 +18,7 @@ from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import actual_fill, answer_door, book_reader, change_notice, deck_wake, notice_sender, run_door, work_door
+from backend.deck.doors import actual_fill, answer_door, book_reader, change_notice, deck_wake, notice_sender, request_check, run_door, work_door
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
 from backend.deck.doors.caller import Caller, caller_of
@@ -396,7 +396,10 @@ async def post_item(request: Request, body: PostDeckItemsRequest) -> dict:
 
     result = await _write(declaration, judged_text(fields, said, *(body.labels or ()), parties=database.parties), work)
     _tell(caller, declaration, database, result)
-    return {"ok": True, "book": declaration.name, "created": result.created,
+    looked = {}
+    if result.created and said is None and not is_blank(result.item.request_text):
+        looked["request_found"] = await request_check.look_at_made(declaration, database, result.item)
+    return {"ok": True, "book": declaration.name, "created": result.created, **looked,
             "item": await _in_thread(_row, declaration, database, result.item.id or 0)}
 
 

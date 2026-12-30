@@ -82,9 +82,10 @@
                                              put rows into 実行中, the list the operator's screen shows: what was asked for in a conversation, started at once
                                              and looked after by the same patrol (told again after 20 minutes untaken, shown stuck after 20 more). Only the tier
                                              that holds the row or asked for it (`run_not_yours`), and only with grounds (`run_needs_operator_words`): the
-                                             operator's words named here, a record that says the operator asked for the row (`--request` alone does not), or
+                                             operator's words named here, a record that says the operator asked for the row (`--request` only once Deck has found its words in the conversation), or
                                              the row being needed first by a row in the run. Each row is judged on its own; todo, waiting and doing go in.
-                                             `start` puts a row the record says the operator asked for in by itself. Only the operator takes a row out
+                                             `start` puts a row the record says the operator asked for in by itself. Only the operator takes a row out, and a row they stopped goes
+                                             back only when they press run again or `run` carries their words (`run_stopped_by_operator`)
     tabs deck done <id> --evidence <text|@file> [--actual-head-pct %] [--actual-children-pct %] [--actual-hours H]
                                              close a task (its proof names a place: a URL, a path, the hash of a commit or the number of a pull request,
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when

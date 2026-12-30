@@ -103,14 +103,22 @@ def needed_first(roots: Collection[int], links: Sequence[Link]) -> set[int]:
     return found
 
 
+def stopped_by_operator(events: Sequence[Event]) -> bool:
+    """Whether the last line that wrote `run_at` of the record is the operator taking the row out of the run."""
+    last = max((line for line in events if isinstance(line.payload.get("run_at"), dict)), key=lambda line: line.id, default=None)
+    return last is not None and not last.payload["run_at"].get("to") and last.writer_kind is WriterKind.HUMAN
+
+
 def grounded_adds(candidates: Collection[int], *, on_words: bool, asked_by_operator: Collection[int], in_run: Collection[int],
-                  links: Sequence[Link]) -> set[int]:
-    """The rows of `candidates` a tab may put into the run: all of them when its write carries the operator's words (`on_words`); else the ones the record says
-    the operator asked for (`asked_by_operator`), and the ones needed first by those or by a row in the run already (`in_run`)."""
+                  stopped: Collection[int], links: Sequence[Link]) -> set[int]:
+    """The rows of `candidates` a tab may put into the run: all of them when its write carries the operator's words (`on_words`); else, of the ones the operator
+    did not stop (`stopped`), those the record says the operator asked for (`asked_by_operator`) and those needed first by them or by a row in the run already
+    (`in_run`)."""
     if on_words:
         return set(candidates)
-    asked = set(candidates) & set(asked_by_operator)
-    return asked | (set(candidates) & needed_first({*asked, *in_run}, links))
+    free = set(candidates) - set(stopped)
+    asked = free & set(asked_by_operator)
+    return asked | (free & needed_first({*asked, *in_run}, links))
 
 
 def may_go_on(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:

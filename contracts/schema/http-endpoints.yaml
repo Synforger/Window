@@ -2779,6 +2779,7 @@ endpoints:
         ok:      { type: boolean }
         book:    { type: string }
         created: { type: boolean, description: "false when `source` named a row that was there and it was mended" }
+        request_found: { type: boolean, nullable: true, description: "only for a row just made with `request_text` and neither `operator_said` nor `operator_quote`: whether the backend found those words among what the operator typed in the conversation the row came out of; null when it cannot be told yet (the other machine does not answer), which the patrol looks at again" }
         item:    { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
       required: [ok, book, created, item]
     response_kind: json
@@ -2896,8 +2897,34 @@ endpoints:
     invariants:
       - "a task that is not doing is taken up only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) written before this call; a lacking one is refused as `missing_field:<name>` and nothing is written (`tabs deck start` writes the ones its options give first). A row that is already doing is not asked"
       - "a row that is already doing is not moved but the `started` line is added all the same, so that a conversation taking over leaves a point to cut the actuals at"
-      - "a task the record says the operator asked for (made or given by them, or on their words; `request_text` alone does not count) goes into the run with the take-up; one that is in it already is left as it is, and no other row goes in"
+      - "a task the record says the operator asked for (made or given by them, or on their words; `request_text` alone does not count) goes into the run with the take-up; one that is in it already, or that the operator stopped, is left as it is, and no other row goes in"
     implementation: backend/routes/deck.py
+
+  - method: POST
+    path: /agent-messages/deck/request-words
+    description: "the other machine asks whether this machine knows a tab, and which part of a row's request the operator said in that tab's conversations (for a row of a book the other machine keeps)"
+    request_body:
+      type: object
+      properties:
+        tab:  { type: string, description: "the id of the tab on this machine" }
+        at:   { type: string, description: "what was typed later than this time (ISO 8601 with an offset) is not counted" }
+        text: { type: string, description: "the words the row keeps as asked" }
+      required: [tab, at, text]
+    response:
+      type: object
+      properties:
+        ok:    { type: boolean }
+        known: { type: boolean, description: "whether this machine has the tab or a record of it" }
+        found: { type: string, nullable: true, description: "the part of `text` the operator said, null when none of it" }
+      required: [ok, known, found]
+    response_kind: json
+    auth: peer
+    caller: agent
+    invariants:
+      - "answered only to the configured other machine's address (403 agent_message_unknown_peer); it reads and writes nothing"
+      - "nothing of the conversation is given but a part of the words the caller sent"
+      - "a body that lacks one of the three is 400 deck_request_words_invalid"
+    implementation: backend/routes/deck_peer.py
 
   - method: POST
     path: /deck/items/{book}/run
@@ -2915,15 +2942,16 @@ endpoints:
       properties:
         ok:      { type: boolean }
         started: { type: array, description: "the rows now in the run", items: { type: integer } }
-        refused: { type: array, description: "the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `run_needs_operator_words` (no grounds)", items: { type: object, properties: { item: { type: integer }, code: { type: string } }, required: [item, code] } }
+        refused: { type: array, description: "the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book), `run_needs_operator_words` (no grounds) or `run_stopped_by_operator` (the operator stopped the row and the call carries none of their words)", items: { type: object, properties: { item: { type: integer }, code: { type: string } }, required: [item, code] } }
       required: [ok, started, refused]
     response_kind: json
     auth: localhost
     caller: agent
     invariants:
-      - "a task in todo, waiting or doing goes in, on one of three grounds only: the operator's words the call carries, a record that says the operator asked for the row, or the row being needed first (through any number of `depends` lines) by a row in the run or by one the same call puts in on the first two. `request_text` is no ground"
+      - "a task in todo, waiting or doing goes in, on one of three grounds only: the operator's words the call carries, a record that says the operator asked for the row (they made or gave it at any time, a tab did on their words, or the backend found the row's request in the conversation it came out of), or the row being needed first (through any number of `depends` lines) by a row in the run or by one the same call puts in on the first two. `request_text` by itself is no ground"
       - "the holder of a row that can start now is told as for the operator's press, except a row the writing tab's tier holds: it is only written down as told, so the patrol tells again after 20 minutes untaken and shows it stuck after 20 more"
       - "no door of a tab takes a row out of the run"
+      - "a row whose last write of `run_at` is the operator taking it out goes back only by the operator's press or by this call with their words, never by a take-up, by the record that they asked or as what another row needs first"
       - "a book the other machine keeps is written by that machine's door, with the words this machine read"
     implementation: backend/routes/deck.py
 

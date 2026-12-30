@@ -1139,6 +1139,7 @@ class PostDeckItemsResponse(BaseModel):
     ok: bool
     book: str
     created: bool  # false when `source` named a row that was there and it was mended
+    request_found: Optional[bool] = None  # only for a row just made with `request_text` and neither `operator_said` nor `operator_quote`: whether the backend found those words among what the operator typed in the conversation the row came out of; null when it cannot be told yet (the other machine does not answer), which the patrol looks at again
     item: dict[str, Any]
 
 
@@ -1205,6 +1206,22 @@ class PostDeckItemsBookItemStartResponse(BaseModel):
     item: dict[str, Any]
 
 
+class PostAgentMessagesDeckRequestWordsRequest(BaseModel):
+    """POST /agent-messages/deck/request-words request body"""
+    model_config = ConfigDict(extra="forbid")
+    tab: str  # the id of the tab on this machine
+    at: str  # what was typed later than this time (ISO 8601 with an offset) is not counted
+    text: str  # the words the row keeps as asked
+
+
+class PostAgentMessagesDeckRequestWordsResponse(BaseModel):
+    """POST /agent-messages/deck/request-words response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    known: bool  # whether this machine has the tab or a record of it
+    found: Optional[str] = None  # the part of `text` the operator said, null when none of it
+
+
 class PostDeckItemsBookRunRequest(BaseModel):
     """POST /deck/items/{book}/run request body"""
     model_config = ConfigDict(extra="forbid")
@@ -1219,7 +1236,7 @@ class PostDeckItemsBookRunResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     started: list[int]  # the rows now in the run
-    refused: list[dict[str, Any]]  # the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `run_needs_operator_words` (no grounds)
+    refused: list[dict[str, Any]]  # the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book), `run_needs_operator_words` (no grounds) or `run_stopped_by_operator` (the operator stopped the row and the call carries none of their words)
 
 
 class PostDeckItemsBookItemActualRequest(BaseModel):
@@ -2753,6 +2770,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "PATCH", "/deck/items/{book}/{item}"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/state"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/start"): "agent",
+    ("main", "POST", "/agent-messages/deck/request-words"): "agent",
     ("main", "POST", "/deck/items/{book}/run"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/actual"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/work"): "agent",

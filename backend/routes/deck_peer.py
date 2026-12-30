@@ -13,6 +13,9 @@ the mark of a tier, weights and window resets, no path, label or title.
 One door is about a done of a book the other machine keeps, whose row a tab of this machine took up (`docs/reference/deck.md`, "着手で見積もり、 済で実績"): `POST actuals`
 counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers, reason codes and the parts by account id and day only (`doors/actual_peer.py`).
 
+One door is about a row of a book the other machine keeps that was made in a conversation of this machine: `POST request-words` says whether this machine knows the tab,
+and which part of the row's request the operator said there up to a time (`doors/request_check.py`). The answer holds nothing that was not in the question.
+
 Two doors are about a book of this machine that the other machine declares as kept here (`peer:<this machine>`, `docs/reference/deck.md`, "もう 1 台に在る帳面"): `POST relay` takes a call of a
 door of the tabs or of the screen that the other machine carried, and runs this machine's own door for it with the carried caller (`deck/relay/relay_take.py`), and `GET relayed/<id>` answers
 its ask-back with what this machine wrote down when it carried a call there (`deck/relay/relay_store.py`). Both answer the configured other machine's address only.
@@ -26,7 +29,7 @@ from fastapi.responses import JSONResponse
 
 from backend._common import config as _config
 from backend._common.errors import raise_error
-from backend.deck.doors import actual_fill, change_notice, peer_accounts, peer_given, peer_take
+from backend.deck.doors import actual_fill, change_notice, peer_accounts, peer_given, peer_take, request_check
 from backend.deck.doors.actual_peer import ACTUALS_PATH, request_of
 from backend.deck.doors.agent_names import agent_names, machine_display_name
 from backend.deck.doors.peer_books import PEER_ITEMS_PATH, PEER_YOUR_TURN_PATH
@@ -103,6 +106,17 @@ async def get_peer_accounts(request: Request) -> dict:
     """This machine's table of accounts by tier mark, what makes 1% of each account's window and when each resets."""
     require_peer(request)
     return {"ok": True, "machine": _config.MACHINE_NAME, **(await asyncio.to_thread(peer_accounts.given)).as_json()}
+
+
+@router.post(request_check.REQUEST_WORDS_PATH)
+async def post_peer_request_words(request: Request, body: dict = Body(...)) -> dict:
+    """Whether this machine knows the tab `tab`, and the part of `text` the operator said in its conversations no later than `at`."""
+    require_peer(request)
+    tab, at, text = (body.get(name) for name in ("tab", "at", "text"))
+    if not all(isinstance(value, str) and value.strip() for value in (tab, at, text)):
+        raise_error(400, "deck_request_words_invalid", "tab・at・text の 3 つが要ります")
+    known, found = await asyncio.to_thread(request_check.said_here, tab, at, text)
+    return {"ok": True, "known": known, "found": found}
 
 
 @router.post(ACTUALS_PATH)
