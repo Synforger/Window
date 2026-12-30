@@ -13,6 +13,7 @@ from backend.deck.doors.row_view import follow_json, link_json, row_json, totals
 from backend.deck.item import Item
 from backend.deck.refused import Refused
 from backend.deck.rules.due_follows import EVENT_KIND, Follow, due_kind_of, parse_follow
+from backend.deck.rules.prerequisites import rows_held_by_lines
 from backend.deck.service import read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
@@ -35,8 +36,10 @@ def read_rows(database: DeckDatabase, book: str) -> list[dict[str, Any]]:
     links = read_service.list_links(database)
     event_titles = read_service.event_titles(database, [found.target for item in items if isinstance(found := parse_follow(item.due_follows), Follow) and found.kind == EVENT_KIND])
     used = account_uses(database, items)
+    behind_lines = rows_held_by_lines(links, by_id)
     return [{**row_json(book, item, labels.get(item.id or 0, ()), marks.get(item.id or 0, ()), ranks.get(item.id),
-                        done_times.get(item.id or 0) if item.state is State.DONE else None, today=database.today()),
+                        done_times.get(item.id or 0) if item.state is State.DONE else None, today=database.today(),
+                        waits_on_line=item.id in behind_lines),
              "why": why_json(item, by_id, company_book=database.is_company), "state_at": state_times.get(item.id or 0),
              "due_kind": due_kind_of(item), "due_follow": follow_json(item, by_id, event_titles), "operator_waits": behind_operator.get(item.id or 0, []),
              "account_use": used.get(item.id or 0),

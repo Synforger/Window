@@ -743,6 +743,9 @@ def __getattr__(name: str) -> Any:  # noqa: PLR0911
     if name == "DECK_NOTICE_TIERS":
         # The tier ids (`<agent>:<tier>`) whose tabs may put a notice out to the tabs (`backend/deck/doors/change_notice_post.py`); none when the key is not set.
         return _words(cfg.get("deck_notice_tiers"))
+    if name == "DECK_SHARED_QUESTION_LABELS":
+        # The labels of rows the operator is asked about in one question (`backend/deck/rules/question_place.py`); none when the key is not set.
+        return _words(cfg.get("deck_shared_question_labels"))
     if name == "AGENT_MESSAGE_PEERS":
         return _agent_message_peers(cfg.get("agent_message_peers"))
     if name == "AGENT_MESSAGE_RECEIVERS":

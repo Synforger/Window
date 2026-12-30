@@ -106,7 +106,7 @@ def test_a_wait_that_ends_again_is_told_again(book) -> None:
     first = made(database, project)
     run_service.press(database, HUMAN, [first])
     asked = made(database, project, BETA_TIER)
-    link_service.add_link(database, ALPHA, first, "depends", asked)
+    link_service.add_link(database, ALPHA, first, "depends", asked, hold_reason="It needs what the other one makes")
     item_service.move_state(database, tab(BETA_TIER).with_operator_said("go"), asked, State.DOING)
     notices = item_service.move_state(database, tab(BETA_TIER), asked, State.DONE, evidence="https://example.test/result").notices
 

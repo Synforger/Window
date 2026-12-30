@@ -23,6 +23,11 @@ def holds_back(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item
     return any(link.kind is LinkKind.DEPENDS and link.item_id == item.id and not is_met(items_by_id.get(link.other_id)) for link in links)
 
 
+def rows_held_by_lines(links: Sequence[Link], items_by_id: Mapping[int, Item]) -> set[int]:
+    """The numbers of the rows that have a `depends` line that is not met (`holds_back` for every row at once)."""
+    return {link.item_id for link in links if link.kind is LinkKind.DEPENDS and not is_met(items_by_id.get(link.other_id))}
+
+
 def rows_with_lines(links: Sequence[Link]) -> set[int]:
     """The numbers of the rows that have a `depends` line, to a row or to another Deck file."""
     return {link.item_id for link in links if link.kind is LinkKind.DEPENDS}

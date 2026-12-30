@@ -1,0 +1,25 @@
+# Words by which the reason of a row held back reads as a wait for the operator's answer (`answer_wait_words.py`).
+# One word for each line under its heading. An English word is taken only as a whole word. No person's name or nickname is written here.
+[operator]
+操作者
+operator
+[answer]
+返事
+返答
+回答
+答え
+許可
+承認
+決め
+answer
+answers
+reply
+replies
+approve
+approves
+approval
+decide
+decides
+decision
+[wait]
+待

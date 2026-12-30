@@ -499,15 +499,17 @@ def _log(rest: list[str], tab: str, session: str | None) -> Plan:
 
 
 def _link(rest: list[str], tab: str, session: str | None) -> Plan:
-    plain, given, _ = _options(rest, {"--book", "--at", "--external"})
+    plain, given, on = _options(rest, {"--book", "--at", "--external", HOLD_OPTION, QUOTE_OPTION}, {SAID_OPTION})
     kinds = {kind.value for kind in LinkKind}
     if len(plain) != 2 + ("--external" not in given) or plain[1] not in kinds:
-        raise BadWords("使い方: tabs deck link <番号> <depends|related|duplicate> <相手の番号 | --external <別の帳面の名>> [--book <名>]  /  "
+        raise BadWords("使い方: tabs deck link <番号> <depends|related|duplicate> <相手の番号 | --external <別の帳面の名>> [--book <名>] "
+                       "[--hold-reason <今やらない理由の 1 文 (depends だけ)>] [--operator-said | --operator-quote <原文>]  /  "
                        "tabs deck link <プロジェクトかマイルストーンの番号> milestone <上のマイルストーンの番号> [--book <名>]  /  "
                        "tabs deck link <テーマかプロジェクトかマイルストーンの番号> theme <テーマの番号> [--book <名>]")
     given, (item, *others) = _rows(given, plain[0], *plain[2:])
     other = {"external_db": given["--external"]} if "--external" in given else {"other_id": others[0]}
-    return Plan("POST", "/deck/links", {"tab": tab, "item_id": item, "kind": plain[1], **other, **_given(given, book="--book", at="--at")})
+    return Plan("POST", "/deck/links", {"tab": tab, "item_id": item, "kind": plain[1], **other, **_given(given, book="--book", at="--at", hold_reason=HOLD_OPTION),
+                                        **_words(given, on)})
 
 
 def _unlink(rest: list[str], tab: str, session: str | None) -> Plan:

@@ -102,6 +102,7 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         for other_id in depends:
             link_service.add_within(connection, now, writer, made.id or 0, LinkKind.DEPENDS, other_id)
         if needed_by is not None:
+            needed_before = hold_reason_service.lines_of(connection, needed_by)
             link_service.add_within(connection, now, writer, needed_by, LinkKind.DEPENDS, made.id or 0)
         if _is_milestone_task(made, item_rows.ancestors_of(connection, made.parent_id)):
             refresh_within(connection, now)
@@ -110,7 +111,10 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         for name in labels:
             attach_listed(connection, now, writer, made.id or 0, name)
         wait_line_service.check_within(connection, now, writer, None, made, wait)
-        hold_reason_service.check_within(connection, writer, None, made, made.hold_reason, now=now)
+        hold_reason_service.check_within(connection, writer, None, made, made.hold_reason, now=now, lines_before=frozenset())
+        if needed_by is not None:
+            origin, _ = _load(connection, needed_by)
+            hold_reason_service.check_within(connection, writer, origin, origin, None, now=now, lines_before=needed_before, asks_for_lines=False)
         return _inserted(made, writer)
 
 
@@ -122,13 +126,14 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
     with database.transaction() as connection:
         before, _ = _load(connection, item_id)
         _refuse(_declared_with_lines(before.with_changes(no_depends=bool(changes.get("no_depends"))), depends))
+        lines_before = hold_reason_service.lines_of(connection, item_id)
         result = _update(connection, now, writer, item_id, changes)
         for other_id in depends:
             link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
         if depends:
             result = ChangeResult(_load(connection, item_id)[0], result.notices)
         wait_line_service.check_within(connection, now, writer, before, result.item, wait)
-        hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now)
+        hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now, lines_before=lines_before)
         return result
 
 
@@ -177,12 +182,13 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
         if filled:
             _fill_actuals(connection, now, writer, item_id, filled, substituted or {}, spent)
         before, _ = _load(connection, item_id)
+        lines_before = hold_reason_service.lines_of(connection, item_id)
         for other_id in wait.depends:
             link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
         changed = _update(connection, now, writer, item_id, changes) if changes else None
         moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
         wait_line_service.check_within(connection, now, writer, before, moved.item, wait)
-        hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now)
+        hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now, lines_before=lines_before)
         return moved if changed is None else ChangeResult(moved.item, (*changed.notices, *moved.notices))
 
 
@@ -268,7 +274,8 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
             result = _inserted(made, writer)
         else:
             result = _mend(connection, now, writer, existing, dict(fields))
-        hold_reason_service.check_within(connection, writer, existing, result.item, fields.get("hold_reason"), now=now)
+        drawn_none = hold_reason_service.lines_of(connection, result.item.id or 0)
+        hold_reason_service.check_within(connection, writer, existing, result.item, fields.get("hold_reason"), now=now, lines_before=drawn_none)
         return result
 
 

@@ -570,8 +570,10 @@ async def post_link(request: Request, body: PostDeckLinksRequest) -> dict:
     """Tie two rows with a line."""
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, body.book or default_book_name(caller))
-    link = await _write(declaration, "", lambda: link_service.add_link(
-        database, caller.writer, body.item_id, body.kind, body.other_id, external_db=body.external_db, at=body.at))
+    writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
+    reason = {} if body.hold_reason is None else {"hold_reason": body.hold_reason}
+    link = await _write(declaration, judged_text(reason, said, parties=database.parties), lambda: link_service.add_link(
+        database, writer, body.item_id, body.kind, body.other_id, external_db=body.external_db, at=body.at, hold_reason=body.hold_reason))
     return {"ok": True, "book": declaration.name, "link": link_json(link)}
 
 

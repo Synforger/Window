@@ -1514,6 +1514,9 @@ class PostDeckLinksRequest(BaseModel):
     other_id: Optional[int] = None  # the row it needs first (or is tied to)
     external_db: Optional[str] = None  # instead of other_id: the name of another book the row waits on; its title is never written
     at: Optional[str] = None
+    hold_reason: Optional[str] = None  # for a `depends` line: why the row is not done now, kept in the row in the same write (400 deck_refused `hold_reason_only_on_depends` on another kind). A tab's line that leaves a task the operator asked for, not taken up, waiting on an open row is refused without it (400 deck_refused `missing_field:hold_reason`)
+    operator_said: Optional[bool] = None  # write on the operator's own words: the backend reads what the operator last typed in the tab's conversation (`no_operator_words` when it holds none)
+    operator_quote: Optional[str] = None  # write on the operator's own words that the tab quotes: the backend looks for the quote in the tab's conversation (409 deck_refused `operator_quote_not_found`)
 
 
 class PostDeckLinksResponse(BaseModel):
