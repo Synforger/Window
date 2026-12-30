@@ -1,14 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { apiUrl, apiFetch } from '../../src/_common/api.js'
 
-// API_BASE は constants.js 由来。 test 環境 (= import.meta.env.PROD=false) では
-// 'http://localhost:8765' に解決される。
+// API_BASE は constants.js 由来。 test 環境では vitest.config.js の env が、 どの要求も届かない住所にする。
 afterEach(() => vi.restoreAllMocks())
 
 describe('api helpers (apiUrl / apiFetch)', () => {
   it('apiUrl appends the path to the base', () => {
-    // test 環境では API_BASE が空文字に解決されることもあるので、 base の具体値ではなく
-    // 「base + path」 になっている (= 末尾がパス) ことだけ検証する。
+    // base の具体値は testBackend.test.js が見るので、 ここは「base + path」 になっている (= 末尾がパス) ことだけ検証する。
     expect(apiUrl('/sessions')).toMatch(/\/sessions$/)
     expect(apiUrl('/a/b')).toMatch(/\/a\/b$/)
   })
