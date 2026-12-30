@@ -60,10 +60,15 @@ def work_spans(starts: Sequence[StartPoint], item_id: int, done_at: datetime) ->
     return spans
 
 
-def worked_hours(answer_times: Sequence[datetime], span: WorkSpan) -> float:
-    """The hours of work in `span`: the time from its start through each answer in it, the time between two answers counted at
-    most `ACTIVE_GAP_MAX_MINUTES`."""
-    inside = sorted(moment for moment in answer_times if span.start <= moment < span.end)
+def worked_stretches(answer_times: Sequence[datetime], span: WorkSpan) -> list[tuple[int, float]]:
+    """The work in `span`, answer by answer: for each answer in it, its place in `answer_times` and the seconds of work that
+    end at it, the time between two answers counted at most `ACTIVE_GAP_MAX_MINUTES`."""
+    inside = sorted((moment, place) for place, moment in enumerate(answer_times) if span.start <= moment < span.end)
     longest = ACTIVE_GAP_MAX_MINUTES * SECONDS_PER_MINUTE
-    seconds = sum(min((later - earlier).total_seconds(), longest) for earlier, later in zip([span.start, *inside], inside))
-    return seconds / SECONDS_PER_HOUR
+    befores = [span.start, *(moment for moment, _ in inside)]
+    return [(place, min((moment - earlier).total_seconds(), longest)) for earlier, (moment, place) in zip(befores, inside)]
+
+
+def worked_hours(answer_times: Sequence[datetime], span: WorkSpan) -> float:
+    """The hours of work in `span`: the time from its start through each answer in it (`worked_stretches`)."""
+    return sum(seconds for _, seconds in worked_stretches(answer_times, span)) / SECONDS_PER_HOUR

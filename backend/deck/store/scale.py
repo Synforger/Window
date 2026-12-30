@@ -1,6 +1,7 @@
 """The scale a % of an account's 7-day window is counted with: which account pays a side of a row and how much cost makes 1% of that
 account's window, as the steps of the tables and the doors that fill a value ask for it. Values only. Used by
-`store/migration_steps/step_010_pct.py`, `doors/yardstick.py` and `doors/actual_fill.py`.
+`store/migration_steps/step_010_pct.py`, `store/migration_steps/step_028_account_use.py`, `doors/yardstick.py`,
+`doors/spent_count.py` and `service/spent_service.py`.
 """
 from __future__ import annotations
 
@@ -27,10 +28,11 @@ class Scale:
 
 @dataclass(frozen=True, slots=True)
 class RowScales:
-    """The scales of the head side and the children side of a row."""
+    """The scales of the head side and the children side of a row, and the machine whose table and yardstick they are."""
 
     head: Scale
     children: Scale
+    machine: str = ""
 
 
 class ScaleSource(Protocol):

@@ -18,6 +18,7 @@ from backend.deck.rules.required_fields import (entry_value_problems, given_owne
 from backend.deck.rules.why_end_rules import write_problems
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
+from backend.deck.service.spent_service import follow_amounts
 from backend.deck.store import event_log, item_rows
 from backend.deck.store.deck_database import company_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, State
@@ -64,6 +65,7 @@ def insert_with_record(connection: sqlite3.Connection, now: str, writer: Writer,
     """Add `item` without judging it. → the row as kept."""
     stored = item.with_changes(position=item_rows.next_position(connection, item.parent_id), created_at=now, updated_at=now)
     stored = stored.with_changes(id=item_rows.add(connection, stored))
+    follow_amounts(connection, now, None, stored)
     event_log.append(connection, stored.id or 0, now, writer, EventKind.CREATED,
                      {"level": stored.level.value, "title": stored.title, "parent_id": stored.parent_id, "state": stored.state.value,
                       **({MADE_FOR_KEY: made_for} if made_for is not None else {}), **writer_words(writer)})

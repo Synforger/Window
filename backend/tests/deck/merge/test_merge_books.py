@@ -184,6 +184,7 @@ def test_the_pages_the_push_the_notices_the_bundles_and_the_entries_only_deck_ha
         marks = {row[0] for row in connection.execute("SELECT key FROM push_marks")}
         notices = [dict(row) for row in connection.execute("SELECT * FROM pending_notices ORDER BY id")]
         calendar = {row[0] for row in connection.execute("SELECT entry_id FROM calendar_entries")}
+        spent = [tuple(row) for row in connection.execute("SELECT item_id, account, pct FROM spent_parts WHERE account = 'work'")]
         proposal = dict(connection.execute("SELECT * FROM proposals WHERE reason = 'why'").fetchone())
         entry = dict(connection.execute("SELECT * FROM proposal_entries WHERE item_id = ?", (row_map[rows.task_plain],)).fetchone())
     assert views == {f"item:personal:{row_map[rows.goal]}"}
@@ -192,6 +193,7 @@ def test_the_pages_the_push_the_notices_the_bundles_and_the_entries_only_deck_ha
     assert [(notice["item_id"], notice["detail"], notice["delivered_at"] is None) for notice in notices[1:]] == [
         (row_map[rows.task_answered], "open", True), (row_map[rows.task_blocked], "done", False)]
     assert calendar == {"e-1"} and entry["proposal_id"] == proposal["id"] and entry["item_id"] == row_map[rows.task_plain]
+    assert spent == [(row_map[rows.task_done], "work", 0.5)]
 
 
 def test_the_book_moved_into_is_read_by_the_same_readers_with_the_tree_and_the_lines_whole(tmp_path):

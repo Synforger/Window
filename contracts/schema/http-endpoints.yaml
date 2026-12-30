@@ -2498,6 +2498,7 @@ endpoints:
               run_at:                { type: string, nullable: true, description: "when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it" }
               run:                   { type: object, nullable: true, description: "the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads", properties: { at: { type: string }, done_event_id: { type: integer, nullable: true }, seen: { type: boolean }, stuck: { type: boolean } }, required: [at, done_event_id, seen, stuck] }
               accounts:              { type: object, description: "only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it", properties: { head: { type: string, nullable: true }, child: { type: string, nullable: true } }, required: [head, child] }
+              account_use:           { type: object, nullable: true, description: "the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row", properties: { estimate: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number, nullable: true } }, required: [side, account, pct] } }, spent: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number }, assumed: { type: boolean } }, required: [side, account, pct, assumed] } }, left: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number, nullable: true } }, required: [side, account, pct] } } }, required: [estimate, spent, left] }
               state_at:              { type: string, nullable: true, description: "when the last line of the record that moved the row into its state was written; only on the rows of a book read" }
               due_kind:              { type: string, nullable: true, enum: [sure, estimate], description: "`sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read" }
               due_follow:            { type: object, nullable: true, description: "what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read", properties: { kind: { type: string, enum: [deadline, event, after, operator] }, target: { type: string, nullable: true }, title: { type: string, nullable: true } } }
@@ -3636,6 +3637,7 @@ endpoints:
               health_advice: { type: object, additionalProperties: { type: string } }
               obstacles: { type: object, additionalProperties: { type: array, items: { type: string } } }
               working_children: { type: object, additionalProperties: { type: integer } }
+              accounts_read_at: { type: string, nullable: true, description: "when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone" }
             required: [name, kind, items, links, health_advice, obstacles, working_children]
         machine_display_name: { type: string, description: "the name the other machine's screen writes for this machine (`machine_display_name` of the settings, else `machine_name`; a version before this gave none: the screen then writes the machine's name)" }
         agents: { type: object, additionalProperties: { type: string }, description: "by the id of each agent of this machine's settings: the name the other machine's screen writes for it (a version before this gave none: the screen then says it does not know the agent)" }
@@ -3787,13 +3789,14 @@ endpoints:
         why:         { type: object, description: "actual field to the reason code it could not be counted" }
         substituted: { type: object, description: "actual field to the models counted at another's price (model to that one)" }
         blocked:     { type: string, nullable: true, description: "the reason code when nothing at all could be counted (the values then mean nothing)" }
+        parts:       { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, machine: { type: string }, day: { type: string, description: "YYYY-MM-DD, in Japan" }, pct: { type: number, nullable: true }, cost_per_pct: { type: number, nullable: true, description: "what made 1% of the account's window" }, hours: { type: number, nullable: true }, assumed: { type: boolean } }, required: [side, account, machine, day, assumed] }, description: "what the values are made of, by account and day (a version before this gave none)" }
       required: [ok, values, why, substituted]
     response_kind: json
     auth: peer
     caller: agent
     invariants:
       - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a body of another shape is 400 deck_peer_bad_actuals"
-      - "numbers, reason codes and model names alone leave the machine: nothing of a conversation record, no path"
+      - "numbers, reason codes, model names, account ids and days alone leave the machine: nothing of a conversation record, no path"
     implementation: backend/routes/deck_peer.py
 
   - method: POST
@@ -4102,6 +4105,7 @@ endpoints:
               health_advice: { type: object, additionalProperties: { type: string }, description: "by row id: the health Deck advises for a goal or project where it differs from what the owner set" }
               obstacles: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "by row id of a goal or project that has late tasks (open, past their due) under it: their titles, by the ids of the tasks" }
               working_children: { type: object, additionalProperties: { type: integer }, description: "by row id of an open task: how many child tabs that took it up (a `started` line of its record) are working now; a task with none is left out" }
+              accounts_read_at: { type: string, nullable: true, description: "when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone" }
             required: [name, kind, items, links, health_advice, obstacles, working_children]
         machines:
           type: array
@@ -4123,6 +4127,7 @@ endpoints:
                     health_advice: { type: object, additionalProperties: { type: string } }
                     obstacles: { type: object, additionalProperties: { type: array, items: { type: string } } }
                     working_children: { type: object, additionalProperties: { type: integer } }
+                    accounts_read_at: { type: string, nullable: true, description: "when the other machine's table of accounts that the `account_use` of these rows rests on was last received (ISO 8601); null where it rests on this machine's alone" }
                   required: [name, machine, items]
             required: [machine, books]
           description: "a block for each other machine that gave its picture this time, read each time the screen asks and kept nowhere; read only (the screen offers no write for these rows)"

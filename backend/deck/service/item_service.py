@@ -26,6 +26,7 @@ from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.said_evidence import evidence_with_said
+from backend.deck.rules.spent_part import SpentPart
 from backend.deck.rules.state_moves import back_problems, move_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
@@ -38,6 +39,7 @@ from backend.deck.service.item_insert import MADE_FOR_KEY, checked_insert
 from backend.deck.service.label_service import attach_listed
 from backend.deck.service.milestone_question_service import refresh_within
 from backend.deck.service.proposal_attach import attach_row
+from backend.deck.service.spent_service import date_first_done, follow_amounts
 from backend.deck.store import event_log, item_rows, link_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase, company_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Level, LinkKind, State
@@ -155,7 +157,8 @@ def _theme_due_problems(after: Item, above: Sequence[Item]) -> list[str]:
 
 def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: State | str, *, reason: str | None = None,
                evidence: str | None = None, session_id: str | None = None, filled: Mapping[str, float] | None = None,
-               substituted: Mapping[str, Mapping[str, str]] | None = None, due: str | None = None, at: str | None = None,
+               substituted: Mapping[str, Mapping[str, str]] | None = None, spent: Sequence[SpentPart] = (),
+               due: str | None = None, at: str | None = None,
                changes: Mapping[str, Any] | None = None, wait: WaitAsk = WaitAsk()) -> ChangeResult:
     """Move a row to `to_state`. `reason` is the line a cancel needs, `evidence` the proof a task needs to be done, and
     `session_id` (only when starting, `doing`) the conversation that takes the work up, kept in the record. `due` is the due day
@@ -164,13 +167,13 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
     `filled` is the actuals the client counted from the cost records (`{actual field: value}`): each one the row has no value
     for is written, with a line of the record that says it was filled in by itself (`"auto": "cost_record"`), in the same
     transaction as the move, so a move that is refused leaves none of it. `substituted` is, by actual field, the models a
-    value counts at another's price (`{model: that one}`), kept in that value's line as `substitute_prices`. `at` names the
-    time the record keeps.
+    value counts at another's price (`{model: that one}`), kept in that value's line as `substitute_prices`, and `spent`
+    what each filled value is made of, by account and day. `at` names the time the record keeps.
     A wait is written whole: the `depends` lines of `wait`, then the fields `changes` (whom it waits on, the condition, the next check), then the move."""
     now = database.stamp(at)
     with database.transaction() as connection:
         if filled:
-            _fill_actuals(connection, now, writer, item_id, filled, substituted or {})
+            _fill_actuals(connection, now, writer, item_id, filled, substituted or {}, spent)
         before, _ = _load(connection, item_id)
         for other_id in wait.depends:
             link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
@@ -350,12 +353,12 @@ def _inserted(made: Item, writer: Writer) -> ChangeResult:
 
 
 def _fill_actuals(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, values: Mapping[str, float],
-                  substituted: Mapping[str, Mapping[str, str]]) -> None:
+                  substituted: Mapping[str, Mapping[str, str]], spent: Sequence[SpentPart]) -> None:
     """Write the actuals of `values` that the row has no value for (a value that is there is not touched)."""
     before, _ = _load(connection, item_id)
     empty = {name: value for name, value in values.items() if name in ACTUAL_FIELDS and getattr(before, name) is None}
     if empty:
-        _update(connection, now, writer, item_id, empty, auto=AUTO_FILLED, substituted=substituted)
+        _update(connection, now, writer, item_id, empty, auto=AUTO_FILLED, substituted=substituted, counted=spent)
 
 
 def _refuse(problems: list[str]) -> None:
@@ -397,7 +400,7 @@ def _typed(changes: Mapping[str, Any]) -> dict[str, Any]:
 
 def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, changes: Mapping[str, Any], *,
             auto: str | None = None, substituted: Mapping[str, Mapping[str, str]] | None = None,
-            from_outside_list: bool = False) -> ChangeResult:
+            counted: Sequence[SpentPart] = (), from_outside_list: bool = False) -> ChangeResult:
     before, _ = _load(connection, item_id)
     above = item_rows.ancestors_of(connection, before.parent_id)
     parent = above[0] if above else None
@@ -420,6 +423,7 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
         _refuse(confirm_problems(after, parent))
     after = after.with_changes(updated_at=now)
     item_rows.replace(connection, after, answered_by=writer.id)
+    follow_amounts(connection, now, before, after, counted=counted)
     if after.state is not before.state:
         event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED, {"from": before.state.value, "to": after.state.value})
     for kind, details in change_events.field_events(before, after, frozenset(values) - {"state"}):
@@ -493,6 +497,8 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     if before.state is State.PROVISIONAL and to_state in CLOSED_STATES:
         state_details[KEPT_PROVISIONAL_KEY] = True
         proposal_rows.settle_adds_of(connection, item_id, now)
+    if to_state is State.DONE:
+        date_first_done(connection, now, item_id)
     event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED, state_details)
     for kind, details in change_events.field_events(before, after, {"done_evidence", "start_actual", "due", "next_check"}):
         event_log.append(connection, item_id, now, writer, kind, details)

@@ -8,7 +8,7 @@ that machine carried and writes it in a book given here (`peer_take.py`), and `G
 (`peers/decided_store.py`). Both answer the configured other machine's address only.
 
 One door is about a done of a book the other machine keeps, whose row a tab of this machine took up (`docs/reference/deck.md`, "着手で見積もり、 済で実績"): `POST actuals`
-counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers and reason codes only (`doors/actual_peer.py`).
+counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers, reason codes and the parts by account id and day only (`doors/actual_peer.py`).
 
 Two doors are about a book of this machine that the other machine declares as kept here (`peer:<this machine>`, `docs/reference/deck.md`, "もう 1 台に在る帳面"): `POST relay` takes a call of a
 door of the tabs or of the screen that the other machine carried, and runs this machine's own door for it with the carried caller (`deck/relay/relay_take.py`), and `GET relayed/<id>` answers

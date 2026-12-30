@@ -36,6 +36,7 @@ class BookConnection(sqlite3.Connection):
     parties: PartyForm = IDENTITY
     company: bool = False
     book: str = ""
+    scales: ScaleSourceReader | None = None
 
 
 def company_of(connection: sqlite3.Connection) -> bool:
@@ -46,6 +47,11 @@ def company_of(connection: sqlite3.Connection) -> bool:
 def book_name_of(connection: sqlite3.Connection) -> str:
     """The name the book `connection` is of is declared under, empty for a connection that was not opened by a declaration."""
     return str(getattr(connection, "book", ""))
+
+
+def scales_of_book(connection: sqlite3.Connection) -> ScaleSourceReader | None:
+    """The reader of the table of accounts and the yardstick that whoever opened the book gave; None when they gave none."""
+    return getattr(connection, "scales", None)
 
 
 def parties_of(connection: sqlite3.Connection) -> PartyForm:
@@ -67,12 +73,14 @@ class DeckDatabase:
              migrations_to_take: Sequence[migrations.Migration] = MIGRATIONS, scale_source: ScaleSourceReader | None = None) -> DeckDatabase:
         """Open (and make, with its folder) the file at `path`, and take the steps of the tables it has not taken.
         `":memory:"` opens a file that lives only as long as the connection. `migrations_to_take` is for a test that
-        brings a file up in steps. A file that has taken steps and has more to take is copied first (`store/before_step_copy.py`). `scale_source` gives the yardstick to the step that turns dollars into % (see `store/scale.py`)."""
+        brings a file up in steps. A file that has taken steps and has more to take is copied first (`store/before_step_copy.py`). `scale_source` gives the table of accounts and the yardstick to the steps that need them and to the writes that keep what
+        was written for which account (see `store/scale.py`)."""
         text = str(path)
         if text != MEMORY_PATH:
             Path(text).parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(text, timeout=BUSY_TIMEOUT_SEC, isolation_level=None, check_same_thread=False, factory=BookConnection)
         connection.row_factory = sqlite3.Row
+        connection.scales = scale_source
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             if text != MEMORY_PATH:

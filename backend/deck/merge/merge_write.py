@@ -15,7 +15,7 @@ from backend.deck.store.deck_database import DeckDatabase
 
 #: The tables in the order they are written (a row is written after the rows it points at), and how a row that the table already holds is met: `IGNORE` keeps what is there
 WRITE_ORDER = (("labels", "IGNORE"), ("items", ""), ("links", ""), ("item_labels", "IGNORE"), ("events", ""), ("pending_notices", ""), ("proposals", ""),
-               ("proposal_entries", ""), ("questions", ""), ("talks", ""), ("views", "IGNORE"), ("push_marks", "IGNORE"), ("calendar_entries", "IGNORE"))
+               ("proposal_entries", ""), ("questions", ""), ("talks", ""), ("views", "IGNORE"), ("push_marks", "IGNORE"), ("calendar_entries", "IGNORE"), ("spent_parts", ""))
 
 
 def check_columns(database: DeckDatabase, plan: MergePlan) -> None:

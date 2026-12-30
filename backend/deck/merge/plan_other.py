@@ -1,5 +1,5 @@
 """The rows of the other tables as they are written in the book moved into: the lines between rows, the labels, the questions and the notices owed, the
-bundles of proposals and their entries, the talks, the saved pages of rows, the marks of what the push told and the entries only Deck has of a calendar. Each follows
+bundles of proposals and their entries, the talks, the saved pages of rows, the marks of what the push told, the entries only Deck has of a calendar and what the rows have used. Each follows
 the new numbers of the rows (and of the bundles); the ids of the agents are written as they are now. Pure. Used by `merge_plan.py`.
 """
 from __future__ import annotations
@@ -31,6 +31,12 @@ def plan_links(rows: Rows, row_map: Mapping[int, int]) -> list[dict[str, Any]]:
     """The lines between rows, with the numbers on both ends; a line to another file (`external_db`) keeps its end."""
     return [{**{name: value for name, value in row.items() if name != "id"}, "item_id": _new_row(row, "item_id", row_map, "links"),
              "other_id": None if row["other_id"] is None else _new_row(row, "other_id", row_map, "links")} for row in sorted(rows, key=lambda row: row["id"])]
+
+
+def plan_spent_parts(rows: Rows, row_map: Mapping[int, int]) -> list[dict[str, Any]]:
+    """What the moved rows have used, by account and day, on their new numbers."""
+    return [{**{name: value for name, value in row.items() if name != "id"}, "item_id": _new_row(row, "item_id", row_map, "spent_parts")}
+            for row in sorted(rows, key=lambda row: row["id"])]
 
 
 def plan_labels(rows: Rows, request: MergeRequest) -> list[dict[str, Any]]:

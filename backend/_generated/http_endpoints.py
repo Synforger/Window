@@ -1696,6 +1696,7 @@ class PostAgentMessagesDeckActualsResponse(BaseModel):
     why: dict[str, Any]  # actual field to the reason code it could not be counted
     substituted: dict[str, Any]  # actual field to the models counted at another's price (model to that one)
     blocked: Optional[str] = None  # the reason code when nothing at all could be counted (the values then mean nothing)
+    parts: Optional[list[dict[str, Any]]] = None  # what the values are made of, by account and day (a version before this gave none)
 
 
 class PostAgentMessagesDeckRelayRequest(BaseModel):

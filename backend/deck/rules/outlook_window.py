@@ -1,23 +1,22 @@
-"""What is planned and what has been spent in the 7-day window of each account: the leaves of the rows (the lowest rows that
-hold an estimate or an actual) are counted in the window their due day falls in (the leaf's own due, else that of the nearest
-row above it that has one), for the account of the tab that holds them: the head's % and the hours to the `head`
-account of the holder's tier, the children's % to its `child` account (a % is a share of that account's 7-day window). A window is a half-open run of days
-`[start, end)`. A cancelled row, and what lies under it, is left out. Pure. Used by `doors/outlook.py`.
+"""What is planned and what has been used in the 7-day window of each account. What was used is counted in the window of
+the day it was used, on the account that paid it. What was planned, and what of it is left, is counted for the leaves of the
+rows (the lowest rows that hold a value) in the window their due day falls in (the leaf's own due, else that of the nearest
+row above it that has one), and in the window that holds today for an open leaf whose due day is past: the head's side and
+the hours on the `head` account of the holder's tier, the children's side on its `child` account. A window is a half-open
+run of days `[start, end)`. A cancelled row, and what lies under it, is left out. Pure. Used by `doors/outlook.py`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
-from typing import Callable, Mapping, Sequence
+from typing import Mapping, Sequence
 
-from backend.deck.item import ACTUAL_FIELDS, ESTIMATE_FIELDS, Item
+from backend.deck.item import Item
+from backend.deck.rules.account_use import Reckoning, holds_a_value, use_of_row
 from backend.deck.rules.dates import parse_date
+from backend.deck.rules.spent_part import CHILDREN, HEAD, SIDES, SpentPart
 from backend.deck.rules.totals import Amounts
-from backend.deck.vocabulary import OPERATOR, State
-
-# The accounts a tier's tabs and their children run on: (head account, child account), None where the table names none.
-AccountsOfTier = Callable[[str], tuple[str | None, str | None]]
-_ALL_VALUES = ESTIMATE_FIELDS + ACTUAL_FIELDS
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, State
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,66 +32,86 @@ class Window:
 
 @dataclass(frozen=True, slots=True)
 class AccountFigures:
-    """What the leaves due in an account's window add up to: all that was planned, what of it is not done yet, what has been
-    spent, and how many leaves count."""
+    """What an account's window holds: all that was planned of the leaves due in it, what of that is left, what has been
+    used in it, and how many leaves count. `unknown` says that some amount could not be turned into the account's %, so the
+    planned sums leave it out."""
 
     planned: Amounts = Amounts()
     planned_open: Amounts = Amounts()
     actual: Amounts = Amounts()
     rows: int = 0
+    unknown: bool = False
 
     def plus(self, other: AccountFigures) -> AccountFigures:
         return AccountFigures(self.planned.plus(other.planned), self.planned_open.plus(other.planned_open),
-                              self.actual.plus(other.actual), self.rows + other.rows)
+                              self.actual.plus(other.actual), self.rows + other.rows, self.unknown or other.unknown)
 
 
-def figures_by_account(items: Sequence[Item], windows: Mapping[str, Window], accounts_of: AccountsOfTier) -> dict[str, AccountFigures]:
+def figures_by_account(items: Sequence[Item], windows: Mapping[str, Window], reckoning: Reckoning, *,
+                       today: date | None = None) -> dict[str, AccountFigures]:
     """The figures of each account that has a window, over the rows of one book."""
     by_id = {item.id: item for item in items}
     children: dict[int | None, list[Item]] = {}
     for item in items:
         children.setdefault(item.parent_id, []).append(item)
     found: dict[str, AccountFigures] = {account: AccountFigures() for account in windows}
-    for leaf in _leaves(None, children):
-        day = parse_date(_inherited(leaf, by_id, "due"))
-        tier = holder_of(leaf, by_id)
-        if day is None or tier is None:
-            continue
-        head_account, child_account = accounts_of(tier)
-        for account, part in _split(leaf, head_account, child_account):
-            if account in windows and windows[account].holds(day):
-                found[account] = found[account].plus(part)
+    for leaf in _leaves(None, children, reckoning):
+        counted: dict[str, AccountFigures] = {}
+        _plan(counted, leaf, by_id, windows, reckoning, today)
+        _use(counted, reckoning.parts.get(leaf.id or 0, ()), windows)
+        for account, figures in counted.items():
+            found[account] = found[account].plus(replace(figures, rows=1))
     return found
 
 
-def _split(leaf: Item, head_account: str | None, child_account: str | None) -> list[tuple[str, AccountFigures]]:
-    """The part of the leaf each of its accounts takes: the head's % and the hours go to the head account, the children's
-    % to the child account."""
-    estimate = Amounts(leaf.estimate_head_pct or 0.0, leaf.estimate_children_pct or 0.0, leaf.estimate_hours or 0.0)
-    actual = Amounts(leaf.actual_head_pct or 0.0, leaf.actual_children_pct or 0.0, leaf.actual_hours or 0.0)
-    done = leaf.state is State.DONE
-    head = Amounts(estimate.head_pct, 0.0, estimate.hours), Amounts(actual.head_pct, 0.0, actual.hours)
-    child = Amounts(0.0, estimate.children_pct, 0.0), Amounts(0.0, actual.children_pct, 0.0)
-    parts = []
-    for account, (planned, spent) in ((head_account, head), (child_account, child)):
-        if account is not None:
-            parts.append((account, AccountFigures(planned, Amounts() if done else planned, spent, 1)))
-    if head_account is not None and head_account == child_account:
-        merged = parts[0][1].plus(parts[1][1])
-        return [(head_account, AccountFigures(merged.planned, merged.planned_open, merged.actual, 1))]
-    return parts
+def _plan(counted: dict[str, AccountFigures], leaf: Item, by_id: Mapping[int | None, Item], windows: Mapping[str, Window],
+          reckoning: Reckoning, today: date | None) -> None:
+    """What the leaf was estimated at and has left, on the accounts its tier's tabs run on now."""
+    day = parse_date(_inherited(leaf, by_id, "due"))
+    tier = holder_of(leaf, by_id)
+    if day is None or tier is None:
+        return
+    open_row = leaf.state not in CLOSED_STATES
+    if open_row and today is not None and day < today:
+        day = today
+    use = use_of_row(leaf, tier, reckoning)
+    hours = leaf.estimate_hours or 0.0
+    used_hours = sum(part.hours or 0.0 for part in reckoning.parts.get(leaf.id or 0, ()))
+    hours_of = {HEAD: (hours, max(0.0, hours - used_hours) if open_row else 0.0), CHILDREN: (0.0, 0.0)}
+    for side, account in zip(SIDES, reckoning.table_of(leaf.id).accounts_of(tier)):
+        if account not in windows or not windows[account].holds(day):
+            continue
+        estimate, left = use.estimate.get((side, account), 0.0), use.left.get((side, account), 0.0)
+        planned_hours, open_hours = hours_of[side]
+        _add(counted, account, AccountFigures(_amounts(side, estimate, planned_hours), _amounts(side, left, open_hours),
+                                              unknown=estimate is None or left is None))
 
 
-def _leaves(parent_id: int | None, children: Mapping[int | None, list[Item]]) -> list[Item]:
+def _use(counted: dict[str, AccountFigures], parts: Sequence[SpentPart], windows: Mapping[str, Window]) -> None:
+    for part in parts:
+        day = parse_date(part.day)
+        if part.account in windows and day is not None and windows[part.account].holds(day):
+            _add(counted, part.account, AccountFigures(actual=_amounts(part.side, part.pct, part.hours or 0.0)))
+
+
+def _add(counted: dict[str, AccountFigures], account: str, figures: AccountFigures) -> None:
+    counted[account] = counted.get(account, AccountFigures()).plus(figures)
+
+
+def _amounts(side: str, pct: float | None, hours: float) -> Amounts:
+    return Amounts(pct or 0.0, 0.0, hours) if side == HEAD else Amounts(0.0, pct or 0.0, hours)
+
+
+def _leaves(parent_id: int | None, children: Mapping[int | None, list[Item]], reckoning: Reckoning) -> list[Item]:
     """The leaves under `parent_id`: of each row, the leaves below it, else the row itself when it holds a value."""
     found: list[Item] = []
     for item in children.get(parent_id, []):
         if item.state is State.CANCELLED:
             continue
-        below = _leaves(item.id, children)
+        below = _leaves(item.id, children, reckoning)
         if below:
             found.extend(below)
-        elif any(getattr(item, name) is not None for name in _ALL_VALUES):
+        elif holds_a_value(item, reckoning):
             found.append(item)
     return found
 

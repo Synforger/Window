@@ -1,7 +1,7 @@
 """The count of a done's stretches asked of the machine of the tab that took the row up (`docs/reference/deck.md`,
 "着手で見積もり、 済で実績"). A row of a book kept here can be taken up by a tab of the other machine
 (`<machine>:<tab id>`), whose conversation records, price table and yardstick are there: that machine counts
-(`routes/deck_peer.py`) and answers numbers and reason codes, nothing of a record.
+(`routes/deck_peer.py`) and answers numbers, reason codes and the parts by account id and day, nothing of a record.
 
 Writes the body that goes out and reads the one that comes in. Used by `doors/actual_fill.py` (from the worker thread a
 done runs in) and `routes/deck_peer.py`.
