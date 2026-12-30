@@ -30,6 +30,7 @@ function Account({ account, compact, open, onToggle, t }) {
   const cells = accountCells(account)
   const name = labelOr(t, `deck.account_${cells.name}`, cells.name)
   const unknown = t('deck.outlook_unknown')
+  const planned = cells.isPartial ? t('deck.outlook_planned_partial', { value: cells.planned }) : cells.planned
   const showsCells = !compact || open
   return (
     <div className={`deck-outlook-card${cells.over ? ' deck-outlook-card-over' : ''}`} data-testid="deck-outlook-account" data-account={cells.name}>
@@ -38,7 +39,7 @@ function Account({ account, compact, open, onToggle, t }) {
           <span className="deck-outlook-name">{name}</span>
           {!open && (
             <span className="deck-outlook-brief" data-testid="deck-outlook-brief">
-              {t('deck.outlook_remaining')} {cells.remaining ?? unknown} · {t('deck.outlook_planned_short')} {cells.planned}
+              {t('deck.outlook_remaining')} {cells.remaining ?? unknown} · {t('deck.outlook_planned_short')} {planned}
             </span>
           )}
           {cells.over && <span className="deck-outlook-over-icon" aria-label={t('deck.outlook_over')} title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">⚠</span>}
@@ -53,7 +54,7 @@ function Account({ account, compact, open, onToggle, t }) {
       {showsCells && (
         <div className="deck-outlook-cells">
           <Cell label={t('deck.outlook_reset')} value={cells.reset ?? unknown} testId="deck-outlook-reset" />
-          <Cell label={t('deck.outlook_planned')} value={cells.planned} testId="deck-outlook-planned" />
+          <Cell label={t('deck.outlook_planned')} value={planned} testId="deck-outlook-planned" />
           <Cell label={t('deck.outlook_actual')} value={cells.actual} testId="deck-outlook-actual" />
           <Cell label={t('deck.outlook_remaining')} value={cells.remaining ?? unknown} testId="deck-outlook-remaining" />
         </div>

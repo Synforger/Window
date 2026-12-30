@@ -8,6 +8,8 @@ import { pctText } from './listFormat.js'
 
 export const SIDES = ['head', 'children']
 const SEPARATOR = ' · '
+// between the name of an account and its share, so that a narrow line never breaks them apart
+const NO_BREAK = '\u00a0'
 // the side of `account_use` and the key of `accounts` that holds its account
 const ACCOUNT_KEYS = { head: 'head', children: 'child' }
 
@@ -55,7 +57,7 @@ export function shareText({ pct, assumed }, t) {
 }
 
 /** `Personal 0.30% · Company 0.10%`; an empty text for no share at all. @param {Share[]} shares */
-export const sharesText = (shares, t) => byAccount(shares).map((share) => `${accountName(share.account, t)} ${shareText(share, t)}`).join(SEPARATOR)
+export const sharesText = (shares, t) => byAccount(shares).map((share) => `${accountName(share.account, t)}${NO_BREAK}${shareText(share, t)}`).join(SEPARATOR)
 
 /** What was spent against what was estimated, for a bar: only when both are of one and the same account and known, else null. */
 function comparison(estimate, spent) {

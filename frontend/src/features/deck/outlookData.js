@@ -37,7 +37,7 @@ export function describeFigures(block) {
 /**
  * The cells of one account's card.
  * @param {Account} account
- * @returns {{ name: string, reset: string | null, planned: string, actual: string, remaining: string | null, over: boolean }}
+ * @returns {{ name: string, reset: string | null, planned: string, actual: string, remaining: string | null, over: boolean, isPartial: boolean }} `isPartial`: some of what is planned cannot be turned into this account's % and is not in `planned`
  */
 export function accountCells(account) {
   return {
@@ -47,5 +47,6 @@ export function accountCells(account) {
     actual: describeFigures(account.actual),
     remaining: typeof account.remaining_pct === 'number' ? formatPct(account.remaining_pct) : null,
     over: account.over === true,
+    isPartial: account.unknown === true,
   }
 }

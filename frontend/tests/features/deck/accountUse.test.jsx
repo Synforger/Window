@@ -4,7 +4,7 @@
 // does not say its accounts (`account_use` missing).
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, cleanup, screen, act } from '@testing-library/react'
-import { progressFigures } from '../../../src/features/deck/accountUse.js'
+import { progressFigures, sharesText } from '../../../src/features/deck/accountUse.js'
 import { applyBoardRead, resetBoard } from '../../../src/features/deck/boardState.js'
 import OutlookBand from '../../../src/features/deck/OutlookBand.jsx'
 import PageProgress from '../../../src/features/deck/pages/PageProgress.jsx'
@@ -37,7 +37,9 @@ const TWO = project(used(
 const ASSUMED = project(used([share('head', 'personal', 0.5)], [share('head', 'personal', 0.3, { assumed: true })]))
 const UNCONVERTIBLE = project(used([share('head', 'company', null), share('children', 'company', 0.2)], [share('head', 'personal', 0.1)]))
 
-const sheetOf = (item) => Object.fromEntries(sheetFields(item, { t, today: TODAY, byId: new Map([[item.id, item]]), links: [], withAgent: false }).map(({ key, lines }) => [key, lines]))
+// an account's name and its share are joined by a space that does not break
+const plain = (text) => text.replaceAll('\u00a0', ' ')
+const sheetOf = (item) => Object.fromEntries(sheetFields(item, { t, today: TODAY, byId: new Map([[item.id, item]]), links: [], withAgent: false }).map(({ key, lines }) => [key, lines.map(plain)]))
 
 describe('the sheet of a row', () => {
   it('writes the account beside each side, on one line while each side is of one account', () => {
@@ -46,6 +48,10 @@ describe('the sheet of a row', () => {
 
   it('writes a line for each side once a side is of two accounts', () => {
     expect(sheetOf(TWO).actual).toEqual(['itself Company 0.05% · Personal 0.20%', 'children Personal 0.10%'])
+  })
+
+  it('keeps the name of an account and its share on one line', () => {
+    expect(sharesText([share('head', 'work', 0.1), share('head', 'personal', 0.2)], t)).toBe('Personal\u00a00.20% · Work\u00a00.10%')
   })
 
   it('marks an assumed share and names a share that cannot be converted', () => {
@@ -62,8 +68,8 @@ describe('the page of a row', () => {
   const figures = (item) => {
     render(<PageProgress item={item} book={{ items: [item] }} today={TODAY} t={t} />)
     return {
-      estimate: screen.getByTestId('deck-page-progress-estimate').textContent,
-      shares: screen.getByTestId('deck-page-progress-shares').textContent,
+      estimate: plain(screen.getByTestId('deck-page-progress-estimate').textContent),
+      shares: plain(screen.getByTestId('deck-page-progress-shares').textContent),
       bar: document.querySelector('.deck-page-meter-estimate i')?.style.width ?? null,
     }
   }

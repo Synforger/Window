@@ -5,7 +5,7 @@ import { OUTLOOK_RESPONSE } from './sampleBoard.js'
 describe('the cells of an account', () => {
   it('gives the time the window resets, the plan, the cost and what is left, each as a % of the window with its hours', () => {
     expect(accountCells(OUTLOOK_RESPONSE.accounts[0])).toEqual({
-      name: 'personal', reset: '12/16 18:00', planned: '0.75%', actual: '0.25%', remaining: '62.00%', over: false,
+      name: 'personal', reset: '12/16 18:00', planned: '0.75%', actual: '0.25%', remaining: '62.00%', over: false, isPartial: false,
     })
   })
 

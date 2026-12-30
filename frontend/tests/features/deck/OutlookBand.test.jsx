@@ -67,6 +67,13 @@ describe('the outlook band', () => {
     expect([cell(company, 'planned'), cell(company, 'remaining')]).toEqual(['0.80%', 'Unknown'])
   })
 
+  it('says that a plan leaves out what cannot be turned into the account\'s %, and only then', () => {
+    const [first, second] = OUTLOOK_RESPONSE.accounts
+    render(<OutlookBand outlook={{ ...OUTLOOK_RESPONSE, accounts: [{ ...first, unknown: true }, { ...second, unknown: false }] }} failed={false} t={t} />)
+    const cards = screen.getAllByTestId('deck-outlook-account')
+    expect(cards.map((card) => cell(card, 'planned'))).toEqual(['0.75% + what cannot be converted', '0.80%'])
+  })
+
   it('marks an account whose plan is over what is left, and no other', () => {
     render(<OutlookBand outlook={OVER_OUTLOOK} failed={false} t={t} />)
     expect(within(screen.getByTestId('deck-outlook-account')).getByTestId('deck-outlook-over').textContent).toContain('Plan is over what is left')
