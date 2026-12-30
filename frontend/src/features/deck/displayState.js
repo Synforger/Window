@@ -11,7 +11,7 @@ import { lsGet, lsRemove, lsSet } from '../../_common/storage.js'
 import { createStore } from '../../state/_store.js'
 import { layered } from './viewLayer.js'
 import { DEFAULT_OPEN_LEVELS } from './boardData.js'
-import { ASC, DEFAULT_TABLE_VIEW, readTableView } from './table/viewShape.js'
+import { DEFAULT_TABLE_VIEW, isOldFirstOrder, readTableView } from './table/viewShape.js'
 import { DEFAULT_TURN_VIEW, readTurnView } from './turn/turnShape.js'
 
 const INITIAL = { ...DEFAULT_TABLE_VIEW, ...DEFAULT_TURN_VIEW, openLevels: DEFAULT_OPEN_LEVELS }
@@ -20,10 +20,7 @@ const INITIAL = { ...DEFAULT_TABLE_VIEW, ...DEFAULT_TURN_VIEW, openLevels: DEFAU
  * Whether a memory holds the order the table used to begin with (the state, then the due day) and nobody chose it: a memory of that time names `showRequests`, which no memory written since does.
  * It is read as the order the table begins with now; the same order chosen today is kept.
  */
-function hasOldFirstOrder(saved) {
-  const sort = Array.isArray(saved.tableSort) ? saved.tableSort : []
-  return 'showRequests' in saved && sort.length === 2 && ['state', 'due'].every((column, at) => sort[at]?.column === column && sort[at].direction === ASC)
-}
+const hasOldFirstOrder = (saved) => 'showRequests' in saved && isOldFirstOrder(saved.tableSort)
 
 /** What the device remembers, each value taken only when it has the right shape (a broken or older value starts from the first one). */
 function remembered() {

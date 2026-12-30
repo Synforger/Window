@@ -93,6 +93,9 @@ export function readSort(value) {
   return kept
 }
 
+/** Whether an order is the one the table used to begin with: the state, then the due day. Who asks knows whether what holds it was kept in that time (displayState.js, presetShape.js). */
+export const isOldFirstOrder = (sort) => Array.isArray(sort) && sort.length === 2 && ['state', 'due'].every((column, at) => sort[at]?.column === column && sort[at].direction === ASC)
+
 /** The order of the boxes of the cells of the theme and the milestone columns, each taken only when it is one of the orders. */
 export function readPlaceOrder(value) {
   const given = value && typeof value === 'object' ? value : {}
