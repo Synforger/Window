@@ -30,7 +30,7 @@ from backend.terminal.tab_tier import tab_tier
 from backend.cache_warm import warm_mark
 from backend._common import list_pins
 import backend.jsonl.jsonl_watcher as jsonl_watcher
-from backend import api_tabs
+from backend import api_tabs, peer_tabs
 from backend._common import state
 from backend._common.state import (
     agent_status,
@@ -108,8 +108,10 @@ def is_busy(sid: str) -> bool:
     return busy_reason(sid) is not None
 
 
-def _build_all_status() -> dict:
+def _build_all_status(*, with_peers: bool = False) -> dict:
     """全 session の status を 1 dict で返す (= /sessions/status/stream payload)。
+
+    with_peers adds the rows of the listed tabs of other machines (`backend/peer_tabs/`), for a screen's stream.
 
     rate-limits.jsonl は **1 ファイル**で全 session 共有。 sid 毎に read_latest_rate_limits
     を呼ぶと 32KB tail を sid 数回 read + parse することになり、 重い + 一瞬古い値が
@@ -167,10 +169,12 @@ def _build_all_status() -> dict:
     # An API tab has a row of its own kind (= the context amount and its wallet's spend), not a Claude row with empty
     # fields: the bar shows no 5h / 7d / ctx for it. They are added after the Claude tabs, whose ids never start `api_`.
     out.update(api_tabs.status_rows())
+    if with_peers:
+        out.update(peer_tabs.board.status_rows())
     return out
 
 
-def _build_sessions_overview() -> dict:
+def _build_sessions_overview(*, with_peers: bool = False) -> dict:
     """全 session の busy + last_seen_at を 1 dict で返す
     (= /sessions/overview/stream payload)。
 
@@ -183,7 +187,9 @@ def _build_sessions_overview() -> dict:
 
     last_seen_at は他端末がそのタブを開いた時刻 (= unix sec)。 各 client は自分の最新
     received event timestamp と比較して、 last_seen_at が新しければ赤丸を消す
-    (= iPhone と Mac の未読同期、 2026-06-10 追加)。"""
+    (= iPhone と Mac の未読同期、 2026-06-10 追加)。
+
+    with_peers adds the rows of the listed tabs of other machines (`peer`, `unreachable`), for a screen's stream."""
     from backend.terminal.prompt_detector_loop import is_waiting_input  # noqa: PLC0415
     # The usage log goes through the one-second memo that `_build_all_status` has just filled, so this does not read
     # the file again on the event loop.
@@ -232,6 +238,8 @@ def _build_sessions_overview() -> dict:
             **list_pins.fields_of(sid),
         }
     out.update(api_tabs.overview_rows())
+    if with_peers:
+        out.update(peer_tabs.board.overview_rows())
     return out
 
 

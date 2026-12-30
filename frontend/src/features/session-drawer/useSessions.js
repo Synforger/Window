@@ -8,6 +8,7 @@ import { loadActiveId, saveActiveId } from './activeTab.js'
 import { lsGet, lsSet } from '../../_common/storage.js'
 import { tRaw } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
+import { peerOf } from '../../_common/peerTab.js'
 import {
   subscribe,
   getSnapshot,
@@ -64,7 +65,8 @@ export function refetchFromBackend() {
   if (inflight) return inflight
   inflight = (async () => {
     const [serverSessions, serverAgents] = await Promise.all([
-      apiFetch(`/sessions`).then(r => r.json()).catch(() => null),
+      // `peers=1` adds the rows of the peer tabs (= tabs of another machine); without it the list is this machine's
+      apiFetch(`/sessions?peers=1`).then(r => r.json()).catch(() => null),
       apiFetch(`/agents`).then(r => r.json()).catch(() => null),
     ])
     if (Array.isArray(serverAgents)) setAgents(serverAgents)
@@ -94,18 +96,32 @@ function installForegroundRefetch() {
   })
 }
 
+// GET /sessions does not say these (the overview does): a row keeps the ones it has
+const OVERVIEW_ONLY_FIELDS = ['wake', 'unreachable']
+
+function withOverviewFields(rows, shown) {
+  const before = new Map(shown.map(s => [s.id, s]))
+  return rows.map((row) => {
+    const kept = OVERVIEW_ONLY_FIELDS.filter(field => before.get(row.id)?.[field])
+    return kept.length ? { ...Object.fromEntries(kept.map(field => [field, before.get(row.id)[field]])), ...row } : row
+  })
+}
+
+// The tab the screen goes to when the one it shows is gone: the first of this machine, else the first of any
+function firstTabId(sessions) {
+  return (sessions.find(s => !peerOf(s)) ?? sessions[0])?.id ?? null
+}
+
 // backend の一覧を手元の真値にする。
 function applyServerSessions(serverSessions) {
   // 並び順: created_at 降順 (新しい順) で固定。 ChatGPT と同じく新規作成が一番上
   const sorted = [...serverSessions].sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
-  // GET /sessions does not say `wake` (the overview does): a row keeps the one it has
-  const wakes = new Map(getSnapshot().sessions.map(s => [s.id, s.wake]))
-  setSessions(sorted.map(s => (wakes.get(s.id) ? { wake: wakes.get(s.id), ...s } : s)))
+  setSessions(withOverviewFields(sorted, getSnapshot().sessions))
   serverRowsApplied = true
   // active が backend に居ない or 未設定なら先頭 (= 一番新しい) に寄せる
   const cur = getSnapshot().activeId
   if (!(cur && sorted.some(s => s.id === cur))) {
-    storeSetActiveId(sorted.length > 0 ? sorted[0].id : null)
+    storeSetActiveId(firstTabId(sorted))
   }
 }
 
@@ -239,8 +255,7 @@ export async function removeSession(id) {
   }
   storeRemoveSession(id)
   if (cur.activeId === id) {
-    const remaining = cur.sessions.filter(s => s.id !== id)
-    storeSetActiveId(remaining.length > 0 ? remaining[0].id : null)
+    storeSetActiveId(firstTabId(cur.sessions.filter(s => s.id !== id)))
   }
 }
 

@@ -20,6 +20,7 @@ backend が runtime に持つ JSON ファイルの schema を一括宣言する�
 | `backend/data/sent_keys.txt` | 推奨 (= 画面が送信に付けた key、 新しい方から 4096 件) | 失うと、 再起動の前に打った送信を画面が後から送り直した時に、 もう一度打たれる |
 | `backend/data/launch_marks.json` | 不要 (= 起動を打って、 Claude がまだ起動を知らせていないタブと、 打った時刻) | 失うと、 その間に backend が再起動した時に、 起動途中の pane へ文が打たれうる (= 600 秒で自然に消える) |
 | `backend/data/peer_health.json` | 不要 (= 別の機械の見張りの最後の結果) | 次の見回り (5 分ごと) で書き直される |
+| `backend/data/peer_tabs.json` | 不要 (= 一覧に並べている別の機械のタブの行、 最後に読めた物) | 画面をつないで相手が答えた時に書き直される (それまでの間、 相手のタブは一覧に出ない) |
 | `backend/data/list_pins.json` | 不要 (= 一覧の folder の上に留めたタブと、 その並び) | 失うと、 留めが全部外れる (= 着地順の並びに戻るだけで、 タブは消えない) |
 
 backup 先 = 同 PC の別 path (= `$AGENT_PLATFORM_ROOT/state/claude-pwa-client/backups/` 等)、 backend dir 直下に置くと service 自身が誤読する事故源 (= 同 dir 内に `session_meta.json.<suffix>` 等の別名 backup を置くと service 起動時に snapshot として誤読されるパターンが存在する)。

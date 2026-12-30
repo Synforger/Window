@@ -43,7 +43,7 @@ async function openWithOldCopy(page) {
     sessionStorage.setItem('cpc_e2e_old_copy', '1')
     localStorage.setItem('cpc_sessions_meta', JSON.stringify(copy))
   }, OLD_COPY)
-  await page.route(/\/(sessions|agents)$/, route => (gate.blocked ? route.abort() : route.continue()))
+  await page.route(/\/(sessions(\?peers=1)?|agents)$/, route => (gate.blocked ? route.abort() : route.continue()))
   await openClient(page, { sid: 'ses_e2erstpar' })
   await page.locator('[data-testid=drawer-toggle]').click()
   await expect(page.locator('[data-testid=session-drawer]')).toBeVisible()

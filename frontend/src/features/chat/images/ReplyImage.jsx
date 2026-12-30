@@ -9,14 +9,14 @@ import { loadShrunkImage, peekShrunkImage } from './shrunkImages.js'
 // scrolled to).
 const NEAR_MARGIN = '800px 0px'
 
-export default function ReplyImage({ path, alt, onOpen, missing }) {
+export default function ReplyImage({ path, tabId = null, alt, onOpen, missing }) {
   const ref = useRef(null)
-  const [shown, setShown] = useState(() => ({ path, url: peekShrunkImage(path), failed: false }))
-  const current = shown.path === path ? shown : { path, url: peekShrunkImage(path), failed: false }
+  const [shown, setShown] = useState(() => ({ path, url: peekShrunkImage(path, tabId), failed: false }))
+  const current = shown.path === path ? shown : { path, url: peekShrunkImage(path, tabId), failed: false }
   useEffect(() => {
     let cancelled = false
     let observer = null
-    const load = () => loadShrunkImage(path).then((url) => {
+    const load = () => loadShrunkImage(path, tabId).then((url) => {
       if (!cancelled) setShown({ path, url, failed: url == null })
     })
     if (typeof IntersectionObserver === 'undefined' || !ref.current) load()
@@ -29,7 +29,7 @@ export default function ReplyImage({ path, alt, onOpen, missing }) {
       observer.observe(ref.current)
     }
     return () => { cancelled = true; observer?.disconnect() }
-  }, [path])
+  }, [path, tabId])
   if (current.failed) return missing
   // The same element holds the place while the picture is read, so that its nearness to the screen can be watched.
   if (!current.url) return <span ref={ref} className="md-image-waiting" />

@@ -1,0 +1,90 @@
+"""What of a request and of an answer crosses between the two machines. Pure. Called by `peer_gate.py`.
+
+`ide_window` names a VS Code window of this machine, so it never crosses: it is taken out of a JSON body and out of a
+form. A body that cannot be read is not passed on.
+"""
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from email.message import Message
+from email.parser import BytesHeaderParser
+from urllib.parse import parse_qsl, urlencode
+
+#: The headers of a request that cross. Everything else stays: who the screen is (Origin, Referer, Cookie,
+#: Authorization, Sec-*, X-Forwarded-*) is between the screen and this machine.
+CARRIED_REQUEST_HEADERS = frozenset({
+    "accept", "content-type", "idempotency-key", "if-modified-since", "if-none-match", "range"})
+#: The headers of an answer that come back.
+CARRIED_ANSWER_HEADERS = frozenset({
+    "accept-ranges", "cache-control", "content-disposition", "content-range", "content-type", "etag", "last-modified",
+    "x-content-type-options"})
+LOCAL_ONLY_FIELD = "ide_window"
+#: The query of a file's door that crosses.
+FILE_QUERY = ("path", "session_id")
+
+
+def carried_request_headers(headers: Iterable[tuple[bytes, bytes]]) -> list[tuple[str, str]]:
+    """The headers of an ASGI request that cross."""
+    named = ((name.decode("latin-1").lower(), value.decode("latin-1")) for name, value in headers)
+    return [(name, value) for name, value in named if name in CARRIED_REQUEST_HEADERS]
+
+
+def carried_answer_headers(headers: Iterable[tuple[str, str]]) -> list[tuple[bytes, bytes]]:
+    """The headers of the other machine's answer that come back, as ASGI writes them."""
+    return [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers
+            if name.lower() in CARRIED_ANSWER_HEADERS]
+
+
+def file_query(query: str, tab_id: str) -> str:
+    """The query of a file's door as it crosses: the last `path` the request names, and the tab."""
+    values = dict(parse_qsl(query, keep_blank_values=True))
+    values["session_id"] = tab_id
+    return urlencode([(name, values[name]) for name in FILE_QUERY if name in values])
+
+
+def json_without_local_fields(body: bytes) -> bytes | None:
+    """The JSON `body` without `ide_window` (the same bytes when it names none), None when it is not JSON."""
+    if not body:
+        return body
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or LOCAL_ONLY_FIELD not in value:
+        return body
+    del value[LOCAL_ONLY_FIELD]
+    return json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+
+def form_without_local_fields(content_type: str, body: bytes) -> bytes | None:
+    """The form `body` without `ide_window`, every other part byte for byte. None when the form cannot be read."""
+    header = Message()
+    header["content-type"] = content_type
+    kind = header.get_content_type()
+    if kind == "application/x-www-form-urlencoded":
+        pairs = parse_qsl(body.decode("latin-1"), keep_blank_values=True, encoding="latin-1")
+        kept = [(name, value) for name, value in pairs if name != LOCAL_ONLY_FIELD]
+        return body if len(kept) == len(pairs) else urlencode(kept, encoding="latin-1").encode("ascii")
+    boundary = header.get_param("boundary")
+    if kind != "multipart/form-data" or not isinstance(boundary, str) or not boundary:
+        return None
+    delimiter = b"\r\n--" + boundary.encode("latin-1")
+    # The first delimiter has no line break of its own: give it one so that every delimiter reads alike.
+    preamble, *parts = (b"\r\n" + body).split(delimiter)
+    if not parts or not parts[-1].startswith(b"--"):
+        return None
+    kept = [part for part in parts if _field_name(part) != LOCAL_ONLY_FIELD]
+    if len(kept) == len(parts):
+        return body
+    return delimiter.join([preamble, *kept])[2:]
+
+
+def _field_name(part: bytes) -> str | None:
+    """The name of the form field one part of a multipart body holds, None for the closing mark."""
+    head = part.split(b"\r\n\r\n", 1)[0].lstrip(b" \t")
+    if head.startswith(b"--"):
+        return None
+    headers = BytesHeaderParser().parsebytes(head.removeprefix(b"\r\n"))
+    name = headers.get_param("name", header="content-disposition")
+    return name if isinstance(name, str) else None

@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useT } from '../../i18n/t.js'
+import { peerTabId } from '../../_common/peerTab.js'
+import { ReplyTabContext } from '../chat/writtenPath.js'
 import { classifyTaskNotification, iconForTaskType } from './classifyTaskNotification.js'
 import TaskOutputBody from './TaskOutputBody.jsx'
 import './TaskNotification.css'
@@ -13,7 +15,9 @@ function TaskNotification({ msg }) {
   const type = classifyTaskNotification(msg.summary)
   const isError = msg.exitCode != null && msg.exitCode !== 0
   const label = msg.summary || t('task_note.background_task')
-  const canOpen = !!msg.outputFile
+  // The output is a file of the machine the tab runs on, which this screen's door for it does not read
+  const isPeer = peerTabId(useContext(ReplyTabContext)) !== null
+  const canOpen = !!msg.outputFile && !isPeer
   const handleTap = () => {
     if (!msg.outputFile) return
     setOpen(v => !v)

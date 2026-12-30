@@ -5,6 +5,7 @@
 
 import { apiFetch } from '../../transport/http.ts'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
+import { peerOfTab } from '../../_common/peerTab.js'
 import {
   getSnapshot, subscribe, setVoiceAvailable, setVoiceMarks, setVoiceOn, setVoiceError, setVoiceListen, setVoiceTurn,
   setVoicePhase, setVoiceSpeaking, setVoiceConversation, setVoiceQuiet, setVoiceListenOnly,
@@ -112,7 +113,8 @@ export async function refreshVoiceAvailable(sid) {
     const r = await apiFetch(base(sid))
     const voice = r.ok ? await r.json() : null
     setVoiceAvailable(sid, voice?.enabled === true)
-    setVoiceListenOnly(sid, voice?.enabled === true && voice.speaks === false)
+    // a peer tab has no reply read aloud and no call: its conversation is on the other machine
+    setVoiceListenOnly(sid, voice?.enabled === true && (voice.speaks === false || peerOfTab(sid) !== null))
     setVoiceMarks(sid, voice?.enabled === true ? voice.marks : [])
     setVoiceListen(sid, voice?.enabled === true && voice.listen === true)
     setVoiceTurn(sid, voice?.enabled === true && voice.turn === true)

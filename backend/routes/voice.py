@@ -47,6 +47,10 @@ file を配るだけ。 会話を開いていられる画面は 1 つのタブ�
     5. POST   /sessions/{sid}/voice/conversation   この画面で会話を開く (= 前の画面から持ち主を移す)
        DELETE /sessions/{sid}/voice/conversation   会話を閉じる
 
+A tab of another machine (`backend/peer_tabs/`) is heard and never spoken to: it takes the voice settings of the agent
+`show_tabs.as_agent` of this machine, its replies are not synthesized and no Smart Turn model is served for it. The
+screen sends the transcribed words to the tab's own send door.
+
 何を声にするか (= コードや path を飛ばし、 文に切り、 印を剥がす) は `backend/speech/speech.py` が持つ。
 ここが持つのは、 どのタブが声を持つか・engine へ渡す値・失敗の返し方。
 """
@@ -69,6 +73,7 @@ from fastapi.responses import FileResponse, Response
 
 import backend._common.config as _config
 import backend.engine_wake.wake_patrol as engine_wake
+from backend import peer_tabs
 from backend.speech.compressor import CompressorError, compress, compressor_settings
 from backend.speech.speech import MARK_NAME, MUTE_MARK, mark_values, speakable, utterances
 from backend._common.errors import raise_error
@@ -273,17 +278,28 @@ def _tuned(raw: dict, settings: dict) -> tuple[dict, str]:
 def _settings_of(session_id: str) -> dict | None:
     """そのタブの agent の声の設定。 声を持たなければ None。 タブが無ければ 404。"""
     meta = sessions_meta.get(session_id)
-    if meta is None:
+    peer = None if meta is not None else peer_tabs.board.owner_of(session_id)
+    if meta is None and peer is None:
         raise_error(404, "voice_unknown_session", f"タブが見つかりません: {session_id}", session=session_id)
-    raw = (_config.AGENTS.get(meta.agent_id) or {}).get("voice")
+    agent_id = meta.agent_id if meta is not None else peer.as_agent
+    raw = (_config.AGENTS.get(agent_id) or {}).get("voice")
     settings = voice_settings(raw)
-    if raw is not None and settings is None and meta.agent_id not in _warned:
-        _warned.add(meta.agent_id)
-        logger.warning("voice: agent=%s has a voice setting of the wrong shape; it has no voice", meta.agent_id)
+    if raw is not None and settings is None and agent_id not in _warned:
+        _warned.add(agent_id)
+        logger.warning("voice: agent=%s has a voice setting of the wrong shape; it has no voice", agent_id)
     if settings is None:
         return None
     settings, error = _tuned(raw, settings) if settings["tuning"] else (settings, "")
-    return {**settings, "tuning_error": error}
+    settings = {**settings, "tuning_error": error}
+    return settings if peer is None else _listening_only(settings)
+
+
+def _listening_only(settings: dict) -> dict | None:
+    """The voice of a tab of another machine: it is heard and never spoken to. None when the agent does not listen."""
+    if not settings["listen"]:
+        return None
+    return {**settings, "engine": None, "speaker": None, "marks": {}, "default": "",
+            "listen": {**settings["listen"], "turn": ""}}
 
 
 # 会話を開いている画面 (= タブの id → 画面が名乗った名前)。 backend を再起動すると忘れる (= 次に音を送った画面が
@@ -419,6 +435,8 @@ async def get_voice_engine(session_id: str) -> dict:
     null)。 画面が engine の起き切るまでを 🔊 に出すために、 数秒ごとに読む軽い口 (= 調整の file も engine も読まない。
     backend の起動の直後に 1 度だけ engine に繋ぐ)。"""
     if session_id not in sessions_meta:
+        if peer_tabs.board.owner_of(session_id) is not None:
+            return {"engine": None}
         raise_error(404, "voice_unknown_session", f"タブが見つかりません: {session_id}", session=session_id)
     return {"engine": await engine_wake.engine_state_of(session_id)}
 

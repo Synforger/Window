@@ -14,7 +14,7 @@ vi.mock('../../../src/_common/api.js', () => ({
       posts.push([path, JSON.parse(opts.body)])
       return Promise.resolve({ ok: !refusePin, status: refusePin ? 409 : 200, json: () => Promise.resolve(pinAnswer) })
     }
-    if (path === '/sessions') return Promise.resolve({ ok: true, json: () => Promise.resolve(getSnapshot().sessions) })
+    if (path === '/sessions?peers=1') return Promise.resolve({ ok: true, json: () => Promise.resolve(getSnapshot().sessions) })
     return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
   },
 }))

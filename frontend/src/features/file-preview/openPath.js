@@ -11,8 +11,14 @@
 // folder, whose files are shown selected in Finder whatever their type. A screen on another machine than the backend's
 // is told that nothing was opened, and shows the path itself. An iPhone or iPad keeps all of the above, since its
 // operator may not be near that machine. The file tree and the favorites stay in the client, which is where they browse.
-import { setOverlay } from '../../state/ui.js'
+//
+// A path in the reply of a peer tab (= a tab of another machine) names a file of that machine: it is read into the
+// preview here, never opened by an OS. A folder, an HTML page and a document are opened on that machine's own screen,
+// so the screen only says so.
+import { openPeerPreview, setOverlay } from '../../state/ui.js'
 import { apiFetch, apiUrl } from '../../_common/api.js'
+import { peerName, peerOfTab } from '../../_common/peerTab.js'
+import { tRaw } from '../../i18n/t.js'
 import { openInBrowser } from '../../_common/externalBrowser.js'
 import { isMobileSafari } from '../push-notify/push.js'
 import { isInHandoverFolder } from './handoverFolder.js'
@@ -43,6 +49,15 @@ export function openPath(path, { onLeave } = {}) {
 
 const MARKDOWN_RE = /\.(md|markdown)$/i
 
+function openPeerPath(path, { peer, tabId, onLeave }) {
+  if (path.endsWith('/') || isPagePath(path)) {
+    globalThis.alert?.(tRaw('peer.open_on_peer', { peer: peerName(peer) }))
+    return
+  }
+  onLeave?.()
+  openPeerPreview(path, tabId)
+}
+
 async function openWithOs(path) {
   try {
     const response = await apiFetch('/file/os-open', {
@@ -59,8 +74,13 @@ async function openWithOs(path) {
 // The backend decides how its OS opens a path (= a folder written without the last `/`, a file that would run
 // something), so it is asked first. HTML and Markdown outside a handover folder are decided here: a browser opens a new
 // tab only within the tap. For the same reason HTML the backend was asked about and did not open goes to the preview,
-// which also offers to save it.
-export async function openLinkedPath(path, { onLeave } = {}) {
+// which also offers to save it. `tabId` is the tab whose reply the path was pressed in (none for the memo and Deck).
+export async function openLinkedPath(path, { onLeave, tabId } = {}) {
+  const peer = peerOfTab(tabId)
+  if (peer !== null) {
+    openPeerPath(path, { peer, tabId, onLeave })
+    return
+  }
   const isShownByClient = (isHtmlPath(path) || MARKDOWN_RE.test(path)) && !isInHandoverFolder(path)
   if (isShownByClient || isMobileSafari()) {
     openPath(path, { onLeave })

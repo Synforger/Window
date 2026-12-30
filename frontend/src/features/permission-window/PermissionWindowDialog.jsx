@@ -21,6 +21,7 @@ export default function PermissionWindowDialog({ sid, pending, onClose }) {
   const [sending, setSending] = useState(null)
   const [failed, setFailed] = useState(false)
   const [mismatched, setMismatched] = useState(false)
+  const [refusal, setRefusal] = useState(null)
   const view = useMemo(() => (pending ? windowView(pending) : null), [pending])
   const number = pending?.number
 
@@ -29,6 +30,7 @@ export default function PermissionWindowDialog({ sid, pending, onClose }) {
     setSending(null)
     setFailed(false)
     setMismatched(false)
+    setRefusal(null)
   }, [number])
 
   if (!pending || !view) return null
@@ -39,7 +41,12 @@ export default function PermissionWindowDialog({ sid, pending, onClose }) {
     if (sending || inTerminal) return
     setSending(answer)
     setFailed(false)
-    const outcome = await answerWindow(sid, number, answer)
+    setRefusal(null)
+    const outcome = await answerWindow(sid, number, answer, { onRefusal: setRefusal })
+    if (outcome === 'refused') {
+      setSending(null)
+      return
+    }
     if (outcome === 'mismatch') {
       setSending(null)
       setMismatched(true)
@@ -99,6 +106,11 @@ export default function PermissionWindowDialog({ sid, pending, onClose }) {
         {failed && (
           <div className="permission-window-failed" role="alert" data-testid="permission-window-failed">
             {t('permission_window.send_failed')}
+          </div>
+        )}
+        {refusal && (
+          <div className="permission-window-failed" role="alert" data-testid="permission-window-refused">
+            {refusal}
           </div>
         )}
         <div className="permission-window-choices">

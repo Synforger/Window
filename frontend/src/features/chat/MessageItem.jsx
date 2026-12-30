@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useState } from 'react'
 import MessageRenderer, { isOversizedMessage } from './MessageRenderer.jsx'
 import LinkCards from './linkCards/LinkCards.jsx'
 import { hideMarks, hideVoiceInputMark } from '../voice/index.js'
@@ -9,6 +9,8 @@ import { getEntry as getMessageEntry } from '../../core/messageRegistry.js'
 import { formatToolResultContent, formatDuration, formatModelName, formatTokens } from '../../_common/format.js'
 import { diffLines, compactDiff } from '../../_common/diff.js'
 import { apiFetch } from '../../_common/api.js'
+import { fileQuery, peerErrorText, peerTabId } from '../../_common/peerTab.js'
+import { ReplyTabContext } from './writtenPath.js'
 import { TOOL_RESULT_DISPLAY_CHARS } from '../../_common/constants.js'
 import { useT } from '../../i18n/t.js'
 import {
@@ -58,7 +60,7 @@ function LinkifiedResult({ text, onOpenFile, errorClass }) {
 const editBaseLineCache = new Map()
 const EDIT_BASELINE_CACHE_MAX = 500
 
-// ファイル本体は path 単位で持つ (= 基準行キャッシュとは別レイヤ)。 1 つのファイルを複数回
+// ファイル本体は path 単位 (相手のタブの file はタブと path の組) で持つ (= 基準行キャッシュとは別レイヤ)。 1 つのファイルを複数回
 // 編集したターンでは Edit 行の数だけ別キーになるので、 基準行キャッシュだけでは同じファイルを
 // 人数分取りに行っていた。 2026-08-03 実測: タブ表示 1 回で同一ファイルへ最大 7 重複、
 // 全体で 314 リクエスト中ユニークは 70 (= 4.5 倍の無駄取得)。
@@ -67,36 +69,39 @@ const FILE_CONTENT_CACHE_MAX = 100
 // 進行中の取得 (= path → Promise)。 同じファイルへの同時要求を 1 本に畳む。
 const inflightFileFetches = new Map()
 
-function fetchFileContent(filePath) {
-  if (fileContentCache.has(filePath)) return Promise.resolve(fileContentCache.get(filePath))
-  const inflight = inflightFileFetches.get(filePath)
+// `tabId` = the peer tab whose machine holds the file, null for a file of this machine: the same path is another file
+// on another machine, so it is held apart
+function fetchFileContent(filePath, tabId) {
+  const file = tabId ? `${tabId}\0${filePath}` : filePath
+  if (fileContentCache.has(file)) return Promise.resolve(fileContentCache.get(file))
+  const inflight = inflightFileFetches.get(file)
   if (inflight) return inflight
   // AbortSignal は **渡さない**。 待ち手を共有するので、 1 つの Edit 行が unmount した
   // だけで取得ごと中断すると、 他の待ち手まで空振りしてキャッシュが埋まらない。 旧実装は
   // 各行が自分の signal 付きで取りに行っていたため、 タブを素早く切り替えると abort →
   // 未キャッシュ → 次の表示でまた全件取得、 を繰り返していた。
-  const p = apiFetch(`/file?path=${encodeURIComponent(filePath)}`)
+  const p = apiFetch(`/file?${fileQuery(filePath, tabId)}`)
     .then(res => (res.ok ? res.json() : null))
     .then(data => {
       const content = data?.content
       if (typeof content !== 'string') return null
       if (fileContentCache.size >= FILE_CONTENT_CACHE_MAX) fileContentCache.clear()
-      fileContentCache.set(filePath, content)
+      fileContentCache.set(file, content)
       return content
     })
     .catch(() => null)
-    .finally(() => inflightFileFetches.delete(filePath))
-  inflightFileFetches.set(filePath, p)
+    .finally(() => inflightFileFetches.delete(file))
+  inflightFileFetches.set(file, p)
   return p
 }
 
-export async function fetchEditBaseLine(filePath, newString, signal) {
+export async function fetchEditBaseLine(filePath, newString, signal, tabId = null) {
   if (!filePath || !newString) return null
   // 区切りは NUL (= path に現れ得ない文字)。 生の NUL を書くと file 自体が binary 判定になり
   // grep / 検出機構が本 file を丸ごと skip するので escape で書く。
-  const cacheKey = `${filePath}\0${newString.length}:${newString.slice(0, 200)}`
+  const cacheKey = `${tabId ? `${tabId}\0` : ''}${filePath}\0${newString.length}:${newString.slice(0, 200)}`
   if (editBaseLineCache.has(cacheKey)) return editBaseLineCache.get(cacheKey)
-  const content = await fetchFileContent(filePath)
+  const content = await fetchFileContent(filePath, tabId)
   // 取得中に呼び出し側が消えていたら結果を捨てる (= 取得自体は完了させてキャッシュに残す)
   if (signal?.aborted) return null
   if (content == null) return null
@@ -152,6 +157,7 @@ function DiffView({ diffInput }) {
   const t = useT()
   const [baseLine, setBaseLine] = useState(null)
   const [baseKnown, setBaseKnown] = useState(false)
+  const tabId = peerTabId(useContext(ReplyTabContext))
 
   // 依存はプリミティブ (= file_path / new_string) に固定する。 diffInput オブジェクトを
   // deps にすると、 streaming 中に上流で message が再生成されて diffInput の参照だけ変わる
@@ -163,13 +169,13 @@ function DiffView({ diffInput }) {
   useEffect(() => {
     if (!editFilePath) return
     const ctrl = new AbortController()
-    fetchEditBaseLine(editFilePath, editNewString, ctrl.signal)
+    fetchEditBaseLine(editFilePath, editNewString, ctrl.signal, tabId)
       .then(line => {
         setBaseLine(line)
         setBaseKnown(true)
       })
     return () => ctrl.abort()
-  }, [editFilePath, editNewString])
+  }, [editFilePath, editNewString, tabId])
 
   // LCS は重いので diff 内容単位でキャッシュ。 deps も old/new 文字列 (= プリミティブ) に
   // 固定し、 diffInput 参照の churn では recompute しない (= 大きな Edit/Write で main
@@ -608,9 +614,13 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
       {msg.role === 'user' && msg.heldByWindow && !msg.uuid && !msg.sendFailed && (
         <div className="held-by-window-note" role="status">{t('chat.held_by_window')}</div>
       )}
-      {msg.role === 'user' && msg.sendFailed && (
+      {/* `sendError` = why a send to a peer tab did not come through. Without `sendFailed` it may have arrived (no
+          answer came), so it goes once the text is seen in the record. */}
+      {msg.role === 'user' && (msg.sendFailed || (msg.sendError && !msg.uuid)) && (
         <div className="send-failed-note" style={{ color: '#c0392b', fontSize: '0.85em', marginTop: 4 }}>
-          ⚠ Not delivered to claude — text restored in the input box
+          ⚠ {msg.sendError
+            ? peerErrorText(msg.sendError.code, msg.sendError.peer)
+            : 'Not delivered to claude — text restored in the input box'}
         </div>
       )}
     </div>

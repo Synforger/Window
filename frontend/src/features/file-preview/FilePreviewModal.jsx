@@ -17,10 +17,11 @@ import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash'
 import yaml from 'react-syntax-highlighter/dist/esm/languages/prism/yaml'
 import markdown from 'react-syntax-highlighter/dist/esm/languages/prism/markdown'
 import { apiFetch, apiUrl } from '../../_common/api.js'
+import { fileQuery, peerErrorCode, peerErrorText, peerName, peerOfTab } from '../../_common/peerTab.js'
 import { isFav, toggleFav, subscribeFavs } from '../file-tree/favorites.js'
 import { useEscape } from '../../_common/useEscape.js'
 import { useTextZoom } from '../../_common/useTextZoom.js'
-import { useT } from '../../i18n/t.js'
+import { tRaw, useT } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
 import { splitFrontMatter } from './frontMatter.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
@@ -214,20 +215,33 @@ const TEXT_EXTENSIONS = new Set([
 
 // W2 Phase E1: OverlayHost 経由 render に対応するため props を全廃 (= props 自己解決契約)。
 // path = `ui.overlays.previewPath` を subscribe、 onClose = `setOverlay('previewPath', null)` 直呼出。
+// `ui.overlays.previewTab` が在る時の path は、 相手のタブの機械の file: 読むだけで、 書き直し・保存・お気に入りは出さない。
 // path が null (= 閉) の時は OverlayHost が render しない契約だが、 念のため safety 内部 early return。
 export default function FilePreviewModal() {
   const ui = useSyncExternalStore(subscribeUi, getUiSnapshot)
   const path = ui.overlays.previewPath
+  const tabId = ui.overlays.previewTab
   const onClose = useCallback(() => setOverlay('previewPath', null), [])
   if (!path) return null
 
-  return <FilePreviewModalBody path={path} onClose={onClose} />
+  // The same path is another file on another machine, so the body starts over when the tab changes
+  return <FilePreviewModalBody key={tabId || ''} path={path} tabId={tabId} onClose={onClose} />
+}
+
+// The words for a read of a peer tab's file that the answer refused, null for the usual words of its status
+async function peerReadRefusal(response, peer) {
+  // a folder written without its last `/`
+  if (response.status === 400) return tRaw('peer.open_on_peer', { peer: peerName(peer) })
+  const body = await response.clone().json().catch(() => null)
+  const code = peerErrorCode(body?.detail)
+  return code === null ? null : peerErrorText(code, peer)
 }
 
 // 既存 body はそのまま中身を保持する閉じた function に分離 (= path 変化で内部 state を確実に
 // reset するため、 path を key にしても良いが本体改変最小化方針で wrapper + body 分離を採用)。
-function FilePreviewModalBody({ path, onClose }) {
+function FilePreviewModalBody({ path, tabId, onClose }) {
   const t = useT()
+  const isPeerFile = tabId !== null
   const [content, setContent] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -244,7 +258,7 @@ function FilePreviewModalBody({ path, onClose }) {
   const base = (path.split('/').pop() || '').toLowerCase()
   const ext = (base.includes('.') ? base.split('.').pop() : '').toLowerCase()
   const isImage = IMAGE_EXTENSIONS.has(ext)
-  const imageSrc = isImage ? apiUrl(`/file/raw?path=${encodeURIComponent(path)}`) : null
+  const imageSrc = isImage ? apiUrl(`/file/raw?${fileQuery(path, tabId)}`) : null
   // 画像の読み込み結果は src ごとに覚える (= 開いた時の reset と onLoad の順番に左右されない。
   // キャッシュ済みの画像は effect より先に onLoad が来ることがある)。
   const [imageLoadedSrc, setImageLoadedSrc] = useState(null)
@@ -268,7 +282,7 @@ function FilePreviewModalBody({ path, onClose }) {
   // F-49: lang ハイライタが register 済になったかの flag。 lazy 言語は async load 後に true。
   const [langReady, setLangReady] = useState(() => false)
 
-  const { savable, refusal: downloadRefusal, download } = useFileDownload(path)
+  const { savable, refusal: downloadRefusal, download } = useFileDownload(isPeerFile ? null : path)
 
   const [favored, setFavored] = useState(() => isFav(path))
   useEffect(() => {
@@ -302,8 +316,10 @@ function FilePreviewModalBody({ path, onClose }) {
       setLoading(false)
       return () => controller.abort()
     }
-    apiFetch(`/file?path=${encodeURIComponent(path)}`, { signal: controller.signal })
-      .then(r => {
+    apiFetch(`/file?${fileQuery(path, tabId)}`, { signal: controller.signal })
+      .then(async r => {
+        const refused = isPeerFile && !r.ok ? await peerReadRefusal(r, peerOfTab(tabId)) : null
+        if (refused !== null) return Promise.reject(refused)
         if (r.status === 413) return r.json().then(d => Promise.reject(translateHttpErrorDetail(d.detail, t('file_preview.too_large'))))
         if (r.status === 415) return Promise.reject(t('file_preview.not_text'))
         return r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`)
@@ -365,7 +381,7 @@ function FilePreviewModalBody({ path, onClose }) {
         <div className="modal-header">
           <span className="modal-path" data-testid="file-preview-path">{path}</span>
           <div className="modal-actions">
-            {!editMode && (
+            {!editMode && !isPeerFile && (
               <button
                 className={`modal-fav-btn ${favored ? 'on' : ''}`}
                 onClick={handleToggleFav}
@@ -378,7 +394,7 @@ function FilePreviewModalBody({ path, onClose }) {
                 {t('file_preview.download')}
               </button>
             )}
-            {!editMode && isEditable && content !== null && (
+            {!editMode && !isPeerFile && isEditable && content !== null && (
               <button className="modal-edit-btn" onClick={handleEdit}>{t('file_preview.edit')}</button>
             )}
             {editMode && (
