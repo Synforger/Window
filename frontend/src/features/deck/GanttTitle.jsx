@@ -17,8 +17,8 @@ function WaitsFor({ line }) {
   const facts = useBookReads(line.item)?.facts
   if (!facts || isClosed(line.item)) return null
   const links = facts.links.filter((link) => !line.arrows.has(link.id))
-  // `wait` is what the task's own state waits for in words, not a row of Deck.
-  const words = blockersOf(line.item, { ...facts, links }).filter((blocker) => blocker.kind !== 'wait').map((blocker) => blockerText({ ...blocker, holder: null }, table)).join(' / ')
+  // `wait` and `hold` are words about the task itself, not a row of Deck.
+  const words = blockersOf(line.item, { ...facts, links }).filter((blocker) => blocker.kind === 'row' || blocker.kind === 'book').map((blocker) => blockerText({ ...blocker, holder: null }, table)).join(' / ')
   return words ? <span className="deck-gantt-waits" title={words} data-testid="deck-gantt-waits">{words}</span> : null
 }
 

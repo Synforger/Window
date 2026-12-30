@@ -161,6 +161,13 @@ describe('a card', () => {
     expect(card.getByTestId('deck-kanban-mark').getAttribute('data-mark')).toBe('date_soon')
   })
 
+  it('says why the task is held back when the row gives a reason, and no such line for a row of a backend without the field', async () => {
+    api.fetchItems.mockResolvedValue(withRows(row(60, 'task', 2, 20, 'Put off', { hold_reason: 'The store review is not back yet' })))
+    await show()
+    expect(within(cardOf('Put off')).getByTestId('deck-list-blocker').textContent).toBe('Why it is held: The store review is not back yet')
+    expect(cardOf('Doors for the tabs').textContent).not.toContain('Why it is held')
+  })
+
   it('is a dashed card marked "Provisional" when the task is provisional', async () => {
     await show()
     const card = cardOf('Maybe a map screen')

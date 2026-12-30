@@ -2,7 +2,6 @@
 // kind, and what the task does next, cut to a line), who holds the row (a press on the tier narrows the split to it), the due day, the state (a theme says how many rows under it are open and late), the progress
 // and the estimate with its actual. A cell a row has no value for is empty, so a value keeps its place from row to row. The cells of the kinds are KindCells.jsx.
 
-import { useState } from 'react'
 import LevelTag from '../LevelTag.jsx'
 import ThemeCounts from '../ThemeCounts.jsx'
 import { describeRow } from '../boardRow.js'
@@ -21,7 +20,7 @@ import { chooseSplit } from '../splitState.js'
 import { BELOW, tierChoiceOf } from '../splitScope.js'
 import { ROW_MARK, STATE_MARK } from '../stateMarks.js'
 import { hasPage, openRowTarget } from './openRowTarget.js'
-import { CancelReason, LateTasks, WorkingChildren } from './NameNotes.jsx'
+import { CancelReason, HoldReason, LateTasks, NextStep, WorkingChildren } from './NameNotes.jsx'
 import PlaceBox from './PlaceBox.jsx'
 import PlacesMark from './PlacesMark.jsx'
 import { parentKeyOf } from './dragParent.js'
@@ -46,19 +45,6 @@ function OpenButton({ item, className, children }) {
   return <button type="button" className={className} onClick={() => openRowTarget(item)} data-testid="deck-table-open" data-has-page={hasPage(item) || undefined}>{children}</button>
 }
 
-/** What a task does next, cut to one line with "…" at the end; a press opens it whole (and shuts it again). */
-function NextStep({ text }) {
-  const { t } = useTableBook()
-  const [open, setOpen] = useState(false)
-  return (
-    <small className={`deck-table-next${open ? ' deck-table-next-open' : ''}`}>
-      <button type="button" className="deck-table-next-button" aria-expanded={open} title={open ? t('deck.table_next_shut') : t('deck.table_next_open')} onClick={() => setOpen((was) => !was)} data-testid="deck-table-next-step">
-        {t('deck.list_next_step', { text })}
-      </button>
-    </small>
-  )
-}
-
 /** The "⋯" that closes a theme or a milestone, drawn only for the operator on this machine's own book (a row that is closed, and the standing theme, are not closed). */
 export function CloseButton({ item }) {
   const { t } = useTableBook()
@@ -72,7 +58,7 @@ function Blockers({ item }) {
   const table = useTableBook()
   const facts = useBookReads(item)?.facts
   if (!facts || isClosed(item)) return null
-  return blockersOf(item, facts).filter((blocker) => blocker.kind !== 'wait').map((blocker) => (
+  return blockersOf(item, facts).filter((blocker) => blocker.kind === 'row' || blocker.kind === 'book').map((blocker) => (
     <small key={`${blocker.kind}:${blocker.title || blocker.book}`} className="deck-table-blocker" data-testid="deck-table-blocker">{blockerText(blocker, table)}</small>
   ))
 }
@@ -107,6 +93,7 @@ export function NameCell({ row, places = 1 }) {
         <PlacesMark count={places} />
         {kind === 'task' && item.next_step && !isClosed(item) && <NextStep text={item.next_step} />}
         {kind === 'task' && <Blockers item={item} />}
+        <HoldReason item={item} />
         {(kind === 'theme' || kind === 'project') && <LateTasks item={item} />}
         <WorkingChildren item={item} />
         <CancelReason item={item} />
