@@ -35,8 +35,8 @@ sudo npm install -g pnpm
 [Path A](./path-a-chat.md) と同手順:
 
 ```bash
-git clone https://github.com/<your-handle>/claude-pwa-client.git
-cd claude-pwa-client
+git clone https://github.com/<your-handle>/Window.git
+cd Window
 uv sync
 uv run python -m backend.cli.init_config
 # config.json の claude_path は `which claude` の結果と揃える
@@ -54,7 +54,7 @@ uv run python -m backend.cli.gen_vapid
 Description=Claude PWA backend
 
 [Service]
-WorkingDirectory=%h/claude-pwa-client
+WorkingDirectory=%h/Window
 ExecStart=/bin/bash -lc 'exec uv run uvicorn backend.main:app --host 127.0.0.1 --port 8765'
 Restart=always
 

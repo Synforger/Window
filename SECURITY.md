@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report security vulnerabilities via **[GitHub Security Advisories — private vulnerability report](https://github.com/Synforger/claude-pwa-client/security/advisories/new)**. This routes the report privately to the maintainer; do **not** open a public issue for security topics.
+Please report security vulnerabilities via **[GitHub Security Advisories — private vulnerability report](https://github.com/Synforger/Window/security/advisories/new)**. This routes the report privately to the maintainer; do **not** open a public issue for security topics.
 
 There is no public security email. Private vulnerability reporting on this repo is enabled in repo settings → Code security and analysis.
 

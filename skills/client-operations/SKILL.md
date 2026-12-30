@@ -47,7 +47,7 @@ GitHub's machines). Pull requests to `develop`, merges and deploys do not wait f
   machine-wide guard that already runs `.githooks/`.
 - A new gate goes into `.tooling/local-ci/` and a staged-condition block in `.githooks/pre-commit.repo`. Gates about
   identity belong to the machine-wide guard.
-- The files listed in `.tooling/template/paths.base.txt` come from the template (Synforger/personal-template). The
+- The files listed in `.tooling/template/paths.base.txt` come from the template (Synforger/Cubit). The
   commit hook and CI refuse a hand edit of them: change them in the template and run `task template:sync`. The
   client's own values are in `.tooling/repo/`.
 - A false positive of the frontend audit is added to `.tooling/local-ci/audit-w2-residue-allowlist.txt`.
