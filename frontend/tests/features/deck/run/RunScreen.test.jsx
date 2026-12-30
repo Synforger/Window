@@ -183,6 +183,8 @@ describe('"Running"', () => {
   it('marks a card that came in from a conversation, and none that was pressed on the screen or comes from an older backend', async () => {
     await open(changed({ 102: { run: started({ by: 'talk' }) }, 111: { run: started({ by: 'screen' }) } }, RUNNING))
     expect(within(cardOf('Add the order')).getByTestId('deck-run-from-talk').textContent).toBe('From talk')
+    expect(cardOf('Add the order').querySelector('span').textContent).toMatch(/^▶ .*From talk$/)
+    expect(cardOf('Add the order').title).toContain('From talk')
     expect(within(cardOf('Decide the order of questions')).queryByTestId('deck-run-from-talk')).toBeNull()
     expect(within(cardOf('Sort the questions')).queryByTestId('deck-run-from-talk')).toBeNull()
   })

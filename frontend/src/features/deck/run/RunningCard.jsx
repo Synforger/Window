@@ -39,9 +39,9 @@ function HoldLine({ reason, t }) {
   return reason ? <span className="deck-run-card-hold" data-testid="deck-run-card-hold">{t('deck.run_card_hold', { text: reason })}</span> : null
 }
 
-/** The tooltip of a card: its title, who holds it and the whole reason it is held back, a line each. */
+/** The tooltip of a card, a line each: its title, who holds it, that it came in from a conversation (the mark is last on the card's line, and a narrow card cuts it) and the whole reason it is held back. */
 function tooltipOf(item, holderWords, t) {
-  return [item.title, holderWords, item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
+  return [item.title, holderWords, item.run?.by === 'talk' && t('deck.run_from_talk'), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
 }
 
 /** @param {{ card: object, t: Function, now: number, withAgent: boolean, style?: object, isOpen: boolean, onResult: (key: string) => void }} props */
@@ -65,8 +65,8 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
     <>
       <b>{item.title}</b>
       <span>
-        {item.run.by === 'talk' && <><em className="deck-run-from-talk" data-testid="deck-run-from-talk">{t('deck.run_from_talk')}</em>{t('deck.run_join')}</>}
         {words}
+        {item.run.by === 'talk' && <>{t('deck.run_join')}<em className="deck-run-from-talk" data-testid="deck-run-from-talk">{t('deck.run_from_talk')}</em></>}
       </span>
       <HoldLine reason={item.hold_reason} t={t} />
     </>
