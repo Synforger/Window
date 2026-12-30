@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 #: The fields a tab writes in its own words about a row: a `<book>#<n>` in them follows the row to its new number. The words of the request, the answers, the titles and the record are the
 #: people's and stay as written (the other fields that can hold a `<book>#<n>` are counted, `merge_plan.py` `LEFT_AS_WRITTEN`).
-TAB_WRITTEN_FIELDS = ("next_step", "description", "done_condition", "wait_condition", "done_evidence")
+TAB_WRITTEN_FIELDS = ("next_step", "description", "done_condition", "wait_condition", "done_evidence", "hold_reason")
 #: What a due day follows, by the kinds whose target is a row (`rules/due_follows.py`); `event:<id>` names an entry of a calendar and stays.
 ROW_FOLLOW_KINDS = ("deadline", "after")
 #: The record lines whose payload names a row, by kind: the words of the payload that hold the number of a row (a number, or `{from, to}`)

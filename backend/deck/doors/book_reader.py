@@ -36,7 +36,7 @@ def read_rows(database: DeckDatabase, book: str) -> list[dict[str, Any]]:
     event_titles = read_service.event_titles(database, [found.target for item in items if isinstance(found := parse_follow(item.due_follows), Follow) and found.kind == EVENT_KIND])
     used = account_uses(database, items)
     return [{**row_json(book, item, labels.get(item.id or 0, ()), marks.get(item.id or 0, ()), ranks.get(item.id),
-                        done_times.get(item.id or 0) if item.state is State.DONE else None),
+                        done_times.get(item.id or 0) if item.state is State.DONE else None, today=database.today()),
              "why": why_json(item, by_id, company_book=database.is_company), "state_at": state_times.get(item.id or 0),
              "due_kind": due_kind_of(item), "due_follow": follow_json(item, by_id, event_titles), "operator_waits": behind_operator.get(item.id or 0, []),
              "account_use": used.get(item.id or 0),

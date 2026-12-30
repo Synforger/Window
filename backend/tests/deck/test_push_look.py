@@ -99,7 +99,7 @@ def test_a_restart_that_opens_the_file_again_tells_nothing_it_told_before(tmp_pa
 
 def test_a_row_done_for_the_operator_is_not_told(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked = item_service.create_item(database, ALPHA, step(parent_id=ids["project"], title="the week view", request_text="please make it", **ESTIMATES)).id or 0
+    asked = item_service.create_item(database, ALPHA, step(parent_id=ids["project"], title="the week view", request_text="please make it", hold_reason="its day is set", **ESTIMATES)).id or 0
     sent = Sent()
     look(database, sent)
     finish(database, asked)

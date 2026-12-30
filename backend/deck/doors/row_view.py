@@ -3,6 +3,7 @@ enums as their words, dates as the text they are kept as. Pure. Used by every do
 """
 from __future__ import annotations
 
+from datetime import date
 from enum import Enum
 from typing import Any, Sequence
 
@@ -12,6 +13,7 @@ from backend.deck.event import Event
 from backend.deck.item import FIELD_NAMES, Item
 from backend.deck.link import Link
 from backend.deck.rules.due_follows import EVENT_KIND, OPERATOR_FOLLOW, Follow, parse_follow
+from backend.deck.rules.hold_reason import shown_hold_reason
 from backend.deck.rules.totals import Amounts, Totals
 from backend.deck.rules.why_of import why_of
 from backend.deck.rules.work_log import LogEntry
@@ -19,12 +21,14 @@ from backend.deck.vocabulary import Level, Mark
 
 
 def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[Mark] = (), rank: int | None = None,
-             done_at: str | None = None) -> dict[str, Any]:
-    """The row with every field, and the book, labels, marks, place in the one order and the time the record moved it into done."""
+             done_at: str | None = None, *, today: date | None = None) -> dict[str, Any]:
+    """The row with every field, and the book, labels, marks, place in the one order and the time the record moved it into done. `hold_reason` is given only
+    while the row is held back on `today` (the day of this machine when left out)."""
     values: dict[str, Any] = {name: getattr(item, name) for name in FIELD_NAMES}
     for name, value in values.items():
         if isinstance(value, Enum):
             values[name] = value.value
+    values["hold_reason"] = shown_hold_reason(item, today or date.today())
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
     if item.level is Level.TASK:

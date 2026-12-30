@@ -581,7 +581,8 @@ def test_a_request_kept_with_add_is_not_changed_and_a_box3_question_is_not_answe
     ids = make_tree(deck_env)
     call = _through(deck_env, "ses_deck", monkeypatch)
     code, out, err = _run(call, capsys, "add", "task", "Asked for", "--no-depends", "--parent", str(ids["project"]), "--assignee", "me",
-                          "--start-planned", "2099-12-01", "--due", "2099-12-19", "--done-condition", "done", "--request", "Do this by Friday")
+                          "--start-planned", "2099-12-01", "--due", "2099-12-19", "--done-condition", "done", "--request", "Do this by Friday",
+                          "--hold-reason", "The day was asked for")
     assert (code, err) == (0, "")
     row = int(out.split("#")[1].split()[0])
     assert "request_text: Do this by Friday" in _run(call, capsys, "show", str(row))[1]
@@ -896,3 +897,30 @@ def test_a_done_on_a_command_the_operator_ran_says_so_and_takes_no_words_and_no_
     for word, rest in (("cancel", ["5", "--reason", "gone"]), ("todo", ["5"]), ("wait", ["5"]), ("set", ["5", "--due", "2026-12-30"]), ("pass", ["5"])):
         with pytest.raises(BadWords):
             plan_of(word, [*rest, "--operator-ran"], "ses_a", None)
+
+
+def test_the_words_of_run_and_of_the_reason_of_a_wait_make_the_calls_the_doors_expect() -> None:
+    def body(*words: str):
+        return plan_of(words[0], list(words[1:]), "ses_a", "conv-1")
+
+    put_in = body("run", "personal#3", "4", "--operator-quote", "do it")
+    assert (put_in.method, put_in.path, put_in.body) == ("POST", "/deck/items/personal/run", {"tab": "ses_a", "items": [3, 4], "operator_quote": "do it"})
+    assert body("run", "3", "--operator-said").body == {"tab": "ses_a", "items": [3], "operator_said": True}
+    assert body("add", "task", "T", "--hold-reason", "later").body["fields"]["hold_reason"] == "later"
+    assert body("set", "3", "--hold-reason", "later").body["changes"] == {"hold_reason": "later"}
+    for word, more in (("wait", ("--next-check", "2099-12-01")), ("someday", ()), ("todo", ())):
+        assert body(word, "3", *more, "--hold-reason", "later").body["hold_reason"] == "later"
+    for words in (("run",), ("done", "3", "--hold-reason", "later"), ("cancel", "3", "--hold-reason", "later")):
+        with pytest.raises(BadWords):
+            body(*words)
+
+
+def test_run_against_the_real_doors_says_the_rows_it_put_in_and_why_it_left_the_others(deck_env, monkeypatch, capsys) -> None:
+    ids = make_tree(deck_env)
+    call = _through(deck_env, "ses_deck", monkeypatch)
+
+    code, out, err = _run(call, capsys, "run", str(ids["task"]))
+    assert (code, err) == (0, "") and "実行中に入れた行はありません" in out and f"#{ids['task']} [run_needs_operator_words]" in out
+
+    code, out, err = _run(call, capsys, "run", str(ids["task"]), "9999", "--operator-said")
+    assert (code, err) == (0, "") and f"実行中に入れました: #{ids['task']}" in out and "#9999 [not_found]" in out

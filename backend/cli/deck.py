@@ -78,6 +78,13 @@
     tabs deck start <id> [--session S] [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
                                              take a row up (this conversation is written in the record). A task is taken
                                              up only with its three estimates: written before with `set`, or given here
+    tabs deck run <id>... [--book B] [--operator-said | --operator-quote <text|@file>]
+                                             put rows into 実行中, the list the operator's screen shows: what was asked for in a conversation, started at once
+                                             and looked after by the same patrol (told again after 20 minutes untaken, shown stuck after 20 more). Only the tier
+                                             that holds the row or asked for it (`run_not_yours`), and only with grounds (`run_needs_operator_words`): the
+                                             operator's words named here, a record that says the operator asked for the row (`--request` alone does not), or
+                                             the row being needed first by a row in the run. Each row is judged on its own; todo, waiting and doing go in.
+                                             `start` puts a row the record says the operator asked for in by itself. Only the operator takes a row out
     tabs deck done <id> --evidence <text|@file> [--actual-head-pct %] [--actual-children-pct %] [--actual-hours H]
                                              close a task (its proof names a place: a URL, a path, the hash of a commit or the number of a pull request,
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when
@@ -91,6 +98,11 @@
                                              number (`#12`) has no line (`wait_line_missing:12`), or when `--waiting-on` is another tier or tab and there is no line to any open
                                              row (`wait_line_missing`); `--no-row "<why>"` when there is no such row (the reason is kept in the record)
     tabs deck todo <id> | someday <id> | cancel <id> --reason <text>   move the state
+    ... --hold-reason <text>                 on `add`, `set`, `wait`, `someday` (and `todo`): why the row is not done now, in a sentence the operator can read (no number of
+                                             a row, hash or slip: `unreadable_words:hold_reason:<words>`). A row the operator asked for (their words in the
+                                             record, or --request) is refused `missing_field:hold_reason` when a tab puts it into waiting or someday, or
+                                             moves its start or due day to a later day than today, without it in that same write (a reason written before
+                                             does not count)
     tabs deck work <id> [--name <short name>]
                                              make the folder of a project or a task (`work/<number>-<short name>/` in the folder of the tier that
                                              holds it, or inside its project's folder) with its `log.md`, and keep the path in the row (`work_path`);
@@ -188,7 +200,7 @@ LONG_TIMEOUT_SEC = 300.0
 READING = {"books", "mine", "order", "review", "proposals", "marks", "list", "milestone", "show", "record", "totals", "outlook", "calendar", "labels"}
 JSON_SWITCH = "--json"
 #: What a write says it did, by word
-WROTE = {"add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
+WROTE = {"run": "実行中に入れました", "add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
          "todo": "未着手にしました", "someday": "いつかにしました", "cancel": "取りやめにしました", "withdraw": "提案を取り下げました", "provisional": "仮へ戻しました", "decide": "提案を決めました", "answer": deck_text.ANSWER_VERB,
          "ask": "操作者に訊きました", "actual": "実績を書きました", "label": "ラベルを付けました", "work": "置き場を用意しました", "log": "経緯に 1 件足しました", "unlabel": "ラベルを外しました",
          "link": "線を引きました", "unlink": "線を切りました", "reorder": "並べ替えました", "calendar": "予定を足しました"}
@@ -202,7 +214,7 @@ READERS: dict[str, Callable[[dict[str, Any]], str]] = {
     "record": deck_text.record_text, "totals": deck_text.totals_text, "outlook": deck_text.outlook_text,
     "calendar": deck_text.calendar_text, "labels": deck_labels.labels_text,
 }
-USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|provisional> ... (使い方の全部: backend/cli/deck.py)"
+USAGE = "tabs deck <books|mine|order|review|proposals|marks|list|show|record|totals|add|milestone|set|start|run|done|wait|todo|someday|cancel|withdraw|decide|provisional|ask|answer|actual|link|unlink|label|unlabel|labels|reorder|work|log|outlook|calendar|provisional> ... (使い方の全部: backend/cli/deck.py)"
 
 #: The backend's call: (path, form, method, timeout, body) → (HTTP status, JSON body); status 0 when nothing answered
 Call = Callable[..., tuple[int, object]]

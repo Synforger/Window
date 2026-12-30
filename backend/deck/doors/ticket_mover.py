@@ -39,7 +39,7 @@ from backend.deck.ticket_move import (CREATED, EXISTED, LEFT, SOURCE_NAME, Ticke
                                       summary_of)
 from backend.deck.ticket_move.ticket_facts import WAITING_OPERATOR
 from backend.deck.vocabulary import CLOSED_STATES, WriterKind
-from backend.deck.writer import Writer
+from backend.deck.writer import CLIENT_WRITER_ID, Writer
 from backend.tickets import ticket_entry, ticket_file, ticket_index, ticket_places, ticket_service
 from backend.tickets.ticket_index import CLOSED
 
@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 CONFIG_KEY = "deck_move_tickets_on_start"
 MARKER_NAME = "deck_tickets_moved.json"
 #: Who the record of a row made here names: the client itself, not a tab
-CLIENT_WRITER = Writer(WriterKind.TAB, "client")
+CLIENT_WRITER = Writer(WriterKind.TAB, CLIENT_WRITER_ID)
 #: A holder written `<machine>:<tab>` is a tab of the other machine, which moves the tickets it keeps by itself
 OTHER_MACHINE_MARK = ":"
 

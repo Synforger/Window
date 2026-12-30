@@ -299,7 +299,7 @@ def test_a_tab_makes_a_row_with_a_deadline_only_when_it_names_whom_it_was_promis
     ids = build_tree(database)
     unnamed = task(parent_id=ids["project"], deadline="2026-12-20", due="2026-12-19")
     assert codes(lambda: item_service.create_item(database, ALPHA_SAID, unnamed)) == ["deadline_with_required"]
-    named = item_service.create_item(database, ALPHA_SAID, unnamed.with_changes(deadline_with="the client"))
+    named = item_service.create_item(database, ALPHA_SAID, unnamed.with_changes(deadline_with="the client", hold_reason="the day was promised"))
     assert (named.deadline, named.deadline_with) == ("2026-12-20", "the client")
 
 

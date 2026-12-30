@@ -1,4 +1,4 @@
-"""The news that a row the operator asked for is done: a row that keeps the words of the operator's request (`request_text`) or that they pressed run on (`run_at`), is not the operator's own, and was
+"""The news that a row the operator asked for is done: a row that keeps the words of the operator's request (`request_text`) or that is in the run (`run_at`: pressed on the screen, or put in by a tab for a request of theirs), is not the operator's own, and was
 moved to done by someone else. It stays among what the operator looks at for `DONE_NEWS_DAYS` days after it was done, until they mark it seen (a line of kind
 `reviewed` that names the line that closed it, as for the changes a tab made on its own: `rules/review_lines.py`). Pure over the rows and their record.
 Used by `service/review_service.py` and `doors/your_turn.py`.
@@ -19,7 +19,7 @@ DONE_NEWS_DAYS = 14
 
 
 def is_asked_for_and_done(item: Item) -> bool:
-    """Whether `item` is a row the operator asked for (it keeps their words, or they pressed run on it) that is done and not their own to do."""
+    """Whether `item` is a row the operator asked for (it keeps their words, or it is in the run) that is done and not their own to do."""
     return item.state is State.DONE and (not is_blank(item.request_text) or item.run_at is not None) and item.assignee != OPERATOR
 
 

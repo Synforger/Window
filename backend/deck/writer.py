@@ -11,6 +11,8 @@ from backend.deck.vocabulary import WriterKind
 
 # The id Deck writes under when its own look at the machine closes a request (`service/check_service.py`); no tab has this id, the backend makes every tab's.
 CHECK_WRITER_ID = "deck-check"
+# The id the client writes under when it moves rows into a book by itself (`doors/ticket_mover.py`); no tab has this id either.
+CLIENT_WRITER_ID = "client"
 
 
 @dataclass(frozen=True, slots=True)

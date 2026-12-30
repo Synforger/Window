@@ -22,7 +22,7 @@ def _task(deck_env, ids, **fields):
 
 def test_the_request_is_kept_with_the_row_and_no_door_changes_it_after(deck_env):
     ids = make_tree(deck_env)
-    made = _task(deck_env, ids, request_text=SAID)
+    made = _task(deck_env, ids, request_text=SAID, hold_reason="its day is set")
     assert made.status_code == 200 and made.json()["item"]["request_text"] == SAID
     row = made.json()["item"]["id"]
     assert deck_env.client.get(f"/deck/items/personal/{row}", params={"tab": "ses_deck"}).json()["item"]["request_text"] == SAID

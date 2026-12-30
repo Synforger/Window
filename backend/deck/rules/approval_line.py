@@ -48,16 +48,27 @@ class Requester:
     tier: str | None = None
 
 
+def _asking_line(events: Sequence[Event]) -> Event | None:
+    """The line that made the row or last gave it to its assignee."""
+    return next((event for event in reversed(events) if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED)), None)
+
+
 def requester_of(events: Sequence[Event]) -> Requester | None:
     """Who asked for the row the record `events` belongs to: whoever made it or last gave it to its assignee. `None` for a record
     that does not say (a line written before the record kept the tier)."""
-    for event in reversed(events):
-        if event.kind not in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED):
-            continue
-        if event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said"):
-            return Requester(human=True)
-        return Requester(human=False, tier=event.payload.get("by_tier"))
-    return None
+    event = _asking_line(events)
+    if event is None:
+        return None
+    if event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said"):
+        return Requester(human=True)
+    return Requester(human=False, tier=event.payload.get("by_tier"))
+
+
+def asking_tier_of(events: Sequence[Event]) -> str | None:
+    """The tier of the tab that made the row or last gave it to its assignee, on the operator's words or not. `None` when the operator did it on the screen or
+    the record does not say."""
+    event = _asking_line(events)
+    return event.payload.get("by_tier") if event is not None else None
 
 
 def writer_words(writer: Writer) -> dict[str, str]:

@@ -1368,11 +1368,14 @@ export interface GetDeckItemsResponse {
       operator_waits?: number[]
       /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
       no_depends?: boolean
-      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
-      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
       run?: {
         at: string
+        by: "screen" | "talk"
         done_event_id?: number | null
         seen: boolean
         stuck: boolean
@@ -1554,11 +1557,14 @@ export interface GetDeckItemsBookItemResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -1819,11 +1825,14 @@ export interface GetDeckMineResponse {
       operator_waits?: number[]
       /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
       no_depends?: boolean
-      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
-      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
       run?: {
         at: string
+        by: "screen" | "talk"
         done_event_id?: number | null
         seen: boolean
         stuck: boolean
@@ -2046,11 +2055,14 @@ export interface GetDeckOrderResponse {
       operator_waits?: number[]
       /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
       no_depends?: boolean
-      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
-      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
       run?: {
         at: string
+        by: "screen" | "talk"
         done_event_id?: number | null
         seen: boolean
         stuck: boolean
@@ -2243,11 +2255,14 @@ export interface GetDeckReviewResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -2365,7 +2380,7 @@ export interface PostDeckItemsRequest {
   tab: string
   /** the book to write; left out, the tab's default book */
   book?: string | null
-  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
+  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
   fields: Record<string, unknown>
   /** rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`) */
   depends?: number[] | null
@@ -2476,11 +2491,14 @@ export interface PostDeckItemsResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -2677,11 +2695,14 @@ export interface PatchDeckItemsBookItemResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -2790,6 +2811,8 @@ export interface PostDeckItemsBookItemStateRequest {
   waiting_on?: string | null
   /** for a move to waiting: what must happen for the row to go on, written in the same write */
   wait_condition?: string | null
+  /** why the row is not done now, written in the same write as the move; a move to waiting or someday, or one that brings a row back with a later due day, of a row the operator asked for is refused without it (400 deck_refused `missing_field:hold_reason`) */
+  hold_reason?: string | null
   /** rows of the book the row waits on (`--depends`): a `depends` line is drawn to each in the same write as the move */
   depends?: number[] | null
   /** why the wait has no line to a row (`--no-row`): the wait is then not refused for the line it lacks (400 deck_refused `wait_line_missing`, `wait_line_missing:<row>`), and the reason is kept in the record */
@@ -2892,11 +2915,14 @@ export interface PostDeckItemsBookItemStateResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -3095,11 +3121,14 @@ export interface PostDeckItemsBookItemStartResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -3189,6 +3218,29 @@ export interface PostDeckItemsBookItemStartResponse {
     /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
     talk_url?: string
   }
+}
+
+/** POST /deck/items/{book}/run request body */
+export interface PostDeckItemsBookRunRequest {
+  tab: string
+  /** the numbers of the rows, each judged on its own */
+  items: number[]
+  /** the rows are put in on what the operator last typed in the tab's conversation (`no_operator_words` when it holds none) */
+  operator_said?: boolean | null
+  /** the rows are put in on a quote of the operator's words in the tab's conversation (409 deck_refused `operator_quote_not_found` when it is not there) */
+  operator_quote?: string | null
+}
+
+/** POST /deck/items/{book}/run response */
+export interface PostDeckItemsBookRunResponse {
+  ok: boolean
+  /** the rows now in the run */
+  started: number[]
+  /** the rows left as they were: `not_found`, `run_not_yours` (the tab's tier neither holds the row nor asked for it), `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `run_needs_operator_words` (no grounds) */
+  refused: ({
+      item: number
+      code: string
+    })[]
 }
 
 /** POST /deck/items/{book}/{item}/actual request body */
@@ -3290,11 +3342,14 @@ export interface PostDeckItemsBookItemActualResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -3489,11 +3544,14 @@ export interface PostDeckItemsBookItemWorkResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -3691,11 +3749,14 @@ export interface PostDeckItemsBookItemLogResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -3901,11 +3962,14 @@ export interface PostDeckItemsBookItemAskResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -4106,11 +4170,14 @@ export interface PostDeckItemsBookItemAnswerResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -4306,11 +4373,14 @@ export interface PostDeckItemsBookReorderResponse {
       operator_waits?: number[]
       /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
       no_depends?: boolean
-      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
-      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
       run?: {
         at: string
+        by: "screen" | "talk"
         done_event_id?: number | null
         seen: boolean
         stuck: boolean
@@ -4520,11 +4590,14 @@ export interface PostDeckProposalsBookRowsResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -5040,11 +5113,14 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -5234,11 +5310,14 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -5436,11 +5515,14 @@ export interface GetAgentMessagesDeckItemsResponse {
           operator_waits?: number[]
           /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
           no_depends?: boolean
-          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
           run_at?: string | null
-          /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+          hold_reason?: string | null
+          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
           run?: {
             at: string
+            by: "screen" | "talk"
             done_event_id?: number | null
             seen: boolean
             stuck: boolean
@@ -5877,11 +5959,14 @@ export interface GetDeckOperatorYourTurnResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -6092,11 +6177,14 @@ export interface GetDeckOperatorYourTurnResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -6298,11 +6386,14 @@ export interface GetDeckOperatorYourTurnResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -6520,11 +6611,14 @@ export interface GetDeckOperatorYourTurnResponse {
             operator_waits?: number[]
             /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
             no_depends?: boolean
-            /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+            /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
             run_at?: string | null
-            /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+            /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+            hold_reason?: string | null
+            /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
             run?: {
               at: string
+              by: "screen" | "talk"
               done_event_id?: number | null
               seen: boolean
               stuck: boolean
@@ -6781,11 +6875,14 @@ export interface GetDeckOperatorChangesResponse {
         operator_waits?: number[]
         /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
         no_depends?: boolean
-        /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+        /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
-        /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+        hold_reason?: string | null
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
         run?: {
           at: string
+          by: "screen" | "talk"
           done_event_id?: number | null
           seen: boolean
           stuck: boolean
@@ -7003,11 +7100,14 @@ export interface GetDeckOperatorItemsResponse {
           operator_waits?: number[]
           /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
           no_depends?: boolean
-          /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+          /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
           run_at?: string | null
-          /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+          hold_reason?: string | null
+          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
           run?: {
             at: string
+            by: "screen" | "talk"
             done_event_id?: number | null
             seen: boolean
             stuck: boolean
@@ -7209,11 +7309,14 @@ export interface GetDeckOperatorItemsResponse {
               operator_waits?: number[]
               /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
               no_depends?: boolean
-              /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+              /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
               run_at?: string | null
-              /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+              /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+              hold_reason?: string | null
+              /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
               run?: {
                 at: string
+                by: "screen" | "talk"
                 done_event_id?: number | null
                 seen: boolean
                 stuck: boolean
@@ -7717,11 +7820,14 @@ export interface PostDeckOperatorAnswerResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -8053,11 +8159,14 @@ export interface PostDeckOperatorConfirmResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -8304,11 +8413,14 @@ export interface PostDeckOperatorItemsResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -8496,11 +8608,14 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -8692,11 +8807,14 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     operator_waits?: number[]
     /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
     no_depends?: boolean
-    /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+    /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
-    /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+    hold_reason?: string | null
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
     run?: {
       at: string
+      by: "screen" | "talk"
       done_event_id?: number | null
       seen: boolean
       stuck: boolean
@@ -8915,11 +9033,14 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       operator_waits?: number[]
       /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
       no_depends?: boolean
-      /** when the operator set the row running (ISO 8601 with an offset); null for a row that is not running. A tab cannot write it */
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
-      /** the row's part in the operator's run, null for a row not in it (and for a cancelled one): `at` when run was pressed; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, or whose start or due day is after today, else null. A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
       run?: {
         at: string
+        by: "screen" | "talk"
         done_event_id?: number | null
         seen: boolean
         stuck: boolean

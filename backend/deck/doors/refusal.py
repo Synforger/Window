@@ -49,7 +49,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -314,6 +314,14 @@ def _required_words(codes: list[str]) -> str:
         return ""
     return (f" (この行を確定する時に要る欄が空です。 次の欄を同じ呼びに足して、 もう一度打ってください: {'、 '.join(words)}。 "
             "仮の行も、 出す時に確定の時と同じ欄を持ちます)")
+
+
+def _hold_words(codes: list[str]) -> str:
+    """` (…)` that says when a reason is asked and how to write it, for a write that holds a row the operator asked for and says none."""
+    if "missing_field:hold_reason" not in codes:
+        return ""
+    return (" (操作者が頼んだ行を待ち・いつかにする時と、 始める日か期日を明日以降に置く時は、 なぜ今やらないかを同じ命令に付けます: "
+            "--hold-reason <操作者が読める 1 文>。 前に書いた理由は数えません)")
 
 
 def _task_parent_words(codes: list[str]) -> str:

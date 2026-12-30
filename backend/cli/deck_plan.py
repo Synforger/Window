@@ -32,6 +32,9 @@ DEPENDS_OPTION = "--depends"
 # `add` alone: the task a new one is made for, which then depends on it.
 NEEDED_BY_OPTION = "--needed-by"
 NO_ROW_OPTION = "--no-row"
+# Why the row is held back, on the moves that can hold it (`add` and `set` take it as a field of the row). `todo` takes it for a row brought back with a later due day.
+HOLD_OPTION = "--hold-reason"
+HOLD_WORDS = ("wait", "someday", "todo")
 # `actual` takes its two amounts in % of the 7-day window under these names.
 ACTUAL_NOW_OPTIONS = ("--head-pct", "--children-pct")
 # What an option that counted dollars (before the amounts became %) is told to write instead: the option that takes its place.
@@ -328,12 +331,15 @@ def _state(word: str, rest: list[str], tab: str, session: str | None) -> Plan:
     values = set(ACTUAL_OPTIONS) if word == "done" else {*WAIT_OPTIONS, DEPENDS_OPTION, NO_ROW_OPTION} if word == "wait" else set()
     proposable = {PROPOSAL_OPTION, "--summary", "--context", "--since-last", "--now", "--if-passed"} if word == "cancel" else set()
     switches = {SAID_OPTION, *((RAN_OPTION,) if word == "done" else ())}
+    if word in HOLD_WORDS:
+        values = values | {HOLD_OPTION}
     plain, given, on = _options(rest, {"--book", "--at", "--reason", "--evidence", "--due", QUOTE_OPTION, *proposable, *values}, switches)
     if RAN_OPTION in on and (SAID_OPTION in on or QUOTE_OPTION in given):
         raise BadWords(f"{RAN_OPTION} は {SAID_OPTION}・{QUOTE_OPTION} と一緒に使えません")
     if len(plain) != 1:
         raise BadWords(f"使い方: tabs deck {word} <番号> [--book <名>] [--due <日>]"
                        + (" --next-check <次に当てる日> [--waiting-on <待つ相手>] [--wait-condition <待ちの条件>] [--depends <待つ行の番号>[,<番号>...]] [--no-row <相手の行が無い理由>]" if word == "wait" else "")
+                       + (" [--hold-reason <今やらない理由の 1 文>]" if word in HOLD_WORDS else "")
                        + (" [--reason <取りやめの理由> --proposal <束の名> --summary <何をする提案か> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>]" if word == "cancel" else "")
                        + (" --evidence <文か @file> [--operator-said | --operator-quote <原文> | --operator-ran] [--actual-head-pct <%>] [--actual-children-pct <%>] [--actual-hours <時間>]"
                           if word == "done" else ""))
@@ -347,7 +353,7 @@ def _state(word: str, rest: list[str], tab: str, session: str | None) -> Plan:
         return Plan("POST", f"/deck/proposals/{_book_segment(given)}/changes",
                     {"tab": tab, "item_id": item, "changes": {"cancel": given["--reason"]}, "proposal": given[PROPOSAL_OPTION],
                      **_given(given, **PROPOSAL_FIELDS, at="--at")})
-    body = {"tab": tab, "to": STATE_WORDS[word], **_given(given, reason="--reason", evidence="--evidence", due="--due", at="--at"), **_words(given, on),
+    body = {"tab": tab, "to": STATE_WORDS[word], **_given(given, reason="--reason", evidence="--evidence", due="--due", at="--at", hold_reason=HOLD_OPTION), **_words(given, on),
             **({"operator_ran": True} if RAN_OPTION in on else {})}
     actuals = {key: _real(given[option], option) for option, key in ACTUAL_OPTIONS.items() if option in given}
     first = Plan("POST", _item_path(item, given, "/actual"), {"tab": tab, **actuals, **_given(given, at="--at")}) if actuals else None
@@ -380,6 +386,15 @@ def _start(rest: list[str], tab: str, session: str | None) -> Plan:
     first = Plan("PATCH", _item_path(item, given), {"tab": tab, "changes": estimates, **_given(given, at="--at")}) if estimates else None
     return Plan("POST", _item_path(item, given, "/start"),
                 {"tab": tab, "session_id": conversation, **_given(given, at="--at")}, first)
+
+
+def _run(rest: list[str], tab: str, session: str | None) -> Plan:
+    """`tabs deck run <id>... [--operator-said | --operator-quote <words>]`: put rows into the run, in one book."""
+    plain, given, on = _options(rest, {"--book", QUOTE_OPTION}, {SAID_OPTION})
+    if not plain:
+        raise BadWords("使い方: tabs deck run <番号>... [--book <名>] [--operator-said | --operator-quote <原文 か @file>]")
+    given, numbers = _rows(given, *plain)
+    return Plan("POST", f"/deck/items/{_book_segment(given)}/run", {"tab": tab, "items": numbers, **_words(given, on)})
 
 
 def _actual(rest: list[str], tab: str, session: str | None) -> Plan:
@@ -638,6 +653,7 @@ def _has_offset(text: str) -> bool:
 
 
 _HANDLERS = {
+    "run": _run,
     "books": lambda rest, tab, session: _books(rest, tab),
     "mine": lambda rest, tab, session: _read("/deck/mine", rest, tab, set()),
     "order": lambda rest, tab, session: _read("/deck/order", rest, tab, set()),

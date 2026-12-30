@@ -18,6 +18,8 @@ from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, goal, proj
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
 ALPHA_SAID = ALPHA.with_operator_said("rename it, please")
+# Why a task asked for on those words is due later than the day it is made.
+HELD = "the day was asked for"
 
 
 def codes(call) -> list[str]:
@@ -76,7 +78,7 @@ def test_the_title_and_the_condition_of_a_task_and_a_project_a_tab_made_go_in_an
 
 def test_the_words_of_a_goal_and_of_a_row_the_operator_made_or_asked_for_wait_for_their_word(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked_task = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], title="asked", **ESTIMATES)).id
+    asked_task = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], title="asked", hold_reason=HELD, **ESTIMATES)).id
     asked_sub = item_service.create_item(database, HUMAN, step(parent_id=ids["project"])).id
     for item_id in (ids["goal"], ids["project"], asked_task, asked_sub):
         assert codes(lambda: item_service.update_item(database, ALPHA, item_id, {"title": "other"})) == ["needs_approval:title"]
@@ -104,7 +106,7 @@ def test_a_tab_cancels_a_task_or_a_project_it_asked_for_on_its_own_and_the_opera
 
 def test_a_cancel_of_a_row_the_operator_asked_for_or_made_waits_for_their_word(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], **ESTIMATES)).id
+    asked = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], hold_reason=HELD, **ESTIMATES)).id
     asked_sub = item_service.create_item(database, HUMAN, step(parent_id=ids["project"])).id
     for item_id in (ids["project"], asked, asked_sub):
         assert codes(lambda: cancel(database, ALPHA, item_id)) == ["needs_approval:cancel"]
@@ -143,7 +145,7 @@ def test_a_task_a_tab_asked_for_may_be_cancelled_by_that_tab_on_its_own(database
 
 def test_the_record_keeps_the_tier_that_asked_and_the_words_it_wrote_on(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    made = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], **ESTIMATES)).id
+    made = item_service.create_item(database, ALPHA_SAID, task(parent_id=ids["project"], hold_reason=HELD, **ESTIMATES)).id
     created = read_service.events_of(database, made)[0]
     assert created.payload["by_tier"] == "alpha" and created.payload["operator_said"] == "rename it, please"
     assert requester_of(read_service.events_of(database, made)) == Requester(human=True)
