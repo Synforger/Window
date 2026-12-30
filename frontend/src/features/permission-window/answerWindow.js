@@ -1,6 +1,7 @@
 // Send the operator's answer to a permission window: POST /pty/<id>/permission/answer with the window's number.
 // Used by PermissionWindowDialog.jsx.
 import { apiFetch } from '../../_common/api.js'
+import { peerRefusal } from '../../_common/peerTab.js'
 
 /** What came of an answer.
  *  - `sent`: the backend typed it into the window.
@@ -8,7 +9,8 @@ import { apiFetch } from '../../_common/api.js'
  *  - `stale`: the number is an older window's (409): the answer was not typed, a newer window is open.
  *  - `mismatch`: the window on the terminal is not the one shown here: nothing was typed, answer in the terminal.
  *  - `failed`: no answer from the backend, or an error: nothing is known to have been typed.
- *  @typedef {'sent' | 'closed' | 'stale' | 'mismatch' | 'failed'} AnswerOutcome */
+ *  - `refused`: the machine of a peer tab did not take it, and `onRefusal` was given the sentence why.
+ *  @typedef {'sent' | 'closed' | 'stale' | 'mismatch' | 'failed' | 'refused'} AnswerOutcome */
 
 const STALE_STATUS = 409
 
@@ -16,9 +18,10 @@ const STALE_STATUS = 409
  * @param {string} sid the tab's id
  * @param {number} number the window's number (`pending_permission.number`), so a late answer cannot reach a newer window
  * @param {'allow' | 'deny'} answer
+ * @param {{ onRefusal?: (sentence: string) => void }} [options]
  * @returns {Promise<AnswerOutcome>}
  */
-export async function answerWindow(sid, number, answer) {
+export async function answerWindow(sid, number, answer, { onRefusal } = {}) {
   let res
   try {
     res = await apiFetch(`/pty/${encodeURIComponent(sid)}/permission/answer`, {
@@ -28,6 +31,12 @@ export async function answerWindow(sid, number, answer) {
     })
   } catch {
     return 'failed'
+  }
+  // ahead of the status: a peer refusal also comes as a 409
+  const refusal = await peerRefusal(sid, res)
+  if (refusal !== null) {
+    onRefusal?.(refusal)
+    return 'refused'
   }
   if (res.status === STALE_STATUS) return 'stale'
   if (!res.ok) return 'failed'

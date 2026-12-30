@@ -16,7 +16,8 @@ export function useFileDownload(path) {
   const [answer, setAnswer] = useState(NOTHING)
 
   useEffect(() => {
-    if (!isInHandoverFolder(path)) return undefined
+    // null = nothing this screen can save (= a file of a peer tab's machine)
+    if (path === null || !isInHandoverFolder(path)) return undefined
     const controller = new AbortController()
     const ask = async () => {
       const response = await apiFetch(`/file/download/check?path=${encodeURIComponent(path)}`, { signal: controller.signal })

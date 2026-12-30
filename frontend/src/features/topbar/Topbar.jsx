@@ -20,6 +20,7 @@ import {
 import { useT } from '../../i18n/t.js'
 import { useStatus } from '../status-bar/useStatus.js'
 import { isApiTab } from '../../_common/apiTab.js'
+import { peerOf } from '../../_common/peerTab.js'
 import ExtensionMenu from '../extensions/ExtensionMenu.jsx'
 import { useDockedDrawer } from '../session-drawer/useDockedDrawer.js'
 import { setDrawerOpen } from '../session-drawer/dockedDrawerOpen.js'
@@ -39,6 +40,8 @@ export default function Topbar() {
   const activeSid = activeSession?.id || null
   // An API tab has no Claude Code: no notes, no plan approval (and no terminal to come back from)
   const claudeSid = isApiTab(activeSession) ? null : activeSid
+  // The memo of a peer tab is a file on its own machine, which this screen does not open
+  const notesSid = peerOf(activeSession) === null ? claudeSid : null
   const activeViewMode = useMemo(
     () => (activeSid ? (ui.viewModes[activeSid] || 'chat') : 'chat'),
     [activeSid, ui.viewModes],
@@ -85,7 +88,7 @@ export default function Topbar() {
         </button>
       )}
       <DeckButton />
-      {activeViewMode === 'chat' && claudeSid && (
+      {activeViewMode === 'chat' && notesSid && (
         <button
           className="topbar-icon-btn"
           onClick={() => setOverlay('notes', true)}
