@@ -39,6 +39,13 @@ describe('the view a preset keeps', () => {
     expect(appliedOfPreset({ kind: 'table', sort }).display.tableSort).toEqual(sort)
   })
 
+  it('reads the first order of the older form as the order the table starts with now, and keeps every order that was chosen', () => {
+    const [state, due] = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
+    const older = (sort) => appliedOfPreset({ kind: 'table', show_requests: false, sort }).display.tableSort
+    expect(older([state, due])).toEqual(DEFAULT_TABLE_VIEW.tableSort)
+    for (const chosen of [[due, state], [state], [state, { ...due, direction: 'desc' }], [state, due, { column: 'name', direction: 'asc' }], []]) expect(older(chosen)).toEqual(chosen)
+  })
+
   it('is nothing when what was kept is not a view, and the tree is no kind any more', () => {
     expect(appliedOfPreset(null)).toBeNull()
     expect(appliedOfPreset({ kind: 'cards' })).toBeNull()

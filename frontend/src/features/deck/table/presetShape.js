@@ -2,7 +2,7 @@
 // the face a preset's view, and out of a preset's view the kind, the split and the choices again, each value taken only when it has the right shape. No screen, no request.
 
 import { DEFAULT_OPEN_LEVELS } from '../boardData.js'
-import { KINDS, readTableView } from './viewShape.js'
+import { DEFAULT_TABLE_VIEW, KINDS, isOldFirstOrder, readTableView } from './viewShape.js'
 
 /** The filters of the saved view and the choices of the split they come from: the saved view calls the books step `book`. */
 const FILTER_OF_SPLIT = { agent: 'agent', machine: 'machine', kind: 'book', tier: 'tier' }
@@ -38,6 +38,12 @@ export function presetViewOf({ kind, split, display }) {
 }
 
 /**
+ * The order a preset's view puts back. One saved while the table began with the state and the due day, and holding just that, chose nothing: it is read as the order the table begins with now.
+ * A view of that time names `show_requests`, which no view written since does, so the same order saved today is kept.
+ */
+const sortOf = (view) => ('show_requests' in view && isOldFirstOrder(view.sort) ? DEFAULT_TABLE_VIEW.tableSort : view.sort)
+
+/**
  * What a preset's view puts back: the kind of the seat, the split and the choices of the face (with the kinds opened at first); null when it is not a view.
  * @returns {{ kind: string, split: object, display: ReturnType<typeof readTableView> & { openLevels: Record<string, boolean> } } | null}
  */
@@ -50,7 +56,7 @@ export function appliedOfPreset(view) {
     display: {
       ...readTableView({
         rowKind: view.row_kind, closedMode: view.closed_mode, showCancelled: view.show_cancelled, showProvisional: view.show_provisional,
-        labelSplit: view.label_split, showLoose: view.show_loose, insideOrder: view.inside_order, placeOrder: view.place_order, labelOrder: view.label_order, doneOrder: view.done_order, machineOrder: view.machine_order, columns: view.columns, tableSort: view.sort, tableGroup: view.group, groupChosen: true,
+        labelSplit: view.label_split, showLoose: view.show_loose, insideOrder: view.inside_order, placeOrder: view.place_order, labelOrder: view.label_order, doneOrder: view.done_order, machineOrder: view.machine_order, columns: view.columns, tableSort: sortOf(view), tableGroup: view.group, groupChosen: true,
       }),
       openLevels: Object.fromEntries(Object.entries(DEFAULT_OPEN_LEVELS).map(([level, open]) => [level, typeof levels[level] === 'boolean' ? levels[level] : open])),
     },
