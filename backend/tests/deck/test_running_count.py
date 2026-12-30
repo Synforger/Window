@@ -153,3 +153,32 @@ def test_a_past_row_that_lacks_a_record_is_shared_out_only_where_the_count_still
     as_before_the_version(book, row, held)
     assert past_split.split_row(book, row, ["actual_head_pct"]) is shared
     assert head_pct(book, row) == ([("work", 2.0, False)] if shared else [("personal", held, True)])
+
+
+def test_a_weight_of_the_window_that_moved_does_not_make_the_same_work_another_amount(machine, book, monkeypatch) -> None:  # noqa: F811
+    """The row holds 1.0% of a window weighed at 4; the same cost is 2.0% of it at the weight of now, and the hours are the same."""
+    row = done_on_two_accounts(machine, book)
+    counted = ActualCounted({"actual_head_pct": 2.0, "actual_children_pct": 0.0, "actual_hours": 1.5}, missing=True,
+                            parts=[SpentPart("head", "work", "office", "2026-12-13", pct=4.0, cost_per_pct=1.0),
+                                   SpentPart("head", "work", "office", "2026-12-13", hours=1.5)])
+    monkeypatch.setattr(past_split.actual_fill, "count_by_machine", lambda spans, holder, away=None: [(None, counted)])
+    with book.transaction() as writing:
+        writing.execute("UPDATE items SET actual_head_pct = 1.0, actual_hours = 1.5 WHERE id = ?", (row,))
+    as_before_the_version(book, row, 1.0)
+    assert past_split.split_row(book, row, ["actual_head_pct"]) is True
+    assert head_pct(book, row) == [("work", 2.0, False)]
+
+
+@pytest.mark.parametrize(("hours", "children", "shared"), [(1.5, 6.0, True), (1.5, 9.0, False), (3.0, 6.0, False)])
+def test_the_childrens_amount_is_the_same_work_only_where_it_moved_as_the_heads_did(
+        machine, book, monkeypatch, hours, children, shared) -> None:  # noqa: F811
+    row = done_on_two_accounts(machine, book)
+    counted = ActualCounted({"actual_head_pct": 2.0, "actual_children_pct": children, "actual_hours": hours}, missing=True,
+                            parts=[SpentPart("children", "work", "office", "2026-12-13", pct=children, cost_per_pct=2.0)])
+    monkeypatch.setattr(past_split.actual_fill, "count_by_machine", lambda spans, holder, away=None: [(None, counted)])
+    with book.transaction() as writing:
+        writing.execute("UPDATE items SET actual_head_pct = 1.0, actual_children_pct = 3.0, actual_hours = 1.5 WHERE id = ?", (row,))
+        spent_part_rows.replace(writing, row, [SpentPart("children", "personal", "office", "2026-12-13", pct=3.0,
+                                                         cost_per_pct=2.0, assumed=True)])
+    assert past_split.split_row(book, row, ["actual_children_pct"]) is shared
+    assert [(part[1], part[3], part[5]) for part in parts(book, row)] == [("work", 3.0, False) if shared else ("personal", 3.0, True)]

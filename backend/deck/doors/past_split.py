@@ -12,6 +12,7 @@ import logging
 from backend.deck.doors import actual_fill, deck_wake
 from backend.deck.doors.open_books import database_of
 from backend.deck.event import Event
+from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.outlook_window import holder_of
 from backend.deck.rules.spent_part import ACTUAL_PARTS
@@ -78,15 +79,31 @@ def split_row(database: DeckDatabase, item_id: int, fields: list[str], away: set
     found = actual_fill.count_by_machine(spans, holder_of(by_id[item_id], by_id), away) if spans and item_id in by_id else []
     if any(counted.blocked for _machine, counted in found):
         return False  # a machine that is away, or no price table: the next start looks again
+    sums = {name: sum(counted.values[name] or 0.0 for _machine, counted in found) for name in ACTUAL_PARTS
+            if found and all(counted.values[name] is not None for _machine, counted in found)}
     whole = not any(counted.missing for _machine, counted in found)
-    fields = [name for name in fields if found and all(counted.values[name] is not None for _machine, counted in found)
-              and (whole or _is_same(sum(counted.values[name] or 0.0 for _machine, counted in found), getattr(by_id[item_id], name)))]
+    fields = [name for name in fields if name in sums and (whole or _is_same_work(name, sums, by_id[item_id]))]
     parts = [part for _machine, counted in found for part in counted.parts or ()]
     return spent_service.split_past(database, item_id, parts, fields)
 
 
-def _is_same(counted: float, held: float | None) -> bool:
-    return held is not None and abs(counted - held) <= SAME_AMOUNT_SHARE * held
+def _is_same_work(name: str, counted: dict[str, float], item: Item) -> bool:
+    """Whether a count that lacks a record still comes to the work the row holds. A % moves with the weight of the window
+    though the work is the same, so one that differs is judged by what the weight does not touch: the head's by its hours,
+    the children's by having moved as the head's did, where the hours are the same."""
+    held = getattr(item, name)
+    if _is_same(counted[name], held):
+        return True
+    if name == "actual_hours" or not item.actual_hours or not _is_same(counted.get("actual_hours"), item.actual_hours):
+        return False
+    if name == "actual_head_pct":
+        return True
+    head = counted.get("actual_head_pct")
+    return bool(head and item.actual_head_pct and held) and _is_same(counted[name], held * head / item.actual_head_pct)
+
+
+def _is_same(counted: float | None, held: float | None) -> bool:
+    return counted is not None and held is not None and abs(counted - held) <= SAME_AMOUNT_SHARE * held
 
 
 def _filled_by_the_count(events: list[Event]) -> set[str]:
