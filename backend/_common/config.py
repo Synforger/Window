@@ -740,6 +740,9 @@ def __getattr__(name: str) -> Any:  # noqa: PLR0911
     if name == "DECK_SHOW_OTHER_MACHINES":
         # Whether Deck's screen shows the rows of the other machines; only `false` turns it off (`backend/deck/doors/peer_books.py`).
         return cfg.get("deck_show_other_machines") is not False
+    if name == "DECK_NOTICE_TIERS":
+        # The tier ids (`<agent>:<tier>`) whose tabs may put a notice out to the tabs (`backend/deck/doors/change_notice_post.py`); none when the key is not set.
+        return _words(cfg.get("deck_notice_tiers"))
     if name == "AGENT_MESSAGE_PEERS":
         return _agent_message_peers(cfg.get("agent_message_peers"))
     if name == "AGENT_MESSAGE_RECEIVERS":

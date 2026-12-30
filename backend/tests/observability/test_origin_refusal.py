@@ -88,6 +88,7 @@ main /deck/marks
 main /deck/outlook
 main /deck/calendar
 main /deck/labels
+main /deck/notices
 main /deck/operator/books
 main /deck/operator/your-turn
 main /deck/operator/changes

@@ -57,11 +57,11 @@ async def get_peer_items(request: Request) -> dict:
 
 @router.post(change_notice.PEER_PATH)
 async def post_peer_change_notice(request: Request, body: dict = Body(...)) -> dict:
-    """The other machine tells a change of Deck (`id`, `title`, `what`, `do`): it is kept, and told to the tabs of this machine whose claude is running; the others read it
-    when they start (`tabs deck mine`). The same note is not told twice (its `id`)."""
-    require_peer(request)
+    """The other machine tells a note (`id`, `title`, `what`, `do`, and when, to whom and until when it is told): it is kept, and one told `now` goes to the tabs of this
+    machine whose claude is running; the others read it when they start (`tabs deck mine`). The same note is not told twice (its `id`)."""
+    machine, _ = require_peer(request)
     try:
-        told = await change_notice.receive(body)
+        told = await change_notice.receive(body, sender=machine)
     except ValueError as error:
         raise_error(400, "deck_change_notice_invalid", str(error))
     return {"ok": True, "machine": _config.MACHINE_NAME, "told": told}

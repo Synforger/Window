@@ -232,6 +232,7 @@ def test_proposals_marks_the_entry_the_operators_confirming_would_refuse_and_che
     import asyncio
 
     from backend.deck.doors import change_notice, follow_notice
+    from backend.deck.rules import change_notes
 
     call = _through(deck_env, "ses_deck", monkeypatch)
     ids = make_tree(deck_env)
@@ -246,6 +247,8 @@ def test_proposals_marks_the_entry_the_operators_confirming_would_refuse_and_che
     code, out, err = _run(call, capsys, "proposals", "--check")
     assert code == 0 and "Legacy" in out and "Fine" not in out and "! 通らない項目: missing_field:assignee" in out
     monkeypatch.setattr(change_notice, "DECLARATION_PATH", change_notice.REPO_DECLARATION_PATH)
+    # The declared notes are told for a few days only: the one read below stays in its days whenever the test runs.
+    monkeypatch.setattr(change_notes, "KEPT_DAYS", 36500)
     asyncio.run(follow_notice.follow_books())
     code, out, err = _run(call, capsys, "mine")
     assert code == 0 and "決まりに合わない行 1 本" in out and "missing_field:assignee" in out
@@ -924,3 +927,21 @@ def test_run_against_the_real_doors_says_the_rows_it_put_in_and_why_it_left_the_
 
     code, out, err = _run(call, capsys, "run", str(ids["task"]), "9999", "--operator-said")
     assert (code, err) == (0, "") and f"実行中に入れました: #{ids['task']}" in out and "#9999 [not_found]" in out
+
+
+def test_the_words_of_notice_make_the_calls_and_print_what_was_put_out(deck_env, monkeypatch, capsys) -> None:
+    from backend.routes import agent_messages
+
+    deck_env.tabs["ses_deck"].tier, deck_env.tabs["ses_client"].tier = "tiers/P", "tiers/Q"
+    deck_env.guard.configure(deck_notice_tiers=["agent_a:tiers/P"])
+    monkeypatch.setattr(agent_messages, "_tab_running", lambda tab_id: False)
+    call = _through(deck_env, "ses_deck", monkeypatch)
+    code, out, err = _run(call, capsys, "notice", "add", "--title", "T", "--what", "W", "--do", "D", "--to", "tiers/Q,tiers/P")
+    assert (code, err) == (0, "") and "知らせを出しました [" in out and "誰に: agent_a:tiers/Q, agent_a:tiers/P" in out and "起きているタブには送っていません" in out
+    code, out, _ = _run(call, capsys, "notice", "list")
+    assert code == 0 and "] T\n" in out and "届いた: この機械のタブ 0" in out
+    code, out, _ = _run(_through(deck_env, "ses_client", monkeypatch), capsys, "mine")
+    assert code == 0 and "器の知らせ [" in out and "あなたがする事: D" in out
+    for words in (["add", "--title", "T", "--what", "W"], ["list", "more"], []):
+        with pytest.raises(BadWords):
+            plan_of("notice", words, "ses_deck", None)

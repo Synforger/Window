@@ -2666,7 +2666,7 @@ endpoints:
         back_marked: { type: array, items: { type: object, properties: { book: { type: string }, id: { type: integer }, title: { type: string }, back_to: { type: string, description: "the state the row was put back to provisional from" } }, required: [book, id, title, back_to] }, description: "the rows of the tier that were put back to provisional (`tabs deck provisional`) and whose shape the operator has not confirmed yet: they are in `items` like any row of the tier (in the state they were put back from, and the tab may start, wait, close or cancel them and mend their fields), named here so that `mine` marks them; a row made provisional (a proposal) is not one, and is only counted in `provisional_count`" }
         missing_summary: { type: array, description: "the open bundles of the tab's tier (those `/deck/proposals` gives it) that have no summary, for the tab to withdraw and put forward again with one; none when every bundle has a summary", items: { type: object, properties: { book: { type: string }, id: { type: integer }, name: { type: string }, entry_count: { type: integer, description: "how many rows still wait to be decided in the bundle" } }, required: [book, id, name, entry_count] } }
         off_rule: { type: array, description: "the rows of the tab's tier (and the entries of its proposals) that the rules would refuse now, each with its codes, until they are mended", items: { type: object, properties: { book: { type: string }, id: { type: integer }, codes: { type: array, items: { type: string } }, where: { type: string, description: "empty for a row, `提案 <name> の項目 <number>` for an entry of a proposal" } }, required: [book, id, codes, where] } }
-        changes: { type: array, description: "the changes of Deck this tab has not been told (each said once: the read marks it told to this tab); a tab that was running when Deck was deployed was sent them as a message", items: { type: object, properties: { id: { type: string }, title: { type: string }, what: { type: string }, do: { type: string } }, required: [id, title, what, do] } }
+        changes: { type: array, description: "the notes this tab has not been told: changes of Deck the repo declares and notices a tab put out (`POST /deck/notices`), each said once (the read marks it told to this tab); a note told `now` was sent to the tabs that were running. A note that names other tiers, is past its last day or was put out before the tab was opened is not here", items: { type: object, properties: { id: { type: string }, title: { type: string }, what: { type: string }, do: { type: string }, when: { type: string, enum: [now, next_start] }, to: { type: array, items: { type: string }, description: "tier ids; the note reaches them and the tiers below them, every tier when empty" }, until: { type: string, nullable: true, description: "the last day it is told (YYYY-MM-DD), null for no end" }, at: { type: string, nullable: true, description: "when it was put out: a day, or a time with its offset" }, issued_by: { type: string, enum: [declaration, command] } }, required: [id, title, what, do] } }
       required: [ok, tier, books, items, provisional_count, back_marked, missing_summary, off_rule, changes]
     response_kind: json
     auth: localhost
@@ -3506,6 +3506,67 @@ endpoints:
       - "the name is judged by the guard as the make door is"
     implementation: backend/routes/deck.py
 
+  - method: POST
+    path: /deck/notices
+    description: "a tab puts a notice out to the tabs (= `tabs deck notice add`): kept with the notes, sent at once to the running tabs it reaches when `when` is `now`, and handed to the other machine"
+    request_body:
+      type: object
+      properties:
+        tab:   { type: string }
+        title: { type: string }
+        what:  { type: string, description: "what changed" }
+        do:    { type: string, description: "what the tab that reads it does" }
+        when:  { type: string, nullable: true, description: "`now` or `next_start`; left out, next_start" }
+        to:    { type: array, items: { type: string }, nullable: true, description: "tiers (a tier id, `tiers/...`, a tab's id or name, `me`); left out, every tier" }
+        until: { type: string, nullable: true, description: "the last day it is told (YYYY-MM-DD); left out, 14 days from today" }
+      required: [tab, title, what, do]
+    response:
+      type: object
+      properties:
+        ok:     { type: boolean }
+        notice:
+          type: object
+          properties: &deck_listed_note
+            id:            { type: string }
+            title:         { type: string }
+            what:          { type: string }
+            do:            { type: string }
+            when:          { type: string, enum: [now, next_start] }
+            to:            { type: array, items: { type: string }, description: "tier ids; every tier when empty" }
+            until:         { type: string, nullable: true, description: "the last day it is told (YYYY-MM-DD), null for no end" }
+            at:            { type: string, nullable: true, description: "when it was put out: a day, or a time with its offset" }
+            issued_by:     { type: string, enum: [declaration, command] }
+            told_tabs:     { type: integer, description: "how many tabs of this machine got it (sent, or read in `mine`)" }
+            told_peers:    { type: array, items: { type: string } }
+            waiting_peers: { type: array, items: { type: string }, description: "the other machines that have not taken it; they are asked again after the next start of the backend" }
+          required: &deck_listed_note_required [id, title, what, do, when, to, until, at, issued_by, told_tabs, told_peers, waiting_peers]
+      required: [ok, notice]
+    response_kind: json
+    auth: localhost
+    caller: agent
+    invariants:
+      - "only a tab of a tier the configuration key `deck_notice_tiers` lists may (403 notice_not_yours; no key, no tier); the words are judged by the guard as a write to the personal book; words that make no note, a `to` that is no tier and a past `until` are 400 deck_notice_invalid. Nothing is kept for a refused call"
+      - "the tab that puts it out is not told it"
+    implementation: backend/routes/deck.py
+
+  - method: GET
+    path: /deck/notices
+    description: "the notes that are not past their last day, each with who got it (= `tabs deck notice list`)"
+    request_query:
+      tab: { type: string }
+    response:
+      type: object
+      properties:
+        ok:      { type: boolean }
+        notices: { type: array, items: { type: object, properties: *deck_listed_note, required: *deck_listed_note_required } }
+      required: [ok, notices]
+    response_kind: json
+    auth: localhost
+    caller: agent
+    invariants:
+      - "reads the declaration and the state, and marks nothing told"
+    implementation: backend/routes/deck.py
+
   - method: GET
     path: /deck/outlook
     description: "for each account, the 7-day window now: when it resets, what the rows due in it are estimated at and have cost, and what is left of the account's window (= `tabs deck outlook`)"
@@ -3755,7 +3816,7 @@ endpoints:
 
   - method: POST
     path: /agent-messages/deck/change-notices
-    description: "the other machine tells a change of Deck: it is kept (a note is told once under its `id`), and told to the tabs of this machine whose claude is running; the others read it in `GET /deck/mine` when they start"
+    description: "the other machine tells a note (a change of Deck, or a notice a tab of it put out): it is kept (a note is told once under its `id`), and one told `now` goes to the tabs of this machine whose claude is running; the others read it in `GET /deck/mine` when they start"
     request_body:
       type: object
       properties:
@@ -3763,6 +3824,11 @@ endpoints:
         title: { type: string }
         what:  { type: string, description: "what changed" }
         do:    { type: string, description: "what the tab does" }
+        when:  { type: string, enum: [now, next_start], description: "left out, next_start" }
+        to:    { type: array, items: { type: string }, description: "tier ids; left out or empty, every tier" }
+        until: { type: string, nullable: true, description: "the last day it is told; left out, 14 days after `at`" }
+        at:    { type: string, nullable: true, description: "when it was put out; left out, the day at the head of `id` (not known when there is none)" }
+        issued_by: { type: string, enum: [declaration, command], description: "left out, declaration" }
       required: [id, title, what, do]
     response:
       type: object
@@ -3775,7 +3841,7 @@ endpoints:
     auth: peer
     caller: agent
     invariants:
-      - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a note with a field that is not a text is 400 deck_change_notice_invalid"
+      - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a note with a text that holds nothing or a value that is none of its kind is 400 deck_change_notice_invalid"
     implementation: backend/routes/deck_peer.py
 
   - method: POST
