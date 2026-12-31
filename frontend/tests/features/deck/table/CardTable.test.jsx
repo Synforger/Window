@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // The table drawn as cards (a narrow screen): the cards are headed by theme when the face chose no heading, without changing what the face holds; the hand's order keeps its handle and draws no heading; the state and
-// the day stand in a column at the right, a late row saying by how many days; and a card does not say again the row a heading over it has said.
+// the day stand in a column at the right, a late row saying by how many days; the line under a title says its facts in one order with the counts alone, names every theme of a row in two as words, and does not say again
+// the row a heading over it has said.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, screen, act, within } from '@testing-library/react'
 
@@ -18,12 +19,13 @@ import { resetSort } from '../../../../src/features/deck/sortState.js'
 import { resetSplit } from '../../../../src/features/deck/splitState.js'
 import RowsView from '../../../../src/features/deck/table/RowsView.jsx'
 import { useCurrentView } from '../../../../src/features/deck/table/useCurrentView.js'
-import { OUTLOOK_RESPONSE } from '../sampleBoard.js'
-import { DOORS, KINDS_RESPONSE, WRITE_TABLE } from './kindsBoard.js'
+import { OUTLOOK_RESPONSE, row } from '../sampleBoard.js'
+import { BETA, DECK_TABLE, DOORS, KINDS_RESPONSE, WRITE_TABLE } from './kindsBoard.js'
 
-// The sample book with one task marked late (its day is two days before the sample's today) and one waiting.
-const CHANGED = { [DOORS]: { marks: ['due_passed'] }, [WRITE_TABLE]: { state: 'waiting', waiting_on: 'a key' } }
-const BOOK = { ...KINDS_RESPONSE.books[0], items: KINDS_RESPONSE.books[0].items.map((item) => ({ ...item, ...CHANGED[item.id] })) }
+// The sample book with one task marked late (its day is two days before the sample's today), a task and a PJ waiting, and a task that stands straight under a milestone.
+const CHANGED = { [DOORS]: { marks: ['due_passed'] }, [WRITE_TABLE]: { state: 'waiting', waiting_on: 'a key' }, [DECK_TABLE]: { state: 'waiting', waiting_on: 'a reply' } }
+const FILING = row(91, 'task', BETA, 9, 'A filing for Beta', { theme_ids: [], milestone_ids: [] })
+const BOOK = { ...KINDS_RESPONSE.books[0], items: [...KINDS_RESPONSE.books[0].items.map((item) => ({ ...item, ...CHANGED[item.id] })), FILING] }
 
 function Page({ scope }) {
   return <RowsView scope={scope} view={useCurrentView()} />
@@ -56,6 +58,9 @@ const mount = async (choices = {}) => {
 const rowsOf = (title) => screen.getAllByTestId('deck-table-row').filter((node) => node.querySelector('[data-testid="deck-table-open"]').textContent === title)
 const headings = () => screen.queryAllByTestId('deck-table-group').map((node) => node.querySelector('[data-testid="deck-table-group-title"]').textContent.replace(/^(Theme|Milestone|PJ)/, ''))
 const sideOf = (title) => rowsOf(title)[0].querySelector('.deck-card-side')
+const lineOf = (title) => rowsOf(title)[0].querySelector('[data-column="card-sub"]')
+// what the line under a title says, in its order (a cell with no value says nothing)
+const factsOf = (title) => [...lineOf(title).children].filter((node) => node.textContent !== '').map((node) => node.dataset.column ?? node.className)
 
 describe('the headings of cards', () => {
   it('are the themes when the face chose none, and leave what the face holds as it was', async () => {
@@ -106,5 +111,28 @@ describe('how a card says where its row stands', () => {
     await mount({ columns: ['theme', 'due'] })
     expect(sideOf('Doors for the presets').querySelector('[data-column="state"]')).toBeNull()
     expect(sideOf('Doors for the presets').querySelector('[data-column="due"]')).not.toBeNull()
+  })
+})
+
+describe('the line under the title of a card', () => {
+  it('says the mark of several places, the kind, how far, who holds it and whom it waits for in that order, whatever order the columns are in, then the other columns', async () => {
+    await mount({ rowKind: 'project', columns: ['estimate', 'assignee', 'progress', 'state', 'due'] })
+    expect(factsOf('Deck table')).toEqual(['deck-places-mark', 'deck-card-kind', 'progress', 'assignee', 'deck-card-waiting', 'estimate'])
+  })
+
+  it('says how far a row has come by the counts alone for a PJ, and names what each count of a milestone counts', async () => {
+    await mount({ rowKind: 'project' })
+    expect(lineOf('Deck table').querySelector('[data-column="progress"]').textContent).toBe('0/3')
+    cleanup()
+    await mount({ rowKind: 'milestone' })
+    expect(within(lineOf('Beta')).getByTestId('deck-table-progress').textContent).toBe('PJs 0/1')
+    expect(within(lineOf('Beta')).getByTestId('deck-table-progress-tasks').textContent).toBe('Tasks 0/1')
+  })
+
+  it('names both themes of a row in two as words at its head, each pressed, and draws no boxes of them', async () => {
+    await mount({ rowKind: 'project', tableSort: [{ column: 'hand', direction: 'asc' }] })
+    expect(lineOf('Deck table').firstElementChild.textContent).toBe('Platform, Upkeep')
+    expect(within(lineOf('Deck table')).getAllByTestId('deck-card-parent').map((node) => node.tagName)).toEqual(['BUTTON', 'BUTTON'])
+    expect(lineOf('Deck table').querySelector('[data-column="theme"]')).toBeNull()
   })
 })

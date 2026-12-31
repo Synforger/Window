@@ -22,21 +22,26 @@
 /* the word already says in red that the row is late, so its day stays quiet */
 .deck-card-side:has(.deck-card-late) .deck-row-due-late { color: inherit; }
 
-.deck-card-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; color: var(--dim, #8a8f98); }
+/* The line under a title. Each fact keeps room at its left for the dot before it; the line starts that far to the left, and the dot of the first fact of every line is cut off with it, so that no line begins or
+   ends with a dot (the cut leaves the frame of a pressed thing whole). */
+.deck-card-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; margin-left: -16px; font-size: 12px; color: var(--dim, #8a8f98); clip-path: inset(-4px -4px -4px 12px); }
+.deck-table-narrow .deck-card-sub > * { position: relative; min-width: 0; max-width: calc(100% - 16px); margin-left: 16px; }
 /* a fact that does not fit goes to the next line whole */
-.deck-table-narrow .deck-card-sub > .deck-table-cell { flex: 0 0 auto; max-width: 100%; }
+.deck-table-narrow .deck-card-sub > .deck-table-cell { flex: 0 0 auto; }
 .deck-card-sub:empty, .deck-table-narrow .deck-card-sub > :empty, .deck-table-narrow .deck-card-side > :empty, .deck-table-narrow .deck-card-sub > .deck-table-cell > .deck-table-meter { display: none; }
-/* a dot after each fact that another follows, so that a line that wraps does not begin with one; the mark of several places and the boxes of the places have frames of their own */
-.deck-table-narrow .deck-card-sub > :not(:empty, .deck-places-mark, .deck-table-places, .deck-turn-go):has(~ :not(:empty, .deck-turn-go))::after { content: '·'; margin-left: 8px; }
+.deck-table-narrow .deck-card-sub > :not(:empty, .deck-places-mark, .deck-turn-go)::after { content: '·'; position: absolute; top: 0; left: -10px; }
+/* the mark of several places and the boxes of the places have frames of their own: no dot follows them */
+.deck-table-narrow .deck-card-sub > .deck-places-mark { margin-right: -8px; }
+.deck-table-narrow .deck-card-sub > .deck-places-mark + ::after, .deck-table-narrow .deck-card-sub > .deck-table-places:not(:empty) + ::after { content: none; }
 /* a value that does not say by itself what it counts keeps the name of its column */
 .deck-table-narrow .deck-card-sub > [data-named]:not(:empty)::before { content: attr(data-label) " "; font-size: 10px; }
 /* the counts of a progress stand on the line with the other facts */
-.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span { display: inline; margin-right: 6px; }
-.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span:last-of-type { margin-right: 0; }
-.deck-card-sub > .deck-card-parent { max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span:not(.deck-table-meter) { display: inline; }
+.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span + span:not(.deck-table-meter) { margin-left: 6px; }
+.deck-card-parent { display: inline-block; max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
 .deck-card-sub .deck-tag { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
 .deck-table-narrow .deck-table-places { flex-direction: row; flex-wrap: wrap; align-items: baseline; max-width: 100%; }
-.deck-table-narrow .deck-card-sub > .deck-turn-go { flex-basis: 100%; }
+.deck-table-narrow .deck-card-sub > .deck-turn-go { flex-basis: calc(100% - 16px); }
 
 .deck-table-narrow .deck-table-heading-row { padding: 10px 0 4px; background: none; border-bottom: 2px solid currentColor; }
 .deck-table-narrow .deck-table-heading-row::before { content: none; }

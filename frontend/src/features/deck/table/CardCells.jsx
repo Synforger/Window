@@ -1,5 +1,5 @@
 // What a row of the table says as a card, after its title: at the right how it stands and its day (`CardSide.jsx`), and on the line under the title the row it is a part of (when no heading above has said it), the mark
-// of a row in several places, its kind, whom it waits for and the other columns the face shows, their values without their names. The cells are the table's own (`RowCell.jsx`). Used by `TableRow.jsx` and `HeadingRow.jsx`.
+// of a row in several places, its kind, how far it has come, who holds it, whom it waits for and then the other columns the face shows, their values without their names. The cells are the table's own (`RowCell.jsx`). Used by `TableRow.jsx` and `HeadingRow.jsx`.
 
 import { describeRow } from '../boardRow.js'
 import { isClosed } from '../boardData.js'
@@ -9,8 +9,8 @@ import { whoText } from '../holderLabel.js'
 import { dayText } from '../listFormat.js'
 import { milestoneLeftText } from '../milestoneData.js'
 import CardSide from './CardSide.jsx'
-import { openRowTarget } from './openRowTarget.js'
-import { lateDays, partNamed } from './cardLines.js'
+import CardParents from './CardParents.jsx'
+import { cardColumns, lateDays, partsNamed } from './cardLines.js'
 import PlacesMark from './PlacesMark.jsx'
 import RowCell from './RowCell.jsx'
 import { useLine, useTableBook } from './TableContext.js'
@@ -60,8 +60,8 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
   const { item } = row
   const unsaid = side.saysLate ? { ...row, item: { ...item, marks: item.marks.filter((mark) => mark !== DAY_PASSED) } } : row
   const parentKind = row.parent ? KIND_OF_LEVEL[row.parent.level] : null
-  const parent = heading ? null : partNamed(row.parent, row.places[parentKind] ?? [], { named: said, listed: columns.includes(parentKind), keyOf })
-  const told = new Set([...(said ?? []), ...(parent ? [keyOf(parent)] : [])])
+  const parts = heading ? [] : partsNamed(row.parent, row.places[parentKind] ?? [], { named: said, listed: columns.includes(parentKind), keyOf })
+  const told = new Set([...(said ?? []), ...parts.map(keyOf)])
   // a column of the places says nothing when the headings and the parent have said them all, and a count of a kind nothing when there is none
   const says = (column) => {
     if (SIDE_COLUMNS.has(column)) return column === 'state' && row.kind === 'theme'
@@ -71,16 +71,19 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
   const waiting = item.state === 'waiting' && item.waiting_on ? whoText(item.waiting_on, { t, withAgent, machine: item.machine || null }) : ''
   const { situation } = item
   const going = row.kind === 'project' && situation && situation.level !== 'on_track' && !isClosed(item) ? situation : null
+  const shown = cardColumns(columns.filter(says))
+  const cell = (column) => <RowCell key={column} column={column} row={column === 'marks' ? unsaid : row} open={openKind === column} onToggle={() => onToggle(column)} />
   return (
     <>
       <CardSide state={side.state} due={side.due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        {parent && <button type="button" className="deck-card-parent" title={parent.title} onClick={() => openRowTarget(parent)} data-testid="deck-card-parent">{parent.title}</button>}
+        <CardParents parts={parts} kind={parentKind} t={t} />
         <PlacesMark count={places} />
         {!heading && <span className="deck-card-kind">{t(`deck.list_level_${item.level}`)}</span>}
+        {shown.first.map(cell)}
         {waiting && <span className="deck-card-waiting" data-testid="deck-card-waiting">{t('deck.card_waiting_on', { who: waiting })}</span>}
         {going && <span className={`deck-situation deck-situation-${going.level}`} title={going.why.join('\n')} data-testid="deck-table-situation" data-level={going.level}>{t(`deck.situation_${going.level}`)}</span>}
-        {columns.filter(says).map((column) => <RowCell key={column} column={column} row={column === 'marks' ? unsaid : row} open={openKind === column} onToggle={() => onToggle(column)} />)}
+        {shown.rest.map(cell)}
       </div>
     </>
   )

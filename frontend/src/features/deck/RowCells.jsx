@@ -8,9 +8,9 @@ import { machineLabel } from './agentNames.js'
 import { holderText } from './holderLabel.js'
 import { isClosed } from './boardData.js'
 import CardSide from './table/CardSide.jsx'
-import { lateDays, partNamed } from './table/cardLines.js'
+import CardParents from './table/CardParents.jsx'
+import { cardColumns, lateDays, partsNamed } from './table/cardLines.js'
 import { PlacesCell } from './table/KindCells.jsx'
-import { openRowTarget } from './table/openRowTarget.js'
 import { useLine, useTableBook } from './table/TableContext.js'
 import { tabName } from './yourTurnRow.js'
 
@@ -92,8 +92,8 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
 
   const oneRow = ROW_LEVELS.has(row.level)
   const partKind = oneRow ? ['project', 'theme', 'milestone'].find((kind) => places[kind].length > 0) : undefined
-  const parent = partKind ? partNamed(places[partKind][0], places[partKind], { named: line?.said, listed: columns.includes(partKind), keyOf }) : null
-  const told = new Set([...(line?.said ?? []), ...(parent ? [keyOf(parent)] : [])])
+  const parts = partKind ? partsNamed(places[partKind][0], places[partKind], { named: line?.said, listed: columns.includes(partKind), keyOf }) : []
+  const told = new Set([...(line?.said ?? []), ...parts.map(keyOf)])
   // the word of its own a row is given (answered, a reply came) is said as it is; else a late row says by how many days
   const late = stateKey || isClosed(row) ? 0 : lateDays(row.dueMark, line?.row?.item.due, today)
   const tone = late ? 'late' : row.state === 'waiting' ? 'wait' : isClosed(row) ? 'done' : 'open'
@@ -107,13 +107,15 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
   ) : undefined
   const due = columns.includes('due') ? row.due && <span className={`deck-row-due${row.dueMark ? ` deck-row-due-${row.dueMark}` : ''}`} data-testid="deck-row-due">{row.due}</span> : undefined
   const says = (column) => column !== 'state' && column !== 'due' && (!PLACE_COLUMNS.has(column) || places[column].some((place) => !told.has(keyOf(place))))
+  const shown = cardColumns(columns.filter(says))
   return (
     <>
       <CardSide state={state} due={due === '' ? null : due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        {parent && <button type="button" className="deck-card-parent" title={parent.title} onClick={() => openRowTarget(parent)} data-testid="deck-card-parent">{parent.title}</button>}
+        <CardParents parts={parts} kind={partKind} t={t} />
         {oneRow && <span className="deck-card-kind">{t(`deck.list_level_${row.level}`)}</span>}
-        {columns.filter(says).map(cellOf)}
+        {shown.first.map(cellOf)}
+        {shown.rest.map(cellOf)}
       </div>
     </>
   )
