@@ -58,3 +58,8 @@ and the startup log says which value it was.
   third party and may give the frame a sign-in of its own, or none.
 - `http://127.0.0.1:<port>/` reaches the app only on the screen of the machine that runs it; on a phone, `127.0.0.1` is
   the phone.
+
+## A tab of another machine
+
+A screen that shows a tab of [another machine](peer-tabs.md) lists and frames that machine's extensions, with the
+addresses that machine's settings write for the tab. This machine's `extensions` are not opened on such a tab.

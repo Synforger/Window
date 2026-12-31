@@ -26,13 +26,13 @@ from backend._common.state import atomic_write_text
 from backend.routes.sessions import require_session
 
 
-def _of_this_machine(session_id: str | None = Query(None)) -> None:
+def of_this_machine(session_id: str | None = Query(None)) -> None:
     """A request that names a tab is answered only for a tab of this machine."""
     if session_id is not None:
         require_session(session_id)
 
 
-router = APIRouter(dependencies=[Depends(_of_this_machine)])
+router = APIRouter(dependencies=[Depends(of_this_machine)])
 
 # 読んで書き戻す間に別の要求が割り込むと、 片方の 1 行が消える
 _lock = threading.Lock()
