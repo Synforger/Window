@@ -267,6 +267,9 @@ class SessionDef:
     open_request: str | None = None
     # For a child tab: its task has not reached its terminal yet (`terminal/first_task.py`).
     task_owed: bool = False
+    # For a child tab: the Deck rows of the work it was opened for, each `<book>#<number>` (`tabs new --row`). Empty for
+    # every other tab and for a child opened without them.
+    deck_rows: list[str] = field(default_factory=list)
 
     def working_tier(self) -> str | None:
         """The tier the tab works in: the one its claude was last started in, else the one it was placed for as a tier
@@ -325,6 +328,7 @@ class SessionDef:
             "child_settings": dict(self.child_settings),
             "open_request": self.open_request,
             "task_owed": self.task_owed,
+            "deck_rows": list(self.deck_rows),
         }
 
 
@@ -438,6 +442,7 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         child_settings=_text_map(entry.get("child_settings")),
         open_request=_optional_str(entry.get("open_request")),
         task_owed=entry.get("task_owed") is True,
+        deck_rows=_texts(entry.get("deck_rows")),
     )
 
 
@@ -950,6 +955,7 @@ def register_session(
     moves_at_break: bool = False,
     open_request: str | None = None,
     task_owed: bool = False,
+    deck_rows: list[str] | None = None,
 ) -> SessionDef:
     """新規セッションを登録して全状態 dict を初期化する。 永続化まで行う。
 
@@ -962,6 +968,7 @@ def register_session(
     親の本来の口座。 account_named は、 子のタブの口座が `tabs new --account` で名指された物のままの時の印。
     list_folder は、 一覧でこのタブを並べる folder (= 確かめ済みの値。 `_common/list_folder.py`)。
     open_request は、 子を立てた request の id。 task_owed は、 子の端末にまだ仕事が渡っていない印。
+    deck_rows は、 子に渡した仕事の Deck の行 (`<帳面>#<番号>`)。
     moves_at_break は、 口座の設定で行き先が変わってまだ移っていないタブの印 (= フォークは元のタブから写す)。
     child_settings は、 親が子のタブに選んだ model と effort (= 子の最初の発話の `<child-start>` の塊から読んだ物)。
     account_id は config.json accounts の key (= 個人 / 会社 OAuth の選択)。 None は
@@ -983,6 +990,7 @@ def register_session(
         account_pinned=account_pinned, fallback_from=fallback_from, list_folder=list_folder,
         child_settings=dict(child_settings or {}), child_account=child_account, parent_home=parent_home,
         account_named=account_named, moves_at_break=moves_at_break, open_request=open_request, task_owed=task_owed,
+        deck_rows=list(deck_rows or []),
     )
     if child:
         # 子のタブは親が仕事を渡すために立てる物で、 進みは親への報告で届く。 通知は切って立てる (= 画面の ⚙ で入れ直せる)

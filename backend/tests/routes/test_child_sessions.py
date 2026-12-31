@@ -363,3 +363,32 @@ def test_a_rename_from_outside_the_machine_or_without_a_title_changes_nothing(fa
         r = client.post("/sessions/ses_p/children/ses_c/title", data={"title": "  "})
     assert r.status_code == 400 and r.json()["detail"]["code"] == "child_title_required"
     assert isolated_state.sessions_meta["ses_c"].title == "c"
+
+
+@pytest.mark.parametrize("given, kept", [
+    ("personal#12", ["personal#12"]),
+    ("12", ["personal#12"]),                                    # a bare number: the parent's default book
+    ("company#3, company#4", ["company#3", "company#4"]),
+    ("3,company#4", ["company#3", "company#4"]),                # as every deck command reads them: one book
+    ("personal#12,012", ["personal#12"]),
+])
+def test_a_child_keeps_the_deck_rows_it_is_opened_for(opened, isolated_state, given, kept):
+    with _client() as client:
+        r = client.post("/sessions/ses_p/children", data={"text": "x", "rows": given})
+    assert r.status_code == 200, r.text
+    assert r.json()["deck_rows"] == kept
+    assert isolated_state._load_sessions_meta()[r.json()["id"]].deck_rows == kept
+
+
+def test_a_child_opened_without_rows_keeps_none(opened):
+    with _client() as client:
+        r = client.post("/sessions/ses_p/children", data={"text": "x"})
+    assert r.json()["deck_rows"] == []
+
+
+@pytest.mark.parametrize("given", ["personal#", "#12", "twelve", "personal#12,company#3", ",", "12 13"])
+def test_rows_that_cannot_be_read_are_refused_before_a_tab_is_opened(opened, isolated_state, given):
+    with _client() as client:
+        r = client.post("/sessions/ses_p/children", data={"text": "x", "rows": given})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "child_session_rows_invalid"
+    assert _children(isolated_state) == [] and opened == []
