@@ -1,6 +1,7 @@
 // The panel under the table while rows are picked: the head with the figures, and the picked rows in rails, the ones joined to nothing last in one. Its height
-// is changed by dragging its upper edge, or with "Widen" to the whole view. On a phone (a narrow panel, or a short window as of one held on its side) a strip
-// stands there instead and opens the same rails over the whole view, with nothing to drag. Used by `RunPanel.jsx`.
+// is changed by dragging its upper edge, or with "Widen" to the whole view. On a phone (a screen worked by fingers whose panel is narrow, or whose window is
+// short as of one held on its side) a strip stands there instead and opens the same rails over the whole view, with nothing to drag. A computer keeps the panel
+// however small its window. Used by `RunPanel.jsx`.
 
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useT } from '../../../i18n/t.js'
@@ -25,16 +26,22 @@ const SIDE_LABEL_PX = 640
 /** The least height the panel is dragged to, and what is left of the view over it, px. */
 const LEAST_PX = 120
 const LEFT_OVER_PX = 100
-/** Under this height of the window the screen is a phone held on its side. */
-const SHORT_SCREEN_QUERY = '(max-height: 499.98px)'
 
-const shortScreen = () => window.matchMedia?.(SHORT_SCREEN_QUERY)
-const isShortScreen = () => shortScreen()?.matches === true
-function subscribeShortScreen(listener) {
-  const list = shortScreen()
-  list?.addEventListener('change', listener)
-  return () => list?.removeEventListener('change', listener)
+/** Whether the screen answers to a media query, now and as that changes, in the two functions `useSyncExternalStore` takes. */
+function screenQuery(query) {
+  const list = () => window.matchMedia?.(query)
+  return {
+    subscribe(listener) {
+      const found = list()
+      found?.addEventListener('change', listener)
+      return () => found?.removeEventListener('change', listener)
+    },
+    matches: () => list()?.matches === true,
+  }
 }
+const FINGER_SCREEN = screenQuery('(pointer: coarse)')
+/** Under this height of the window a phone is held on its side. */
+const SHORT_SCREEN = screenQuery('(max-height: 499.98px)')
 
 function railLabel(rail, isLongest, t) {
   const time = rail.hours > 0 ? t('deck.run_about', { value: spanText(rail.hours, t) }) : rail.allStopped ? t('deck.run_rail_blocked') : t('deck.run_rail_unestimated')
@@ -59,8 +66,9 @@ export default function PickPanel() {
   const panelRef = useRef(null)
   const drag = useRef(null)
   const narrow = !useIsWide(panelRef, SIDE_LABEL_PX)
-  const short = useSyncExternalStore(subscribeShortScreen, isShortScreen)
-  const onPhone = narrow || short
+  const fingers = useSyncExternalStore(FINGER_SCREEN.subscribe, FINGER_SCREEN.matches)
+  const short = useSyncExternalStore(SHORT_SCREEN.subscribe, SHORT_SCREEN.matches)
+  const onPhone = fingers && (narrow || short)
   const asStrip = onPhone && !big
 
   const run = async () => {

@@ -1,5 +1,6 @@
 // What a phone shows in place of the panel of picking: the figures in one line, a second line only when something will not start, was not counted or could not be
-// started, and the start button. Pressing the lines opens the rails over the whole view. The figures are read from `pickPlan`'s summary, none is computed here.
+// started, and the start button. Pressing the lines opens the rails over the whole view. The figures are read from `pickPlan`'s summary, none is computed here;
+// a time or tokens with nothing to count are left out, the second line saying why.
 // Used by `PickPanel.jsx`.
 
 import { Fragment } from 'react'
@@ -33,7 +34,7 @@ export default function PickStrip({ summary, refusedCount, failure, busy, t, onO
   const nothingPicked = summary.count === 0
   const figures = nothingPicked ? [] : [
     t('deck.run_strip_count', { count: summary.count }),
-    t('deck.run_about', { value: spanText(summary.hours, t) }),
+    ...(summary.hours > 0 ? [t('deck.run_about', { value: spanText(summary.hours, t) })] : []),
     ...tokenWords(summary.tokens, t),
   ]
   const notes = WARNINGS.filter(([name]) => summary[name] > 0).map(([name, key]) => t(key, { count: summary[name] }))

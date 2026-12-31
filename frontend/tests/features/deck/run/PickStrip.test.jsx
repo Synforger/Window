@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 //
 // Picking rows to run on a phone: a strip with the figures and the start button stands in place of the panel, and pressing it opens the rails over the whole view.
+// A computer keeps the panel however small its window.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, within } from '@testing-library/react'
 
@@ -38,8 +39,16 @@ function makeLocalStorage() {
   return { getItem: (name) => (name in held ? held[name] : null), setItem: (name, value) => { held[name] = String(value) }, removeItem: (name) => { delete held[name] } }
 }
 
+/** The screen the media queries answer for: worked by fingers or not, its window short or not. */
+const stubScreen = ({ fingers = false, short = false }) => vi.stubGlobal('matchMedia', (query) => ({
+  matches: (query === '(pointer: coarse)' && fingers) || (query.includes('max-height') && short),
+  addEventListener() {},
+  removeEventListener() {},
+}))
+
 beforeEach(() => {
   panel.isWide = false
+  stubScreen({ fingers: true })
   vi.stubGlobal('localStorage', makeLocalStorage())
   api.fetchItems.mockResolvedValue(response())
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
@@ -85,6 +94,13 @@ describe('the strip of a phone', () => {
     expect(screen.getByTestId('deck-run-strip-notes').textContent).toBe('! 1 will not start')
     expect(screen.getByTestId('deck-run-enter').textContent).toBe('Start running')
     expect(strip().textContent).not.toContain('→')
+  })
+
+  it('says no time and no tokens when nothing picked can be counted', async () => {
+    await mount()
+    fireEvent.click(box('Swap the picture'))
+    expect(figures()).toBe('1 picked')
+    expect(screen.getByTestId('deck-run-strip-notes').textContent).toBe('! 1 unestimated')
   })
 
   it('names the accounts only when the tokens are split between two', async () => {
@@ -133,17 +149,37 @@ describe('the strip of a phone', () => {
 describe('a phone held on its side', () => {
   it('has the strip though the panel is wide, as its window is short', async () => {
     panel.isWide = true
-    vi.stubGlobal('matchMedia', (query) => ({ matches: query.includes('max-height'), addEventListener() {}, removeEventListener() {} }))
+    stubScreen({ fingers: true, short: true })
     await mount()
     expect(strip().className).toContain('deck-run-strip')
     expect(screen.queryByTestId('deck-run-grip')).toBeNull()
   })
 
-  it('keeps the panel as it is on a window that is wide and tall', async () => {
+  it('keeps the panel as it is on a touch screen that is wide and tall', async () => {
     panel.isWide = true
     await mount()
     expect(strip().className).toBe('deck-run-panel')
     expect(screen.getByTestId('deck-run-grip')).toBeTruthy()
     expect(screen.getByTestId('deck-run-pick-head')).toBeTruthy()
+  })
+})
+
+describe('a computer, whose screen is not worked by fingers', () => {
+  it('keeps the panel on a narrow window, with its grip and the height it was dragged to', async () => {
+    stubScreen({})
+    await mount()
+    act(() => setHeight(500))
+    expect(strip().className).toBe('deck-run-panel deck-run-narrow')
+    expect(strip().style.height).toBe('500px')
+    expect(screen.getByTestId('deck-run-grip')).toBeTruthy()
+    expect(screen.getByTestId('deck-run-pick-head')).toBeTruthy()
+  })
+
+  it('keeps the panel on a short window', async () => {
+    panel.isWide = true
+    stubScreen({ short: true })
+    await mount()
+    expect(strip().className).toBe('deck-run-panel')
+    expect(screen.getByTestId('deck-run-grip')).toBeTruthy()
   })
 })
