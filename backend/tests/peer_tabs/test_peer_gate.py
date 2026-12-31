@@ -67,7 +67,7 @@ def test_every_route_of_a_tab_that_the_table_lacks_is_refused_and_nothing_is_sen
         refused.append((method, path))
     assert ("POST", f"/sessions/{TIER_TAB}/rollover") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/children/x/sleep") in refused
-    assert ("POST", f"/sessions/{TIER_TAB}/voice/synthesis") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/voice/conversation") in refused
     assert peers.home.doors() == []
 
 

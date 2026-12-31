@@ -306,7 +306,8 @@ class GetExtensionsResponseItem(BaseModel):
     https_port: Optional[int] = None  # 拡張を client と別の origin で配る https の port。 画面は自分の hostname のこの port の path を開く (= config に無ければ key ごと無い)
     local_url: Optional[str] = None  # 画面を loopback の address で開いている時に https_port の代わりに開く URL (= config の urls.local。 無ければ key ごと無い)
     view: Literal["band", "page"]  # 開き方。 band = チャットの上の帯、 page = 入力欄の上を全部使う頁 (= 未指定なら band)
-    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)
+    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)。 別の機械のタブの一覧では、 画面が開く絶対の URL (= この画面から開かせない物は null)
+    peer: Optional[str] = None  # 別の機械のタブの一覧の印 (= その機械の名前)。 この機械の一覧には無い
     tab_urls: Optional[dict[str, Any]] = None  # タブの id → そのタブの段の URL (= urls.tiers の行が当たるタブだけが並ぶ)。 urls.tiers を持つ拡張だけにある key
 
 

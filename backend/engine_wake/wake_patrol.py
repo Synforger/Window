@@ -17,6 +17,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from backend import peer_tabs
 from backend._common import config
 from backend._common.state import calls_by_conn, is_read_aloud, speakers_by_conn
 from backend.engine_wake import engine_service
@@ -72,10 +73,17 @@ async def ensure_awake(url: str) -> None:
     await _wake(service, engine, reason="use", warm=False)
 
 
+def _agent_of(session_id: str) -> dict | None:
+    """The settings of the agent whose voice the tab speaks with: its own, and `show_tabs.as_agent` for a tab of another
+    machine."""
+    peer = peer_tabs.board.owner_of(session_id)
+    return resolve_agent_cfg(session_id) if peer is None else config.AGENTS.get(peer.as_agent)
+
+
 async def engine_state_of(session_id: str) -> str | None:
     """What a screen is told of the engine the tab's agent speaks with (`wake_judgement.engine_state`); None when the
     engine is not handled here. An engine not looked at yet (= right after the backend's start) is looked at once."""
-    voice = (resolve_agent_cfg(session_id) or {}).get("voice")
+    voice = (_agent_of(session_id) or {}).get("voice")
     url = voice.get("engine") if isinstance(voice, dict) else None
     service = _services().get(url.rstrip("/")) if isinstance(url, str) else None
     if service is None:
@@ -216,7 +224,7 @@ def _open_engine_urls(services: dict[str, EngineService]) -> set[str]:
     sessions = {sid for sid in seen if is_read_aloud(sid)}
     urls = set()
     for session_id in sessions:
-        voice = (resolve_agent_cfg(session_id) or {}).get("voice")
+        voice = (_agent_of(session_id) or {}).get("voice")
         engine = voice.get("engine") if isinstance(voice, dict) else None
         if isinstance(engine, str) and engine.rstrip("/") in services:
             urls.add(engine.rstrip("/"))

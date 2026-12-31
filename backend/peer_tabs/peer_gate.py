@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend._common import list_pins
 from backend._common.local_door import from_this_machine_scope
+from backend._common.state import is_read_aloud
 from backend._common.tab_id import is_tab_id
 from backend._generated.http_endpoints import CALLER_BY_DOOR as HTTP_DOORS
 from backend._generated.ws_channels import CALLER_BY_DOOR as WS_DOORS
@@ -29,6 +30,7 @@ from backend.peer_tabs import agent_choices, refusals
 from backend.peer_tabs.door_table import (
     ANSWER_HERE,
     DOWNLOAD,
+    EXTENSIONS,
     FORM_BODY,
     JSON_BODY,
     OPEN_PAGE,
@@ -45,6 +47,7 @@ from backend.peer_tabs.door_table import (
 )
 from backend.peer_tabs.peer_board import ShownPeer, board, shown_peers
 from backend.peer_tabs.peer_download import PeerDownload
+from backend.peer_tabs.peer_extensions import tab_extensions
 from backend.peer_tabs.peer_http import PeerAnswer, PeerUnconfirmed, PeerUnreachable, ask
 from backend.peer_tabs.peer_socket import relay
 from backend.peer_tabs.pin_here import change_pin
@@ -53,7 +56,9 @@ from backend.peer_tabs.request_rewrite import (
     carried_request_headers,
     download_headers,
     file_query,
+    form_marked_aloud,
     form_without_local_fields,
+    json_marked_aloud,
     json_without_local_fields,
     new_tab_body,
     page_address,
@@ -230,6 +235,8 @@ class PeerGate:
             await self._stream(scope, receive, send, door, peer, tab_id)
         elif door.handling == OPEN_PAGE:
             await self._open_page(scope, send, peer, tab_id)
+        elif door.handling == EXTENSIONS:
+            await self._extensions(scope, send, peer, tab_id)
         else:
             await self._pass_on(scope, receive, send, door, peer, tab_id)
 
@@ -273,6 +280,20 @@ class PeerGate:
                     board.note_unreachable(peer.name)
                 await _refuse(send, refusals.UNREACHABLE, peer)
 
+    async def _extensions(self, scope: Scope, send: Send, peer: ShownPeer, tab_id: str) -> None:
+        """`/extensions` for a tab of the other machine: its extensions, with addresses this screen may open."""
+        headers = dict(scope.get("headers") or ())
+        screen_hosts = [headers.get(name, b"").decode("latin-1") for name in (b"host", b"x-forwarded-host")]
+        try:
+            listed = await tab_extensions(peer, tab_id, screen_hosts)
+        except (PeerUnreachable, PeerUnconfirmed) as error:
+            logger.warning("peer tabs: %s gave no extensions: %s", peer.name, error)
+            if isinstance(error, PeerUnreachable):
+                board.note_unreachable(peer.name)
+            await _refuse(send, refusals.UNREACHABLE, peer)
+            return
+        await _send_json(send, 200, listed)
+
     async def _open_page(self, scope: Scope, send: Send, peer: ShownPeer, tab_id: str) -> None:
         """`/file/open` for a page or a document of the other machine: find the folder's full path there, and turn to
         the address of that file here."""
@@ -314,15 +335,18 @@ class PeerGate:
         if body is None:
             return
         headers = carried_request_headers(scope.get("headers") or (), door.carried)
+        content_type = dict(headers).get("content-type", "")
         if door.effect == TAB_MADE:
             body = new_tab_body(body, peer.agent)
         elif door.body == JSON_BODY:
             body = json_without_local_fields(body)
         elif door.body == FORM_BODY:
-            body = form_without_local_fields(dict(headers).get("content-type", ""), body)
+            body = form_without_local_fields(content_type, body)
         if body is None:  # what cannot be read cannot be cleaned
             await _refuse(send, refusals.NOT_HERE, peer)
             return
+        if door.is_message and is_read_aloud(tab_id):  # a speaker of this screen: the other machine does not know it
+            body = json_marked_aloud(body) if door.body == JSON_BODY else form_marked_aloud(content_type, body)
         query = scope.get("query_string", b"").decode("latin-1")
         if door.is_named_by_peer:
             query = ""

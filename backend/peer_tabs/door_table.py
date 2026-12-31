@@ -15,13 +15,14 @@ from backend.peer_tabs.peer_http import READ_TIMEOUT_SEC, SEND_TIMEOUT_SEC
 
 #: What happens to a request at an open door: passed to the other machine, answered by this one, passed on with the
 #: answer handed back as it comes (a file, a page's asset), turned to the address of the other machine's page here, or
-#: kept in this machine's list (a pin).
+#: kept in this machine's list (a pin), or put together here from what the other machine answers (its extensions).
 FORWARD = "forward"
 ANSWER_HERE = "answer_here"
 PIN_HERE = "pin_here"
 DOWNLOAD = "download"
 PAGE = "page"
 OPEN_PAGE = "open_page"
+EXTENSIONS = "extensions"
 #: The address of a page of the other machine on this one (`/file/peer-view/<tab>/<full path there>`), so that what a
 #: page names beside itself is asked of the same machine.
 PAGE_PREFIX = "/file/peer-view/"
@@ -47,6 +48,7 @@ HISTORY_TIMEOUT_SEC = 35.0
 class Door:
     """One open door. `is_named_by_query`: the tab is in `?session_id=`, and only `path` and `session_id` go on.
     `is_named_by_peer`: the machine is in `?peer=`, and no query goes on.
+    `is_message`: its body is what the operator says to the tab, which gets `[aloud]` while a speaker here is on.
     `changes_list`: the other machine's tab list is read again at once. `carried`: headers that cross at this door
     besides the ones that cross at every door."""
 
@@ -60,13 +62,14 @@ class Door:
     effect: str | None = None
     changes_list: bool = False
     carried: tuple[str, ...] = ()
+    is_message: bool = False
 
 
 DOORS: tuple[Door, ...] = (
     Door("GET", "/jsonl/history/{sid}", timeout_sec=HISTORY_TIMEOUT_SEC),
     Door("WS", "/ws/pty/{sid}"),  # the terminal: joined, not passed on (`peer_socket.py`)
-    Door("POST", "/pty/{sid}/send", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
-    Door("POST", "/pty/{sid}/send-with-files", body=FORM_BODY, timeout_sec=SEND_TIMEOUT_SEC),
+    Door("POST", "/pty/{sid}/send", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_message=True),
+    Door("POST", "/pty/{sid}/send-with-files", body=FORM_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_message=True),
     Door("POST", "/pty/{sid}/send-raw-key", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/permission/answer", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/sessions/{sid}/wake", body=JSON_BODY),
@@ -93,6 +96,7 @@ DOORS: tuple[Door, ...] = (
     Door("POST", "/tiers/close", body=FORM_BODY, timeout_sec=CLOSE_TIMEOUT_SEC, is_named_by_query=True,
          changes_list=True),
     Door("GET", "/task-output", is_named_by_query=True),
+    Door("GET", "/extensions", handling=EXTENSIONS, is_named_by_query=True),
     Door("GET", "/favorites", is_named_by_query=True),
     Door("POST", "/favorites", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
     Door("DELETE", "/favorites", timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
@@ -107,6 +111,10 @@ DOORS: tuple[Door, ...] = (
     Door("GET", "/file/download", handling=DOWNLOAD, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
     Door("GET", "/sessions/{sid}/voice", handling=ANSWER_HERE),
     Door("GET", "/sessions/{sid}/voice/engine", handling=ANSWER_HERE),
+    # read aloud here; the doors of a conversation and of a call stay shut
+    Door("POST", "/sessions/{sid}/voice/utterances", handling=ANSWER_HERE),
+    Door("POST", "/sessions/{sid}/voice/synthesis", handling=ANSWER_HERE),
+    Door("POST", "/sessions/{sid}/voice/reading", handling=ANSWER_HERE),
     Door("POST", "/sessions/{sid}/voice/transcription", handling=ANSWER_HERE),
     Door("POST", "/sessions/{sid}/voice/input", handling=ANSWER_HERE),
     Door("DELETE", "/sessions/{sid}/voice/input", handling=ANSWER_HERE),

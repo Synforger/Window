@@ -37,6 +37,7 @@
   "chat.mic_mode_input": "Dictate",
   "voice.conversation_elsewhere": "The conversation was opened on another screen, so it was closed here",
   "voice.conversation_unavailable": "Could not read the conversation settings of this tab",
+  "voice.peer_no_speech": "Cannot read replies aloud: agents.{agent}.voice on this machine has no engine and speaker",
   "voice.talking_elsewhere": "Talking in {title}",
   "servers.switch_to": "Switch to {name}",
   "servers.unreachable": "Cannot reach {name}",

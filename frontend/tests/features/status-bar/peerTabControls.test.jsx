@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // The buttons around the conversation of a peer tab (a tab of another machine) are those of any tab: the terminal screen,
-// ending the session and the memo among them. No call window, reply read aloud or call is offered for one. The line above
-// the conversation says when its machine does not answer, and a refused answer to a window says why.
+// ending the session and the memo among them. No call window or call is offered for one; its replies are read aloud when
+// this machine can voice them. The line above the conversation says when its machine does not answer, and a refused answer to a window says why.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, fireEvent, act } from '@testing-library/react'
 
@@ -30,6 +30,7 @@ import { refreshVoiceAvailable } from '../../../src/features/voice/voice.js'
 import { setSessions, setActiveId, patchSession } from '../../../src/state/sessions.js'
 import { getSnapshot } from '../../../src/state/ui.js'
 import { setLang } from '../../../src/state/locale.js'
+import { tRaw } from '../../../src/i18n/t.js'
 
 const HERE = { id: 'ses_here', agent_id: 'agent_a', title: 'Desk', created_at: 2 }
 const FAR = { id: 'ses_far', agent_id: 'agent_a', title: 'Far desk', created_at: 1, peer: 'company' }
@@ -83,16 +84,14 @@ describe('the title bar over a peer tab', () => {
 })
 
 describe('the voice buttons of a peer tab', () => {
-  it('have the microphone that types and no reply read aloud, whatever the answer says it speaks', async () => {
-    apiFetch.mockResolvedValue({ ok: true, json: async () => ({ enabled: true, speaks: true, listen: true, marks: [] }) })
-    await act(() => refreshVoiceAvailable('ses_far'))
-    await act(() => refreshVoiceAvailable('ses_here'))
-    const far = render(<VoiceButtons sid="ses_far" />)
-    expect(far.queryByTestId('chat-mic-button')).not.toBeNull()
-    expect(far.queryByTestId('chat-voice-button')).toBeNull()
-    cleanup()
-    expect(render(<VoiceButtons sid="ses_here" />).queryByTestId('chat-voice-button')).not.toBeNull()
-  })
+  it.each([[true, 'off', 'the reply read aloud'], [false, 'unavailable', 'no reply read aloud']])(
+    'have the microphone that types, and with speaks %s a speaker button that is %s: %s', async (speaks, state) => {
+      apiFetch.mockResolvedValue({ ok: true, json: async () => ({ enabled: true, speaks, listen: true, marks: [] }) })
+      await act(() => refreshVoiceAvailable('ses_far'))
+      const far = render(<VoiceButtons sid="ses_far" />)
+      expect(far.getByTestId('chat-mic-button').title).toBe(tRaw('chat.mic_muted_input'))
+      expect(far.getByTestId('chat-voice-button').dataset.state).toBe(state)
+    })
 })
 
 describe('the line above the conversation', () => {
