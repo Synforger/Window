@@ -13,6 +13,7 @@ from starlette.testclient import TestClient
 
 from backend.deck.doors import actual_fill
 from backend.deck.store.scale import RowScales, Scale
+from backend.routes import deck_peer
 from backend.jsonl import head_records, tab_records
 from backend.tests.deck.deck_env import deck_env  # noqa: F401
 from backend.tests.deck.relay.two_machines import ADDRESSES, machines  # noqa: F401
@@ -59,7 +60,8 @@ def counting(machines, tmp_path, monkeypatch):
     machines.machines.use = use
     use("company")
 
-    def write(machine: str, name: str, answers: list[tuple[int, int]], *, tab: str, parent: str = "", first: int | None = None) -> None:
+    def write(machine: str, name: str, answers: list[tuple[int, int]], *, tab: str, parent: str = "", first: int | None = None,
+              rows: tuple[int, ...] = ()) -> None:
         lines = [] if first is None else [{"type": "user", "timestamp": iso(first), "message": {"role": "user"}}]
         lines += [{"type": "assistant", "timestamp": iso(minute), "message": {"id": f"{name}-{minute}", "model": "model-x",
                                                                               "usage": {"output_tokens": tokens}}}
@@ -69,7 +71,8 @@ def counting(machines, tmp_path, monkeypatch):
         written = (T0 + timedelta(days=1)).timestamp()
         os.utime(path, (written, written))
         with (records[machine] / "tab_records.jsonl").open("a") as handle:
-            handle.write(json.dumps({"tab": tab, "path": str(path), "parent": parent}) + "\n")
+            given = {"rows": [f"personal#{row}" for row in rows]} if rows else {}
+            handle.write(json.dumps({"tab": tab, "path": str(path), "parent": parent, **given}) + "\n")
 
     machines.write = write
     return machines
@@ -85,9 +88,86 @@ def _taken_up(env, *, at: int = 0) -> int:
     row = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
         "level": "task", "no_depends": True, "parent_id": project, "title": "Work", "assignee": "me", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19",
         **ESTIMATES}}).json()["item"]["id"]
-    started = env.client.post(f"/deck/items/personal/{row}/start", json={"tab": "ses_deck", "session_id": "sess-a", "at": iso(at)})
-    assert started.status_code == 200, started.text
+    _start(env, row, at)
+    env.project = project
     return row
+
+
+def _start(env, row: int, at: int, tab: str = "ses_deck") -> None:
+    started = env.client.post(f"/deck/items/personal/{row}/start", json={"tab": tab, "session_id": f"sess-{tab}", "at": iso(at)})
+    assert started.status_code == 200, started.text
+
+
+def _sibling(env, *, at: int = 0) -> int:
+    """A second task of the project of `_taken_up`, taken up by the same tab."""
+    row = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+        "level": "task", "no_depends": True, "parent_id": env.project, "title": "More work", "assignee": "me", "done_condition": "x",
+        "start_planned": "2099-12-01", "due": "2099-12-19", **ESTIMATES}}).json()["item"]["id"]
+    _start(env, row, at)
+    return row
+
+
+def _before_this_one(monkeypatch) -> None:
+    """The counting machine runs the version before: it reads neither the row nor the time it was taken up, and says nothing of rows."""
+    read = deck_peer.request_of
+    monkeypatch.setattr(deck_peer, "request_of", lambda body: read({name: body[name] for name in ("holder", "spans")}))
+    monkeypatch.setattr(deck_peer, "KNOWS_ROWS", "unread")
+
+
+def _two_rows_and_a_child_given_the_first(env) -> tuple[int, int]:
+    first = _taken_up(env)
+    second = _sibling(env)
+    env.write("company", "head", [(5, 2 * DOLLAR), (15, 2 * DOLLAR)], tab="ses_deck")
+    env.write("company", "child", [(12, 2 * DOLLAR)], tab="ses_child", parent="ses_deck", first=10, rows=(first,))
+    env.machines.use("home")
+    return first, second
+
+
+def _both_done(env, first: int, second: int) -> list[tuple]:
+    found = []
+    for row, minute in ((first, 50), (second, 60)):
+        done = _done(env, row, minute)
+        assert done.status_code == 200, done.text
+        found.append(_actuals(done))
+    return found
+
+
+def test_rows_shared_by_a_tab_of_the_other_machine_take_their_shares_and_a_child_given_one_counts_on_it_alone(counting):
+    first, second = _two_rows_and_a_child_given_the_first(counting)
+    assert _both_done(counting, first, second) == [(1.0, 1.0, pytest.approx(7.5 / 60, abs=1e-4)), (1.0, 0.0, pytest.approx(7.5 / 60, abs=1e-4))]
+
+
+def test_a_machine_of_the_version_before_takes_the_same_shares_and_counts_the_child_once_across_the_two(counting, monkeypatch):
+    first, second = _two_rows_and_a_child_given_the_first(counting)
+    _before_this_one(monkeypatch)
+    one, other = _both_done(counting, first, second)
+    assert (one[0], other[0]) == (1.0, 1.0)
+    assert (one[1], other[1]) == (0.5, 0.5)  # by the rows in hand when it was opened, as before: once in all
+
+
+def test_a_machine_of_the_version_before_is_not_asked_in_parts_for_a_row_one_of_its_tabs_took_over_from_another(counting, monkeypatch):
+    first = _taken_up(counting)
+    _sibling(counting)
+    _start(counting, first, 20, tab="ses_client")
+    counting.write("company", "head", [(5, DOLLAR)], tab="ses_deck")
+    counting.write("company", "taker", [(25, DOLLAR)], tab="ses_client", parent="ses_deck", first=18)
+    counting.machines.use("home")
+    _before_this_one(monkeypatch)
+    refused = _done(counting, first)
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"]["params"]["codes"][-1] == "actuals_not_filled:machine_version_old:company"
+
+
+def test_a_book_of_the_version_before_is_counted_as_it_was_whatever_rows_the_child_keeps(counting):
+    counting.write("company", "head", [(5, DOLLAR)], tab="ses_deck")
+    counting.write("company", "child", [(12, DOLLAR)], tab="ses_child", parent="ses_deck", first=10, rows=(99,))
+    body = {"holder": None, "spans": [{"tab": "ses_deck", "start": iso(0), "end": iso(50), "children_end": iso(50)}]}
+    answer = TestClient(counting.client.app, client=(ADDRESSES["home"], 50000)).post(ACTUALS_PATH, json=body)
+    assert answer.status_code == 200, answer.text
+    values = answer.json()["values"]
+    assert (values["actual_head_pct"], values["actual_children_pct"]) == (0.5, 0.5)
+
+
 
 
 def _done(env, row: int, minute: int = 50, **body):
