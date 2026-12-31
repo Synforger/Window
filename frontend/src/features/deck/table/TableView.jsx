@@ -1,7 +1,7 @@
 // The table view: the rows of a page in a table with a column for each fact, and a column for each kind of row above or below the ones it lists. The face of the "Display ▾" button says which kind of row the
 // table lists (themes, milestones, PJs or tasks), the headings the rows stand under (any number stacked; a theme or a milestone heading nests), the order (any number stacked), the columns shown, how done, cancelled
 // and provisional rows show, and whether a PJ's tasks are cut by label. The page is every book or one, or a row of it (the rows under that row are listed). The rows of all the books stand in one table (the book is where Deck keeps a row, not a division the operator reads); only the headings the face chose set them apart. A table of PJs also lists the tasks that belong to no PJ, after the PJs, unless the face leaves them out. A narrow screen (an iPhone) draws each row
-// as a card, the cells with their names. It has a zoom of its own (`ZoomPane.jsx`): the buttons stand at the right over the rows, and the rows are drawn larger and smaller; a table drawn larger turns to cards
+// as a card (`CardCells.jsx`, Cards.css); with no heading chosen the cards are headed by theme (`cardLines.js`). It has a zoom of its own (`ZoomPane.jsx`): the buttons stand at the right over the rows, and the rows are drawn larger and smaller; a table drawn larger turns to cards
 // sooner (unless the face chose cards or columns for every width), and where the words are too small it leaves the cells out and keeps the titles (Table.css).
 
 import { useCallback, useMemo, useRef, useState } from 'react'
@@ -33,6 +33,7 @@ import { headingDepth, laneWidthPx } from './laneRows.js'
 import { columnsFromPx, columnsSwitchPx, isWideLayout, templateOf, widthsFor } from './tableWidth.js'
 import { EVERY_BOOK, HAND, LAYOUT_GRID } from './viewShape.js'
 import './Table.css'
+import './Cards.css'
 
 /** One machine's rows as one table: the rows of its books, under the headings the face chose. `readOnly` is a table of another machine's rows. */
 function RowsTable({ books, table, readOnly, view, today, withAgent, wide, widths, pinned, headedByCards, saidAbove, onProblem, onRefused, t }) {

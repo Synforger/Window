@@ -15,6 +15,7 @@ import { columnsFromPx, templateOf } from '../table/tableWidth.js'
 import { LAYOUT_GRID } from '../table/viewShape.js'
 import { useHeadingFolds } from '../table/useHeadingFolds.js'
 import '../table/Table.css'
+import '../table/Cards.css'
 import { buildTurnNodes } from './turnRows.js'
 import { TURN_PRESSABLE } from './turnShape.js'
 

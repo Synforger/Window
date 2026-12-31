@@ -88,9 +88,8 @@
 .deck-turn-lock { font-size: 12px; }
 .deck-turn-error { grid-column: 2 / -1; margin: 0; font-size: 13px; color: #e5534b; overflow-wrap: anywhere; white-space: pre-line; }
 
-/* A screen narrower than the columns need (`deck-table-narrow`): the mark, then the title over the cells, which carry their names; what stands under a row takes the whole width. */
-.deck-table-narrow .deck-turn-toggle { order: -2; width: 18px; }
-.deck-table-narrow .deck-turn-drawer, .deck-table-narrow .deck-do-actions, .deck-table-narrow .deck-turn-error, .deck-table-narrow .deck-turn-left, .deck-table-narrow .deck-turn-go { flex: 1 1 100%; }
+/* A screen narrower than the columns need (`deck-table-narrow`): each row is a card (table/Cards.css). */
+.deck-table-narrow .deck-turn-toggle { width: 18px; }
 .deck-table-narrow .deck-turn-go { align-items: flex-start; }
 .deck-turn-go:empty { display: none; }
 .deck-table-narrow .deck-turn-field { grid-template-columns: 70px minmax(0, 1fr); }

@@ -9,14 +9,19 @@ import { whoText } from '../holderLabel.js'
 import { dayText } from '../listFormat.js'
 import { milestoneLeftText } from '../milestoneData.js'
 import CardSide from './CardSide.jsx'
-import { lateDays } from './cardLines.js'
+import { openRowTarget } from './openRowTarget.js'
+import { lateDays, partNamed } from './cardLines.js'
 import PlacesMark from './PlacesMark.jsx'
 import RowCell from './RowCell.jsx'
 import { useLine, useTableBook } from './TableContext.js'
 import { isAbove } from './rowRelations.js'
 
 const SIDE_COLUMNS = new Set(['state', 'due'])
+/** The mark that says what the word of a late row says already. */
+const DAY_PASSED = 'due_passed'
 const PLACE_KINDS = new Set(['theme', 'milestone', 'project'])
+const KIND_COLUMNS = new Set([...PLACE_KINDS, 'task'])
+const KIND_OF_LEVEL = { goal: 'theme', milestone: 'milestone', project: 'project', task: 'task' }
 
 /** The word and the day of the column at the right; each is left out with its column. */
 function useStanding(row, columns) {
@@ -30,6 +35,7 @@ function useStanding(row, columns) {
   const day = item.state === 'done' ? dayText(doneDayOf(item), today) : !closed && info.due ? dayText(info.due, today) : ''
   const left = row.kind === 'milestone' ? milestoneLeftText(item, t, today) : ''
   return {
+    saysLate: late > 0 && columns.includes('state'),
     // a theme has no state: what it says in its place stands on the line under its title
     state: columns.includes('state') && row.kind !== 'theme' ? <span className={`deck-card-standing deck-card-${tone}`} data-testid="deck-table-state" data-state={state}>{word}</span> : undefined,
     due: columns.includes('due') ? (
@@ -52,14 +58,15 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
   const said = useLine()?.said
   const side = useStanding(row, columns)
   const { item } = row
-  const parent = !heading && row.parent && !said?.has(keyOf(row.parent)) ? row.parent : null
+  const unsaid = side.saysLate ? { ...row, item: { ...item, marks: item.marks.filter((mark) => mark !== DAY_PASSED) } } : row
+  const parentKind = row.parent ? KIND_OF_LEVEL[row.parent.level] : null
+  const parent = heading ? null : partNamed(row.parent, row.places[parentKind] ?? [], { named: said, listed: columns.includes(parentKind), keyOf })
   const told = new Set([...(said ?? []), ...(parent ? [keyOf(parent)] : [])])
   // a column of the places says nothing when the headings and the parent have said them all, and a count of a kind nothing when there is none
   const says = (column) => {
     if (SIDE_COLUMNS.has(column)) return column === 'state' && row.kind === 'theme'
     if (PLACE_KINDS.has(column) && isAbove(column, row.kind)) return row.places[column].some((place) => !told.has(keyOf(place)))
-    if (row.below[column]) return row.below[column].length > 0
-    return true
+    return !KIND_COLUMNS.has(column) || (row.below[column]?.length ?? 0) > 0
   }
   const waiting = item.state === 'waiting' && item.waiting_on ? whoText(item.waiting_on, { t, withAgent, machine: item.machine || null }) : ''
   const { situation } = item
@@ -68,12 +75,12 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
     <>
       <CardSide state={side.state} due={side.due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        {parent && <span className="deck-card-parent" title={parent.title} data-testid="deck-card-parent">{parent.title}</span>}
+        {parent && <button type="button" className="deck-card-parent" title={parent.title} onClick={() => openRowTarget(parent)} data-testid="deck-card-parent">{parent.title}</button>}
         <PlacesMark count={places} />
         {!heading && <span className="deck-card-kind">{t(`deck.list_level_${item.level}`)}</span>}
         {waiting && <span className="deck-card-waiting" data-testid="deck-card-waiting">{t('deck.card_waiting_on', { who: waiting })}</span>}
         {going && <span className={`deck-situation deck-situation-${going.level}`} title={going.why.join('\n')} data-testid="deck-table-situation" data-level={going.level}>{t(`deck.situation_${going.level}`)}</span>}
-        {columns.filter(says).map((column) => <RowCell key={column} column={column} row={row} open={openKind === column} onToggle={() => onToggle(column)} />)}
+        {columns.filter(says).map((column) => <RowCell key={column} column={column} row={column === 'marks' ? unsaid : row} open={openKind === column} onToggle={() => onToggle(column)} />)}
       </div>
     </>
   )

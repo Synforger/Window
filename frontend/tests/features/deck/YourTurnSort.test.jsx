@@ -72,6 +72,7 @@ describe('the questions', () => {
   })
 
   it('stand by who has waited longest when that is chosen: the time the operator was asked, and for a row with no such time the day it was made', async () => {
+    wide.value = true // the order across the whole table, which cards headed by theme cut into one order for each theme
     act(() => chooseDisplay({ turnGroup: [], turnSort: [{ column: 'waiting', direction: 'asc' }] }))
     await showQuestions([
       asked(QUESTION, '2026-12-12T00:00:00Z'), asked(DECISION, '2026-12-01T00:00:00Z'), asked(OPEN_TALK, '2026-12-10T00:00:00Z'), FORK_TALK, WAITING_TALK, TASK_QUESTION,
@@ -96,6 +97,7 @@ describe('the questions', () => {
   })
 
   it('are put in order by the face of the table: what is picked reaches the rows at once and stays chosen', async () => {
+    wide.value = true
     await showQuestions([asked(QUESTION, '2026-12-12T00:00:00Z'), asked(DECISION, '2026-12-01T00:00:00Z'), OPEN_TALK])
     expect(idsOfRows()).toEqual([23, 13, 19])
     press('deck-turn-display')

@@ -37,6 +37,18 @@ export function saidAbove(nodes, keyOf, base = []) {
   return said
 }
 
+/**
+ * The row a card names as the one its row is a part of, or null. It is not named when a heading over the card has named one of its kind (a row in two themes stands under each, and the heading says which), nor
+ * when the column of that kind is shown and lists several (the column says them all).
+ * @param {object | null | undefined} part the row it is a part of
+ * @param {object[]} places the rows of the kind of `part` that the row stands in
+ * @param {{ named: Set<string> | undefined, listed: boolean, keyOf: (item: object) => string }} card `named` are the keys the headings have said, `listed` is true when the face shows the column of that kind
+ */
+export function partNamed(part, places, { named, listed, keyOf }) {
+  if (!part || [part, ...places].some((place) => named?.has(keyOf(place)))) return null
+  return listed && places.length > 1 ? null : part
+}
+
 /** How many days past its day a row is that the backend marks as late; 0 for one that is not, or whose days cannot be counted. */
 export function lateDays(dueMark, due, today) {
   if (dueMark !== 'late' || !due || !today) return 0

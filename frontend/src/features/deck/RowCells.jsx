@@ -8,8 +8,9 @@ import { machineLabel } from './agentNames.js'
 import { holderText } from './holderLabel.js'
 import { isClosed } from './boardData.js'
 import CardSide from './table/CardSide.jsx'
-import { lateDays } from './table/cardLines.js'
+import { lateDays, partNamed } from './table/cardLines.js'
 import { PlacesCell } from './table/KindCells.jsx'
+import { openRowTarget } from './table/openRowTarget.js'
 import { useLine, useTableBook } from './table/TableContext.js'
 import { tabName } from './yourTurnRow.js'
 
@@ -55,7 +56,8 @@ export function TalkThere({ row, t }) {
  *  `stateWhen` is the time the state was reached, after its words; `stateNote` is a line under them; `extra` stands under the "Talk ›" in the last column. */
 export default function RowCells({ row, columns, places, counterpart, t, onGo, busy = false, stateKey, stateWhen, stateNote, extra }) {
   const label = (column) => t(`deck.table_column_${column}`)
-  const { cards, keyOf, today } = useTableBook()
+  // no table round the row: it is drawn in columns
+  const { cards, keyOf, today } = useTableBook() ?? {}
   const line = useLine()
   const cells = {
     state: (
@@ -89,8 +91,8 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
   if (!cards) return columns.map(cellOf)
 
   const oneRow = ROW_LEVELS.has(row.level)
-  const part = oneRow ? places.project[0] ?? places.theme[0] ?? places.milestone[0] : undefined
-  const parent = part && !line?.said.has(keyOf(part)) ? part : null
+  const partKind = oneRow ? ['project', 'theme', 'milestone'].find((kind) => places[kind].length > 0) : undefined
+  const parent = partKind ? partNamed(places[partKind][0], places[partKind], { named: line?.said, listed: columns.includes(partKind), keyOf }) : null
   const told = new Set([...(line?.said ?? []), ...(parent ? [keyOf(parent)] : [])])
   // the word of its own a row is given (answered, a reply came) is said as it is; else a late row says by how many days
   const late = stateKey || isClosed(row) ? 0 : lateDays(row.dueMark, line?.row?.item.due, today)
@@ -98,6 +100,7 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
   const state = columns.includes('state') ? (
     <>
       <span className={`deck-card-standing deck-card-${tone}`} data-testid="deck-row-state">{late ? t('deck.card_late', { count: late }) : t(stateKey ?? `deck.state_${row.state}`)}</span>
+      {stateWhen ? ' ' : null}
       {stateWhen && <span className="deck-turn-when" data-testid="deck-row-when">{stateWhen}</span>}
       {stateNote && <span className="deck-turn-state-note" data-testid="deck-row-state-note">{stateNote}</span>}
     </>
@@ -108,7 +111,7 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
     <>
       <CardSide state={state} due={due === '' ? null : due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        {parent && <span className="deck-card-parent" title={parent.title} data-testid="deck-card-parent">{parent.title}</span>}
+        {parent && <button type="button" className="deck-card-parent" title={parent.title} onClick={() => openRowTarget(parent)} data-testid="deck-card-parent">{parent.title}</button>}
         {oneRow && <span className="deck-card-kind">{t(`deck.list_level_${row.level}`)}</span>}
         {columns.filter(says).map(cellOf)}
       </div>
