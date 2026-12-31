@@ -3580,6 +3580,8 @@ export interface PostAgentMessagesDeckHasCommitResponse {
   has?: boolean
   /** the commit of the version that runs here, null when it cannot be read */
   at?: string | null
+  /** only when the commit is newer than `at` and counts because nothing a restart follows differs: the commit the clone is at */
+  clone_at?: string
 }
 
 /** POST /deck/items/{book}/run request body */
