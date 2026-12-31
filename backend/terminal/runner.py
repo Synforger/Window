@@ -571,9 +571,12 @@ async def _autoresume_watchdog(
     The `max_wait` window starts once the shell has shown its prompt (`session.prompt_ready`, up to
     `input_ready.LAUNCH_GIVE_UP_SEC`): the alias was typed ahead of it, and on a loaded machine a new shell can take
     minutes to run it, which would otherwise look like a claude that exited at once.
+
+    The fallback is typed only when tmux answers that the pane runs no claude. While that is not known at the end of the
+    window, the pane is watched on, up to `input_ready.LAUNCH_GIVE_UP_SEC`; still not known then, nothing is typed.
     """
     try:
-        from backend.terminal.pty_discover import claude_pid_in_pane
+        from backend.terminal.pty_discover import claude_in_pane, claude_pid_in_pane
         import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415
         if launch is not None and not await launch:
             return
@@ -589,6 +592,17 @@ async def _autoresume_watchdog(
             if await asyncio.to_thread(claude_pid_in_pane, session_id) is not None:
                 return  # autoresume 成功
             await asyncio.sleep(interval)
+        runs = await asyncio.to_thread(claude_in_pane, session_id)
+        deadline = loop.time() + input_ready.LAUNCH_GIVE_UP_SEC
+        while runs is None and loop.time() < deadline:
+            await asyncio.sleep(interval)
+            runs = await asyncio.to_thread(claude_in_pane, session_id)
+        if runs is None:
+            logger.warning("autoresume watchdog: what the pane runs stayed unknown, nothing typed session=%s", session_id)
+            return
+        # a terminal replaced while the pane was watched has a launch of its own
+        if runs or (session is not None and pty_sessions.get(session_id) is not session):
+            return
         # 投入直前 gate: SessionStart hook 経由で confirmed binding が更新されてれば成功扱い
         info = jsonl_watcher.list_bindings().get(session_id)
         if info and info.get("confirmed"):

@@ -194,6 +194,28 @@ def test_a_session_tmux_does_not_tell_of_is_not_taken_for_a_new_one(tmux, monkey
     assert runner._prepare_tmux(SID) is True
 
 
+def _watch(**kwargs) -> None:
+    run(runner._autoresume_watchdog(SID, "main", initial_delay=0, max_wait=0.02, interval=0.01, **kwargs))
+
+
+def test_the_autoresume_watchdog_types_nothing_while_the_pane_stays_unknown(tmux, claude, monkeypatch, caplog):
+    monkeypatch.setattr(input_ready, "LAUNCH_GIVE_UP_SEC", 0.1)
+    tmux.silent.add("list-panes")
+    _watch()
+    assert tmux.keys == []
+    assert "nothing typed" in caplog.text
+
+
+@pytest.mark.parametrize("claude_runs", [False, True], ids=["no claude", "a claude"])
+def test_the_autoresume_watchdog_waits_for_the_answer_of_tmux(tmux, request, claude_runs):
+    # 見張りの上限の時点で分からなくても諦めず、 答えが来てから打つか終わる
+    if claude_runs:
+        request.getfixturevalue("claude")
+    tmux.silent_times = 8
+    _watch()
+    assert bool(tmux.keys) is not claude_runs
+
+
 def test_a_launch_under_way_is_not_dropped(tmux):
     tmux.silent.update(READS)
     input_ready.mark_starting(SID)
