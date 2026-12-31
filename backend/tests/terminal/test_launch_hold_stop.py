@@ -144,6 +144,7 @@ def stopping_at_the_typing(request, launcher, monkeypatch):
     monkeypatch.setattr(fm, "tmux_send_keys", keys)
     if request.param == "reopen":
         class Sleeping:
+            new_conversation = None
             child = False
             tier_tab = None
             tier = None

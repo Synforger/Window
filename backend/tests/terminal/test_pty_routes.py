@@ -128,7 +128,7 @@ def test_resolve_launch_alias_wraps_alias_with_autoresume(tmp_path, monkeypatch)
     monkeypatch.setattr(config_mod, "AGENTS", {"agent_x": {"launch_alias": "my_alias"}})
     monkeypatch.setattr(config_mod, "CLAUDE_PATH", "/usr/local/bin/claude")
     monkeypatch.setattr(psr, "sessions_meta", {
-        "ses_x": type("M", (), {"sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": None})()
+        "ses_x": type("M", (), {"new_conversation": None, "sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": None})()
     })
     result = pr._resolve_launch_alias("ses_x")
     assert result == "/usr/local/bin/claude --resume sess-fresh"
@@ -142,7 +142,7 @@ def test_resolve_launch_alias_returns_plain_alias_when_no_resumable(tmp_path, mo
     monkeypatch.setattr(config_mod, "AGENTS", {"agent_x": {"launch_alias": "my_alias"}})
     monkeypatch.setattr(config_mod, "CLAUDE_PATH", "/usr/local/bin/claude")
     monkeypatch.setattr(psr, "sessions_meta", {
-        "ses_x": type("M", (), {"sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": None})()
+        "ses_x": type("M", (), {"new_conversation": None, "sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": None})()
     })
     assert pr._resolve_launch_alias("ses_x") == "my_alias"
 
@@ -155,7 +155,7 @@ def test_resolve_launch_alias_fork_resume_takes_precedence(tmp_path, monkeypatch
     monkeypatch.setattr(config_mod, "AGENTS", {"agent_x": {"launch_alias": "my_alias"}})
     monkeypatch.setattr(config_mod, "CLAUDE_PATH", "/usr/local/bin/claude")
     monkeypatch.setattr(psr, "sessions_meta", {
-        "ses_x": type("M", (), {"sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": "fork-sid-9"})()
+        "ses_x": type("M", (), {"new_conversation": None, "sleeping_claude_sid": lambda self: None, "agent_id": "agent_x", "resume_session_id": "fork-sid-9"})()
     })
     assert pr._resolve_launch_alias("ses_x") == "/usr/local/bin/claude --resume fork-sid-9"
 

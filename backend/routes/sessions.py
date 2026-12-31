@@ -48,6 +48,7 @@ from backend._common.state import (
 from backend.accounts.account_move import move_tab_account
 from backend.accounts.tab_claim import claimed
 from backend.accounts.tab_restart import reset_tab_status, stop_tab_claude
+from backend.terminal.new_conversation import end_for_new_conversation
 from backend.accounts.tier_accounts import return_to_tier
 from backend.fork.lineage import write_lineage
 from backend.ide import window_table
@@ -87,7 +88,7 @@ def _requested_list_folder(value: object) -> str | None:
 def session_row(meta: SessionDef) -> dict:
     """A tab as the screen lists it: the stored definition plus the tier its agent started in
     (= `null` when that is not known; never a guessed value) and where the operator pinned it (`pin`, `pin_folder`)."""
-    return {**meta.to_dict(), "tier": tab_tier(meta.id), **list_pins.fields_of(meta.id)}
+    return {**meta.to_row(), "tier": tab_tier(meta.id), **list_pins.fields_of(meta.id)}
 
 
 # --- セッション CRUD ---
@@ -284,7 +285,14 @@ async def restart_session(session_id: str, _: str = Depends(require_session)):
     """claude プロセスを kill + 新規 spawn する (= /clear と違ってプロセスメモリも完全解放)。
     新 claude_sid に切り替わるが SessionStart hook で bindings 更新されるので、 PWA タブは
     シームレスに続けて使える。 長期稼働で claude プロセスメモリが累積する問題への対策。"""
-    if not await stop_tab_claude(session_id):
+    return await restart_tab(session_id)
+
+
+async def restart_tab(session_id: str, *, first_message: str | None = None) -> dict:
+    """End the tab's claude and start the tab again for a new conversation (the restart, and the rollover's). The
+    `first_message` that conversation opens with (a rollover's handover) is typed by the caller; here it is only kept in
+    the tab's record until then."""
+    if not await end_for_new_conversation(session_id, first_message, stop_tab_claude):
         return {"ok": False, "reason": "tab_not_stopped"}
     # フォーク産タブを通常タブ化する (= state.demote_fork_to_normal、 backend-F-44)。
     # restart のセマンティクスは「文脈リセット + プロセスリセット」 で、 fork タブの
@@ -297,12 +305,11 @@ async def restart_session(session_id: str, _: str = Depends(require_session)):
     state.demote_fork_to_normal(session_id)
     # A new conversation is not the one a move was to reopen: nothing of that launch is owed any more.
     sessions_meta[session_id].launch_owed = False
+    # Nor is the conversation a sleeping tab slept in: with the mark left on, the next message would reopen it.
+    sessions_meta[session_id].sleep = None
     state.save_sessions_meta()
     # A new conversation has no VS Code window: `tabs ide` works again after the next message from the side panel.
     window_table.forget_tab(session_id)
-    # 次の発話は新しい会話で始める (= claude の居ないタブへの発話は、 ふつうは最後の会話を開き直す)
-    from backend.terminal.first_message import request_fresh  # noqa: PLC0415
-    request_fresh(session_id)
     # monitor tail を初回 bind 扱いに戻す (= 2026-06-30 stream-from-zero、 詳細は
     # `backend/jsonl/routes.py` `_initialize_sid_tail` docstring)。 旧版は path 切替
     # 検知時に offset=st_size で「既に書かれた行を skip」 する設計で、 restart 後の

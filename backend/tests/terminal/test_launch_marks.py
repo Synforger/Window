@@ -26,6 +26,7 @@ OTHER = "ses_other"
 
 class _Tab:
     """The part of a tab's definition a first-message launch reads: not a child, no tier, no conversation asleep."""
+    new_conversation = None
     child = False
     tier_tab = None
     tier = None
