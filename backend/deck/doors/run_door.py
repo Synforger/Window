@@ -1,6 +1,6 @@
 """The mouth of the run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
 called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them),
-the `run` field of the rows the screen reads, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
+the `run` and `in_hand` fields of the rows the screen reads, whether a tab is at work, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
 add to the run, which tells through `tell_put_in`) and `check_loop.py`.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ from typing import Any, Sequence
 from fastapi import HTTPException
 
 from backend._common import config as _config
+from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors import deck_wake, notice_sender
 from backend.deck.doors.open_books import database_of
@@ -22,8 +23,9 @@ from backend.deck.rules import run_state
 from backend.deck.service import press_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import NoticeKind
+from backend.deck.vocabulary import NoticeKind, State
 from backend.deck.writer import Writer
+from backend.routes.overview import is_busy
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +37,19 @@ _UNREACHABLE_CODES = ("deck_book_unreachable", "deck_peer_version_old")
 Row = tuple[str, int]
 
 
+def is_at_work(tab_id: str) -> bool:
+    """Whether the claude of the tab, or of a child tab of it, is working now. A tab this machine does not have is not."""
+    if is_busy(tab_id):
+        return True
+    return any(tab.child and tab.parent_id == tab_id and is_busy(child_id) for child_id, tab in list(sessions_meta.items()))
+
+
 def with_runs(database: DeckDatabase, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`rows` of one book, each given its `run` field (null for a row not in the run)."""
-    fields = run_service.run_fields(database, [row["id"] for row in rows if row.get("run_at")])
-    return [{**row, "run": fields.get(row["id"])} for row in rows]
+    """`rows` of one book, each given its `run` field (null for a row not in the run) and `in_hand`: whether a press would add nothing, the row
+    being in the run and not stuck, or being worked on and moving. Put in each time, since the tabs at work are no part of the book."""
+    started = [row["id"] for row in rows if row.get("run_at") or row.get("state") == State.DOING.value]
+    fields = run_service.screen_fields(database, started, is_at_work)
+    return [{**row, **fields.get(row["id"], {"run": None, "in_hand": False})} for row in rows]
 
 
 async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:
@@ -49,7 +60,7 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
     refused = [{"book": book, "item": item, "code": "not_found"} for book, item in unknown]
     for declaration, item_ids in local:
         database = await asyncio.to_thread(database_of, declaration)
-        pressed = await asyncio.to_thread(press_service.press, database, writer, item_ids)
+        pressed = await asyncio.to_thread(press_service.press, database, writer, item_ids, is_at_work)
         started += [{"book": declaration.name, "item": item_id} for item_id in pressed.started]
         refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
         await tell_put_in(declaration.name, database, pressed)
@@ -96,7 +107,7 @@ async def look_in_books() -> int:
             continue
         try:
             database = await asyncio.to_thread(database_of, declaration)
-            found = await asyncio.to_thread(run_service.patrol, database)
+            found = await asyncio.to_thread(run_service.patrol, database, is_at_work)
             await _tell(declaration.name, database, NoticeKind.RUN_START, found.to_start)
             await _tell(declaration.name, database, NoticeKind.RUN_NUDGE, found.to_nudge)
         except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)

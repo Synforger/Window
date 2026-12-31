@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { pickPlan } from '../../../../src/features/deck/run/pickPlan.js'
 import { orderByNeeds, railsOf } from '../../../../src/features/deck/run/railLayout.js'
-import { indexRows } from '../../../../src/features/deck/run/runRows.js'
+import { indexRows, startedAs } from '../../../../src/features/deck/run/runRows.js'
 import { targetsOfHeading, targetsOfRow } from '../../../../src/features/deck/run/runTargets.js'
 import { book, changed, key, RUN_ITEMS, RUN_LINKS, started } from './runBoard.js'
 
@@ -93,9 +93,16 @@ describe('the plan of the picked rows', () => {
     expect(summary).toMatchObject({ looped: 2, blocked: 0, hours: 0, immediate: 0, tokens: [] })
   })
 
-  it('does not start a row that waits for an outside answer at once', () => {
+  it('starts at once a waiting row that needs no other row', () => {
     const { summary } = plan([101, 201], changed({ 201: { state: 'waiting' } }))
-    expect(summary).toMatchObject({ immediate: 1, outside: 1 })
+    expect(summary).toMatchObject({ immediate: 2 })
+  })
+
+  it('picks a started row only once the backend says nobody has it in hand', () => {
+    const stuck = { run: started({ stuck: true }), in_hand: false }
+    const items = changed({ 101: stuck, 201: { state: 'doing', in_hand: false }, 203: { state: 'doing', in_hand: true }, 205: { run: started(), in_hand: true } })
+    expect(plan([101, 201, 203, 205], items).picked).toEqual([key(101), key(201)])
+    expect([101, 201, 203, 205].map((id) => startedAs(items.find((item) => item.id === id)))).toEqual([null, null, 'doing', 'run'])
   })
 
   it('counts a row set to someday and a provisional one as rows that can be picked', () => {

@@ -10,7 +10,6 @@ function pickedLine(card, t) {
   if (asksOperator(item)) return { tone: 'ask', words: t('deck.run_card_ask_stop') }
   if (card.looped) return { tone: 'blocked', words: t('deck.run_card_looped') }
   if (card.stopped) return { tone: 'blocked', words: t('deck.run_card_blocked') }
-  if (card.outside) return { tone: 'plain', words: t('deck.run_card_outside') }
   const estimate = isEstimated(item) && hasHours(item) ? spanText(item.estimate_hours, t) : t('deck.run_card_no_estimate')
   return { tone: 'plain', words: project ? [estimate, project].join(t('deck.run_join')) : estimate }
 }

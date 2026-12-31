@@ -213,11 +213,11 @@ def test_the_patrol_tells_again_a_tabs_own_row_after_twenty_minutes_and_finds_it
         assert read_service.get_item(database, item).state is State.TODO
 
         clock.time += timedelta(minutes=19)
-        assert run_service.patrol(database) == run_service.Patrolled()
+        assert run_service.patrol(database, lambda tab_id: False) == run_service.Patrolled()
         clock.time += timedelta(minutes=1)
-        assert run_service.patrol(database).to_nudge == (run_service.Call(item, ALPHA_TIER),)
+        assert run_service.patrol(database, lambda tab_id: False).to_nudge == (run_service.Call(item, ALPHA_TIER),)
         clock.time += timedelta(minutes=19)
-        assert run_service.patrol(database) == run_service.Patrolled()
+        assert run_service.patrol(database, lambda tab_id: False) == run_service.Patrolled()
         clock.time += timedelta(minutes=1)
-        assert run_service.patrol(database).stuck == (item,)
-        assert run_service.run_fields(database, [item])[item]["stuck"]
+        assert run_service.patrol(database, lambda tab_id: False).stuck == (item,)
+        assert run_service.screen_fields(database, [item], lambda tab_id: False)[item]["run"]["stuck"]

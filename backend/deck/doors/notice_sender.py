@@ -125,7 +125,7 @@ def _run_text(notice: Notice, book: str) -> str:
             lines.append(f"{_numbers(queued)} は始めないでください")
     else:
         numbers = run_state.numbers_of(notice.detail)
-        head = f"{RUN_ROWS}です" if notice.kind is NoticeKind.RUN_START else f"知らせ直しです。 {RUN_ROWS}が、 まだ始まっていません"
+        head = f"{RUN_ROWS}です" if notice.kind is NoticeKind.RUN_START else f"知らせ直しです。 {RUN_ROWS}が、 動いていません"
         lines = [f"{head} (帳面 {book}): {_numbers(numbers)}", f"着手してください (`tabs deck start <番号> --book {book}`)"]
         if len(numbers) > 1:
             lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")

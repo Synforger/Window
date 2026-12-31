@@ -8,7 +8,7 @@ import { accountName } from '../accountUse.js'
 import { pctText } from '../listFormat.js'
 import { spanText } from './runText.js'
 
-const WARNINGS = [['asks', 'deck.run_strip_asks'], ['outside', 'deck.run_strip_outside'], ['blocked', 'deck.run_strip_blocked'], ['looped', 'deck.run_strip_looped'], ['unestimated', 'deck.run_strip_unestimated']]
+const WARNINGS = [['asks', 'deck.run_strip_asks'], ['blocked', 'deck.run_strip_blocked'], ['looped', 'deck.run_strip_looped'], ['unestimated', 'deck.run_strip_unestimated']]
 
 /** The tokens, the account named only when they are split between two or more. */
 function tokenWords(tokens, t) {

@@ -2,6 +2,8 @@
 same row twice), a tier with no tab gets one, a tab of the other machine is told there, a book kept on the other machine is written there, and a stop is said."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from backend.deck.doors import notice_sender, run_door
 from backend.deck.doors.notice_relay import notice_carry
 from backend.deck.notice import Notice
@@ -154,6 +156,19 @@ def test_the_patrol_tells_again_a_row_left_untaken(deck_env, monkeypatch):
     assert tab == "ses_deck" and "知らせ直し" in text
     assert deck_env.screen.portal.call(run_door.look_in_books) == 1
     assert rows_of(deck_env)[ids["task"]]["run"]["stuck"]
+
+
+def test_a_row_being_worked_on_is_in_hand_while_its_tab_or_a_child_of_it_is_at_work(deck_env, monkeypatch):
+    ids = make_tree(deck_env)
+    tabs = {"ses_deck": SimpleNamespace(child=False, parent_id=None), "ses_child": SimpleNamespace(child=True, parent_id="ses_deck")}
+    working: set[str] = set()
+    monkeypatch.setattr(run_door, "sessions_meta", tabs)
+    monkeypatch.setattr(run_door, "is_busy", lambda tab_id: tab_id in working)
+
+    assert not run_door.is_at_work("ses_deck")
+    working.add("ses_child")
+    assert run_door.is_at_work("ses_deck") and not run_door.is_at_work("ses_other")
+    assert rows_of(deck_env)[ids["task"]]["in_hand"] is False
 
 
 def test_a_row_of_a_tier_whose_tab_wrote_it_on_the_other_machine_is_told_there(machines):

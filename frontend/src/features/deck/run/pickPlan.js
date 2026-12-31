@@ -3,7 +3,7 @@
 // each is counted in a number of its own, never mixed into a sum. Pure. Used by `RunPanel.jsx`.
 
 import { railsOf } from './railLayout.js'
-import { asksOperator, hasHours, isEstimated, isOperatorRow, isOutsideWait, isPickable, openNeeds } from './runRows.js'
+import { asksOperator, hasHours, isEstimated, isOperatorRow, isPickable, openNeeds } from './runRows.js'
 import { estimatedByAccount } from './tokenSums.js'
 
 const PICKED = 'picked'
@@ -52,8 +52,7 @@ export function pickPlan(index, pickedKeys) {
   for (const card of cards.values()) {
     card.stopped = stopped.has(card.key)
     card.looped = card.kind === PICKED && looped.has(card.key)
-    card.outside = card.kind === PICKED && isOutsideWait(card.row)
-    card.atOnce = card.kind === PICKED && !card.stopped && !card.outside && needsOf(card.key).length === 0 && !asksOperator(card.row.item)
+    card.atOnce = card.kind === PICKED && !card.stopped && needsOf(card.key).length === 0 && !asksOperator(card.row.item)
   }
 
   const mine = picked.map((key) => cards.get(key))
@@ -75,7 +74,6 @@ export function pickPlan(index, pickedKeys) {
       hours: Math.max(0, ...picked.map((key) => ends.get(key))),
       tokens: estimatedByAccount(counted.map((card) => card.row.item)),
       asks: mine.filter((card) => asksOperator(card.row.item)).length,
-      outside: mine.filter((card) => card.outside).length,
       blocked: mine.filter((card) => card.stopped && !card.looped).length,
       looped: mine.filter((card) => card.looped).length,
       unestimated: mine.filter((card) => !isOperatorRow(card.row.item) && !isEstimated(card.row.item)).length,

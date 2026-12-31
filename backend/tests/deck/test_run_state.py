@@ -43,7 +43,7 @@ def test_a_row_is_ready_when_every_row_it_needs_is_over_and_nothing_else_holds_i
     assert not run_state.ready(row(run_at="x", waiting_on="operator", state=State.WAITING), [], before)
     assert not run_state.ready(row(run_at="x", assignee="operator"), [], before)
     # a wait on a person or an event, against a wait whose rows are over
-    assert not run_state.ready(row(run_at="x", state=State.WAITING), [], before)
+    assert run_state.ready(row(run_at="x", state=State.WAITING), [], before)
     assert run_state.ready(row(run_at="x", state=State.WAITING), [needs(7, 1)], before)
 
 

@@ -15,9 +15,9 @@ from backend.deck.vocabulary import State
 from backend.deck.writer import Writer
 
 
-def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> run_service.PutIn:
+def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], at_work: run_service.AtWork) -> run_service.PutIn:
     """`run_service.press`, with the rows put away or provisional brought in."""
-    return run_service.press(database, writer, item_ids, _bring_in)
+    return run_service.press(database, writer, item_ids, _bring_in, at_work)
 
 
 def _bring_in(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> list[Notice]:

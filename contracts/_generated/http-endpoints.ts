@@ -1386,7 +1386,7 @@ export interface GetDeckItemsResponse {
       run_at?: string | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
-      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
       run?: {
         at: string
         by: "screen" | "talk"
@@ -1394,6 +1394,8 @@ export interface GetDeckItemsResponse {
         seen: boolean
         stuck: boolean
       } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
       /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
       accounts?: {
         head?: string | null
@@ -1577,7 +1579,7 @@ export interface GetDeckItemsBookItemResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -1585,6 +1587,8 @@ export interface GetDeckItemsBookItemResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -1847,7 +1851,7 @@ export interface GetDeckMineResponse {
       run_at?: string | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
-      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
       run?: {
         at: string
         by: "screen" | "talk"
@@ -1855,6 +1859,8 @@ export interface GetDeckMineResponse {
         seen: boolean
         stuck: boolean
       } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
       /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
       accounts?: {
         head?: string | null
@@ -2087,7 +2093,7 @@ export interface GetDeckOrderResponse {
       run_at?: string | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
-      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
       run?: {
         at: string
         by: "screen" | "talk"
@@ -2095,6 +2101,8 @@ export interface GetDeckOrderResponse {
         seen: boolean
         stuck: boolean
       } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
       /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
       accounts?: {
         head?: string | null
@@ -2289,7 +2297,7 @@ export interface GetDeckReviewResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -2297,6 +2305,8 @@ export interface GetDeckReviewResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -2529,7 +2539,7 @@ export interface PostDeckItemsResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -2537,6 +2547,8 @@ export interface PostDeckItemsResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -2735,7 +2747,7 @@ export interface PatchDeckItemsBookItemResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -2743,6 +2755,8 @@ export interface PatchDeckItemsBookItemResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -2957,7 +2971,7 @@ export interface PostDeckItemsBookItemStateResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -2965,6 +2979,8 @@ export interface PostDeckItemsBookItemStateResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -3165,7 +3181,7 @@ export interface PostDeckItemsBookItemStartResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -3173,6 +3189,8 @@ export interface PostDeckItemsBookItemStartResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -3407,7 +3425,7 @@ export interface PostDeckItemsBookItemActualResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -3415,6 +3433,8 @@ export interface PostDeckItemsBookItemActualResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -3611,7 +3631,7 @@ export interface PostDeckItemsBookItemWorkResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -3619,6 +3639,8 @@ export interface PostDeckItemsBookItemWorkResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -3818,7 +3840,7 @@ export interface PostDeckItemsBookItemLogResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -3826,6 +3848,8 @@ export interface PostDeckItemsBookItemLogResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -4035,7 +4059,7 @@ export interface PostDeckItemsBookItemAskResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -4043,6 +4067,8 @@ export interface PostDeckItemsBookItemAskResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -4245,7 +4271,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -4253,6 +4279,8 @@ export interface PostDeckItemsBookItemAnswerResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -4450,7 +4478,7 @@ export interface PostDeckItemsBookReorderResponse {
       run_at?: string | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
-      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
       run?: {
         at: string
         by: "screen" | "talk"
@@ -4458,6 +4486,8 @@ export interface PostDeckItemsBookReorderResponse {
         seen: boolean
         stuck: boolean
       } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
       /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
       accounts?: {
         head?: string | null
@@ -4669,7 +4699,7 @@ export interface PostDeckProposalsBookRowsResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -4677,6 +4707,8 @@ export interface PostDeckProposalsBookRowsResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -5264,7 +5296,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -5272,6 +5304,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -5463,7 +5497,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -5471,6 +5505,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -5670,7 +5706,7 @@ export interface GetAgentMessagesDeckItemsResponse {
           run_at?: string | null
           /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
           hold_reason?: string | null
-          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
           run?: {
             at: string
             by: "screen" | "talk"
@@ -5678,6 +5714,8 @@ export interface GetAgentMessagesDeckItemsResponse {
             seen: boolean
             stuck: boolean
           } | null
+          /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+          in_hand?: boolean
           /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
           accounts?: {
             head?: string | null
@@ -6135,7 +6173,7 @@ export interface GetDeckOperatorYourTurnResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -6143,6 +6181,8 @@ export interface GetDeckOperatorYourTurnResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -6355,7 +6395,7 @@ export interface GetDeckOperatorYourTurnResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -6363,6 +6403,8 @@ export interface GetDeckOperatorYourTurnResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -6566,7 +6608,7 @@ export interface GetDeckOperatorYourTurnResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -6574,6 +6616,8 @@ export interface GetDeckOperatorYourTurnResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -6793,7 +6837,7 @@ export interface GetDeckOperatorYourTurnResponse {
             run_at?: string | null
             /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
             hold_reason?: string | null
-            /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+            /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
             run?: {
               at: string
               by: "screen" | "talk"
@@ -6801,6 +6845,8 @@ export interface GetDeckOperatorYourTurnResponse {
               seen: boolean
               stuck: boolean
             } | null
+            /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+            in_hand?: boolean
             /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
             accounts?: {
               head?: string | null
@@ -7059,7 +7105,7 @@ export interface GetDeckOperatorChangesResponse {
         run_at?: string | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
-        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+        /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
         run?: {
           at: string
           by: "screen" | "talk"
@@ -7067,6 +7113,8 @@ export interface GetDeckOperatorChangesResponse {
           seen: boolean
           stuck: boolean
         } | null
+        /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+        in_hand?: boolean
         /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
         accounts?: {
           head?: string | null
@@ -7293,7 +7341,7 @@ export interface GetDeckOperatorItemsResponse {
           run_at?: string | null
           /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
           hold_reason?: string | null
-          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+          /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
           run?: {
             at: string
             by: "screen" | "talk"
@@ -7301,6 +7349,8 @@ export interface GetDeckOperatorItemsResponse {
             seen: boolean
             stuck: boolean
           } | null
+          /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+          in_hand?: boolean
           /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
           accounts?: {
             head?: string | null
@@ -7504,7 +7554,7 @@ export interface GetDeckOperatorItemsResponse {
               run_at?: string | null
               /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
               hold_reason?: string | null
-              /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+              /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
               run?: {
                 at: string
                 by: "screen" | "talk"
@@ -7512,6 +7562,8 @@ export interface GetDeckOperatorItemsResponse {
                 seen: boolean
                 stuck: boolean
               } | null
+              /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+              in_hand?: boolean
               /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
               accounts?: {
                 head?: string | null
@@ -8017,7 +8069,7 @@ export interface PostDeckOperatorAnswerResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -8025,6 +8077,8 @@ export interface PostDeckOperatorAnswerResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -8358,7 +8412,7 @@ export interface PostDeckOperatorConfirmResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -8366,6 +8420,8 @@ export interface PostDeckOperatorConfirmResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -8614,7 +8670,7 @@ export interface PostDeckOperatorItemsResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -8622,6 +8678,8 @@ export interface PostDeckOperatorItemsResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -8811,7 +8869,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -8819,6 +8877,8 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -9012,7 +9072,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     run_at?: string | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
-    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+    /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
     run?: {
       at: string
       by: "screen" | "talk"
@@ -9020,6 +9080,8 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       seen: boolean
       stuck: boolean
     } | null
+    /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+    in_hand?: boolean
     /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
     accounts?: {
       head?: string | null
@@ -9240,7 +9302,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       run_at?: string | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
-      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether the row can start, its holder was told twice and nothing was taken up. Only on the rows the screen reads */
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
       run?: {
         at: string
         by: "screen" | "talk"
@@ -9248,6 +9310,8 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         seen: boolean
         stuck: boolean
       } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
       /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
       accounts?: {
         head?: string | null
