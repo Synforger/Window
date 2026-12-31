@@ -47,9 +47,10 @@ file を配るだけ。 会話を開いていられる画面は 1 つのタブ�
     5. POST   /sessions/{sid}/voice/conversation   この画面で会話を開く (= 前の画面から持ち主を移す)
        DELETE /sessions/{sid}/voice/conversation   会話を閉じる
 
-A tab of another machine (`backend/peer_tabs/`) is heard and never spoken to: it takes the voice settings of the agent
-`show_tabs.as_agent` of this machine, its replies are not synthesized and no Smart Turn model is served for it. The
-screen sends the transcribed words to the tab's own send door.
+A tab of another machine (`backend/peer_tabs/`) is heard and read aloud by this machine: it takes the voice settings of
+the agent `show_tabs.as_agent` of this machine, and its replies are synthesized here when that agent has a speech engine.
+No conversation and no call is held for it (their doors are shut to it by `peer_tabs/door_table.py`), so no Smart Turn
+model is served for it. The screen sends the transcribed words to the tab's own send door.
 
 何を声にするか (= コードや path を飛ばし、 文に切り、 印を剥がす) は `backend/speech/speech.py` が持つ。
 ここが持つのは、 どのタブが声を持つか・engine へ渡す値・失敗の返し方。
@@ -291,15 +292,13 @@ def _settings_of(session_id: str) -> dict | None:
         return None
     settings, error = _tuned(raw, settings) if settings["tuning"] else (settings, "")
     settings = {**settings, "tuning_error": error}
-    return settings if peer is None else _listening_only(settings)
+    return settings if peer is None else _without_turn_model(settings)
 
 
-def _listening_only(settings: dict) -> dict | None:
-    """The voice of a tab of another machine: it is heard and never spoken to. None when the agent does not listen."""
-    if not settings["listen"]:
-        return None
-    return {**settings, "engine": None, "speaker": None, "marks": {}, "default": "",
-            "listen": {**settings["listen"], "turn": ""}}
+def _without_turn_model(settings: dict) -> dict:
+    """The voice of a tab of another machine: no conversation is held for it, so nothing judges when a turn ends."""
+    listen = settings["listen"]
+    return {**settings, "listen": listen and {**listen, "turn": ""}}
 
 
 # 会話を開いている画面 (= タブの id → 画面が名乗った名前)。 backend を再起動すると忘れる (= 次に音を送った画面が
@@ -434,9 +433,7 @@ async def get_voice_engine(session_id: str) -> dict:
     """そのタブの声の engine の今 (= `ready` / `waking` / `asleep` / `failed`。 使う時だけ起こす engine でなければ
     null)。 画面が engine の起き切るまでを 🔊 に出すために、 数秒ごとに読む軽い口 (= 調整の file も engine も読まない。
     backend の起動の直後に 1 度だけ engine に繋ぐ)。"""
-    if session_id not in sessions_meta:
-        if peer_tabs.board.owner_of(session_id) is not None:
-            return {"engine": None}
+    if session_id not in sessions_meta and peer_tabs.board.owner_of(session_id) is None:
         raise_error(404, "voice_unknown_session", f"タブが見つかりません: {session_id}", session=session_id)
     return {"engine": await engine_wake.engine_state_of(session_id)}
 

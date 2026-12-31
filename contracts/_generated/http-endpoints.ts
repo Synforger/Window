@@ -462,8 +462,10 @@ export interface GetExtensionsResponseItem {
   local_url?: string
   /** 開き方。 band = チャットの上の帯、 page = 入力欄の上を全部使う頁 (= 未指定なら band) */
   view: "band" | "page"
-  /** 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い) */
-  url?: string
+  /** 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)。 別の機械のタブの一覧では、 画面が開く絶対の URL (= この画面から開かせない物は null) */
+  url?: string | null
+  /** 別の機械のタブの一覧の印 (= その機械の名前)。 この機械の一覧には無い */
+  peer?: string
   /** タブの id → そのタブの段の URL (= urls.tiers の行が当たるタブだけが並ぶ)。 urls.tiers を持つ拡張だけにある key */
   tab_urls?: Record<string, unknown>
 }
