@@ -2,7 +2,7 @@
 the operator's that was answered (the tab that holds the question; its tier when that tab is closed, `notice_heir.py`), a row given to a tier (the tab of that tier), or the operator's run of rows (start, tell again, stop; a tier with no tab gets one placed to be told to start). The notice is kept in the book first
 (`pending_notices`, the mark of what is owed), then sent as one message with `deliver_or_keep` (which wakes a sleeping tab, and keeps the line
 behind the ones already kept for it), and marked delivered when that took it. A tab the account hold keeps asleep is sent nothing: its notices stay owed, not
-counted, so that they are dropped or joined here once it may run. A notice that could not be sent stays owed: the
+counted, so that they are dropped or joined here once it may run. What is made after the sends of a pass (the day's digests) is told which notices wait for such a tab. A notice that could not be sent stays owed: the
 patrol of `loops.py` sends it again, at the start of the backend and every few minutes, for a week (what waits for a held tab is not given up): a refused one waits longer after each refusal, and those
 that only tell one tab of this machine something go as one message (`rules/resend_rules.py`). A notice whose row moved on before it could be sent is
 given up unsent (`rules/notice_rules.py`). The message carries
@@ -15,7 +15,7 @@ import asyncio
 import logging
 from dataclasses import replace
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Awaitable, Callable, Mapping, Sequence
 
 from fastapi import HTTPException
 
@@ -87,6 +87,10 @@ TALK_WORDS_HINT = " (頼みの言葉は `tabs deck show <番号> --book {book}` 
 # What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
 RUN_SENTENCE = "実行中の行です。 始めてください ({rows}です。 " + RUN_LIMITS + ")"
 RUN_UNBLOCKED_SENTENCE = "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました"
+
+# Makes what is due once the sends of a pass are over, and answers the lines it kept as `(book, database, notice)`. It is given the owed notices that wait for a
+# held tab, as `(database path, notice id)`, and who was owed a digest when the pass began, as `(database path, recipient)`.
+MakeNotices = Callable[[set[tuple[str, int]], set[tuple[str, str]]], Awaitable[list[tuple[str, DeckDatabase, PendingNotice]]]]
 
 _tasks: set[asyncio.Task] = set()
 _in_flight: set[tuple[str, int]] = set()
@@ -307,7 +311,11 @@ def _one_message_for_a_press(notices: Sequence[Notice]) -> list[Notice]:
 
 async def is_held(tab_id: str) -> bool:
     """Whether the account hold keeps the tab of this machine asleep now, no account being clear for it to run on: nothing is sent to it then."""
-    from backend.account_hold import hold_mail  # noqa: PLC0415 (the account hold imports the fallback, which sends through the message route)
+    from backend.account_fallback import fallback_settings  # noqa: PLC0415 (the account hold imports the fallback, which sends through the message route)
+    from backend.account_hold import hold_mail, hold_settings  # noqa: PLC0415
+    # With no line on any account nothing can be held, and nothing is waited for between here and the typing.
+    if not hold_settings.read_rules() and not fallback_settings.read_rules():
+        return False
     return await asyncio.to_thread(hold_mail.no_account_clear, tab_id)
 
 
@@ -521,29 +529,9 @@ async def _give_up_week_old(book: str, database: DeckDatabase, held: set[tuple[s
         logger.warning("deck notice given up book=%s notice=%s to=%s", book, pending.id, party_in_log(pending.notice.to))
 
 
-async def resend_owed() -> int:
-    """Send again what is owed in every declared book whose file is there, then give up what is a week old, so that the first pass after a long hold sends what
-    waited it out. → how many were delivered. Called at the start of the backend and by the patrol. A refused notice is left until its wait is over, and the ones that
-    may share a message are gathered over all the books and sent after the rest, one message for each tab."""
+async def _send_joined(joined: Mapping[str, Sequence[tuple[str, DeckDatabase, PendingNotice]]], unreachable: set[str], held: set[tuple[str, int]]) -> int:
+    """Send what was gathered by tab: two notices or more as one message, one alone as itself. → how many were delivered."""
     delivered = 0
-    unreachable: set[str] = set()
-    held: set[tuple[str, int]] = set()
-    books: list[tuple[str, DeckDatabase]] = []
-    joined: dict[str, list[tuple[str, DeckDatabase, PendingNotice]]] = {}
-    for declaration in read_declarations().books:
-        if not declaration.database_file.is_file():
-            continue
-        database = await asyncio.to_thread(database_of, declaration)
-        books.append((declaration.name, database))
-        for listed in await asyncio.to_thread(pending_notice_service.owed_notices, database):
-            pending = _still_owed(database, listed)
-            if (pending is None or _drop_if_stale(declaration.name, database, pending)
-                    or not resend_rules.is_due(pending, parse_time(database.now()))):
-                continue
-            if (tab_id := await _joined_tab(database, pending)) is not None:
-                joined.setdefault(tab_id, []).append((declaration.name, database, pending))
-            elif (again := _still_owed(database, pending)) is not None:  # read again: the route was looked up since
-                delivered += await send_one(declaration.name, database, again, unreachable=unreachable, held=held)
     for tab_id, lines in joined.items():
         if len(lines) > 1:
             delivered += await _send_together(tab_id, lines, held)
@@ -551,6 +539,49 @@ async def resend_owed() -> int:
         book, database, listed = lines[0]
         if (pending := _still_owed(database, listed)) is not None:
             delivered += await send_one(book, database, pending, unreachable=unreachable, held=held)
+    return delivered
+
+
+async def resend_owed(make_notices: MakeNotices | None = None) -> int:
+    """Send again what is owed in every declared book whose file is there, then give up what is a week old, so that the first pass after a long hold sends what
+    waited it out. → how many were delivered. Called at the start of the backend and by the patrol. A refused notice is left until its wait is over, and the ones that
+    may share a message are gathered over all the books and sent after the rest, one message for each tab. What `make_notices` then keeps is sent in this pass too,
+    the same way, and a machine that did not answer is not called again for it."""
+    delivered = 0
+    unreachable: set[str] = set()
+    held: set[tuple[str, int]] = set()
+    books: list[tuple[str, DeckDatabase]] = []
+    waiting: set[tuple[str, str]] = set()
+    joined: dict[str, list[tuple[str, DeckDatabase, PendingNotice]]] = {}
+    for declaration in read_declarations().books:
+        if not declaration.database_file.is_file():
+            continue
+        database = await asyncio.to_thread(database_of, declaration)
+        books.append((declaration.name, database))
+        for listed in await asyncio.to_thread(pending_notice_service.owed_notices, database):
+            if listed.notice.kind is NoticeKind.DIGEST:
+                waiting.add((str(database.path), listed.notice.to))
+            pending = _still_owed(database, listed)
+            if pending is None or _drop_if_stale(declaration.name, database, pending):
+                continue
+            if not resend_rules.is_due(pending, parse_time(database.now())):
+                # not tried while it waits out a refusal, yet what is made after the sends has to know that its tab is held
+                if await _waits_for_a_held_tab(database, pending, held):
+                    held.add((str(database.path), pending.id))
+                continue
+            if (tab_id := await _joined_tab(database, pending)) is not None:
+                joined.setdefault(tab_id, []).append((declaration.name, database, pending))
+            elif (again := _still_owed(database, pending)) is not None:  # read again: the route was looked up since
+                delivered += await send_one(declaration.name, database, again, unreachable=unreachable, held=held)
+    delivered += await _send_joined(joined, unreachable, held)
     for book, database in books:
         await _give_up_week_old(book, database, held)
-    return delivered
+    if make_notices is None:
+        return delivered
+    made: dict[str, list[tuple[str, DeckDatabase, PendingNotice]]] = {}
+    for book, database, pending in await make_notices(held, waiting):
+        if (tab_id := await _joined_tab(database, pending)) is not None:
+            made.setdefault(tab_id, []).append((book, database, pending))
+        else:
+            delivered += await send_one(book, database, pending, unreachable=unreachable, held=held)
+    return delivered + await _send_joined(made, unreachable, held)
