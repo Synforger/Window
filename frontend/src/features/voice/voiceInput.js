@@ -64,7 +64,9 @@ export const REOPENS = 2
 //   handle, stream, track, audioContext, settings     the open parts (handle: null while loading or opening again)
 //   app, sound, flowing  the microphone of the iPhone app, in place of stream and audioContext / what it gives, held
 //                        until the detection runs / a piece has come
-//   pressedAt            when the button was pressed (for the record of how long the start took)
+//   appOpened            the app's answer to the opening of its microphone
+//   pressedAt            when the button was pressed
+//   soundMs, readyMs     how long after it the first sound of the app came / the detection first ran
 //   parts                counts the parts opened and given up, so that late answers of old ones are left out
 //   opening, lastWords   the first opening / the words of parts that were closed, being written out
 //   pieces, looking, away   when sound last came / a look after a return runs / how often the screen went away
@@ -98,7 +100,7 @@ export function startVoiceInput(sid) {
   const started = {
     sid, target: sid, closed: false, stopping: false, endedBy: null,
     handle: null, stream: null, track: null, audioContext: null, settings: null, parts: 0, app: null, sound: null,
-    appOpened: null, flowing: false, pressedAt: performance.now(), soundMs: null,
+    appOpened: null, flowing: false, pressedAt: performance.now(), soundMs: null, readyMs: null,
     stopped: null, opening: null, lastWords: null, pieces: createPieceClock(), looking: false, away: 0,
     unwatch: null, unwatchReturn: null,
   }
@@ -162,6 +164,7 @@ function openAppMicrophone(started, plugin) {
       started.flowing = true
       if (!started.stopping) setVoiceInputPhase(started.sid, 'listening')
       started.soundMs = sincePress(started)
+      reportStart(started)
     }
     started.sound.push(piece)
   })
@@ -397,15 +400,16 @@ async function listen(started) {
   started.settings = getVoiceSnapshot().conversation[started.sid]
   if (!started.settings) throw new Error(tRaw('voice.conversation_unavailable'))
   started.handle = await openParts(started)
-  if (started.handle) reportStart(started)
+  if (!started.handle) return
+  started.readyMs = sincePress(started)
+  reportStart(started)
 }
 
 // One line in the record of the backend about how long the start took, counted from the press: until sound came (the
-// app only) and until the detection of speech ran.
-function reportStart(started) {
-  const jsonBody = {
-    stage: 'voice-input:start', app: !!started.app, soundMs: started.soundMs ?? null, readyMs: sincePress(started),
-  }
+// app only) and until the detection of speech ran. Written once both are known, whichever comes last.
+function reportStart({ app, soundMs, readyMs }) {
+  if (readyMs === null || (app && soundMs === null)) return
+  const jsonBody = { stage: 'voice-input:start', app: !!app, soundMs, readyMs }
   apiFetch('/log/sw', { method: 'POST', jsonBody, keepalive: true }).catch(() => {})
 }
 
