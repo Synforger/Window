@@ -106,7 +106,7 @@ def give_up_unreached(database: DeckDatabase, pending: PendingNotice) -> None:
 def unreached_notices(connection: sqlite3.Connection) -> list[tuple[PendingNotice, str]]:
     """The notices `give_up_unreached` gave up, each with when it did, oldest first."""
     found = ((event, pending_notice_rows.get(connection, event.payload[UNREACHED_KEY]))
-             for event in event_log.read(connection) if UNREACHED_KEY in event.payload)
+             for event in event_log.read_of_kind(connection, EventKind.PATROLLED) if UNREACHED_KEY in event.payload)
     return [(pending, event.at) for event, pending in found if pending is not None]
 
 
