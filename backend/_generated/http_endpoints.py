@@ -1187,6 +1187,7 @@ class PostDeckItemsBookItemStateRequest(BaseModel):
     due: Optional[str] = None  # the due day (YYYY-MM-DD) the move writes with it, for a row brought back from someday; not with a done (400 deck_refused `due_not_with_done`)
     at: Optional[str] = None
     next_check: Optional[str] = None  # for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move
+    until: Optional[str] = None  # for a move to waiting, also of a row that waits already: the time Deck starts the row by itself, ISO 8601 with its offset, or `window` for the reset of the usage window of the holder's account that is used the most (`--until`). A row outside the run takes one only as the run would take it (400 deck_refused `run_needs_operator_words`); other refusals are `until_passed`, `until_only_when_waiting`, `until_waits_for_operator`, `until_window_unread`, `invalid_value:until`
     waiting_on: Optional[str] = None  # for a move to waiting: whom the row waits on, written in the same write
     wait_condition: Optional[str] = None  # for a move to waiting: what must happen for the row to go on, written in the same write
     hold_reason: Optional[str] = None  # why the row is not done now, written in the same write as the move; a move to waiting or someday, or one that brings a row back with a later due day, of a row the operator asked for is refused without it (400 deck_refused `missing_field:hold_reason`)

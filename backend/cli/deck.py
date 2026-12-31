@@ -99,13 +99,18 @@
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when
                                              they are counted from the cost records of the tab that took the row up; a row that has a
                                              folder gets the entry `済: <the first line of the proof>` in its `log.md`
-    tabs deck wait <id> --next-check D [--waiting-on W] [--wait-condition C] [--depends N[,N]] [--no-row R]
+    tabs deck wait <id> (--next-check D | --until T|window) [--waiting-on W] [--wait-condition C] [--depends N[,N]] [--no-row R]
                                              put a project or a task to wait: it says on which day it is looked at again (`missing_field:next_check` without it; a question put to the operator
                                              with `ask` has its own day). When the day has passed and the row still waits, its holder is told once for that day and `mine` and `review` mark it
                                              (`next_check_passed`); the day is emptied when the row leaves `waiting`. A row that waits made before the rule is listed under 決まりに合わない行
                                              A wait keeps the line to the row it waits on: `--depends` draws it in the same write. It is refused when an open row named by its
                                              number (`#12`) has no line (`wait_line_missing:12`), or when `--waiting-on` is another tier or tab and there is no line to any open
                                              row (`wait_line_missing`); `--no-row "<why>"` when there is no such row (the reason is kept in the record)
+                                             `--until <time with its offset>` or `--until window` (the reset of the 5 hours or the 7 days of the holder's
+                                             account, the one used the most) makes Deck start the row by itself: the first look after that time takes the
+                                             wait off, puts it into 実行中 and tells the holder once; no `--next-check` is asked and a row of 実行中 may
+                                             wait so, unred and untold. A row outside 実行中 takes a time only as `run` would take it: words of the
+                                             operator's that ask (--operator-quote), or a row they made or gave on the screen (`run_needs_operator_words`)
     tabs deck todo <id> | someday <id> | cancel <id> --reason <text>   move the state
     ... --hold-reason <text>                 on `add`, `set`, `wait`, `someday`, `link ... depends` (and `todo`): why the row is not done now, in a sentence the operator can
                                              read (no number of a row, hash or slip: `unreadable_words:hold_reason:<words>`). A row the operator asked for (their words

@@ -800,6 +800,7 @@
   "deck.run_card_later": "Waiting for the work before",
   "deck.run_card_ask": "Your turn",
   "deck.run_card_stuck": "! Could go, but stopped",
+  "deck.run_card_until": "Waiting until {time}",
   "deck.run_card_held_up": "! “{title}”, needed first, has stopped",
   "deck.run_card_held_up_other": "! Work needed first has stopped",
   "deck.run_card_stop_limit": "! Stopped at a usage limit",

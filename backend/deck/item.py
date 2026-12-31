@@ -83,6 +83,7 @@ class Item:
     origin: str | None = None
     for_whom: str | None = None
     next_check: str | None = None
+    wait_until: str | None = None
     due_follows: str | None = None
     overview: str | None = None
     no_depends: bool = False
@@ -103,11 +104,11 @@ class Item:
 FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Item))
 # What `update_item` may change. The rest moves through its own mouth: the level and the parent are fixed when the row is
 # made, the state and the reason of a cancel move with `move_state`, the position with `reorder_children`, and the first words of
-# what was asked (`request_text`) are written once and kept; the place of the row's writing (`work_path`) moves with `set_work_path`; `run_at` is written when a row is put into the run.
+# what was asked (`request_text`) are written once and kept; the place of the row's writing (`work_path`) moves with `set_work_path`; `run_at` is written when a row is put into the run, and `wait_until` (the time a waiting row starts by itself) by `wait --until`.
 EDITABLE_FIELDS: frozenset[str] = frozenset(FIELD_NAMES) - {
     "id", "level", "parent_id", "state", "cancel_reason", "position", "permanent_key", "source_name", "source_id",
     "created_at", "updated_at", "request_text", "work_path", "question_due", "since_last", "now_state", "outcomes",
-    "run_at",
+    "run_at", "wait_until",
 }
 ESTIMATE_FIELDS = ("estimate_head_pct", "estimate_children_pct", "estimate_hours")
 ACTUAL_FIELDS = ("actual_head_pct", "actual_children_pct", "actual_hours")

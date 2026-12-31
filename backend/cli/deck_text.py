@@ -114,7 +114,7 @@ def one_text(body: dict[str, Any]) -> str:
     way = " › ".join(step["title"] for step in body.get("path") or [])
     lines = [row_line(row), *([f"道筋: {way}"] if way else [])]
     for name, value in row.items():
-        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", *WHY_LABELS) or value in (None, "", [], False):
+        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", "wait_until", *WHY_LABELS) or value in (None, "", [], False):
             continue
         lines.append(f"  {REQUEST_TEXT_LABEL if name == 'request_text' else name}: {_field_text(row, name, value)}")
     lines += _origin_lines(row)
@@ -132,6 +132,8 @@ def one_text(body: dict[str, Any]) -> str:
 def _day_lines(row: dict[str, Any]) -> list[str]:
     """The lines that say when the state of the row was last written and whether its due day is sure (fitted to something: what) or an estimate."""
     lines = [f"  状態の時刻: {row['state_at']}"] if row.get("state_at") else []
+    if row.get("wait_until"):
+        lines.append(f"  自分で始まる時刻: {_short_time(row['wait_until'])}")
     if row.get("due_kind") == "sure":
         follow = row.get("due_follow") or {}
         target = FOLLOW_WORDS.get(follow.get("kind"), follow.get("kind") or "")
@@ -399,7 +401,9 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
         out = "  (実行中から外しました)" if body.get("left_run") else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{still}{_next_lines(body)}{_request_words_line(body)}"
+        until = body["item"].get("wait_until")
+        starts = f"\n{_short_time(until)} になったら Deck が始めます" if until else ""
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{starts}{still}{_next_lines(body)}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

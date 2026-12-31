@@ -66,7 +66,8 @@ def marks_of(item: Item, items_by_id: Mapping[int, Item], today: date, now: date
     if next_check_has_passed(item, today):
         marks.append(Mark.NEXT_CHECK_PASSED)
     quiet_days = _days_quiet(item, now, last_changed)
-    if item.state is State.WAITING and quiet_days >= WAIT_STALE_DAYS:
+    # a row with a time starts by itself then: nobody has to come back to it
+    if item.state is State.WAITING and item.wait_until is None and quiet_days >= WAIT_STALE_DAYS:
         marks.append(Mark.WAIT_STALE)
     if item.state is State.SOMEDAY and quiet_days >= SOMEDAY_STALE_DAYS:
         marks.append(Mark.SOMEDAY_STALE)

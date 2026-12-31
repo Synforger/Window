@@ -283,6 +283,13 @@ describe('"Running"', () => {
     }
   })
 
+  it('says on the card of a row that waits for a time until when it waits, in place of its state', async () => {
+    const until = new Date(new Date().getFullYear(), 11, 31, 18, 0).toISOString()
+    await open(changed({ 102: { state: 'waiting', wait_until: until, run: started(), in_hand: false } }, RUNNING))
+    expect(cardOf('Add the order').textContent).toContain('Waiting until 12/31 18:00')
+    expect(cardOf('Add the order').dataset.status).not.toBe('stuck')
+  })
+
   it('draws the card of a row with neither field as it drew it before there were any', async () => {
     await open()
     const card = cardOf('Add the order')
