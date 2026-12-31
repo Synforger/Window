@@ -1,4 +1,4 @@
-// The news that a row the operator asked for is done by someone else: the way, the title, "done" and when, with "Talk ›" to the tab that closed it, "Seen" (the news leaves the picture,
+// The news that a row the operator asked for is done by someone else: the way, the title, "done" and when, with "Talk ›" to the tab that closed it (by the row's door when that tab is gone), "Seen" (the news leaves the picture,
 // as the card of the changes does: a line of the record that names the line that closed the row) and the one line for a sentence, kept in the record and told to the tab. The news also goes by itself
 // after the days the backend keeps it.
 // The same row says that a reply came to words the operator sent about a row that stands nowhere else in the picture: "a reply came" and when, "Talk ›" to the tab that answered and the way to the
@@ -25,7 +25,10 @@ export default function NewsRow({ turn, columns, today, t }) {
   const counterpart = counterpartOf(line.writer_id, turn.tab)
   const here = !row.machine
   const isReply = line.talk !== undefined
-  const { go, opening, error: openError } = useGoToConversation(here ? counterpart : null, here ? { book: row.book, id: row.id } : null, null, isReply ? rowPrefill(row, t) : newsPrefill(row, t))
+  const rowRef = here ? { book: row.book, id: row.id } : null
+  // The news goes to the tab that closed the row while it is there, as the card of the changes does. A reply, and the news of a tab that is gone, go by the row's door.
+  const isToCloser = !isReply && !!counterpart && counterpart.kind !== 'gone'
+  const { go, opening, error: openError } = useGoToConversation(here ? counterpart : null, isToCloser ? null : rowRef, null, isReply ? rowPrefill(row, t) : newsPrefill(row, t), { talkRow: rowRef })
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [seeing, setSeeing] = useState(false)
