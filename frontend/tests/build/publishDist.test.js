@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KEEP_BUILDS_MS, publishDist } from '../../build/publishDist.js'
+import { KEEP_BUILDS_MS, missingFromDist, publishDist } from '../../build/publishDist.js'
 
 let root
 const dist = () => join(root, 'dist')
@@ -168,5 +168,39 @@ describe('publishDist', () => {
     writeBuild('aaa'); publishDist(next(), dist())
     const all = readdirSync(dist(), { recursive: true }).map(String)
     expect(all.filter((f) => f.endsWith('.publishing'))).toEqual([])
+  })
+})
+
+describe('missingFromDist', () => {
+  beforeEach(() => {
+    writeBuild('aaa')
+    publishDist(next(), dist())
+  })
+
+  it('finds nothing missing right after a publish', () => {
+    expect(missingFromDist(dist())).toEqual([])
+  })
+
+  it('names a gone asset that the entry page does not point at itself', () => {
+    rmSync(join(dist(), 'assets', 'Drawer-aaa.js'))
+    expect(missingFromDist(dist())).toEqual(['assets/Drawer-aaa.js'])
+  })
+
+  it('names a gone and an empty entry file', () => {
+    rmSync(join(dist(), 'sw.js'))
+    writeFileSync(join(dist(), 'index.html'), '')
+    expect(missingFromDist(dist())).toEqual(['index.html', 'sw.js'])
+  })
+
+  it('calls a dist without the record of its build incomplete', () => {
+    rmSync(join(root, '.dist-generations.json'))
+    expect(missingFromDist(dist())).toEqual(['.dist-generations.json'])
+  })
+
+  it('is content again once the same build is published over the hole', () => {
+    rmSync(join(dist(), 'assets', 'Drawer-aaa.js'))
+    writeBuild('aaa')
+    publishDist(next(), dist())
+    expect(missingFromDist(dist())).toEqual([])
   })
 })
