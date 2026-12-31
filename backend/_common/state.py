@@ -263,6 +263,10 @@ class SessionDef:
     # tab, when the tab was woken by someone else, or when it was started again with a new conversation (= the
     # rollover's first message hands the work over); asking marks (`pause_asked_at`, `hold_asked_at`) leave it.
     owes_carry_on: bool = False
+    # A move to another account started the tab's terminal and no claude has announced itself there yet. The hold's
+    # patrol opens the tab again when the launch turns out not to have happened (`account_hold/owed_launches.py`).
+    # Cleared by the claude's SessionStart, a restart, a sleep, and after the patrol has given up.
+    launch_owed: bool = False
     # The fingerprint (sha256, hex) of the top page an earlier version of the client wrote for a child tab (child tabs
     # get no page now, `terminal/tab_page.py`). Clearing that page compares it with this (`terminal/child_folder.py`).
     # None for every other tab.
@@ -351,6 +355,7 @@ class SessionDef:
             "kept_times": list(self.kept_times),
             "kept_head_typed": self.kept_head_typed.to_dict() if self.kept_head_typed is not None else None,
             "owes_carry_on": self.owes_carry_on,
+            "launch_owed": self.launch_owed,
             "top_page_sha": self.top_page_sha,
             "stop_told_at": self.stop_told_at,
             "usage_told_step": self.usage_told_step,
@@ -466,6 +471,7 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         kept_times=_kept_times(entry),
         kept_head_typed=KeptHeadMark.from_dict(entry.get("kept_head_typed")),
         owes_carry_on=entry.get("owes_carry_on") is True,
+        launch_owed=entry.get("launch_owed") is True,
         top_page_sha=_optional_str(entry.get("top_page_sha")),
         stop_told_at=_optional_number(entry.get("stop_told_at")),
         usage_told_step=_whole_number(entry.get("usage_told_step")),

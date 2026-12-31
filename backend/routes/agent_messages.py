@@ -655,9 +655,11 @@ def _reachable_in(panes: dict[str, PaneState], tab_id: str) -> bool:
 
 def _reopens_in_its_shell(tab_id: str) -> bool:
     """Whether a shell left in the pane is given back the tab's last conversation, not a new one (= a child, an
-    agent without a launcher, or a tab put to sleep, whose conversation must come back)."""
+    agent without a launcher, a tab put to sleep, or one a move left without its claude: their conversation must come
+    back)."""
     meta = sessions_meta.get(tab_id)
-    return meta is not None and (meta.child or not uses_launcher(tab_id) or meta.sleeping_claude_sid() is not None)
+    return meta is not None and (meta.child or meta.launch_owed or not uses_launcher(tab_id)
+                                 or meta.sleeping_claude_sid() is not None)
 
 
 async def wake_tab(tab_id: str) -> bool:
@@ -751,7 +753,7 @@ async def _wake(tab_id: str) -> bool:
         input_ready.abandon_launch(tab_id)
         reason = launch_stall.words_for_sender(await launch_give_up.why_of(tab_id) or launch_stall.UNKNOWN)
         raise_error(409, "agent_message_receiver_not_ready",
-                    f"宛先の claude が {input_ready.LAUNCH_GIVE_UP_SEC:.0f} 秒以内に起動しませんでした。 "
+                    "宛先の claude が起動しませんでした。 "
                     f"{f'{reason}。 ' if reason else ''}もう一度送ってください")
     if not starting and not await asyncio.to_thread(claude_in_pane, tab_id):
         return True  # nothing started: the pane holds a shell, and the message's own typing starts the conversation

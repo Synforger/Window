@@ -167,6 +167,7 @@ async def _end(meta: SessionDef, minutes: int, by_hand: bool, stopped_by_limit: 
         return (PARTIAL_RECORD,)
     meta.sleep = SleepMark(claude_sid=record.stem, record=str(record), slept_at=int(time.time()),
                           account_id=meta.account_id)
+    meta.launch_owed = False            # a tab asleep is opened by its wake
     save_sessions_meta()
     pid = await asyncio.to_thread(claude_pid_in_pane, session_id)
     if pid is None or not await asyncio.to_thread(end_claude, pid):

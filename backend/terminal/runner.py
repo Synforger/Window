@@ -55,6 +55,7 @@ from backend._common import state
 from backend._common.paths import FAVORITES_PATH, PLATFORM_ROOT
 from backend._common.within import within
 from backend.terminal import input_ready
+from backend.terminal.typing_result import TypingResult
 from backend.terminal.tab_memo import log_not_made, memo_path
 from backend.terminal.tab_environment import read_environment, tab_environment
 from backend.terminal.pane_order import in_typing_order
@@ -389,11 +390,12 @@ async def spawn_pty_session(
     logger.info("spawned PTY session=%s pid=%s cwd=%s", session_id, proc.pid, cwd)
     # 新規 tmux session かつ launch_alias 指定時のみ、 zsh prompt 出現を待ってから alias 送出。
     # 既存 reattach では中で既に claude が走ってる可能性が高いので何もしない。
+    launch: asyncio.Task | None = None
     if launch_alias and is_new_tmux_session and USE_TMUX_WRAP:
         # これから claude を起動する = 打鍵を受け取れるようになるまで本文送信を待たせる
         # (= `backend/terminal/input_ready.py`)。 旗は SessionStart hook で立つ。
         input_ready.mark_starting(session_id)
-        asyncio.create_task(_send_launch_alias(session_id, launch_alias, session=session))
+        launch = asyncio.create_task(_send_launch_alias(session_id, launch_alias, session=session))
     else:
         # alias を投入しない = 既に claude が走っている pane への再 attach か、 そもそも
         # claude を起こさない起動。 どちらも待たせる意味がない。
@@ -408,7 +410,7 @@ async def spawn_pty_session(
     # JSONL に何も書かれない (= フォーク resume と同型の罠)。 register_claude_when_ready が
     # claude プロセスを検出できなければ autoresume 失敗とみなして fallback alias を打ち直す。
     if fallback_alias and is_new_tmux_session and USE_TMUX_WRAP:
-        asyncio.create_task(_autoresume_watchdog(session_id, fallback_alias, session=session))
+        asyncio.create_task(_autoresume_watchdog(session_id, fallback_alias, session=session, launch=launch))
     return session
 
 
@@ -474,28 +476,62 @@ async def wait_until_typeable(session_id: str, timeout: float) -> bool:
     return True
 
 
+# How long a launch that typed nothing is typed again, and how often. A look of tmux that gives no answer within its
+# limit types nothing, and a loaded machine gives several in a row.
+LAUNCH_RETRY_SEC: float = 60.0
+LAUNCH_RETRY_LOOK_SEC: float = 1.0
+
+
+def _type_into_own_pane(session_id: str, session: "PtySession | None", command: str) -> TypingResult | None:
+    """Type `command` and Enter, unless `session` (the terminal the launch was made for) is not the tab's any more
+    (None: a restart or a move made another one, which types its own launch). Called in the pane's typing order, so
+    that nothing replaces the terminal between the look and the keys."""
+    if session is not None and pty_sessions.get(session_id) is not session:
+        return None
+    return tmux_send_keys_result(session_id, text=command, enter=True)
+
+
 async def _send_launch_alias(
     session_id: str, alias: str,
     session: "PtySession | None" = None,
     max_wait: float = PROMPT_WAIT_SEC,
     fallback_delay: float = PROMPT_FALLBACK_DELAY_SEC,
-) -> None:
-    """zsh の prompt を待ってから tmux に alias+Enter を送る (= 待ち方は wait_for_prompt)。"""
+) -> bool:
+    """zsh の prompt を待ってから tmux に alias+Enter を送る (= 待ち方は wait_for_prompt)。
+
+    A typing that put nothing into the pane is made again for `LAUNCH_RETRY_SEC`; one that may have gone in is not (a
+    second launch would be typed into the claude of the first). Given up, the launch is abandoned, so that the next
+    message opens the tab again. → whether the command may be in the pane."""
     try:
         await wait_for_prompt(session_id, session, max_wait=max_wait, fallback_delay=fallback_delay)
-        ok = await in_typing_order(session_id, lambda: tmux_send_keys(session_id, text=alias, enter=True))
-        if ok:
-            input_ready.note_launch_typed(session_id, alias)
-        else:
-            logger.warning("launch alias send failed session=%s alias=%s", session_id, alias)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + LAUNCH_RETRY_SEC
+        while True:
+            typed = await in_typing_order(session_id, lambda: _type_into_own_pane(session_id, session, alias))
+            if typed is None:
+                logger.info("launch alias not typed: the terminal was replaced session=%s", session_id)
+                return False
+            if typed is not TypingResult.NOT_TYPED:
+                break
+            if loop.time() >= deadline or (session is not None and session.exit_event.is_set()):
+                input_ready.abandon_launch(session_id)
+                logger.warning("launch alias send failed session=%s alias=%s", session_id, alias)
+                return False
+            await asyncio.sleep(LAUNCH_RETRY_LOOK_SEC)
+        if typed is TypingResult.UNKNOWN:
+            logger.warning("launch alias may not have been typed, not typed again session=%s alias=%s",
+                           session_id, alias)
+        input_ready.note_launch_typed(session_id, alias)
+        return True
     except Exception:
         logger.exception("_send_launch_alias error session=%s", session_id)
+        return False
 
 
 async def _autoresume_watchdog(
     session_id: str, fallback_alias: str,
     initial_delay: float = 2.0, max_wait: float = 10.0, interval: float = 0.5,
-    *, session: "PtySession | None" = None,
+    *, session: "PtySession | None" = None, launch: "asyncio.Task[bool] | None" = None,
 ) -> None:
     """`claude --resume <id>` が即 exit した時に通常 alias で再起動する watchdog。
 
@@ -510,6 +546,9 @@ async def _autoresume_watchdog(
     jsonl_watcher の binding が confirmed=true になっていれば SessionStart hook が走った証拠
     なので fallback は不要 → 投入をキャンセル。
 
+    `launch` is the typing of the command it watches: the watch starts once that has put it in the pane, and there is
+    none when the typing was given up.
+
     The `max_wait` window starts once the shell has shown its prompt (`session.prompt_ready`, up to
     `input_ready.LAUNCH_GIVE_UP_SEC`): the alias was typed ahead of it, and on a loaded machine a new shell can take
     minutes to run it, which would otherwise look like a claude that exited at once.
@@ -517,6 +556,8 @@ async def _autoresume_watchdog(
     try:
         from backend.terminal.pty_discover import claude_pid_in_pane
         import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415
+        if launch is not None and not await launch:
+            return
         if session is not None and session.control_mode:
             try:
                 await within(session.prompt_ready.wait(), input_ready.LAUNCH_GIVE_UP_SEC)
@@ -743,24 +784,34 @@ def tmux_send_keys(
 
     tmux session が存在しなければ False (= claude 未起動)。
     """
+    return tmux_send_keys_result(session_id, text=text, key=key, enter=enter) is TypingResult.TYPED
+
+
+def tmux_send_keys_result(
+    session_id: str,
+    text: str | None = None,
+    key: str | None = None,
+    enter: bool = False,
+) -> TypingResult:
+    """`tmux_send_keys`, telling apart a typing that put nothing into the pane from one that may have."""
     if not USE_TMUX_WRAP:
-        return False
+        return TypingResult.NOT_TYPED
     if not has_tmux_session(session_id):
-        return False
+        return TypingResult.NOT_TYPED
     tmux_name = _tmux_session_name(session_id)
     arg_sets, chained_enter = _build_send_keys_chain(tmux_name, text=text, key=key, enter=enter)
     if not arg_sets:
-        return False
-    ok = True
+        return TypingResult.NOT_TYPED
+    result = TypingResult.TYPED
     for args in arg_sets:
         r = _run_tmux(*args)
         if r is None or r.returncode != 0:
-            ok = False
+            result = TypingResult.UNKNOWN
             logger.warning("tmux send-keys failed session=%s cmd=%s", session_id, args[-2:])
     # chained_enter は将来 caller 側で「Enter が text と同梱されたか」 を判断したい時の
     # 拡張点 (= 現状未使用、 互換のため内部利用)。
     _ = chained_enter
-    return ok
+    return result
 
 
 # 2 段送信の paste → Enter 間隔。 TUI の paste 処理 (= bracketed paste の
@@ -1073,6 +1124,15 @@ def get_pane_cursor_y(session_id: str) -> int | None:
         return None
     s = r.stdout.strip()
     return int(s) if s.isdigit() else None
+
+
+def is_tmux_session_gone(session_id: str) -> bool:
+    """Whether tmux answered that the tab has no session. False when it has one, and when tmux gave no answer (= a
+    session that was to be removed may still be there)."""
+    if not USE_TMUX_WRAP:
+        return True
+    r = _run_tmux("has-session", "-t", _tmux_session_name(session_id))
+    return r is not None and r.returncode != 0
 
 
 def kill_tmux_session(session_id: str) -> bool:

@@ -32,6 +32,7 @@ from backend.account_hold.hold_judgement import both_at_lines, is_over_line, sho
 from backend.account_hold.hold_resume import carry_on_owed, hand_over_kept, resume_on_home
 from backend.account_hold.hold_settings import HoldRule, read_rules
 from backend.account_hold.hold_tabs import account_of
+from backend.account_hold.owed_launches import start_opening, stop_opening
 from backend.accounts.account_kept import keeps_home
 from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
@@ -164,11 +165,12 @@ async def _look(session_id: str, rows: list[dict], rules: dict[str, HoldRule], n
 
 
 async def tick() -> list[str]:
-    """Look over every tab once, then resume the stopped tabs that have an account clear to carry on on, and hand over
-    the messages kept for the tabs that may take them now. → the tabs that were stopped."""
+    """Look over every tab once, then resume the stopped tabs that have an account clear to carry on on, hand over the
+    messages kept for the tabs that may take them now, and start opening a tab a move left without its claude.
+    → the tabs that were stopped."""
     rules = read_rules()
     if not rules and not any(meta.held_at is not None or meta.hold_asked_at is not None or meta.kept_messages
-                             or meta.owes_carry_on for meta in sessions_meta.values()):
+                             or meta.owes_carry_on or meta.launch_owed for meta in sessions_meta.values()):
         return []
     rows = await asyncio.to_thread(read_all_rate_limits_tail)
     now = time.time()
@@ -176,6 +178,7 @@ async def tick() -> list[str]:
     await resume_on_home(rows, rules, now)
     await carry_on_owed(rows, rules, now)
     await hand_over_kept()
+    start_opening(rows, rules, now)                  # not waited for: a launch is waited for longer than a look takes
     return stopped
 
 
@@ -193,4 +196,5 @@ async def hold_loop(interval_sec: float = TICK_SEC) -> None:
                 logger.exception("hold_loop iteration failed")
     except asyncio.CancelledError:
         logger.info("hold_loop cancelled")
+        stop_opening()
         raise

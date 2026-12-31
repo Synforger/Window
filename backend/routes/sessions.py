@@ -291,6 +291,9 @@ async def restart_session(session_id: str, _: str = Depends(require_session)):
     # 起動経路に合流させる。 fork の記録は通常タブの記録と同じに残す。 parent_id は派生履歴として残し、
     # ドロワー上の親子インデント表示は維持する。
     state.demote_fork_to_normal(session_id)
+    # A new conversation is not the one a move was to reopen: nothing of that launch is owed any more.
+    sessions_meta[session_id].launch_owed = False
+    state.save_sessions_meta()
     # A new conversation has no VS Code window: `tabs ide` works again after the next message from the side panel.
     window_table.forget_tab(session_id)
     # 次の発話は新しい会話で始める (= claude の居ないタブへの発話は、 ふつうは最後の会話を開き直す)

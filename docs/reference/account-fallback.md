@@ -154,7 +154,8 @@ context が入れ替えの線に届いたタブは、冷えたとは数えませ
    書いた会話を消して、次の回にもう一度試します
 4. タブの Claude を止め、同じタブを、書いた会話の `--resume` で立て直します。
    止められなかった時は、書いた会話を消して、口座も会話も変えずに次の回にもう一度試します (画面から移した時は
-   `409` `tab_not_stopped`)
+   `409` `tab_not_stopped`)。止めは、前の端末 (tmux の session) が消えたと確かめて初めて済みにします。残った端末に
+   次の起動を打つと、前の口座の環境で立つためです
 5. タブの定義 (`session_meta.json`) に、本来の口座 (`fallback_from`) と、書いた会話の path (`fallback_copy`) を保存します
 6. **止まっていたタブには、続けての連絡を 1 通送ります。** 会話の最後は止まった所でなくても、Claude Code が上限で予約した続きがまだ果たされていないタブ (上限の後に裏の仕事の知らせへ答えて区切りに来たタブなど) も同じです。Claude を立て直すとその予約は消えるので、代わりに送ります ([上限が戻った時の続き](limit-resume.md#止まったタブ))。区切りを頼んだタブにも、理由の欄を変えた同じ連絡を 1 通送ります ([答え続けているタブ](#答え続けているタブ))。それ以外のタブには何も送りません。段の口座の表が、止める線か逃げ先の線に届いている口座へタブを移した時は、連絡を送らずに借りを残し、そのタブが動いてよくなってから [止める線](account-hold.md#続けての連絡を送るタブ) の見回りが送ります
 
@@ -165,6 +166,23 @@ Sent by the client (the operator did not type this):
 <account-move from="work" to="personal" reason="limit">
 A usage limit stopped this session, so the client moved it to another account. Carry on with the work you were doing before it stopped.
 </account-move>
+```
+
+### 移した後の起動
+
+起動の命令は、**何も打てていないと言える間だけ、60 秒まで打ち直します** (負荷の高い機械では、tmux が時間内に答えず、
+何も打たずに終わる回があります)。`send-keys` の後の失敗は、届いているかもしれないので打ち直さず、起動を待つ側に任せます。
+待つ間に端末が作り直された時 (⟳・手で移した時) は、古い命令を打ちません。60 秒打てなければ起動を諦めて、次の発話がすぐ
+開き直せる形に戻します。
+
+移しは、立てた claude が名乗るまで、タブに印 `launch_owed` を残します。印のあるタブに claude が居らず、起動の途中でも
+なく、shell で命令も走っていなければ、[止める線](account-hold.md) の見回り (60 秒ごと) が開き直します。1 回の見回りで
+1 本です。続けての連絡を借りているタブはその連絡で起こし、ほかのタブは開くだけで何も打ちません。3 回開けなければ印を外し、
+次の発話で開き直します。claude が名乗った後に操作者が終えたタブには印が無いので、開き直しません。印は ⟳ と眠りでも外れます。
+
+```
+owed launch: opened session=ses_0123456789ab
+owed launch: gave up session=ses_0123456789ab tries=3; the next message to it opens it
 ```
 
 ### 画面から手で移す時

@@ -38,7 +38,7 @@ from backend.jsonl.session_status import (
 from backend._common.busy_mark import lower_busy_at_stop, raise_busy_at_prompt
 from backend._common.prose_language import foreign_prose
 from backend._common.tab_landing import note_landed
-from backend._common.state import is_read_aloud, session_language, sessions_meta
+from backend._common.state import is_read_aloud, save_sessions_meta, session_language, sessions_meta
 from backend.terminal import input_ready, pty_discover, tab_waking
 from backend.terminal.prompt_detector_loop import note_turn_ended
 from backend.terminal.pty_discover import runs_inside_another_claude
@@ -315,6 +315,7 @@ async def _handle_session_start(ctx: HookContext) -> dict:
     # The claude that started is awake, so the sleep mark of the tab comes off now and not at the patrol's next look.
     # It is not in `mark_ready`, which a failed start and a re-attach call too.
     await _clear_sleep_mark(ctx)
+    _clear_owed_launch(ctx.pwa_sid_hdr)
     tab_waking.clear_failure(ctx.pwa_sid_hdr)
     # claude 本体が起動を通知した = このタブへの打鍵を解禁する。 restart 直後の窓で
     # 送信を待たせている側がここで起きる (= `backend/terminal/input_ready.py`)。
@@ -346,6 +347,14 @@ async def _clear_sleep_mark(ctx: HookContext) -> None:
         await clear_when_awake(meta, bound_claude_sid=ctx.claude_sid)
     except Exception:
         logger.exception("SessionStart: the sleep mark was not taken off: pwa_sid=%s", ctx.pwa_sid_hdr)
+
+
+def _clear_owed_launch(session_id: str) -> None:
+    """Take off the mark of a move's launch: the tab has a claude."""
+    meta = sessions_meta.get(session_id)
+    if meta is not None and meta.launch_owed:
+        meta.launch_owed = False
+        save_sessions_meta()
 
 
 def _context_window_size(payload: dict) -> int | None:

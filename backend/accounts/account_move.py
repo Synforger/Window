@@ -101,6 +101,7 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
         # read before `resume_session_id`, and would open the old conversation instead of the one chosen here
         meta.sleep = None
         note_woken(session_id)
+    meta.launch_owed = True            # until the claude of the terminal opened below announces itself
     save_sessions_meta()
     from backend.jsonl.routes import request_sid_tail_reset  # noqa: PLC0415
     request_sid_tail_reset(session_id)

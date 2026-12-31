@@ -57,6 +57,8 @@ _launch_started: dict[str, float] = {}
 _marks: dict[str, float] = {}
 # What kind of command the launch in flight was typed as (`typed_kind`).
 _typed: dict[str, str] = {}
+# How many launches of each tab were given up: a wait that sees the count change was waiting for one of them.
+_abandoned: dict[str, int] = {}
 
 
 def _slot(session_id: str) -> asyncio.Event:
@@ -90,12 +92,14 @@ def forget(session_id: str) -> None:
     _events.pop(session_id, None)
     _launch_started.pop(session_id, None)
     _typed.pop(session_id, None)
+    _abandoned.pop(session_id, None)
     _drop_mark(session_id)
 
 
 def abandon_launch(session_id: str) -> None:
     """Stop waiting for the launch in flight, which was given up: the next send may type a launch again and is not
     held back by the flag of the abandoned one."""
+    _abandoned[session_id] = _abandoned.get(session_id, 0) + 1
     _slot(session_id).set()
     _launch_started.pop(session_id, None)
     _drop_mark(session_id)
@@ -188,11 +192,21 @@ def launching(session_id: str) -> bool:
     return started is not None and time.monotonic() - started < LAUNCH_GIVE_UP_SEC
 
 
+def drop_expired_launch(session_id: str) -> None:
+    """Abandon a launch that has been in flight for `LAUNCH_GIVE_UP_SEC` with no claude announcing itself and nobody
+    waiting for it (its flag stays down otherwise, and the tab would pass for starting for ever)."""
+    if session_id in _launch_started and not launching(session_id):
+        abandon_launch(session_id)
+
+
 async def wait_launched(session_id: str) -> bool:
     """Wait for the launch in flight to end. True when its claude announced itself (or none was in flight); False when
-    it was given up after `LAUNCH_GIVE_UP_SEC`."""
+    it was given up: after `LAUNCH_GIVE_UP_SEC`, or by whoever abandoned it during the wait."""
+    abandoned = _abandoned.get(session_id, 0)
     while launching(session_id):
         await asyncio.sleep(LAUNCH_LOOK_SEC)
+    if _abandoned.get(session_id, 0) != abandoned:
+        return False
     if session_id not in _launch_started:
         return True
     note_give_up(session_id, wait="launch", waited_sec=LAUNCH_GIVE_UP_SEC)

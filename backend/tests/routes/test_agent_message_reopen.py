@@ -98,6 +98,15 @@ def test_a_shell_left_alone_by_a_tab_that_stays_is_reopened_by_the_message_once(
     assert opening.asked == [SID] and opening.keys == [(SID, "C-u"), (SID, COMMAND)]
 
 
+@pytest.mark.parametrize("owed", [True, False], ids=["a move left it without a claude", "it ended on its own"])
+def test_a_launcher_s_own_tab_gets_its_conversation_back_in_the_shell_only_when_a_move_owes_it(
+        opening, isolated_state, owed):
+    meta = isolated_state.sessions_meta[SID]
+    meta.child, meta.launch_owed = False, owed
+    assert _wake() is True
+    assert opening.keys == ([(SID, "C-u"), (SID, COMMAND)] if owed else [])
+
+
 def test_a_tab_that_was_to_be_moved_and_was_not_is_not_opened_and_the_message_is_refused(opening):
     opening.answer = False
     _refused_with("agent_message_receiver_not_ready")

@@ -1,19 +1,21 @@
 """Stops the claude of a tab and makes sure it is gone before anything starts in its place.
 
 The claude is ended first and the tab's tmux session is removed after it is gone. A claude that stays is still seen
-in its pane, so nothing starts a second one beside it and the next try finds the same process. Called by the session
-routes (restart, account move, delete).
+in its pane, so nothing starts a second one beside it and the next try finds the same process. The session is seen to
+be gone before the stop is called done: one that stayed would take the next launch in the environment it was made
+with. Called by the session routes (restart, account move, delete).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 import psutil
 
 from backend.terminal.pty_discover import claude_pid_in_pane
-from backend.terminal.runner import kill_tmux_session
+from backend.terminal.runner import is_tmux_session_gone, kill_tmux_session
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +23,10 @@ logger = logging.getLogger(__name__)
 STOP_WAIT_SEC = 5.0
 #: How long a killed claude gets to disappear from the process table
 KILL_WAIT_SEC = 2.0
+#: How long the tab's session is removed again while it is not seen to be gone, and how often it is looked at (tmux
+#: gives no answer within its limit on a loaded machine)
+GONE_WAIT_SEC = 20.0
+GONE_LOOK_SEC = 0.5
 
 
 def _wait_gone(process: psutil.Process, timeout_sec: float) -> bool:
@@ -31,13 +37,25 @@ def _wait_gone(process: psutil.Process, timeout_sec: float) -> bool:
 
 def stop_claude(session_id: str) -> bool:
     """End the claude in a tab's pane (SIGTERM, then a kill when it outlives `STOP_WAIT_SEC`) and then remove the
-    tab's tmux session. False when that claude is still running: the tmux session is then left as it was. Blocks;
-    callers on the event loop use `stop_tab`."""
+    tab's tmux session. False when that claude is still running (the tmux session is then left as it was), and when
+    the session could not be seen to be gone. Blocks; callers on the event loop use `stop_tab`."""
     pid = claude_pid_in_pane(session_id)
     if pid is not None and not _end_claude(session_id, pid):
         return False
-    kill_tmux_session(session_id)
-    return True
+    return _remove_session(session_id)
+
+
+def _remove_session(session_id: str) -> bool:
+    """Remove the tab's tmux session. True once tmux answers that there is none."""
+    deadline = time.monotonic() + GONE_WAIT_SEC
+    while True:
+        kill_tmux_session(session_id)
+        if is_tmux_session_gone(session_id):
+            return True
+        if time.monotonic() >= deadline:
+            logger.error("the terminal of session=%s is still there, or tmux does not answer", session_id)
+            return False
+        time.sleep(GONE_LOOK_SEC)
 
 
 def _end_claude(session_id: str, pid: int) -> bool:

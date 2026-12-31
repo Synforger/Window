@@ -18,6 +18,7 @@ import backend.terminal.receipt as receipt
 import backend.terminal.runner as runner
 from backend.terminal import input_ready
 from backend.terminal.pty_discover import PaneState
+from backend.terminal.typing_result import TypingResult
 from backend.tests.terminal.test_launch_in_flight import SID, clean_state  # noqa: F401  (= the tab's flags are cleared)
 
 OTHER = "ses_other"
@@ -206,7 +207,7 @@ def test_the_alias_of_a_new_pane_writes_its_mark_once_typed(monkeypatch, isolate
     async def prompt(*_a, **_k):
         return None
     monkeypatch.setattr(runner, "wait_for_prompt", prompt)
-    monkeypatch.setattr(runner, "tmux_send_keys", lambda _sid, text=None, enter=False: True)
+    monkeypatch.setattr(runner, "tmux_send_keys_result", lambda _sid, text=None, enter=False: TypingResult.TYPED)
     input_ready.mark_starting(SID)
     _run(runner._send_launch_alias(SID, "agent_a"))
     assert SID in _on_file(isolated_launch_marks)
@@ -216,7 +217,9 @@ def test_the_alias_that_was_not_typed_writes_no_mark(monkeypatch, isolated_launc
     async def prompt(*_a, **_k):
         return None
     monkeypatch.setattr(runner, "wait_for_prompt", prompt)
-    monkeypatch.setattr(runner, "tmux_send_keys", lambda _sid, text=None, enter=False: False)
+    monkeypatch.setattr(runner, "tmux_send_keys_result", lambda _sid, text=None, enter=False: TypingResult.NOT_TYPED)
+    monkeypatch.setattr(runner, "LAUNCH_RETRY_SEC", 0.01)
+    monkeypatch.setattr(runner, "LAUNCH_RETRY_LOOK_SEC", 0.001)
     input_ready.mark_starting(SID)
     _run(runner._send_launch_alias(SID, "agent_a"))
     assert SID not in input_ready._marks

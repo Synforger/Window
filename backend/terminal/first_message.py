@@ -446,8 +446,8 @@ async def _type_held(session_id: str) -> None:
         if not await input_ready.wait_launched(session_id):
             if tab_waking.running(session_id) is not None:
                 continue        # the wake that waits for the same launch is the one to give it up
-            logger.error("launch given up: no claude announced itself in %.0fs session=%s; sending the held messages "
-                         "again", input_ready.LAUNCH_GIVE_UP_SEC, session_id)
+            logger.error("launch given up: no claude announced itself session=%s; sending the held messages again",
+                         session_id)
             input_ready.abandon_launch(session_id)
             await _send_held_again(session_id, routes)
             continue
