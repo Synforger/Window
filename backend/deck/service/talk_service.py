@@ -3,6 +3,8 @@ Used by the doors of the talks (`doors/talk_sending.py`, `doors/talk_outbox.py`,
 """
 from __future__ import annotations
 
+from typing import Sequence
+
 from backend.deck.rules.dates import parse_time
 from backend.deck.store import talk_rows
 from backend.deck.store.deck_database import DeckDatabase
@@ -54,6 +56,26 @@ def list_unsent(database: DeckDatabase) -> list[Talk]:
     """The talks of every row whose words are not known to be in a tab, the oldest first."""
     with database.reading() as connection:
         return talk_rows.list_in_states(connection, UNSENT_STATES)
+
+
+def list_unseen(database: DeckDatabase) -> list[Talk]:
+    """The answers of every row that the operator has not seen, the oldest first."""
+    with database.reading() as connection:
+        return talk_rows.list_unseen(connection)
+
+
+def see(database: DeckDatabase, item_id: int, talk_ids: Sequence[int]) -> int:
+    """Say that the operator saw those answers of a row. → how many were not seen before (0 writes nothing)."""
+    if not talk_ids:
+        return 0
+    with database.transaction() as connection:
+        return talk_rows.mark_seen(connection, item_id, talk_ids, database.now())
+
+
+def discard(database: DeckDatabase, item_id: int, talk_id: int) -> bool:
+    """Delete words of a row that are not known to be in a tab, unsent. → whether they were deleted now."""
+    with database.transaction() as connection:
+        return talk_rows.delete_unsent(connection, item_id, talk_id)
 
 
 def drop(database: DeckDatabase, talk_id: int) -> None:

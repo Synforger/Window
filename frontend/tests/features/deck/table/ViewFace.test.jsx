@@ -15,7 +15,7 @@ import TaskSeat from '../../../../src/features/deck/TaskSeat.jsx'
 import { resetBoard } from '../../../../src/features/deck/boardState.js'
 import { resetDeck } from '../../../../src/features/deck/deckState.js'
 import { chooseDisplay, getSnapshot as getDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
-import { getSnapshot as getSeats, resetSeats } from '../../../../src/features/deck/seatState.js'
+import { choose as chooseSeat, getSnapshot as getSeats, resetSeats } from '../../../../src/features/deck/seatState.js'
 import { resetSort } from '../../../../src/features/deck/sortState.js'
 import { getSnapshot as getSplit, resetSplit } from '../../../../src/features/deck/splitState.js'
 import { resetPresets } from '../../../../src/features/deck/table/presetState.js'
@@ -295,7 +295,7 @@ describe('the presets of the screen', () => {
         kind: 'table', filters: { book: ['personal'] }, row_kind: 'project', group: ['milestone'], sort: [{ column: 'depends', direction: 'asc' }, { column: 'name', direction: 'asc' }],
         columns: ['theme', 'milestone', 'project', 'task', 'assignee', 'due', 'deadline', 'state', 'progress', 'marks', 'estimate'], closed_mode: 'bottom', show_provisional: false, show_cancelled: false, label_split: true,
         show_loose: true, inside_order: 'headings', place_order: { theme: 'name', milestone: 'day' }, label_order: 'name', done_order: 'newest', machine_order: 'first',
-        open_levels: { goal: true, project: true },
+        open_levels: { goal: true, project: true }, layout: 'auto',
       },
     }])
     expect(screen.getByTestId('deck-view-preset-name').value).toBe('')
@@ -459,5 +459,58 @@ describe('the order of the columns', () => {
     press('deck-view-columns-first')
     expect(getDisplay().columns).toBeNull()
     expect(headingIds()[1]).toBe('theme')
+  })
+})
+
+describe('the layout of the rows', () => {
+  const table = () => screen.getByTestId('deck-table')
+  afterEach(() => { wide.value = true })
+
+  it('is cards at every width, columns with a pinned title at every width, or what the width says, which it is until another is chosen', async () => {
+    await open()
+    expect(screen.getByTestId('deck-view-layout-auto').checked).toBe(true)
+    press('deck-view-layout-cards')
+    expect(table().className).toContain('deck-table-narrow')
+    expect(screen.queryByTestId('deck-table-head')).toBeNull()
+    wide.value = false
+    press('deck-view-layout-grid')
+    expect(table().className).not.toContain('deck-table-narrow')
+    expect(table().className).toContain('deck-table-pinned')
+    expect(screen.queryByTestId('deck-table-head')).not.toBeNull()
+    press('deck-view-layout-auto')
+    expect(table().className).toContain('deck-table-narrow')
+    expect(table().className).not.toContain('deck-table-pinned')
+  })
+
+  it('pins a narrower title when columns are chosen on a frame too narrow for them by its width, and keeps the full one else', async () => {
+    await open()
+    const nameColumn = () => table().style.getPropertyValue('--deck-table-template').split(' minmax(')[1]
+    const least = () => parseInt(table().style.getPropertyValue('--deck-table-min'), 10)
+    press('deck-view-layout-grid')
+    const full = least()
+    expect(nameColumn()).toMatch(/^220px/)
+    wide.value = false
+    press('deck-view-layout-auto')
+    press('deck-view-layout-grid')
+    expect(nameColumn()).toMatch(/^150px/)
+    expect(least()).toBe(full - 70)
+    press('deck-view-layout-auto')
+    expect(nameColumn()).toMatch(/^220px/)
+  })
+
+  it('is kept in a preset and goes back to "auto" with the first form', async () => {
+    await open()
+    press('deck-view-layout-grid')
+    fireEvent.change(screen.getByTestId('deck-view-preset-name'), { target: { value: 'Columns' } })
+    await act(async () => press('deck-view-preset-save'))
+    expect(api.putViewPresets.mock.calls.at(-1)[0].presets.at(-1).view.layout).toBe('grid')
+    press('deck-view-reset')
+    expect(getDisplay().tableLayout).toBe('auto')
+  })
+
+  it('is not offered for the kanban', async () => {
+    await open()
+    act(() => chooseSeat({ taskView: 'kanban' }))
+    expect(screen.queryByTestId('deck-view-layout-part')).toBeNull()
   })
 })

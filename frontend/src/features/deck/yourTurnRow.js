@@ -7,6 +7,8 @@ import { lookAtOf } from './lookAt.js'
 import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 import { isOperatorName } from './holderLabel.js'
+import { evidenceWrittenAt, rowWrittenAt } from './refs/writtenAt.js'
+import { timeText } from './recordLines.js'
 
 /** The ` › ` that stands between the steps of the way. */
 export const PATH_SEPARATOR = ' › '
@@ -14,9 +16,6 @@ export const PATH_SEPARATOR = ' › '
 // The marks of the backend (contract: `marks` of a row) that colour the due day (a due or a deadline that is close is `soon`).
 const OVERDUE_MARKS = ['overdue', 'due_passed']
 const SOON_MARKS = ['date_soon', 'deadline_soon']
-
-// `2026-12-12T18:40:00+09:00`: the month, the day and the clock time as the backend wrote them (the machine's own day, no zone to move to).
-const STAMP = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/
 
 const clean = (text) => (typeof text === 'string' ? text.trim() : '')
 const dayOf = (day, today) => (day ? dayText(day, today) : '')
@@ -26,12 +25,6 @@ export function dueMarkOf(marks) {
   if (!Array.isArray(marks)) return null
   if (marks.some((mark) => OVERDUE_MARKS.includes(mark))) return 'late'
   return marks.some((mark) => SOON_MARKS.includes(mark)) ? 'soon' : null
-}
-
-/** `12/12 18:40` from the time a row was last written; empty when the text is not a time. */
-export function stampText(stamp) {
-  const found = typeof stamp === 'string' ? STAMP.exec(stamp) : null
-  return found ? `${Number(found[1])}/${Number(found[2])} ${found[3]}` : ''
 }
 
 /** The day of the machine as `YYYY-MM-DD`, which the days of the rows are written against (a day of this year drops its year). */
@@ -98,6 +91,9 @@ export function rowOf(entry, today = null) {
     // nests the steps under their level's line and draws the title innermost.
     way: wayOf(path),
     title: item.title,
+    writtenAt: rowWrittenAt(item),
+    evidenceWrittenAt: evidenceWrittenAt(item),
+    unseenReply: item.unseen_reply === true,
     // What the operator opens to see what the row is about (a plan, a page), and the tab whose machine the paths are read on.
     lookAt: lookAtOf(item),
     conclusion: clean(item.conclusion),
@@ -113,7 +109,7 @@ export function rowOf(entry, today = null) {
     due: dayOf(item.question_due || item.due, today),
     dueMark: dueMarkOf(item.marks),
     deadline: item.deadline ? dayText(item.deadline, today) : '',
-    answeredAt: stampText(item.updated_at),
+    answeredAt: item.updated_at ? timeText(item.updated_at) : '',
     // A tab of another machine is not a tab of this one (its id could be any), so the row of another machine talks with none here.
     counterpart: item.machine ? null : item.counterpart_tab || null,
     isOperator: isOperatorName(item.assignee),
@@ -132,6 +128,11 @@ export function rowOf(entry, today = null) {
     deadlineWith: clean(item.deadline_with),
     // Why the row was asked: what the asking tab wrote about it.
     why: clean(item.description) || clean(item.purpose),
+    // How the row stands now, in the same line the top of its sheet says (`{ kind, text }` from the backend); empty for a row that holds nothing to say it with.
+    nowLine: clean(item.now_line?.text),
+    nowIsNext: item.now_line?.kind === 'next_step',
+    // when the row was last written, which is no earlier than the line was
+    nowAt: item.updated_at || null,
     // Where the row came from, its purpose and whom it is for as the backend shows them (the row above's for a task that holds none: `fromAbove` names which),
     // and `forOperator` when no one is named in a book of the operator's own.
     origin: clean(item.why?.origin),

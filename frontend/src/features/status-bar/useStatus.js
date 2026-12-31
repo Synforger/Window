@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { registerConnection, notifyConnectionChange } from '../../transport/connectionStatus.js'
 import { getCachedAllStatus } from '../../transport/statusCache.ts'
 import { statusSse } from '../../transport/select.ts'
 
@@ -18,14 +17,9 @@ export function useStatus(activeSession) {
   const [allStatus, setAllStatus] = useState(() => getCachedAllStatus())
 
   useEffect(() => {
-    let live = false
-    const unreg = registerConnection(() => live)
-    const unsub = statusSse.subscribe(data => {
-      live = true
-      notifyConnectionChange()
+    return statusSse.subscribe(data => {
       if (data && typeof data === 'object') setAllStatus(data)
     })
-    return () => { unreg(); unsub(); live = false }
   }, [])
 
   const sid = activeSession?.id

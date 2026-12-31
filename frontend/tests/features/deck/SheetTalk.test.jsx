@@ -5,11 +5,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, within, renderHook } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), fetchRecord: vi.fn(), fetchRowTalks: vi.fn(), postRowMessage: vi.fn(), postRowResend: vi.fn(), postOpenRowConversation: vi.fn(), openPreferringApp: vi.fn(), fetchQuestionsOf: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), fetchRecord: vi.fn(), fetchRowTalks: vi.fn(), postRowMessage: vi.fn(), postRowResend: vi.fn(), postRowDiscard: vi.fn(), postOpenRowConversation: vi.fn(), openPreferringApp: vi.fn(), fetchQuestionsOf: vi.fn() }))
 vi.mock('../../../src/transport/select.ts', () => ({ overviewSse: { subscribe: () => () => {} } }))
 vi.mock('../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
 vi.mock('../../../src/features/deck/talkApi.js', () => ({ fetchRowTalks: api.fetchRowTalks, postChatTalk: vi.fn() }))
-vi.mock('../../../src/features/deck/sheetSend.js', () => ({ postRowMessage: api.postRowMessage, postRowResend: api.postRowResend }))
+vi.mock('../../../src/features/deck/sheetSend.js', () => ({ postRowMessage: api.postRowMessage, postRowResend: api.postRowResend, postRowDiscard: api.postRowDiscard }))
 vi.mock('../../../src/features/deck/pages/pageApi.js', () => ({ fetchQuestionsOf: api.fetchQuestionsOf, fetchTimeline: vi.fn() }))
 vi.mock('../../../src/_common/appLink.js', () => ({ openPreferringApp: api.openPreferringApp }))
 
@@ -150,6 +150,18 @@ describe('the talk of an open sheet', () => {
     expect(api.postRowResend).toHaveBeenLastCalledWith({ book: 'personal', id: 3, talk: 3 })
     expect(screen.queryByTestId('deck-talk-unsent')).toBeNull()
     expect(screen.getByTestId('deck-talk-sending')).toBeTruthy()
+  })
+
+  it('deletes words that did not get through without sending them, when asked', async () => {
+    const unsure = line(3, { reply: null, replied_at: null, state: 'unsure', reason: 'backend_stopped' })
+    api.fetchRowTalks.mockResolvedValue({ talks: [unsure] })
+    api.postRowDiscard.mockResolvedValue({ ok: true })
+    await open()
+    api.fetchRowTalks.mockResolvedValue({ talks: [] })
+    await act(async () => fireEvent.click(screen.getByTestId('deck-talk-discard')))
+    expect(api.postRowDiscard).toHaveBeenCalledWith({ book: 'personal', id: 3, talk: 3 })
+    expect(api.postRowResend).not.toHaveBeenCalled()
+    expect(lines()).toEqual([])
   })
 
   it('says so when the talk cannot be read', async () => {

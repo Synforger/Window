@@ -29,6 +29,10 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.talk import TALK_LEVELS, UNSENT_STATES, Talk, TalkState, TalkVia
 
 
+#: The refusal of a second sending and of a delete, for words that are not waiting for either.
+NOT_UNSENT = (409, "deck_talk_not_unsent", "この言葉は、 届いたか送っている途中です")
+
+
 def _words(text: str) -> str:
     words = text.strip()
     if not words:
@@ -68,12 +72,9 @@ async def send(declaration: BookDeclaration, database: DeckDatabase, item_id: in
 async def send_again(declaration: BookDeclaration, database: DeckDatabase, item_id: int, talk_id: int, screen: str) -> dict[str, Any]:
     """Send once more the words of a talk that are not known to be in a tab, as `send` does; they stay as they are when they are refused.
     `deck_not_found` (404), `deck_talk_not_unsent` (409: they arrived, or are on their way already), else the refusals of `send`."""
-    talk = await asyncio.to_thread(talk_service.get, database, talk_id)
-    if talk is None or talk.item_id != item_id:
-        raise_error(404, "deck_not_found", "その会話はありません", item=item_id)
-    refusal = (409, "deck_talk_not_unsent", "この言葉は、 届いたか送っている途中です")
+    talk = await _talk_of(database, item_id, talk_id)
     if talk.state not in UNSENT_STATES:
-        raise_error(*refusal)
+        raise_error(*NOT_UNSENT)
     item = await _item(database, item_id)
     route = WordRoute(declaration, database, item, talk.words, screen)
     machine, found = await route.find()
@@ -82,9 +83,26 @@ async def send_again(declaration: BookDeclaration, database: DeckDatabase, item_
     tab, tab_name = found["tab"], found["tab_name"]
     written = written_for(machine, tab, _config.MACHINE_NAME)
     if not await asyncio.to_thread(talk_outbox.keep_again, declaration.name, database, talk_id, written, tab_name):
-        raise_error(*refusal)
+        raise_error(*NOT_UNSENT)
     talk_replies.forget_waits(declaration.name, item_id, talk_id)
     return _sent(declaration, database, route, machine, tab, tab_name, talk_id)
+
+
+async def discard(declaration: BookDeclaration, database: DeckDatabase, item_id: int, talk_id: int) -> dict[str, Any]:
+    """Delete the words of a talk that are not known to be in a tab, without sending them. `deck_not_found` (404), `deck_talk_not_unsent` (409). → `{ok}`."""
+    if not await asyncio.to_thread(talk_service.discard, database, item_id, talk_id):
+        await _talk_of(database, item_id, talk_id)
+        raise_error(*NOT_UNSENT)
+    talk_replies.forget_waits(declaration.name, item_id, talk_id)
+    return {"ok": True}
+
+
+async def _talk_of(database: DeckDatabase, item_id: int, talk_id: int) -> Talk:
+    """The talk `talk_id` of the row `item_id`; `deck_not_found` (404) when the row has no such talk."""
+    talk = await asyncio.to_thread(talk_service.get, database, talk_id)
+    if talk is None or talk.item_id != item_id:
+        raise_error(404, "deck_not_found", "その会話はありません", item=item_id)
+    return talk
 
 
 async def record_chat(declaration: BookDeclaration, database: DeckDatabase, item_id: int, text: str, tab: str, screen: str) -> dict[str, Any]:
@@ -127,7 +145,8 @@ def _shown(talk: Talk, screen: str, here: str, peers: list[str]) -> dict[str, An
     named = talk.tab if not talk.tab.endswith(":") else ""
     machine, tab = machine_and_tab(named, keeper=here, machines=peers)
     return {"id": talk.id, "words": talk.words, "sent_at": talk.sent_at, "via": talk.via.value, "tab": written_for(machine, tab, screen) if named else "",
-            "tab_name": talk.tab_name, "state": talk.state.value, "reply": talk.reply, "replied_at": talk.replied_at, "reason": talk.reason}
+            "tab_name": talk.tab_name, "state": talk.state.value, "reply": talk.reply, "replied_at": talk.replied_at, "reason": talk.reason,
+            "unseen": talk.is_unseen}
 
 
 async def list_talks(declaration: BookDeclaration, database: DeckDatabase, item_id: int, screen: str) -> dict[str, Any]:

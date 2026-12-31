@@ -1,8 +1,10 @@
-// A card of "Running": a started row with how it stands (a stuck one says why its tab cannot go on, or names the row that holds it back), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
+// A card of "Running": a started row with how it stands (one that waits for a time says until when; a stuck one says why its tab cannot go on, or names the row that holds it back), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
 // pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
 // is waited for and does not run. Used by `RunView.jsx`.
 
 import { holderText } from '../holderLabel.js'
+import ReplyMark from '../ReplyMark.jsx'
+import { timeText } from '../recordLines.js'
 import { openRow } from '../sheetState.js'
 import { startedByText } from '../startedBy.js'
 import { hasQuestion } from './runRows.js'
@@ -43,6 +45,7 @@ const STOP_WORDS = {
   hold_line: 'deck.run_card_stop_hold',
   login: 'deck.run_card_stop_login',
   permission: 'deck.run_card_stop_permission',
+  peer_account: 'deck.run_card_stop_peer',
 }
 
 function stuckText(card, t) {
@@ -53,6 +56,8 @@ function stuckText(card, t) {
 
 function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
+  const { state, wait_until: until } = card.row.item
+  if (state === 'waiting' && until) return t('deck.run_card_until', { time: timeText(until) })
   if (card.status === 'later') return t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
   if (card.status === 'stuck') return stuckText(card, t)
@@ -90,7 +95,7 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
   const startedBy = startedByText(item.started_by, t)
   // what says why a stuck card cannot go takes two lines, the title of the card one
   const saysWhy = !!card.heldUp || (card.status === 'stuck' && !!item.run.stop)
-  const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${saysWhy ? ' deck-run-card-held-up' : ''}`
+  const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${saysWhy ? ' deck-run-card-held-up' : ''}${item.unseen_reply ? ' deck-run-card-replied' : ''}`
   const shared = { className: `deck-run-card deck-run-card-${card.status}${marks}`, title: tooltipOf(item, whole, t, card.heldUp), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
   const body = (
     <>
@@ -100,7 +105,7 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
       <HoldLine reason={item.hold_reason} t={t} />
     </>
   )
-  if (card.status === 'done') {
+  if (card.status === 'done' && !item.unseen_reply) {
     return (
       <button type="button" {...shared} aria-expanded={isOpen} onClick={() => onResult(card.key)}>
         {body}
@@ -113,6 +118,9 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
       {card.status === 'ask' && (
         <button type="button" className="deck-run-answer" onClick={() => openRow(item)} data-testid="deck-run-answer">{hasQuestion(item) ? t('deck.run_answer') : t('deck.run_open')}</button>
       )}
+      {/* a button holds no button: a done card with a mark is pressed through a clear button laid over it, under the mark */}
+      {card.status === 'done' && <button type="button" className="deck-run-card-cover" aria-label={item.title} aria-expanded={isOpen} onClick={() => onResult(card.key)} data-testid="deck-run-card-cover" />}
+      {item.unseen_reply && <ReplyMark row={item} />}
     </div>
   )
 }

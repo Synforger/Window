@@ -1,5 +1,5 @@
 // The doors of the field at the foot of the open sheet of a row: the words the operator wrote are kept for the tab that holds the row and given to it as the operator's own words
-// (`POST /deck/operator/items/{book}/{item}/message`), and words that did not get through are sent once more (`.../talks/{talk}/resend`). A failure is thrown as `DeckApiError`
+// (`POST /deck/operator/items/{book}/{item}/message`), and words that did not get through are sent once more (`.../talks/{talk}/resend`) or deleted (`.../talks/{talk}/discard`). A failure is thrown as `DeckApiError`
 // (`deck_message_empty`, `deck_row_gone`, `deck_no_conversation`, `deck_tab_unreachable`, `deck_talk_not_unsent`). Used by `RowSend.jsx` and `TalkUnsent.jsx`.
 
 import { call, postJson } from './deckApi.js'
@@ -25,4 +25,12 @@ export function postRowMessage({ book, id, text }) {
  */
 export function postRowResend({ book, id, talk }) {
   return call(`${itemPath(book, id)}/talks/${encodeURIComponent(talk)}/resend`, { method: 'POST', timeoutMs: SEND_TIMEOUT_MS })
+}
+
+/**
+ * Delete the words of the talk `talk` of a row that did not get through, without sending them.
+ * @param {{ book: string, id: number, talk: number }} asked
+ */
+export function postRowDiscard({ book, id, talk }) {
+  return call(`${itemPath(book, id)}/talks/${encodeURIComponent(talk)}/discard`, { method: 'POST', timeoutMs: SEND_TIMEOUT_MS })
 }

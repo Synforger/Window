@@ -5,7 +5,9 @@
 //   🎙 (= 内側):      マイクを開く / 閉じる。 その agent が声を聞き取る時だけ出る。 開いている間は話すだけで送られる。
 //                    これだけで始めると、 声の入力だけで返事は声にしない会話になる (= 文字と app の小窓で読む)。
 //                    長押しで「会話」 と「入力だけ」 (= 話した文を入力欄に足す。 送るのは人) を選ぶ。 短く押すと最後に
-//                    選んだ方。 返事を声にできないタブは、 いつも「入力だけ」 で 🔊 は出ない
+//                    選んだ方。 会話を持たないタブ (= 返事を声にできないタブと、 別の機械のタブ) は、 いつも
+//                    「入力だけ」。 返事を声にできないタブには 🔊 が出ない。 ただし別の機械のタブには薄い 🔇 を出し、
+//                    押すとこの機械の設定に何が足りないかを言う
 //
 // 🔊 にできるのは 1 つのタブだけで、 別のタブを見ている間も、 そのタブの会話は続く (= 返事を鳴らし、 話した文は
 // そのタブへ送る)。 別のタブで 🔊 にすると、 前のタブの会話は閉じる。
@@ -21,7 +23,7 @@ import { subscribe as onInput, getSnapshot as inputOf } from '../../state/voiceI
 import { subscribe as onMicMode, getSnapshot as micModeOf, MIC_MODES } from '../../state/micMode.js'
 import { useT } from '../../i18n/t.js'
 import { subscribe as onVolume, getSnapshot as volumeOf, VOLUME_MAX } from '../../state/voiceVolume.js'
-import { toggleVoice, refreshVoiceAvailable, changeVolume } from './voice.js'
+import { toggleVoice, refreshVoiceAvailable, changeVolume, sayNoSpeech } from './voice.js'
 import { pressMic } from './micPress.js'
 import { useHoldMenu } from './useHoldMenu.js'
 import { watchEngine } from './engineWatch.js'
@@ -43,12 +45,13 @@ export default function VoiceButtons({ sid }) {
   const available = !!(sid && voice.available[sid])
   const listens = available && !!voice.listen[sid]
   const speaks = available && !voice.listenOnly[sid]
+  const converses = available && !voice.noConversation[sid]
   const {
     open: sliderOpen, close: closeSlider, boxRef: sliderRef, buttonRef: speakerRef, handlers: speakerHandlers,
   } = useHoldMenu({ onPress: () => toggleVoice(sid) })
   const {
     open: modesOpen, close: closeModes, boxRef: modesRef, buttonRef: micRef, handlers: micHandlers,
-  } = useHoldMenu({ onPress: () => pressMic(sid), holds: listens && speaks })
+  } = useHoldMenu({ onPress: () => pressMic(sid), holds: listens && converses })
 
   useEffect(() => { if (sid) refreshVoiceAvailable(sid) }, [sid])
 
@@ -57,16 +60,18 @@ export default function VoiceButtons({ sid }) {
   useEffect(() => (speaking ? watchEngine(sid) : undefined), [sid, speaking])
 
   const inputOn = input.phase !== null
-  if (!available && !inputOn && !input.reason) return null
+  const speechMissing = !!(sid && voice.speechMissing[sid])
+  if (!available && !speechMissing && !inputOn && !input.reason) return null
   const engine = (sid && voice.engine[sid]) || null
   const voiceState = speakerState({ speaking, replying: !!(sid && voice.speaking[sid]), engine })
   // マイクが開いているかは、 会話の今 (= phase) か、 入力だけの聞き取りの段が在るかで決まる
   const micState = (sid && voice.phase[sid]) || input.phase || 'muted'
   // このタブの声の失敗 (= 鳴らせなかった理由。 無ければ engine を起こせなかった事)。 🔊 の赤い枠はこれだけで付ける
-  const failure = available ? voice.error[sid] || (speaking && engine === 'failed' ? t('chat.voice_engine_failed') : '') : ''
+  const engineFailure = speaking && engine === 'failed' ? t('chat.voice_engine_failed') : ''
+  const failure = available || speechMissing ? voice.error[sid] || engineFailure : ''
   // ボタンの上の 1 行は、 入力だけの知らせ (= 画面全体の物) が先
   const line = input.reason || failure
-  const typesOnly = listens && (!speaks || mode === 'input')
+  const typesOnly = listens && (!converses || mode === 'input')
   return (
     <span className="voice-buttons">
       {(listens || inputOn) && (
@@ -97,6 +102,18 @@ export default function VoiceButtons({ sid }) {
           data-state={voiceState}
         >
           {speaking ? '🔊' : '🔇'}
+        </button>
+      )}
+      {speechMissing && (
+        <button
+          type="button"
+          className="voice-toggle unavailable"
+          onClick={() => sayNoSpeech(sid)}
+          aria-label={t('chat.voice_label')}
+          data-testid="chat-voice-button"
+          data-state="unavailable"
+        >
+          🔇
         </button>
       )}
       {modesOpen && (

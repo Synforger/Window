@@ -159,6 +159,18 @@ def test_words_that_did_not_get_through_at_the_other_machine_stand_in_the_your_t
     assert [(line["item"]["book"], line["words"], line["state"]) for line in unsent] == [("personal", WORDS, "failed")]
 
 
+@pytest.mark.parametrize("screen", ["home", "company"])
+def test_words_that_did_not_get_through_are_deleted_from_either_screen_by_the_machine_that_keeps_the_book(two, screen):
+    row = _task(two, "ses_far")
+    two.machines.env.fail["ses_far"] = HTTPException(409, {"code": "agent_message_receiver_not_ready", "message": "no"})
+    assert _send(two, row, "company").status_code == 200
+    [talk] = _talks(two, row)
+    deleted = _on(two, screen, lambda: two.screen.post(f"/deck/operator/items/personal/{row}/talks/{talk['id']}/discard"))
+    assert deleted.status_code == 200, deleted.text
+    assert _talks(two, row, "home") == [] == _talks(two, row, "company")
+    assert two.screen.get("/deck/operator/your-turn").json()["unsent"] == []
+
+
 def test_an_answer_is_judged_by_the_machine_of_the_tab_before_it_crosses(two):
     row = _task(two, "company:ses_client")
     two.records.open("ses_client")

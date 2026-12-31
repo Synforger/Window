@@ -37,6 +37,10 @@
 .voice-toggle.failed {
   border-color: #e06c75;
 }
+/* 相手のタブで、 この機械に読み上げる声が無い: 薄く出して、 押すと理由を言う */
+.voice-toggle.unavailable {
+  opacity: 0.45;
+}
 
 /* 🎙: 開いている間 */
 .voice-mic.starting,

@@ -73,6 +73,7 @@ from backend.terminal.connect_snapshot import send_connect_snapshot
 from backend.terminal.first_message import hold_while_launching, hold_while_waking, launch_with_first_message
 from backend.speech.speech import CONVERSATION, VOICE_VALUES, mark_voice_input, without_input_marks
 from backend.terminal.input_ready import launching, wait_ready
+from backend.terminal import typed_bodies
 from backend.terminal.pane_order import in_typing_order
 from backend.terminal.pty_discover import claude_in_pane
 from backend.terminal.send_dedup import send_dedup
@@ -493,6 +494,7 @@ async def _send_body(session_id: str, text: str, key: str | None = None, *, call
         # queue に既に積まれた過去 message には触れない (= C-u は入力欄のみ)。 Escape を打った声の発話は消さずに
         # 後ろへ打つ (= 戻された前の発話とは空白 1 つで区切り、 印は前の発話の頭の物だけにする)。
         check = window_answer.check_before_typing(session_id, caller, releasing=releasing)
+        typed_bodies.note(session_id)
         if escaped is None:
             typing = send_text_two_stage(session_id, text, key=key, window_check=check)
         else:
@@ -501,6 +503,7 @@ async def _send_body(session_id: str, text: str, key: str | None = None, *, call
         try:
             ok = await _type_to_the_enter(typing)
         except WindowInTheWay as in_the_way:
+            typed_bodies.drop_last(session_id)
             return {"in_the_way": in_the_way.action}
         if ok:
             # prompt_detector の tier C grace period 用に「今 user が送信した」 を記録。

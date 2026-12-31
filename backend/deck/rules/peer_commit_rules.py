@@ -78,7 +78,7 @@ def same_paths_command(clone: Path, running: str, commit: str, paths: Sequence[s
 
 def judge_answer(check: DoneCheck, status: int | None, body: dict) -> Verdict:
     """What the answer of the other machine means: met only when it says the version that runs there contains the commit. No answer, a version with no such door
-    and any other answer are not met."""
+    and any other answer are not met. A commit newer than the one the process started at, had because no restart is coming, is said with the commit the clone is at."""
     machine, repo, commit = check.arguments
     if status is None:
         return Verdict(False, f"{machine} が答えなかった")
@@ -86,8 +86,14 @@ def judge_answer(check: DoneCheck, status: int | None, body: dict) -> Verdict:
         return Verdict(False, f"{machine} が {status} を返した (版が古くて口が無い物も含む)")
     if body.get("repo_known") is not True:
         return Verdict(False, f"{machine} の一覧に {repo} が無い")
-    at = body.get("at")
-    shown = at[:COMMIT_SHOWN_CHARS] if isinstance(at, str) and at.isalnum() else "(不明)"
+    shown = _shown_commit(body.get("at")) or "(不明)"
     if body.get("has") is not True:
         return Verdict(False, f"{machine} は {shown} で動いていて、 {commit} を含まない")
+    if (clone_at := _shown_commit(body.get("clone_at"))) is not None:
+        return Verdict(True, f"{machine} に置いてある版は {clone_at} で、 {commit} を含む ({shown} で起きたまま。 {commit} までの差に、 起き直しの要る物は無い)")
     return Verdict(True, f"{machine} は {shown} で動いていて、 {commit} を含む")
+
+
+def _shown_commit(name: object) -> str | None:
+    """The head of the commit `name` as a sentence repeats it, None for what is not the name of a commit."""
+    return name[:COMMIT_SHOWN_CHARS] if isinstance(name, str) and name.isalnum() else None

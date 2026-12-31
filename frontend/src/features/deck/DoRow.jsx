@@ -8,6 +8,7 @@ import { DrawerToggle, RowDrawer } from './RowDrawer.jsx'
 import RowCells, { TalkThere } from './RowCells.jsx'
 import RowHead from './RowHead.jsx'
 import LookAt from './LookAt.jsx'
+import NowLine from './NowLine.jsx'
 import OpenRowSheet from './OpenRowSheet.jsx'
 import { doPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
@@ -27,6 +28,7 @@ export default function DoRow({ turn, places, columns, today, t }) {
       <RowHead row={row} onGo={here ? go : null} places={places} lock={row.needsHuman ? t('deck.turn_human_mark') : undefined}>
         <LookAt lookAt={row.lookAt} t={t} />
         {row.doneCondition && <span className="deck-turn-line deck-do-condition" data-testid="deck-do-condition">{t('deck.do_done_when', { text: row.doneCondition })}</span>}
+        <NowLine row={row} t={t} />
         {row.recheck && <span className="deck-turn-line deck-turn-recheck" data-testid="deck-row-recheck">{t('deck.turn_recheck')}</span>}
       </RowHead>
       <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} busy={opening} />

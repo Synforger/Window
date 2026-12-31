@@ -30,7 +30,7 @@ const ROWS = [
   row(2, 'project', 1, 1, 'Deck core', { owner: TIER_DECK }),
   row(3, 'task', 2, 1, 'Doors for the tabs', { state: 'doing', assignee: TIER_DECK }),
   row(4, 'task', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13', needs_human: true }),
-  row(5, 'task', 2, 2, 'Finished task', { state: 'done', done_at: '2026-12-21T12:01:00+09:00', done_evidence: 'It runs.\n\nclient #7 (abc1234) and `task check` and scripts/x.py', assignee: TIER_DECK }),
+  row(5, 'task', 2, 2, 'Finished task', { state: 'done', done_at: '2026-12-28T12:01:00+09:00', done_evidence: 'It runs.\n\nclient #7 (abc1234) and `task check` and scripts/x.py', assignee: TIER_DECK }),
 ]
 const read = () => act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
 const open = async (id) => {
@@ -40,7 +40,7 @@ const open = async (id) => {
 }
 
 beforeEach(() => {
-  api.fetchRecord.mockResolvedValue({ ok: true, events: [], work_log: [{ at: '2026-12-21T10:00:00+09:00', what: 'Opened client #8', decided: null, next: null, body: null }], notes: [] })
+  api.fetchRecord.mockResolvedValue({ ok: true, events: [], work_log: [{ at: '2026-12-28T10:00:00+09:00', what: 'Opened client #8', decided: null, next: null, body: null }], notes: [] })
   api.fetchQuestionsOf.mockResolvedValue([])
   api.fetchItems.mockResolvedValue({ ok: true, today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] })
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
@@ -64,7 +64,7 @@ describe('the head of an open sheet', () => {
 
   it('says when a done row was done, in Japan\'s time', async () => {
     await open(5)
-    expect(screen.getByTestId('deck-sheet-state').textContent).toBe('✓ Done 12-21 12:01')
+    expect(screen.getByTestId('deck-sheet-state').textContent).toBe('✓ Done 12-28 12:01')
   })
 
   it('does not say a health nobody derived, and says the situation Deck derives when the row has one', async () => {
@@ -149,7 +149,7 @@ describe('a done row of the table', () => {
     const finished = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '5')
     expect(finished.className).toContain('deck-table-closed')
     expect(within(finished).getByTestId('deck-list-level').textContent).toBe('Task')
-    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('12/21')
+    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('12/28')
     const running = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '3')
     expect(running.className).not.toContain('deck-table-closed')
   })
@@ -217,6 +217,20 @@ describe('the questions and the deliverables of the open sheet', () => {
     expect(api.fetchQuestionsOf.mock.calls[0][0]).toEqual([{ book: 'personal', id: 4 }])
   })
 
+  it('shows what an answered question offered, and nothing of it for one that waits', async () => {
+    const asked = { item_id: 4, candidates: ['Now', 'Later'], recommendation: 'Now', conclusion: 'It is cheap', needs_human: false }
+    api.fetchQuestionsOf.mockResolvedValue([
+      { ...asked, id: 2, title: 'Still open?', answer: null, answered_at: null, asked_at: '2026-12-21T10:00:00+09:00' },
+      { ...asked, id: 1, title: 'Write it?', answer: 'Later', answered_at: '2026-12-20T22:29:00+09:00', asked_at: '2026-12-20T20:00:00+09:00' },
+    ])
+    await open(3)
+    await act(async () => {})
+    const shown = screen.getAllByTestId('deck-sheet-question-asked')
+    expect(shown).toHaveLength(1)
+    expect(shown[0].textContent).toContain('Now / Later')
+    expect(shown[0].textContent).toContain('It is cheap')
+  })
+
   it('has no section for a row that was never asked', async () => {
     await open(3)
     await act(async () => {})
@@ -236,5 +250,48 @@ describe('the questions and the deliverables of the open sheet', () => {
   it('has no section for a row that made nothing', async () => {
     await open(3)
     expect(screen.queryByTestId('deck-sheet-artifacts')).toBeNull()
+  })
+})
+
+describe('the fields under the story', () => {
+  const ASKED = row(6, 'task', 2, 3, 'Choose a key', {
+    state: 'waiting', assignee: TIER_DECK, turn_kind: 'question', waiting_on: 'operator', wait_condition: 'Which key?', recommendation: 'A new one',
+    why: { purpose: 'So the notices arrive', origin: 'https://example.test/thread' }, hold_reason: 'The old key expired',
+    now_line: { kind: 'hold_reason', text: 'The old key expired' }, next_step: 'Make the key', done_condition: 'A notice arrives',
+  })
+  const THEIRS = row(7, 'task', 2, 4, 'Press the button', {
+    assignee: 'operator', turn_kind: 'do', done_condition: 'The key works', asked_words: 'make the key', next_step: 'Press it', now_line: { kind: 'next_step', text: 'Press it' },
+  })
+  const closed = (id, evidence) => row(id, 'task', 2, id, `Closed ${id}`, { state: 'done', done_evidence: evidence, now_line: { kind: 'done_evidence', text: 'It runs.' } })
+  const rows = [...ROWS.slice(0, 2), ASKED, THEIRS, closed(8, 'It runs.'), closed(9, 'It runs.\n\nSeen on the phone.')]
+  const fields = () => [...screen.getByTestId('deck-sheet-fields').querySelectorAll('[data-field]')].map((node) => node.dataset.field)
+  const openOf = async (id) => {
+    render(<DeckSheet />)
+    await act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: rows, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
+    act(() => openRowSheet('personal', id))
+  }
+
+  it('leaves out what the story of a question has said, and who is waited for and what it has not said stay', async () => {
+    await openOf(6)
+    for (const name of ['purpose', 'origin', 'hold_reason', 'recommendation']) expect(fields()).not.toContain(name)
+    for (const name of ['wait', 'next_step', 'done_condition']) expect(fields()).toContain(name)
+    const wait = screen.getByTestId('deck-sheet-fields').querySelector('[data-field="wait"] dd')
+    expect(wait.querySelectorAll('p')).toHaveLength(1)
+    expect(wait.textContent).not.toContain('Which key?')
+  })
+
+  it('leaves out the done condition, the asked words and the next step of a thing the operator does', async () => {
+    await openOf(7)
+    for (const name of ['done_condition', 'asked_words', 'next_step']) expect(fields()).not.toContain(name)
+    expect(fields()).toContain('assignee')
+  })
+
+  it('leaves out the proof of a done row only when the story shows the whole of it', async () => {
+    await openOf(8)
+    expect(fields()).not.toContain('done_evidence')
+    cleanup()
+    act(() => closeSheet())
+    await openOf(9)
+    expect(fields()).toContain('done_evidence')
   })
 })

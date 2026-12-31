@@ -60,3 +60,20 @@ def test_refuses_a_word_that_names_no_repository_and_writes_nothing(files: tuple
     assert script.main(["--manifest", str(manifest)]) == 1
     assert "b" in capsys.readouterr().err
     assert refs.read_text(encoding="utf-8") == before
+
+
+def test_keeps_the_times_the_repositories_were_made_again(files: tuple[Path, Path]) -> None:
+    manifest, refs = files
+    rebuilt = {"tool-a": "2026-01-02T03:04:05Z"}
+    refs.write_text(module({"words": {"a": "tool-a"}, "repos": {}, "rebuilt": rebuilt}), encoding="utf-8")
+    assert script.main(["--manifest", str(manifest)]) == 0
+    assert script.split_module(refs.read_text(encoding="utf-8"))[1]["rebuilt"] == rebuilt
+
+
+def test_refuses_a_time_of_a_repository_the_manifest_does_not_hold(files: tuple[Path, Path], capsys: pytest.CaptureFixture[str]) -> None:
+    manifest, refs = files
+    refs.write_text(module({"words": {}, "repos": {}, "rebuilt": {"gone": "2026-01-02T03:04:05Z"}}), encoding="utf-8")
+    before = refs.read_text(encoding="utf-8")
+    assert script.main(["--manifest", str(manifest)]) == 1
+    assert "gone" in capsys.readouterr().err
+    assert refs.read_text(encoding="utf-8") == before

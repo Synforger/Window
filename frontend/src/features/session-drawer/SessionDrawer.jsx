@@ -35,6 +35,7 @@ import { AccountPinMark, AccountPinMenuItem } from './AccountPin.jsx'
 import { TabAccountMenuItems } from './TabAccountMenuItems.jsx'
 import { useTabTierAccounts } from './useTabTierAccounts.js'
 import { usePeerAccounts } from './usePeerAccounts.js'
+import { useHereName } from './useHereName.js'
 import { keepMenuInReach } from './keepMenuInReach.js'
 import { OtherFolderMenuItem } from './OtherFolderMenuItem.jsx'
 import { PinMenuItems } from './PinMenuItems.jsx'
@@ -317,6 +318,7 @@ export default function SessionDrawer() {
     () => folderTree(sortedSessions, { agents, toggledFolders, openedSessions, badges: sessionBadges, order }),
     [sortedSessions, agents, toggledFolders, openedSessions, sessionBadges, order],
   )
+  const hereName = useHereName(orderedSessions.some(row => row.isHere))
   // 畳む印の列は、 畳める行が 1 つでも在る時だけ空ける (= 無ければ題の位置を今までと変えない)
   const hasTree = orderedSessions.some(row => row.kind === 'folder' || row.tierHead || row.children > 0)
 
@@ -519,7 +521,7 @@ export default function SessionDrawer() {
                   data-cpc-folder={row.key}
                 >
                   <span className="drawer-item-fold" aria-hidden="true">{row.folded ? '▸' : '▾'}</span>
-                  <span className="drawer-folder-name">{row.key === OTHER_FOLDER_KEY ? t('drawer.other.folder') : row.name}</span>
+                  <span className="drawer-folder-name">{row.key === OTHER_FOLDER_KEY ? t('drawer.other.folder') : row.isHere ? hereName ?? t('drawer.here.folder') : row.name}</span>
                   {row.folded && <span className="drawer-item-hidden">{row.count}</span>}
                   {row.badge && <span className={`tab-badge ${row.badge.kind}`}>{row.badge.label}</span>}
                 </button>

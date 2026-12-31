@@ -1,15 +1,18 @@
 """What the operator's decision of a proposal does in a book: decide the whole proposal, decide one entry, take the proposal back, confirm a row of no proposal.
 The one body of each, used by the operator's own doors (`routes/deck_operator.py`, the writer `OPERATOR_WRITER`) and by the door that takes a decision the other machine
 carried (`routes/deck_peer.py`, the same operator but written down as one who used the other machine's screen: `peer_writer`). Each writes in a thread, wakes the screens of
-the book and tells the tab that put the proposal forward (the notice is kept and sent by this machine, the one that holds the proposal). A refusal is raised as the same HTTP error.
+the book and tells the tab that put the proposal forward (the notice is kept and sent by this machine, the one that holds the proposal). A refusal is raised as the same HTTP error;
+a refused press to pass a proposal or one entry is also kept and told (`refused_press.py`), and the error then says so (`params.told_tab`).
 """
 from __future__ import annotations
 
 import asyncio
 from typing import Any, Callable, TypeVar
 
+from fastapi import HTTPException
+
 from backend.deck.book_declaration import BookDeclaration
-from backend.deck.doors import book_reader, deck_wake, notice_sender
+from backend.deck.doors import book_reader, deck_wake, notice_sender, refused_press
 from backend.deck.doors.refusal import raise_refused
 from backend.deck.refused import Refused
 from backend.deck.service import item_service, proposal_service
@@ -42,16 +45,34 @@ async def _write(declaration: BookDeclaration, work: Callable[[], Result]) -> Re
     return result
 
 
+async def _press(declaration: BookDeclaration, database: DeckDatabase, writer: Writer, proposal: int, work: Callable[[], Result], *, is_whole: bool) -> Result:
+    """`_write` of a press to pass: a refused one is kept and told before the refusal is answered."""
+    try:
+        result = await asyncio.to_thread(work)
+    except Refused as error:
+        is_told = await refused_press.keep(declaration, database, writer, proposal, error, is_whole=is_whole)
+        try:
+            raise_refused(error)
+        except HTTPException as answer:
+            if is_told:
+                answer.detail.setdefault("params", {})["told_tab"] = True
+            raise
+    deck_wake.changed(declaration.name)
+    return result
+
+
 async def decide(declaration: BookDeclaration, database: DeckDatabase, writer: Writer, proposal: int, note: str | None) -> dict[str, Any]:
     """Decide the whole proposal by what it recommends, with the operator's sentence."""
-    decision = await _write(declaration, lambda: proposal_service.decide(database, writer, proposal, book=declaration.name, note=note))
+    decision = await _press(declaration, database, writer, proposal,
+                            lambda: proposal_service.decide(database, writer, proposal, book=declaration.name, note=note), is_whole=True)
     told = notice_sender.tell(declaration.name, database, decision.notices)
     return {"ok": True, "settled": decision.settled, "left": decision.left, "told": told}
 
 
 async def decide_entry(declaration: BookDeclaration, database: DeckDatabase, writer: Writer, proposal: int, entry: int, note: str | None = None) -> dict[str, Any]:
     """Decide one entry of a proposal, with the operator's sentence when there is one (the screen decides the entries that pass one by one, the sentence with the last)."""
-    decision = await _write(declaration, lambda: proposal_service.decide_entry(database, writer, proposal, entry, book=declaration.name, note=note))
+    decision = await _press(declaration, database, writer, proposal,
+                            lambda: proposal_service.decide_entry(database, writer, proposal, entry, book=declaration.name, note=note), is_whole=False)
     told = notice_sender.tell(declaration.name, database, decision.notices)
     return {"ok": True, "settled": decision.settled, "left": decision.left, "told": told}
 

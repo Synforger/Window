@@ -134,6 +134,9 @@ def machines(deck_env, monkeypatch):
     talk_outbox.forget_on_way()
     monkeypatch.setattr(talk_outbox, "_spawn", lambda work: made.pending.append((made.now, work)))
     monkeypatch.setattr(peer_call, "_call_peer", made.call)
+    # The loop of a machine played here ends with the call to it, and waits for the threads of its own only: with the shared ones of the backend, a notice the
+    # machine still sends would switch the process back to it after the caller has gone on.
+    monkeypatch.setattr(peer_call, "_peer_threads", None)
     monkeypatch.setattr(peer_health, "tailnet_peers", SimpleNamespace(peer_status=lambda address: made.last_seen.get(address, {"online": None, "last_seen": None})))
     woken: list[str] = []
 

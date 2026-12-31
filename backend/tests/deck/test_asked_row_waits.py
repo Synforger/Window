@@ -12,7 +12,7 @@ from backend.deck.rules.answer_wait_words import reads_as_waiting_for_operator
 from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, estimated, tab, task
+from backend.tests.deck.builders import ACTUALS, DO_STORY, ESTIMATES, HUMAN, asked_form, build_tree, estimated, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "ses_alpha")
@@ -125,7 +125,7 @@ def test_a_wait_for_the_operators_hand_asks_no_reason_for_its_line(book) -> None
 
     tie(database, ALPHA, first, theirs)
     item_service.update_item(database, ALPHA, second, {}, depends=[theirs])
-    new = made(database, ALPHA, ids, needed_by=third, assignee=OPERATOR, request_text=None)
+    new = made(database, ALPHA, ids, needed_by=third, assignee=OPERATOR, request_text=None, **DO_STORY)
 
     assert needed_by_row(database, first) == needed_by_row(database, second) == [theirs]
     assert needed_by_row(database, third) == [new.id]

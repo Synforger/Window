@@ -18,7 +18,7 @@ from backend.deck.service import item_service, pending_notice_service, stall_dig
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, estimated, goal, project, tab, task
+from backend.tests.deck.builders import ACTUALS, DO_STORY, ESTIMATES, HUMAN, emptied, estimated, goal, project, tab, task
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, age_last_tries, deck_env, make_tree  # noqa: F401
 from backend.tests.deck.held_env import hold  # noqa: F401
 from backend.tests.deck.notice_relay.test_notice_relay import machines  # noqa: F401
@@ -151,7 +151,7 @@ def test_done_rows_are_told_once_to_the_asker_and_only_those_done_after_the_firs
 
 
 @pytest.mark.parametrize("changes", [
-    {"assignee": OPERATOR}, {"assignee": "a person"}, {"assignee": None}, {"state": State.PROVISIONAL},
+    {"assignee": OPERATOR, **DO_STORY}, {"assignee": "a person"}, {"assignee": None}, {"state": State.PROVISIONAL},
     {"state": State.WAITING, "waiting_on": "a release", "next_check": "2026-12-23"},
 ])
 def test_rows_of_nobody_the_operator_a_person_a_proposal_and_waits_are_left_out(database, clock, changes) -> None:

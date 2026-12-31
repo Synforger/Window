@@ -157,29 +157,89 @@ def test_a_zero_that_was_given_is_a_value_and_stays(database: DeckDatabase, reco
     assert actuals(database, row) == (0.0, 0.0, 0.0)
 
 
-def test_two_rows_taken_up_by_one_tab_share_its_cost_by_their_stretches(database: DeckDatabase, records: Records) -> None:
+def test_two_rows_in_the_hand_of_one_tab_share_its_cost_for_as_long_as_both_are_there(database: DeckDatabase, records: Records) -> None:
     ids = build_tree(database)
     first = started(database, ids["project"], "first", 0)
     second = started(database, ids["project"], "second", 20)
     tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (25, DOLLAR), (35, DOLLAR)]))
+    done(database, second, 30)
     done(database, first)
-    done(database, second)
-    assert actuals(database, first)[0] == 1.0 and actuals(database, second)[0] == 2.0
-    assert actuals(database, first)[2] == pytest.approx(5 / 60, abs=1e-4)
-    assert actuals(database, second)[2] == pytest.approx((5 + 10) / 60, abs=1e-4)
+    # the answer at 25 is half of each; the one at 35, after the second is done, is the first's alone
+    assert actuals(database, first)[0] == 2.5 and actuals(database, second)[0] == 0.5
+    assert actuals(database, first)[2] == pytest.approx((5 + 10 / 2 + 10) / 60, abs=1e-4)
+    assert actuals(database, second)[2] == pytest.approx(5 / 2 / 60, abs=1e-4)
 
 
-def test_a_child_opened_for_a_row_is_counted_for_it_up_to_its_done_though_the_tab_went_on_to_the_next_row(database: DeckDatabase, records: Records) -> None:
+def test_a_row_that_waits_takes_no_share_until_it_is_taken_up_again(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 0)
+    item_service.move_state(database, ALPHA, second, State.WAITING, at=iso(10),
+                            changes={"wait_condition": "the other machine wakes", "next_check": "2026-12-20"})
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (15, DOLLAR)]))
+    assert counted(database, first).values["actual_head_pct"] == 1.5
+    assert counted(database, second).values["actual_head_pct"] == 0.5
+
+
+def test_a_child_that_keeps_no_rows_is_shared_by_the_rows_in_hand_when_it_was_opened(database: DeckDatabase, records: Records) -> None:
     ids = build_tree(database)
     first = started(database, ids["project"], "first", 0)
     second = started(database, ids["project"], "second", 20)
     tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (25, DOLLAR)]))
     tab_records.add("ses_child", records.write("child", [(12, DOLLAR), (30, 2 * DOLLAR), (55, 4 * DOLLAR)], first=10), "tab-alpha")
-    done(database, first)
-    done(database, second)
-    # the child's answers up to the done of the first row (the one at 55 is after it), the head's cut where the second was taken up
-    assert actuals(database, first)[:2] == (1.0, 3.0)
-    assert actuals(database, second)[:2] == (1.0, 0.0)
+    tab_records.add("ses_later", records.write("later", [(32, 2 * DOLLAR)], first=30), "tab-alpha")
+    assert counted(database, first).values["actual_children_pct"] == 4.0  # all of the one opened at 10, half of the one at 30
+    assert counted(database, second).values["actual_children_pct"] == 1.0
+
+
+def test_what_a_child_with_no_rows_uses_after_one_of_its_rows_is_done_goes_to_the_ones_left(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 0)
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR)]))
+    tab_records.add("ses_child", records.write("child", [(12, 2 * DOLLAR), (30, 4 * DOLLAR)], first=10), "tab-alpha")
+    done(database, second, 20)
+    assert actuals(database, second)[1] == 1.0  # half of the answer at 12
+    assert counted(database, first).values["actual_children_pct"] == 5.0  # half of the one at 12 and all of the one at 30
+
+
+def given(database: DeckDatabase, records: Records, *rows: int) -> None:
+    """A child tab of `tab-alpha` opened at minute 10 for `rows`, with answers at 12, 30 and 55."""
+    database.use_book_name("personal")
+    tab_records.add("ses_child", records.write("child", [(12, DOLLAR), (30, 2 * DOLLAR), (55, 4 * DOLLAR)], first=10), "tab-alpha",
+                    [f"personal#{row}" for row in rows])
+
+
+def test_a_child_opened_for_a_row_is_counted_for_that_row_whole_whatever_else_the_tab_had_in_hand(
+        database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 0)
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR)]))
+    given(database, records, first)
+    assert counted(database, first).values["actual_children_pct"] == 3.0  # up to the done at 50
+    assert counted(database, second).values["actual_children_pct"] == 0.0
+
+
+def test_a_child_opened_for_two_rows_is_counted_half_for_each(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 0)
+    third = started(database, ids["project"], "third", 0)
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR)]))
+    given(database, records, first, second)
+    assert [counted(database, row).values["actual_children_pct"] for row in (first, second, third)] == [1.5, 1.5, 0.0]
+
+
+def test_a_child_that_took_up_the_row_it_was_opened_for_is_its_head_from_then_and_not_its_child_too(
+        database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    row = started(database, ids["project"], "handed to the child", 0)
+    item_service.start_item(database, tab("beta", "ses_child"), row, "sess-b", at=iso(20))
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR)]))
+    given(database, records, row)
+    values = counted(database, row).values
+    assert (values["actual_head_pct"], values["actual_children_pct"]) == (3.0, 1.0)  # 1 + the child's 2 from 20; its 1 before
 
 
 def test_a_child_that_goes_on_in_a_new_conversation_is_not_counted_for_the_row_taken_up_then_as_well(database: DeckDatabase, records: Records) -> None:
@@ -215,15 +275,14 @@ def test_a_row_taken_up_in_one_conversation_and_done_in_the_next_of_the_same_tab
     assert actuals(database, row)[2] == pytest.approx((5 + 10 + 10 + 10) / 60, abs=1e-4)
 
 
-def test_two_rows_of_one_tab_are_cut_where_the_second_was_taken_up_even_when_that_was_after_a_rollover(database: DeckDatabase, records: Records) -> None:
+def test_two_rows_of_one_tab_share_from_where_the_second_was_taken_up_even_when_that_was_after_a_rollover(database: DeckDatabase, records: Records) -> None:
     ids = build_tree(database)
     first = started(database, ids["project"], "first", 0, "sess-a")
     second = started(database, ids["project"], "second", 40, "sess-b")
     tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (35, DOLLAR)]))
     tab_records.add("tab-alpha", records.write("sess-b", [(45, DOLLAR), (55, DOLLAR)]))
-    done(database, first, 60)
-    done(database, second, 60)
-    assert actuals(database, first)[0] == 2.0 and actuals(database, second)[0] == 2.0
+    assert counted(database, first, 60).values["actual_head_pct"] == 3.0
+    assert counted(database, second, 60).values["actual_head_pct"] == 1.0
 
 
 def test_a_row_taken_over_by_another_tab_is_counted_for_each_tab_up_to_the_take_over(database: DeckDatabase, records: Records) -> None:

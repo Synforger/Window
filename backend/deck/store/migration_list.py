@@ -11,7 +11,7 @@ from backend.deck.store.migration_steps import (
     step_017_question_form, step_018_why_and_end, step_019_status_and_dates,
     step_020_overview, step_021_questions, step_022_views, step_023_view_levels, step_024_label_list,
     step_025_review, step_026_talks, step_027_tasks_only, step_028_account_use,
-    step_029_use_hour, step_030_hold_reason, step_031_look_at, step_032_talk_delivery,
+    step_029_use_hour, step_030_hold_reason, step_031_look_at, step_032_talk_delivery, step_033_wait_until, step_034_talk_seen,
 )
 from backend.deck.store.migrations import Migration
 
@@ -48,4 +48,6 @@ MIGRATIONS: tuple[Migration, ...] = (
     step_030_hold_reason.STEP,
     step_031_look_at.STEP,
     step_032_talk_delivery.STEP,
+    step_033_wait_until.STEP,
+    step_034_talk_seen.STEP,
 )

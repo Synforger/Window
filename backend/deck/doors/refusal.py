@@ -169,6 +169,19 @@ _CLOSERS = {
 }
 
 
+# What to do when a row is not given a time to start at (`wait --until`).
+_UNTIL_WORDS = {
+    "run_needs_operator_words": "時刻が来ると実行中に入るので、 根拠が要ります。 頼んだ言葉を --operator-quote で引くか、 操作者が画面で作った・渡した行か実行中の行にだけ付けてください",
+    "run_not_yours": "この行を持つ段でも頼んだ段でもありません。 持つ段のタブに頼んでください",
+    "run_stopped_by_operator": "操作者が画面で止めた行です。 戻すのは、 操作者がもう一度押すか、 やってよいと言った言葉を付けた時だけです",
+    "until_passed": "--until は先の時刻にしてください",
+    "until_only_when_waiting": "--until は `wait` にだけ付けます",
+    "until_waits_for_operator": "操作者の答えを待つ行は、 時刻では始まりません。 問いは `ask` で出してください",
+    "until_window_unread": "持つ段の口座の使用量が読めず、 枠の戻る時刻が分かりません。 --until <時刻> で書いてください",
+    "invalid_value:until": "--until は時差の付いた時刻 (2027-01-01T18:00:00+09:00) か window です",
+}
+
+
 def _move_words(codes: list[str]) -> str:
     """` (…)` that says what to do for a move a tab was refused: the operator's words that confirm a provisional row, the quote of them that answers a question
     only a human answers, the proposal that asks the operator to cancel a goal, a standing row that still has open rows below it, and who may close a row. Also the row that a `parent` names
@@ -177,6 +190,7 @@ def _move_words(codes: list[str]) -> str:
     if "run_row_cannot_wait" in codes:
         words.append("実行中の行は待ちに出来ません。 作り終えたなら済にして、 残る確かめは実行中でない別の行へ。 残りが在るなら続ける。 "
                      "操作者の判断が要る時は `tabs deck ask`")
+    words += [_UNTIL_WORDS[code] for code in codes if code in _UNTIL_WORDS]
     if "operator_only:confirm_provisional" in codes:
         words.append("仮の行を確定できるのは操作者です。 操作者がこの会話で確定してよいと言った時は、 その発話を添えて動かしてください "
                      "(`todo <番号> --operator-said`、 束なら `decide <束の番号> --operator-said`。 原文を引くなら --operator-quote <原文>)。 "
@@ -348,13 +362,14 @@ def _hold_words(codes: list[str]) -> str:
 
 
 def _question_place_words(codes: list[str]) -> str:
-    """` (…)` that says where a wait for the operator's answer is kept, and what to do instead, for a write that would leave a row the operator asked for
-    waiting with no question of its own; and the line a reason goes with."""
+    """` (…)` that says where a wait for the operator is kept, and what to do instead, for a write that would leave a row waiting for them with nothing of its
+    own to answer or do; and the line a reason goes with."""
     if "hold_reason_only_on_depends" in codes:
         return " (--hold-reason は depends の線にだけ付けます。 ほかの線は行を待たせません)"
     if "question_not_on_this_row" not in codes:
         return ""
-    return (" (操作者の返事を待てるのは、 その行に自分の問いが在る時だけです。 操作者の答えが要るなら、 この行に `tabs deck ask <問い> --under <番号> ...` で問いを出します。 "
+    return (" (行を操作者待ちにできるのは、 その行に答えの無い問いが在る時か、 操作者の「やる」の行が要る時だけです。 操作者の答えが要るなら、 この行に `tabs deck ask <問い> --under <番号> ...` で問いを出します。 "
+            "操作者の手が要るなら、 `tabs deck add task <題> --assignee operator --needed-by <番号> --done-condition <済の条件> --no-depends` で「やる」の行を作ります。 "
             "前に許可が出ている仕事なら、 待たせずに始めます。 操作者が待てと言ったのなら、 その言葉を --operator-said か --operator-quote で付けます。 "
             "ほかの人の返事なら、 --waiting-on に相手を書きます)")
 

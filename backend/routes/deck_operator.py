@@ -2,7 +2,7 @@
 the outlook, the calendar), and the operator writes as a human: answers a row that waits for them, confirms a provisional row,
 makes, changes, moves and orders rows. The guard closes this whole prefix (`/deck/operator`) to the tabs, so nothing here
 asks which tab is calling, and nothing the operator writes into a book of this machine is judged (the words of a talk that cross to another machine or are kept from the chat are). The screen reaches them through `tailscale serve`,
-so they answer this machine and the tailnet's devices. The doors of the tabs are `routes/deck.py`.
+so they answer this machine and the tailnet's devices. What they answer keeps only the accounts the screen may show (`doors/screen_route.py`). The doors of the tabs are `routes/deck.py`.
 """
 from __future__ import annotations
 
@@ -26,11 +26,12 @@ from backend.deck.writer import Writer
 from backend.deck.doors.book_picture import book_picture
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.outlook import read_outlook
+from backend.deck.doors.screen_route import ScreenRoute
 from backend.deck.doors.timeline_view import read_timeline
 from backend.deck.relay import relay_merge, remote_conversation
 from backend.deck.relay.book_names import names_of, remote_named
 from backend.deck.relay.relay_join import joined
-from backend.deck.relay.relay_route import RelayRequired, RelayRoute
+from backend.deck.relay.relay_route import RelayRequired
 from backend.deck.relay.relayed_caller import relayed_caller_of
 from backend.deck.doors.refusal import raise_refused
 from backend.deck.doors import work_door
@@ -43,7 +44,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.milestone_question import is_open_milestone_question
 from backend.deck.rules.question_rules import waits_on_operator
 from backend.deck.rules.source_key import split_source_key
-from backend.deck.service import item_service, label_service, link_service, read_service, review_service
+from backend.deck.service import item_service, label_service, link_service, read_service, review_service, talk_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -56,9 +57,10 @@ from backend._generated.http_endpoints import (
     PostDeckOperatorProposalsBookProposalDecideRequest, PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest,
     PostDeckOperatorProposalsBookProposalWithdrawRequest, PutDeckOperatorViewPresetsRequest,
     PostDeckOperatorRunRequest, PostDeckOperatorRunStopRequest,
-    PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
+    PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest,
+    PostDeckOperatorItemsBookItemTalksSeenRequest)
 
-router = APIRouter(route_class=RelayRoute)
+router = APIRouter(route_class=ScreenRoute)
 Result = TypeVar("Result")
 BOOK_SEPARATOR = ","
 
@@ -242,9 +244,11 @@ async def get_record(request: Request, book: str, item: int) -> dict:
     row = await _in_thread(read_service.get_item, database, item)
     if row is None:
         raise_error(404, "deck_not_found", "その行はありません", item=item)
+    kept = await _in_thread(book_reader.kept_rows, database, declaration.name, [item])
     return {"ok": True, "events": [event_json(event) for event in await _in_thread(read_service.events_of, database, item)],
             "work_log": [log_entry_json(entry) for entry in await asyncio.to_thread(work_door.read_log, declaration, row)],
-            "notes": [note_json(event) for event in await _in_thread(read_service.notes_of, database, item)]}
+            "notes": [note_json(event) for event in await _in_thread(read_service.notes_of, database, item)],
+            "account_use": kept[0]["account_use"]}      # what a screen that hides an account judges the lines of the record by
 
 
 @router.get("/deck/operator/items/{book}/{item}/questions")
@@ -336,6 +340,29 @@ async def post_talk_resend(request: Request, book: str, item: int, talk: int) ->
         raise RelayRequired(remote)
     declaration, database = await asyncio.to_thread(_written_book, book)
     return await talk_sending.send_again(declaration, database, item, talk, _screen_of(request))
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/{talk}/discard")
+async def post_talk_discard(request: Request, book: str, item: int, talk: int) -> dict:
+    """Delete the words of a talk that did not get through, when the operator asks (`talk_sending.discard`)."""
+    _from_the_operators_screen(request)
+    if (remote := read_declarations().find_remote(book)) is not None:
+        raise RelayRequired(remote)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    answer = await talk_sending.discard(declaration, database, item, talk)
+    deck_wake.changed(declaration.name)
+    return answer
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/seen")
+async def post_talks_seen(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemTalksSeenRequest) -> dict:
+    """The screen showed these answers of a row to the operator: the mark of a reply leaves the row."""
+    _from_the_operators_screen(request)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    seen = await _in_thread(talk_service.see, database, item, body.talks)
+    if seen:
+        deck_wake.changed(declaration.name)
+    return {"ok": True, "seen": seen}
 
 
 @router.post("/deck/operator/items/{book}/{item}/talks/deliver")

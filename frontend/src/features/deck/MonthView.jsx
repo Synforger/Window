@@ -2,7 +2,8 @@
 // it on a narrow screen). The grid is always the month's calendar, on a phone too. The calendars are read for the days the grid shows, so that every
 // month it moves to is read when it is reached.
 
-import { Suspense, lazy, useCallback, useRef, useState } from 'react'
+import { Suspense, useCallback, useRef, useState } from 'react'
+import { latePart } from '../../_common/latePart.js'
 import { useT } from '../../i18n/t.js'
 import { useIsWide } from '../../_common/useIsWide.js'
 import CalendarFrame from './CalendarFrame.jsx'
@@ -11,7 +12,7 @@ import { useCalendarSeat } from './useCalendarSeat.js'
 import { monthRange } from './weekData.js'
 import { useZoom } from './useZoom.js'
 
-const MonthGrid = lazy(() => import('./MonthGrid.jsx'))
+const MonthGrid = latePart(() => import('./MonthGrid.jsx'))
 
 // From this width of the view the tasks stand beside the grid.
 const SIDE_BY_SIDE_PX = 960

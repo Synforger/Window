@@ -12,7 +12,7 @@ It reads the change from git, picks the tests with related_tests.py, keeps the s
 ci.yml and the template's runners read it) and runs it. The change is the paths that differ from the base branch (fetched
 first; `GITHUB_BASE_REF` on a pull request), and after a push to the base branch the paths that differ from the commit the branch was at before the
 push (`TEST_BASE`, which ci.yml sets with `ci_push_select: diff`). Every test runs for `TEST_SELECT=all`, for a run started by
-hand or by the night's schedule (`workflow_dispatch`), and whenever the change cannot be read. The backend's files are split by seconds (`.tooling/repo/test-seconds.txt`, the template's form) or by size
+hand or by the night (`workflow_dispatch`), and whenever the change cannot be read. The backend's files are split by seconds (`.tooling/repo/test-seconds.txt`, the template's form) or by size
 without it, heaviest first into the lightest shard; vitest splits its own files with `--shard`. After a backend run it
 prints each file's seconds as `===== <path> (<seconds>s) =====`, which `.tooling/runners/ci_seconds.py` reads from a CI log.
 A test that skips without an optional package is run with the extra of pyproject.toml that holds the package, which uv puts
@@ -175,7 +175,7 @@ def read_changes_from_base(root: Path, base: str) -> change_source.ChangeSet:
 def read_plan(root: Path, *, shared: bool = False) -> related_tests.Plan:
     """The tests this change needs.
 
-    Every test runs when `TEST_SELECT=all` is set by hand, when a run is started by hand or by the night's schedule
+    Every test runs when `TEST_SELECT=all` is set by hand, when a run is started by hand or by the night
     (ci.yml sets `TEST_SELECT=all` for `workflow_dispatch` and `schedule`), and when the change cannot be read.
     After a push to the base branch, where ci.yml sets `TEST_BASE` (`ci_push_select: diff`), the change is what came after
     that commit; `TEST_SELECT=all` wins over it, as in the template's select_tests.py.

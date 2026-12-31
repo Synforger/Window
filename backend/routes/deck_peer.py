@@ -34,7 +34,7 @@ from backend._common import config as _config
 from backend._common.commit_name import COMMIT_NAME_PATTERN
 from backend._common.errors import raise_error
 from backend.deck.doors import actual_fill, change_notice, commit_probe, peer_accounts, peer_given, peer_take, request_check
-from backend.deck.doors.actual_peer import ACTUALS_PATH, request_of
+from backend.deck.doors.actual_peer import ACTUALS_PATH, GIVEN, KNOWS_ROWS, request_of
 from backend.deck.doors.agent_names import agent_names, machine_display_name
 from backend.deck.doors.peer_books import PEER_ITEMS_PATH, PEER_YOUR_TURN_PATH
 from backend.deck.doors.peer_carry import PEER_DECIDE_PATH, PEER_DECIDED_PATH
@@ -142,6 +142,9 @@ async def post_peer_has_commit(request: Request, body: dict = Body(...)) -> dict
 async def post_peer_actuals(request: Request, body: dict = Body(...)) -> dict:
     """What the records of this machine give for stretches of its tabs, for a done the other machine is making."""
     require_peer(request)
-    spans, holder = request_of(body)
-    counted = await asyncio.to_thread(actual_fill.count_here, spans, holder)
-    return {"ok": True, **counted.as_json()}
+    asked = request_of(body)
+    counted = await asyncio.to_thread(actual_fill.count_here, asked.spans, asked.holder, of_row=asked.of_row, given=False)
+    answer = {"ok": True, KNOWS_ROWS: True, **counted.as_json()}
+    if asked.given:  # apart: the side that asks takes the row's share of the values above, and none of these
+        answer[GIVEN] = (await asyncio.to_thread(actual_fill.count_here, [], asked.holder, of_row=asked.of_row)).as_json()
+    return answer

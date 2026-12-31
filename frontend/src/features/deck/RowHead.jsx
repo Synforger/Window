@@ -3,8 +3,9 @@
 // under it stand beside that button, not in it, because they may hold buttons of their own (the recommendation) and a button holds no button.
 
 import PlacesMark from './table/PlacesMark.jsx'
+import ReplyMark from './ReplyMark.jsx'
 
-/** @param {{ row: { title: import('react').ReactNode, level?: string }, onGo: (() => void) | null, lock?: string, places?: number, titleTestId?: string, children?: import('react').ReactNode }} props
+/** @param {{ row: { title: import('react').ReactNode, level?: string, unseenReply?: boolean, book?: string, id?: number, machine?: string | null }, onGo: (() => void) | null, lock?: string, places?: number, titleTestId?: string, children?: import('react').ReactNode }} props
  *  `lock` is the words of the mark put before the title of a row only a human can finish; `children` are the lines under the title; `titleTestId` names the title of a row that is not a row of a book. */
 export default function RowHead({ row, onGo, lock, places = 1, titleTestId = 'deck-row-title', children }) {
   const titleLine = (
@@ -20,6 +21,7 @@ export default function RowHead({ row, onGo, lock, places = 1, titleTestId = 'de
           ? <button type="button" className="deck-turn-head deck-turn-head-tap" onClick={onGo} data-testid="deck-row-head">{titleLine}</button>
           : <span className="deck-turn-head" data-testid="deck-row-head">{titleLine}</span>}
         <PlacesMark count={places} />
+        {row.unseenReply && <ReplyMark row={row} />}
         {children}
       </span>
     </div>

@@ -13,11 +13,12 @@
 /** @typedef {YourTurnResponse['proposals'][number]} Bundle */
 /** @typedef {{ item: object, event_id: number, at: string, writer_id: string }} News a row the operator asked for that someone else did, not yet marked seen */
 /** @typedef {{ item: { book: string, id: number, title: string }, talk: number, words: string, sent_at: string, state: 'failed' | 'unsure', reason: string, tab_name: string }} Unsent */
-/** @typedef {{ open: Entry[], answered: Entry[], proposals: Bundle[], news: News[], unsent: Unsent[] }} YourTurn */
+/** @typedef {{ item: object, talk: number, at: string, writer_id: string }} Reply a row with an answer the operator has not seen that has no other row in the picture */
+/** @typedef {{ open: Entry[], answered: Entry[], proposals: Bundle[], news: News[], unsent: Unsent[], replies: Reply[] }} YourTurn */
 /** @typedef {{ machines: string[], down: Record<string, { reason: string, last_seen: string | null }> }} Peers what the answer says of the other machines */
 
 /** @type {YourTurn} */
-export const EMPTY_TURN = Object.freeze({ open: [], answered: [], proposals: [], news: [], unsent: [] })
+export const EMPTY_TURN = Object.freeze({ open: [], answered: [], proposals: [], news: [], unsent: [], replies: [] })
 
 export const QUESTION = 'question'
 export const DO = 'do'
@@ -44,6 +45,7 @@ const readable = (list) => (Array.isArray(list) ? list.filter((entry) => entry &
 const readableOpen = (list) => readable(list).filter((entry) => Array.isArray(entry.order_key))
 const readableNews = (list) => (Array.isArray(list) ? list.filter((line) => line && line.item && typeof line.item.book === 'string' && Number.isInteger(line.event_id)) : [])
 const readableUnsent = (list) => (Array.isArray(list) ? list.filter((line) => line && line.item && typeof line.item.book === 'string' && typeof line.words === 'string') : [])
+const readableReplies = (list) => (Array.isArray(list) ? list.filter((line) => line && line.item && typeof line.item.book === 'string' && Number.isInteger(line.talk)) : [])
 const newsKey = (line) => `${line.item.machine || ''}:${line.item.book}:${line.event_id}`
 const readableProposals = (list) => (Array.isArray(list) ? list.filter((bundle) => bundle && typeof bundle.book === 'string' && Array.isArray(bundle.entries)) : [])
 const oldestFirst = (a, b) => (a.created_at || '').localeCompare(b.created_at || '') || (a.machine || '').localeCompare(b.machine || '') || a.book.localeCompare(b.book)
@@ -109,7 +111,8 @@ export function mergeRead(turn, books, response, elsewhere = null) {
   const proposals = [...keepBundles(turn.proposals), ...readableProposals(response.proposals)].sort(oldestFirst)
   const news = [...keep(turn.news), ...readableNews(response.news)].sort((a, b) => (b.at || '').localeCompare(a.at || ''))
   const unsent = [...keep(turn.unsent ?? []), ...readableUnsent(response.unsent)].sort((a, b) => (b.sent_at || '').localeCompare(a.sent_at || ''))
-  return { open, answered, proposals, news, unsent }
+  const replies = [...keep(turn.replies ?? []), ...readableReplies(response.replies)].sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+  return { open, answered, proposals, news, unsent, replies }
 }
 
 /**

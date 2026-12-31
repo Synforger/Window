@@ -2,7 +2,7 @@
 // once the sheet is shut. Used by `SheetTalk.jsx`.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchRowTalks } from './talkApi.js'
+import { fetchRowTalks, postTalksSeen } from './talkApi.js'
 
 // An answer is written at the end of a turn of the tab, which takes from seconds to minutes: a read every 4 seconds shows it soon after, at 15 small reads a minute.
 export const TALKS_POLL_MS = 4_000
@@ -63,6 +63,21 @@ export function useRowTalks(row) {
       clearTimeout(timer)
     }
   }, [isWaiting, reload])
+
+  // An answer drawn in front of the operator is seen: said to the backend once the screen is looked at (a sheet left open in a hidden tab has shown nothing).
+  useEffect(() => {
+    const unseen = (talks ?? []).filter((talk) => talk.unseen).map((talk) => talk.id)
+    if (unseen.length === 0) return undefined
+    const tell = () => {
+      if (document.visibilityState !== 'visible') return
+      document.removeEventListener('visibilitychange', tell)
+      // a call that fails leaves the mark, and the next opening of the sheet says it again
+      postTalksSeen({ book, id, talks: unseen }).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', tell)
+    tell()
+    return () => document.removeEventListener('visibilitychange', tell)
+  }, [talks, book, id])
 
   const add = useCallback((talk) => {
     latest.current += 1

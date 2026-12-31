@@ -2,6 +2,7 @@
 // cells stand in columns (below it a row is a card), so the two cannot disagree. No screen, no request.
 
 import { laneWidthPx } from './laneRows.js'
+import { LAYOUT_CARDS, LAYOUT_GRID } from './viewShape.js'
 
 const COLUMN_WIDTH = {
   name: { least: 220, share: 2 },
@@ -26,6 +27,8 @@ export const TURN_COLUMN_WIDTH = {
   tab: { least: 96, share: 0 },
   go: { least: 84, share: 0 },
 }
+/** The least width of the title while it is pinned on a frame too narrow for columns by its width: the full one would leave little of the frame to go sideways in. */
+const PINNED_NAME_LEAST_PX = 150
 const MARK_PX = 24
 const GAP_PX = 12
 const PAD_PX = 24
@@ -53,3 +56,9 @@ export const COLUMNS_FROM_PX = 640
  * @param {number} zoom the zoom of the frame
  */
 export const columnsSwitchPx = (zoom = 1) => COLUMNS_FROM_PX * zoom
+
+/** Whether the cells stand in columns: as the layout chosen says, else as the width does (`byWidth`). */
+export const isWideLayout = (layout, byWidth) => layout === LAYOUT_GRID || (layout !== LAYOUT_CARDS && byWidth)
+
+/** The widths a table draws its columns at, out of `widths`: the title is narrower when columns are chosen on a frame the width would draw as cards (`byWidth` false). */
+export const widthsFor = (layout, byWidth, widths = COLUMN_WIDTH) => (layout === LAYOUT_GRID && !byWidth ? { ...widths, name: { ...widths.name, least: PINNED_NAME_LEAST_PX } } : widths)

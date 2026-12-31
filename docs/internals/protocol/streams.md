@@ -116,6 +116,16 @@ tmux server は `exit-empty off` + 番兵 session `claudepwa-sentinel` (= backen
 
 **frontend は既定で本経路を使う**: `frontend/src/transport/unified.ts` (= singleton 本体) + `select.ts` (= 実装選択の 1 点、 consumer は select 経由で受け取る)。 旧 legacy transport と cpc_transport flag は 2026-07-27 に退役 (= unified が唯一の経路)。 offset は cpc_v2_jsonl_offsets、 status hydrate cache は cpc_last_all_status (= transport/statusCache.ts)。
 
+### backend が居ない間の画面
+
+backend の起き直しは数秒で終わるので、画面はその間の見た目を変えない。待つ秒と間の値の真値は `frontend/src/_common/reconnectTiming.js`。
+
+- **繋ぎ直し** (本経路と `/ws/pty`): 切れたら最初の 1 回をすぐ打ち、失敗するたびに間を延ばして 3 秒で頭打ちにする。3 秒より長く保った接続が切れた時は、間を初めからにする
+- **切れている表示**: 上の帯の「⚠ オフライン」と端末の `[disconnected: …]` は、切れが続いた時だけ出す。端末の入力欄の文は、繋がっていない間は欄に残る
+- **停止の釦**: 切れている間に押した時は、Esc が取られた後にだけ停止の意思 (op=stop) を送る。op=stop は Esc を打たないので、先に届くと claude が動いたまま画面が「停止」になる。Esc が取られなかった時は停止の釦を戻す
+- **遅れて読む部品** (タブの一覧・設定・Deck の画面など): 切れている間に初めて開いた部品は、繋がってから読む。読めなければ上限の中で打ち直し、超えたら「画面の読込に失敗しました」を出す。失敗は覚えず、次に開いた時に読み直す。「閉じる」はその部品を閉じる。読み口は `frontend/src/_common/latePart.js`
+- **読む要求 (GET・HEAD)**: proxy の 502・503・504、止まる途中の backend の 503 (`backend_stopping`)、切れている間の無応答は、戻るまで待って打ち直す (`frontend/src/transport/awayRetry.js`)。上限を超えたら、打ち直さない時と同じ失敗を返す。backend が返した拒否はそのまま返し、書く要求 (POST など) は打ち直さない
+
 ## タブの記録をつないだ通しの位置
 
 1 つのタブの中で claude の会話は入れ替わる (= 自動の入れ替え / セッション終了 / `/clear`) が、 記録 (= jsonl) は会話ごとに別の file になる。 流し直し・履歴 GET・live の 3 経路は、 タブの記録を古い順につないだ 1 本として読み、 `pos` はその通しの byte 位置で渡す (= `backend/jsonl/chain.py`)。

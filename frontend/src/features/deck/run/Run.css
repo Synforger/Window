@@ -61,6 +61,12 @@
 .deck-run-view > .deck-run-head { padding-bottom: 12px; margin-bottom: 12px; }
 .deck-run-narrow > .deck-run-head { gap: 4px 12px; }
 .deck-run-head h2 { margin: 0; font-size: 15px; }
+/* the figures of "Running", one kind to a line */
+.deck-run-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.deck-run-narrow .deck-run-lines { flex-basis: 100%; }
+.deck-run-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; }
+.deck-run-narrow .deck-run-line { column-gap: 12px; }
+.deck-run-note { font-size: 11px; color: var(--dim, #8a8f98); }
 .deck-run-fact { font-size: 12px; color: var(--dim, #8a8f98); }
 .deck-run-fact b { font-size: 15px; color: var(--text); }
 .deck-run-fact b.deck-run-amber { color: #e0b341; }
@@ -136,6 +142,11 @@ button.deck-run-card { display: flex; flex-direction: column; cursor: pointer; }
 /* a card is positioned in a rail and beside the others, so its button is placed against the card */
 .deck-run-card > .deck-run-answer { position: absolute; right: 7px; bottom: 5px; padding: 2px 10px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border: 0; border-radius: 5px; cursor: pointer; }
 .deck-run-answer::after { content: ''; position: absolute; inset: -10px -7px; }
+
+/* a card with a reply the operator has not seen: the mark in its corner, the title kept clear of it */
+.deck-run-card > .deck-reply-mark { position: absolute; z-index: 1; top: 4px; right: 5px; }
+.deck-run-card-replied b { padding-right: 72px; }
+.deck-run-card > .deck-run-card-cover { position: absolute; inset: 0; padding: 0; background: none; border: 0; cursor: pointer; }
 
 /* the result of a done card, and the done rails */
 .deck-run-result { margin: -2px 0 12px; padding: 10px 12px; font-size: 13px; background: #17251d; border: 1px solid #2f5b41; border-radius: 8px; }

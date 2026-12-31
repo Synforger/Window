@@ -2,7 +2,7 @@
 // the face a preset's view, and out of a preset's view the kind, the split and the choices again, each value taken only when it has the right shape. No screen, no request.
 
 import { DEFAULT_OPEN_LEVELS } from '../boardData.js'
-import { DEFAULT_TABLE_VIEW, KINDS, isOldFirstOrder, readTableView } from './viewShape.js'
+import { DEFAULT_TABLE_VIEW, KINDS, LAYOUTS, isOldFirstOrder, readTableView } from './viewShape.js'
 
 /** The filters of the saved view and the choices of the split they come from: the saved view calls the books step `book`. */
 const FILTER_OF_SPLIT = { agent: 'agent', machine: 'machine', kind: 'book', tier: 'tier' }
@@ -34,6 +34,7 @@ export function presetViewOf({ kind, split, display }) {
     done_order: display.doneOrder,
     machine_order: display.machineOrder,
     open_levels: { ...display.openLevels },
+    layout: display.tableLayout,
   }
 }
 
@@ -58,6 +59,8 @@ export function appliedOfPreset(view) {
         rowKind: view.row_kind, closedMode: view.closed_mode, showCancelled: view.show_cancelled, showProvisional: view.show_provisional,
         labelSplit: view.label_split, showLoose: view.show_loose, insideOrder: view.inside_order, placeOrder: view.place_order, labelOrder: view.label_order, doneOrder: view.done_order, machineOrder: view.machine_order, columns: view.columns, tableSort: sortOf(view), tableGroup: view.group, groupChosen: true,
       }),
+      // a view kept before there was a layout leaves the one in force
+      ...(LAYOUTS.includes(view.layout) ? { tableLayout: view.layout } : {}),
       openLevels: Object.fromEntries(Object.entries(DEFAULT_OPEN_LEVELS).map(([level, open]) => [level, typeof levels[level] === 'boolean' ? levels[level] : open])),
     },
   }

@@ -1,10 +1,10 @@
 """The conversation of a row or a proposal of a book the other machine keeps is found and opened on this machine, where the screen is: the tab of this machine that the row names (`<this machine>:<tab>`),
-else the head tab of the tier that holds it here. Nothing is carried to the keeper and nothing is written in the book."""
+else the head tab of the tier that holds it here (a row above the tasks: of its own owner first). Nothing is carried to the keeper and nothing is written in the book."""
 from __future__ import annotations
 
 from backend._common.state import SessionDef
 from backend.tests.deck.builders import ESTIMATES, asked_form
-from backend.tests.deck.deck_env import AGENT, DECK_TIER, deck_env, make_tree  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, CLIENT_TIER_ID, DECK_TIER, deck_env, make_tree  # noqa: F401
 from backend.tests.deck.relay.two_machines import machines  # noqa: F401
 
 TEXTS = {"reason": "the map is missing", "summary": "puts the map screen under the project", "context": "the operator: we need a map", "since_last": "last", "now_state": "now", "if_passed": "then"}
@@ -39,6 +39,17 @@ def test_a_row_the_tab_of_this_machine_asked_opens_that_tab_and_one_a_tab_of_the
     assert answer.status_code == 200 and (answer.json()["tab"], answer.json()["taken_over"]) == ("ses_deck", False)
     assert machines.machines.woken == ["ses_client", "ses_deck"]
     assert _counterpart_at_home(machines, theirs) == "home:ses_far_away", "nothing is written in the book"
+
+
+def test_a_project_of_that_book_opens_the_tab_of_its_own_owner_before_that_of_the_theme_above_it(machines):
+    ids = make_tree(machines)
+    for row, changes in ((ids["goal"], {"owner": CLIENT_TIER_ID}), (ids["project"], {"counterpart_tab": None})):
+        moved = machines.screen.patch(f"/deck/operator/items/personal/{row}", json={"changes": changes})
+        assert moved.status_code == 200, moved.text
+    answer = machines.screen.post(f"/deck/operator/items/personal/{ids['project']}/conversation")
+    assert answer.status_code == 200, answer.text
+    assert (answer.json()["tab"], answer.json()["taken_over"]) == ("ses_deck", False)
+    assert machines.machines.woken == ["ses_deck"]
 
 
 def test_the_words_written_in_the_sheet_go_to_the_same_tab_as_the_operators_words(machines):

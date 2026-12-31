@@ -36,6 +36,14 @@ export const SORT_COLUMNS = ['hand', 'depends', 'name', THEME, MILESTONE, PROJEC
 export const HAND = 'hand'
 export const DEPENDS = 'depends'
 export const CLOSED_MODES = ['hide', 'bottom', 'flow']
+/**
+ * How the rows of a table are laid out: cards at every width, as the width says, or columns at every width. One choice for every screen that draws such a table,
+ * so it is no part of `DEFAULT_TABLE_VIEW`: the first form of a page must not take it back.
+ */
+export const LAYOUT_CARDS = 'cards'
+export const LAYOUT_AUTO = 'auto'
+export const LAYOUT_GRID = 'grid'
+export const LAYOUTS = [LAYOUT_CARDS, LAYOUT_AUTO, LAYOUT_GRID]
 export const ASC = 'asc'
 export const DESC = 'desc'
 /** The choices of an order that was fixed before: what stands first inside a heading, how the boxes of a cell stand (see placeOrder.js), how the headings of labels stand, how the done column of the kanban runs, which machine's rows stand first. */
