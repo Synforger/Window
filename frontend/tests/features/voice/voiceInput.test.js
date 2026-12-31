@@ -9,7 +9,8 @@ vi.mock('../../../src/features/voice/conversation.js', () => ({ openConversation
 
 const { apiFetch } = await import('../../../src/transport/http.ts')
 const { openConversation } = await import('../../../src/features/voice/conversation.js')
-const { startVoiceInput, stopVoiceInput, isVoiceInputOn, NOTICE_MS, _resetForTest } = await import('../../../src/features/voice/voiceInput.js')
+const { startVoiceInput, stopVoiceInput, isVoiceInputOn, _resetForTest } = await import('../../../src/features/voice/voiceInput.js')
+const { NOTICE_MS } = await import('../../../src/features/voice/noticeTime.js')
 const { _resetForTest: resetTalk } = await import('../../../src/features/voice/voice.js')
 const { getSnapshot: inputOf } = await import('../../../src/state/voiceInput.js')
 const { getSnapshot: spokenOf, takeSpoken } = await import('../../../src/state/spokenText.js')

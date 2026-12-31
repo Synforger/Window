@@ -33,9 +33,8 @@ import {
 import { appMicPlugin, createAppMic, reportAppMic } from './appMic.js'
 import { createPieceClock, isSeen, reportReturn, stoppedSigns, watchReturn } from './micReturn.js'
 import { LATE, within } from './within.js'
+import { NOTICE_MS } from './noticeTime.js'
 
-// How long the one line of a reason stays on the screen
-export const NOTICE_MS = 6000
 // How long opening again waits for the words said before, so that they are usually added ahead of what is said next.
 // Writing out took 7.7 s for 124 s of sound, so this covers about half a minute of speech; past it the listening opens
 // all the same and the words are added when they come.

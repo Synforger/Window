@@ -324,6 +324,7 @@ src/features/deck/run/RunView.jsx                             | tests/features/d
 
 # --- voice ---
 src/features/voice/conversation.js                            | tests/features/voice/conversationToggle.test.js                           | The voice and microphone buttons open and close one conversation on one tab, and release the microphone when it ends.
+src/features/voice/voice.js                                   | tests/features/voice/callFailure.test.js                                  | A call of the app that cannot start or is cut off is said in one line in the screen's language, which goes away after a moment.
 src/features/voice/voice.js                                   | tests/features/voice/conversationToggle.test.js                           | Opening the microphone wakes a sleeping tab, and the voice alone does not.
 src/features/voice/voice.js                                   | tests/features/voice/nativeCall.test.js                                   | Inside the iPhone app the voice runs as a call of the app, and the buttons show what the app is doing.
 src/features/voice/voice.js                                   | tests/features/voice/nativeCall.test.js                                   | In the app, turning the microphone on wakes a sleeping tab; the voice alone and a call taken over after a reload do not.
