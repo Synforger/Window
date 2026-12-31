@@ -19,6 +19,12 @@ describe('features/dialogs — smoke contract', () => {
     expect(typeof mod.default).toBe('function')
   })
 
+  it('the stop confirm can be loaded ahead of its first press', async () => {
+    const { preloadConfirmStop } = await import('../../../src/features/dialogs/index.js')
+    preloadConfirmStop()
+    await expect(import('../../../src/features/dialogs/ConfirmStopDialog.jsx')).resolves.toHaveProperty('default')
+  })
+
   it('importing index.js registers all three confirm dialogs in overlayRegistry with Component specs', async () => {
     await import('../../../src/features/dialogs/index.js')
     const reg = await import('../../../src/core/overlayRegistry.js')

@@ -12,6 +12,7 @@ state/
 ├── ephemeral.js        streamBuffer / attachments / loading / sendFailedText / stopUnavailableSid / reconnectKey (J-12 で optimistic / sendTimers / pendingQuestion、 2026-07-27 で apiKeySource を retire 済)
 ├── sessions.js         sessions / activeId / agents / accounts / status / sessionActivity / unreadDone
 ├── ui.js               overlays / scroll / keyboard / viewModes
+├── pendingSends.js     まだ答えの返っていない送信の数 (= 画面の読み直しが待つ。 features/chat が数え、 main.jsx が読む)
 ├── push.js             Web Push 購読 singleton (= J-2 で usePushSubscription の useState 4 個を統合)
 ├── promptState.js      terminal prompt 検出 state (= SSE `prompt_state` event の受け皿、 banner / quick-reply が subscribe)
 ├── locale.js           UI 言語切替 (= 2026-07-02 追加、 i18n/t.js と SessionDrawer が subscribe)

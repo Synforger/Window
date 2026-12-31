@@ -132,10 +132,21 @@ backend の process は生きているのに何も答えなくなった時、 la
 答え続けている間は何も出さないので、 launchd の log は増えません。
 
 ```
-2026-12-19T22:50:01+09:00 watchdog com.claudepwa.client: no answer from http://127.0.0.1:8765/healthz within 10s, counting from now
-2026-12-19T22:52:01+09:00 watchdog com.claudepwa.client: no answer for 120s; woke with `/bin/launchctl kickstart -k gui/501/com.claudepwa.client`
+2026-12-19T22:50:01+09:00 watchdog com.claudepwa.client: no answer from http://127.0.0.1:8765/healthz (connection refused), counting from now
+2026-12-19T22:52:01+09:00 watchdog com.claudepwa.client: no answer for 120s (last: silent for 10s); woke with `/bin/launchctl kickstart -k gui/501/com.claudepwa.client`
 2026-12-19T22:53:01+09:00 watchdog com.claudepwa.client: answering again 60s after the wake
 ```
+
+`no answer` の行の括弧の中は、 その時に見た理由です。
+
+| 理由 | 起きていること |
+|---|---|
+| `connection refused` | 待ち受けが無い。 入れ直しの最中か、 backend が起きていない |
+| `silent for 10s` | つながったのに 10 秒答えない。 固まっている |
+| `answered <status>, not 200` | 答えたが 200 でない |
+| `request failed: <名前>` | そのほかの失敗 (途中で切れた等) |
+
+どの理由でも、 起こすかどうかの判定は同じです。
 
 **宣言の例** (backend の plist と並べて置く、 見張りの LaunchAgent。 `/path/to/claude-pwa-client` は自分の置き場に書き換える):
 
@@ -234,8 +245,13 @@ Simulator の Safari で確かめている)。 画面は起動した時と前面
 気づいた時に既に裏なら、 その場で移る。 画面が起動した直後の確かめで気づいた時は、 見えていても移る
 (= 起動と同じ見え方)。 見えている間は、 時間が経っても、 10 分ごとの確かめでも読み込み直さない。
 声の会話を開いている間と、 入力だけの音声入力が声を受けている間 (= 起動中・話している途中・文字にしている途中) と、
-選んだだけで送っていない添付が在る間は、 読み込み直しを見送り、 無くなった時に画面が裏なら移る (= 見えていれば、
+選んだだけで送っていない添付が在る間と、 送った文やキーにまだ答えが返っていない間は、 読み込み直しを見送り、 無くなった時に画面が裏なら移る (= 見えていれば、
 次に裏へ回った時に移る)。 入力だけの 🎙 が点いているだけなら見送らない (= 移ると 🎙 は消えるので、 押し直す)。
+
+後から読み込む部品 (= 設定の画面やファイルの一覧などの chunk) が取れなかった時も、 画面を読み込み直す (= 配備で古い build の部品が
+消えた時の自己修復)。 ただし backend が答えない間 (= 入れ直しの最中) は読み込み直さず、 答えるようになってから、 上の見送りを
+守って 1 回だけ読み込み直す。 その間に開こうとした部品は「画面の読込に失敗しました」と出る。 止めるの確かめの窓は画面の起動の後に
+先に読んでおくので、 不在の間も出る。
 
 古い build が出た時は、 backend の記録の `sw-log` の行で何が起きたかを見る。 画面が起動するたびに
 `update:boot` の行が出て、 `build` が動かしている build、 `served` が配っている build、 `container` が入れ物

@@ -162,6 +162,8 @@ def give_back_held(put_in_streams: Callable[[str, dict], object]) -> None:
     that it was not delivered (`send_failed`). `put_in_streams(session_id, event)` puts the event into the queue of each
     open stream of the tab, ahead of the end of the stream (= a publish would come after it). Nothing is kept for a
     restart; the senders that wait ask `still_held`."""
+    if dropped := sum(not item.handed for items in _held.values() for item in items):
+        logger.warning("held messages dropped by the stop: %d", dropped)
     for session_id, items in list(_held.items()):
         for item in items:
             if item.send_id is not None and not item.screen_told and not item.handed:

@@ -33,6 +33,18 @@ describe('MessageItem render smoke', () => {
     expect(container.textContent).toContain('こんにちは')
   })
 
+  it.each([
+    ['ja', '届きませんでした。文は入力欄に戻しました'],
+    ['en', 'Not delivered to claude — text restored in the input box'],
+  ])('a send that was not delivered says so in the language of the screen (%s)', (lang, sentence) => {
+    setLang(lang)
+    const { container } = render(
+      <MessageItem {...baseProps} msg={{ id: 'u1f', role: 'user', text: 'x', sendFailed: true }} />,
+    )
+    expect(container.querySelector('.send-failed-note').textContent).toBe(`⚠ ${sentence}`)
+    setLang('en')
+  })
+
   it('a message relayed from another session shows who sent it, not the envelope', () => {
     const text = `${AGENT_MESSAGE_OPENING}\n<agent-message from="tools" session="ses_sender">\nthe build drops the last row\n</agent-message>`
     const { container, getByTestId } = render(
