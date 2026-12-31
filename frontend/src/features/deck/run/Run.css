@@ -44,6 +44,17 @@
 .deck-run-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 24px 20px; }
 .deck-run-narrow > .deck-run-body { padding: 10px 10px 16px; }
 
+/* on a phone: a strip with the figures and the start button in place of the panel, and the same panel over the whole view with nothing to drag */
+.deck-run-panel.deck-run-strip { flex: none; height: auto; gap: 6px; padding: 6px 12px 8px; }
+.deck-run-strip-open { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-height: 40px; padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
+.deck-run-strip-open span > span { white-space: nowrap; }
+.deck-run-strip-figures { font-size: 14px; font-weight: 700; }
+.deck-run-strip-notes { font-size: 12px; color: #e0b341; }
+.deck-run-strip-failed { color: #ff8b84; }
+.deck-run-strip > .deck-run-primary { min-height: 40px; padding: 6px 12px; font-size: 13px; font-weight: 700; text-align: center; }
+.deck-run-phone:not(.deck-run-strip) > .deck-run-head { padding-top: 8px; }
+.deck-run-phone .deck-run-acts .deck-choice, .deck-run-phone .deck-run-small { min-height: 40px; }
+
 /* the head of the panel and of "Running" */
 .deck-run-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; border-bottom: 1px solid var(--border, #333); }
 .deck-run-view > .deck-run-head { padding-bottom: 12px; margin-bottom: 12px; }

@@ -70,6 +70,7 @@ from typing import TYPE_CHECKING
 import psutil
 
 import backend.jsonl.jsonl_watcher as jsonl_watcher
+from backend._common.within import within
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, operator_words_in, unwrap_pasted
 from backend.routes.agent_messages import entered_text, lines_from_the_end
 from backend.routes.overview import context_pct_of, is_busy
@@ -546,7 +547,7 @@ async def rollover_loop(interval_sec: float = TICK_SEC) -> None:
         while True:
             try:
                 try:
-                    await asyncio.wait_for(_wake.wait(), interval_sec)
+                    await within(_wake.wait(), interval_sec)
                 except TimeoutError:
                     # benign: the interval elapsed without a turn starting; that is the regular look
                     pass

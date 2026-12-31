@@ -40,13 +40,19 @@ export async function createPieceDetector({
     queue = queue.then(task).catch((error) => onError?.(error))
     return queue
   }
-  const unsubscribe = pieces((piece) => inOrder(() => processor.process(piece, handle)))
+  let unsubscribe = null
   return {
-    start: () => inOrder(() => processor.resume()),
+    start: () => {
+      const started = inOrder(() => processor.resume())
+      // asked for only now: the processor throws away a piece it gets before it runs, and the source may hand over at
+      // once what it held
+      unsubscribe ??= pieces((piece) => inOrder(() => processor.process(piece, handle)))
+      return started
+    },
     // speech that is going on is cut here and given to onSpeechEnd (`submitUserSpeechOnPause`)
     pause: () => inOrder(() => processor.pause(handle)),
     async destroy() {
-      unsubscribe()
+      unsubscribe?.()
       await inOrder(() => {})
       await model.release()
     },

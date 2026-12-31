@@ -1,7 +1,7 @@
 """What of a request and of an answer crosses between the two machines. Pure. Called by `peer_gate.py`.
 
-`ide_window` names a VS Code window of this machine, so it never crosses: it is taken out of a JSON body and out of a
-form. A body that cannot be read is not passed on.
+Of the settings only one tab's entry crosses back. `ide_window` names a VS Code window of this machine, so it never
+crosses: it is taken out of a JSON body and out of a form. A body that cannot be read is not passed on.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 from collections.abc import Iterable
 from email.message import Message
 from email.parser import BytesHeaderParser
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, quote, urlencode
 
 #: The headers of a request that cross. Everything else stays: who the screen is (Origin, Referer, Cookie,
 #: Authorization, Sec-*, X-Forwarded-*) is between the screen and this machine.
@@ -24,16 +24,47 @@ LOCAL_ONLY_FIELD = "ide_window"
 FILE_QUERY = ("path", "session_id")
 
 
-def carried_request_headers(headers: Iterable[tuple[bytes, bytes]]) -> list[tuple[str, str]]:
-    """The headers of an ASGI request that cross."""
+def carried_request_headers(headers: Iterable[tuple[bytes, bytes]], also: Iterable[str] = ()) -> list[tuple[str, str]]:
+    """The headers of an ASGI request that cross; `also` names the ones that cross at this door besides."""
+    carried = CARRIED_REQUEST_HEADERS.union(also)
     named = ((name.decode("latin-1").lower(), value.decode("latin-1")) for name, value in headers)
-    return [(name, value) for name, value in named if name in CARRIED_REQUEST_HEADERS]
+    return [(name, value) for name, value in named if name in carried]
 
 
 def carried_answer_headers(headers: Iterable[tuple[str, str]]) -> list[tuple[bytes, bytes]]:
     """The headers of the other machine's answer that come back, as ASGI writes them."""
     return [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers
             if name.lower() in CARRIED_ANSWER_HEADERS]
+
+
+def settings_of_tab(body: bytes, tab_id: str) -> bytes:
+    """The settings of the other machine cut down to what the menu of the tab `tab_id` reads
+    (`tier_accounts.tab_accounts.<tab>`): nothing else of them, no name of a tier, crosses. An answer that does not hold
+    it gives an empty table."""
+    try:
+        entry = json.loads(body)["tier_accounts"]["tab_accounts"][tab_id]
+    except (ValueError, KeyError, TypeError):
+        entry = None
+    table = {} if entry is None else {tab_id: entry}
+    return json.dumps({"tier_accounts": {"tab_accounts": table}}, ensure_ascii=False).encode("utf-8")
+
+
+def download_headers(headers: Iterable[tuple[str, str]]) -> list[tuple[bytes, bytes]]:
+    """The headers of an answer that is handed back as it comes: the carried ones and its length."""
+    return [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers
+            if name.lower() in CARRIED_ANSWER_HEADERS | {"content-length"}]
+
+
+def page_headers(headers: Iterable[tuple[str, str]], policy: str) -> list[tuple[bytes, bytes]]:
+    """The headers of a page or a page's asset of the other machine. It is served from this machine's address, so this
+    machine puts its own `policy` (which shuts the page into an origin of its own) on every one of them."""
+    own = (("content-security-policy", policy), ("referrer-policy", "no-referrer"))
+    return download_headers(headers) + [(name.encode("latin-1"), value.encode("latin-1")) for name, value in own]
+
+
+def page_address(tab_id: str, folder: str, name: str) -> str:
+    """Where `/file/open` turns to for the file `name` in the other machine's `folder`, relative to `/file/open`."""
+    return f"peer-view/{tab_id}/" + quote(f"{folder.rstrip('/')}/{name}".lstrip("/"))
 
 
 def file_query(query: str, tab_id: str) -> str:

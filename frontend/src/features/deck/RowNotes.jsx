@@ -1,7 +1,7 @@
 // The lines under the title of a row of the list: what the task does next, who it waits for, why it is held back and why a row was cancelled. Each draws nothing when the row has none.
 
 import { isClosed } from './boardData.js'
-import { holderText } from './holderLabel.js'
+import { holderText, whoText } from './holderLabel.js'
 import { useListBook } from './ListContext.js'
 import { blockersOf } from './listStats.js'
 import ProposalEntry from './ProposalEntry.jsx'
@@ -19,7 +19,8 @@ export function blockerText(blocker, { t, withAgent }) {
 /** "Waiting for: <row> (<who holds it>)", one line for each row, book or wait that holds the row back, and the reason it is held back. */
 export function Blockers({ item }) {
   const book = useListBook()
-  return blockersOf(item, book.facts).map((blocker) => (
+  const nameOf = (name) => whoText(name, { t: book.t, withAgent: book.withAgent, machine: item.machine || null })
+  return blockersOf(item, book.facts, nameOf).map((blocker) => (
     <div key={`${blocker.kind}:${blocker.title || blocker.book || blocker.text}`} className="deck-task-note" data-testid="deck-list-blocker">{blockerText(blocker, book)}</div>
   ))
 }

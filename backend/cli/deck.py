@@ -121,7 +121,8 @@
                                              as 作業の記録, newest first, whether the row has a folder or not; a row that has a folder (or is given --name, which makes it) also gets it at the end
                                              of its `log.md`. A row with no folder and no --name makes none (no short name is asked of a title)
     tabs deck ask <title> --under <task id> --due D --since-last S --now N --outcome "<candidate>: <what happens>" (once for each candidate)
-                    --recommendation R --conclusion C --candidates a,b [--rewrite] [--box3]
+                    --recommendation R --conclusion C --candidates a,b --see "<title>: <path or URL>" (once for each; `add` and `set` take it too) | --no-see
+                    [--rewrite] [--box3]
                                              put a decision in front of the operator (it shows on their `your turn`) under the task it is a
                                              decision of; --under is required (`ask_under_missing`), and a decision of no task is put under a task
                                              made for it (`add task --parent <a project>`). --box3 stands a

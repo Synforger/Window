@@ -2,23 +2,37 @@
 // `readBoard` again whenever a revision of the deck channel changes.
 
 import { fetchItems, fetchOutlook, postReorder } from './deckApi.js'
-import { applyBoardFailure, applyBoardRead, applyReordered } from './boardState.js'
+import { applyBoardFailure, applyBoardHere, applyBoardRead, applyReordered, isNewBoardRead, startBoardRead } from './boardState.js'
+import { elsewhereOf } from './yourTurnData.js'
 
 /**
  * Read every book's rows and the outlook. The rows are what the screens need: when they cannot be read the failure is kept and the
- * picture stays; when only the outlook cannot, the rows are shown and the outlook says it could not be read.
+ * picture stays; when only the outlook cannot, the rows are shown and the outlook says it could not be read. A read that comes back
+ * after a later one is dropped, rows and failure alike.
  * @param {{ signal?: AbortSignal, itemsFetcher?: typeof fetchItems, outlookFetcher?: typeof fetchOutlook }} [options]
- * @returns whether a read was made
+ * @returns whether what was read is on the screen
  */
 export async function readBoard({ signal, itemsFetcher = fetchItems, outlookFetcher = fetchOutlook } = {}) {
-  const [items, outlook] = await Promise.allSettled([itemsFetcher(null, signal), outlookFetcher(signal)])
-  if (items.status === 'rejected') {
-    if (items.reason?.name === 'AbortError') return false
-    applyBoardFailure(items.reason?.code || 'unknown')
+  const read = startBoardRead()
+  const outlookAsked = Promise.allSettled([outlookFetcher(signal)])
+  let items
+  try {
+    items = await itemsFetcher(null, signal, { here: true })
+    const elsewhere = elsewhereOf(items)
+    if (elsewhere) {
+      // this machine's rows first: another machine that is slow to answer does not hold them back
+      if (isNewBoardRead(read)) applyBoardHere(items, elsewhere, read)
+      items = await itemsFetcher(null, signal)
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' || !isNewBoardRead(read)) return false
+    applyBoardFailure(error?.code || 'unknown')
     return false
   }
+  const [outlook] = await outlookAsked
   if (outlook.status === 'rejected' && outlook.reason?.name === 'AbortError') return false
-  applyBoardRead({ items: items.value, outlook: outlook.status === 'fulfilled' ? outlook.value : undefined })
+  if (!isNewBoardRead(read)) return false
+  applyBoardRead({ items, outlook: outlook.status === 'fulfilled' ? outlook.value : undefined }, read)
   return true
 }
 

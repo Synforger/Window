@@ -6,8 +6,9 @@ from __future__ import annotations
 from backend.deck.doors import notice_sender
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.vocabulary import NoticeKind
-from backend.tests.deck.deck_env import deck_env, made_unreadable, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.builders import ESTIMATES
+from backend.tests.deck.deck_env import deck_env, made_unreadable, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.holder_env import put_tab_in_tier
 
 SUMMARY = "puts the map screen under the project"
 TEXTS = {"reason": "the map is missing", "summary": SUMMARY, "context": "the operator: we need a map", "since_last": "last", "now_state": "now", "if_passed": "then"}
@@ -92,12 +93,14 @@ def test_the_operator_takes_a_proposal_back_with_no_sentence_and_the_tab_is_told
     assert f"あなたが出した提案 {SUMMARY} (帳面 personal) を操作者が取り下げました" in deck_env.typed[0][1]
 
 
-def test_a_proposal_whose_tab_is_gone_is_taken_back_and_no_one_is_told(deck_env):
+def test_a_proposal_whose_tab_is_gone_is_taken_back_and_the_tab_of_its_tier_is_told(deck_env):
     proposal, _ = _forward(deck_env)
+    put_tab_in_tier(deck_env, "ses_next", deck_env.tabs["ses_deck"].tier)
     del deck_env.tabs["ses_deck"]
     taken = deck_env.screen.post(f"/deck/operator/proposals/personal/{proposal}/withdraw", json={"note": NOTE})
-    assert taken.status_code == 200 and (taken.json()["taken"], taken.json()["told"]) == (2, [])
-    assert deck_env.typed == []
+    assert taken.status_code == 200 and taken.json()["taken"] == 2
+    assert wait_for(lambda: len(deck_env.typed) == 1)
+    assert deck_env.typed[0][0] == "ses_next" and 'kind="withdrawn"' in deck_env.typed[0][1]
 
 
 def test_a_tab_that_takes_its_own_proposal_back_or_decides_it_tells_no_one_but_keeps_its_sentence(deck_env, monkeypatch):

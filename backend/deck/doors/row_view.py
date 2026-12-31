@@ -31,6 +31,7 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
     values["hold_reason"] = shown_hold_reason(item, today or date.today(), waits_on_line=waits_on_line)
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
+    values["look_at"] = list(item.look_at)
     if item.level is Level.TASK:
         values["accounts"] = accounts_json(item.assignee)
     return {**values, "book": book, "labels": list(labels), "marks": [mark.value for mark in marks], "rank": rank,

@@ -4,6 +4,7 @@
 // what the row says.
 
 import { machineLabel } from './agentNames.js'
+import { whoText } from './holderLabel.js'
 import { refusedEntries, refusedLine } from './refusedRows.js'
 import { useState } from 'react'
 import { DeckApiError, postAnswer } from './deckApi.js'
@@ -14,6 +15,7 @@ import RowCells, { TalkThere } from './RowCells.jsx'
 import RecommendLine from './RecommendLine.jsx'
 import RowHead from './RowHead.jsx'
 import RowSend from './RowSend.jsx'
+import LookAt from './LookAt.jsx'
 import { touchText } from './lastTouch.js'
 import { questionPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
@@ -37,6 +39,7 @@ export const errorText = (error, t, titleOf = null) => {
 export default function YourTurnRow({ turn, places, columns, today, t }) {
   const row = rowOf(turn.entry, today)
   const counterpart = counterpartOf(row.counterpart, turn.tab)
+  const waiting = row.waiting || whoText(row.waitingOn, { t, withAgent: false, machine: row.machine || null })
   // A row of another machine is read here and talked about there: it has no conversation on this machine and nothing the operator writes
   const here = !row.machine
   const { go, opening, error: openError } = useGoToConversation(here ? counterpart : null, here ? { book: row.book, id: row.id } : null, null, questionPrefill(row, t))
@@ -53,10 +56,11 @@ export default function YourTurnRow({ turn, places, columns, today, t }) {
     <div className={`deck-table-row deck-turn-row${row.state === 'waiting' ? ' deck-turn-row-waiting' : ''}`} data-testid="deck-row" data-book={row.book} data-item={row.id} data-machine={row.machine || undefined}>
       <DrawerToggle open={open} onToggle={() => setOpen(!open)} title={row.title} t={t} />
       <RowHead row={row} onGo={go} places={places} lock={row.needsHuman ? t('deck.turn_human_mark') : undefined}>
+        <LookAt lookAt={row.lookAt} t={t} />
         {row.touchKnown && <span className="deck-turn-line deck-turn-touch" data-testid="deck-row-touch">{touchText(row.touch, t)}</span>}
         {row.recommendation && <RecommendLine text={row.recommendation} t={t} />}
         {row.question && <span className="deck-turn-line deck-turn-question" data-testid="deck-row-question">{t('deck.turn_asks', { text: row.question })}</span>}
-        {row.waiting && <span className="deck-turn-line" data-testid="deck-row-waiting">{t('deck.turn_waiting', { text: row.waiting })}</span>}
+        {waiting && <span className="deck-turn-line" data-testid="deck-row-waiting">{t('deck.turn_waiting', { text: waiting })}</span>}
         {row.recheck && <span className="deck-turn-line deck-turn-recheck" data-testid="deck-row-recheck">{t('deck.turn_recheck')}</span>}
       </RowHead>
       <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} />

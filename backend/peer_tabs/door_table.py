@@ -12,17 +12,37 @@ from starlette.routing import compile_path
 
 from backend.peer_tabs.peer_http import READ_TIMEOUT_SEC, SEND_TIMEOUT_SEC
 
-#: What happens to a request at an open door: passed to the other machine, or answered by this one.
+#: What happens to a request at an open door: passed to the other machine, answered by this one, passed on with the
+#: answer handed back as it comes (a file, a page's asset), or turned to the address of the other machine's page here.
 FORWARD = "forward"
 ANSWER_HERE = "answer_here"
+DOWNLOAD = "download"
+PAGE = "page"
+OPEN_PAGE = "open_page"
+#: The address of a page of the other machine on this one (`/file/peer-view/<tab>/<full path there>`), so that what a
+#: page names beside itself is asked of the same machine.
+PAGE_PREFIX = "/file/peer-view/"
 #: The kinds of body the gate rewrites before it passes a request on.
 JSON_BODY = "json"
 FORM_BODY = "form"
+#: What the gate does with a 200 answer before the screen gets it: the answer is the row of a tab (kept in the list and
+#: answered as this screen lists it), the tab is gone (taken off the list), or only the tab's entry of the settings
+#: crosses.
+TAB_ROW = "tab_row"
+TAB_CLOSED = "tab_closed"
+TAB_SETTINGS = "tab_settings"
+#: How long to wait for the answer of closing a tier: the other machine moves a folder with its history.
+CLOSE_TIMEOUT_SEC = 180.0
+#: How long to wait for a conversation's history, which a busy machine takes long to put together. The screen waits 40
+#: seconds for it (`frontend/src/features/chat/historyCatchUp.js`), so that this backend gives up first and says why.
+HISTORY_TIMEOUT_SEC = 35.0
 
 
 @dataclass(frozen=True)
 class Door:
-    """One open door. `is_named_by_query`: the tab is in `?session_id=`, and only `path` and `session_id` go on."""
+    """One open door. `is_named_by_query`: the tab is in `?session_id=`, and only `path` and `session_id` go on.
+    `changes_list`: the other machine's tab list is read again at once. `carried`: headers that cross at this door
+    besides the ones that cross at every door."""
 
     method: str
     template: str
@@ -30,19 +50,47 @@ class Door:
     body: str | None = None
     timeout_sec: float = READ_TIMEOUT_SEC
     is_named_by_query: bool = False
+    effect: str | None = None
+    changes_list: bool = False
+    carried: tuple[str, ...] = ()
 
 
 DOORS: tuple[Door, ...] = (
-    Door("GET", "/jsonl/history/{sid}"),
+    Door("GET", "/jsonl/history/{sid}", timeout_sec=HISTORY_TIMEOUT_SEC),
+    Door("WS", "/ws/pty/{sid}"),  # the terminal: joined, not passed on (`peer_socket.py`)
     Door("POST", "/pty/{sid}/send", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/send-with-files", body=FORM_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/send-raw-key", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/permission/answer", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/sessions/{sid}/wake", body=JSON_BODY),
     Door("POST", "/sessions/{sid}/seen", body=JSON_BODY),
+    Door("PATCH", "/sessions/{sid}", body=JSON_BODY, effect=TAB_ROW, changes_list=True),
+    Door("DELETE", "/sessions/{sid}", timeout_sec=SEND_TIMEOUT_SEC, effect=TAB_CLOSED, changes_list=True),
+    Door("POST", "/sessions/{sid}/fork", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, effect=TAB_ROW,
+         changes_list=True),
+    Door("POST", "/sessions/{sid}/restart", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, changes_list=True),
+    Door("POST", "/sessions/{sid}/account", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, effect=TAB_ROW,
+         changes_list=True),
+    Door("GET", "/sessions/{sid}/note"),
+    # without `If-Match` a save would silently overwrite what the tab wrote into its memo meanwhile
+    Door("PUT", "/sessions/{sid}/note", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, carried=("if-match",)),
+    Door("GET", "/sessions/{sid}/subagents"),
+    Door("GET", "/sessions/{sid}/workflows/{run_id}/agents"),
+    Door("GET", "/sessions/{sid}/subagents/{agent_id}/transcript"),
+    Door("GET", "/accounts", is_named_by_query=True),
+    Door("GET", "/settings", is_named_by_query=True, effect=TAB_SETTINGS),
+    Door("POST", "/tiers/close", body=FORM_BODY, timeout_sec=CLOSE_TIMEOUT_SEC, is_named_by_query=True,
+         changes_list=True),
+    Door("GET", "/task-output", is_named_by_query=True),
     Door("GET", "/file", is_named_by_query=True),
     Door("GET", "/file/raw", is_named_by_query=True),
     Door("GET", "/file/resolve", is_named_by_query=True),
+    Door("GET", "/files/tree", is_named_by_query=True),
+    Door("PUT", "/file", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
+    Door("GET", "/file/open", handling=OPEN_PAGE, is_named_by_query=True),
+    Door("GET", PAGE_PREFIX + "{sid}/{path:path}", handling=PAGE, timeout_sec=SEND_TIMEOUT_SEC),
+    Door("GET", "/file/download/check", is_named_by_query=True),
+    Door("GET", "/file/download", handling=DOWNLOAD, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
     Door("GET", "/sessions/{sid}/voice", handling=ANSWER_HERE),
     Door("GET", "/sessions/{sid}/voice/engine", handling=ANSWER_HERE),
     Door("POST", "/sessions/{sid}/voice/transcription", handling=ANSWER_HERE),

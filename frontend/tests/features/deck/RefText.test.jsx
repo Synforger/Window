@@ -95,7 +95,8 @@ describe('a path', () => {
     await waitFor(() => expect(container.querySelectorAll('.file-link')).toHaveLength(1))
     expect(outside.resolveWrittenPath).toHaveBeenCalledWith('ses_x', 'docs/reference/deck.md')
     fireEvent.click(container.querySelector('.file-link'))
-    expect(outside.openLinkedPath).toHaveBeenCalledWith('/root/docs/reference/deck.md')
+    // on the machine of the tab whose folders held it
+    expect(outside.openLinkedPath).toHaveBeenCalledWith('/root/docs/reference/deck.md', { tabId: 'ses_x' })
     expect(container.textContent).toBe('docs/reference/deck.md を見て、tiers/AP/none.md は無い。')
   })
 

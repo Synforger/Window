@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.cli.body_file import BodyFileUnreadable, read_body_file
+from backend.cli.deck_look_at import NO_SEE_SWITCH, SEE_FORM, BadLookAt, take_look_at
 from backend.deck.item import ACTUAL_FIELDS, EDITABLE_FIELDS, ESTIMATE_FIELDS
 from backend.deck.rules.dates import parse_date
 from backend.deck.vocabulary import REMOVED_FORM_WORDS, Level, LinkKind, State
@@ -19,7 +20,7 @@ from backend.deck.vocabulary import REMOVED_FORM_WORDS, Level, LinkKind, State
 # What an option may be given: the fields of a row (their names with `-`), written as `--due 2026-12-24`; `--needs-human` takes none.
 # The option that names a field is the name of the field with `-`, except the check a request is done by, which is `--check` (`--check` of `proposals` is a switch of its own).
 FIELD_OPTION_NAMES = {"done_check": "check"}
-FIELD_OPTIONS = {FIELD_OPTION_NAMES.get(name, name.replace("_", "-")): name for name in EDITABLE_FIELDS | {"state"}}
+FIELD_OPTIONS = {FIELD_OPTION_NAMES.get(name, name.replace("_", "-")): name for name in (EDITABLE_FIELDS | {"state"}) - {"look_at"}}
 NUMBER_FIELDS = {*ESTIMATE_FIELDS, *ACTUAL_FIELDS}
 # The values `start` (the estimates) and `done` (the actuals) take with them: the option is the name of the field with `-`, and the
 # key is the one the call writes them under (an actual goes to the door of the actuals, which names it without `actual_`).
@@ -270,6 +271,7 @@ def _one(path_tail: str, rest: list[str], tab: str) -> Plan:
 
 
 def _add(rest: list[str], tab: str, session: str | None) -> Plan:
+    rest, look_at = _look_at(rest)
     valued, switches = _field_flags(creating=True)
     plain, given, on = _options(rest, {"--book", "--source", "--at", "--parent", REQUEST_OPTION, QUOTE_OPTION, PROPOSAL_OPTION, LABEL_OPTION, DEPENDS_OPTION, NEEDED_BY_OPTION,
                                       *PROPOSAL_WORDS, *valued}, {*switches, SAID_OPTION})
@@ -288,7 +290,7 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
     if depended and "--source" in given:
         raise BadWords(f"{DEPENDS_OPTION} と {NEEDED_BY_OPTION} は --source と一緒に使えません")
     request = {"request_text": given[REQUEST_OPTION]} if REQUEST_OPTION in given else {}
-    fields = {"level": plain[0], "title": plain[1], **parent, **request, **_field_values(given, on)}
+    fields = {"level": plain[0], "title": plain[1], **parent, **request, **_field_values(given, on), **look_at}
     if PROPOSAL_OPTION in given:
         if LABEL_OPTION in given:
             raise BadWords("提案の行にはラベルを付けられません。確定した後に `tabs deck label <番号> <名>` で付けてください")
@@ -300,13 +302,14 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
 
 
 def _set(rest: list[str], tab: str, session: str | None) -> Plan:
+    rest, look_at = _look_at(rest)
     valued, switches = _field_flags(creating=False)
     plain, given, on = _options(rest, {"--book", "--at", QUOTE_OPTION, PROPOSAL_OPTION, DEPENDS_OPTION, *PROPOSAL_WORDS, "--parent", *valued},
                                 {*switches, SAID_OPTION})
     if len(plain) != 1:
         raise BadWords("使い方: tabs deck set <番号> [--book <名>] --<欄> <値> ... (--overview <テーマの概要>) "
                        "[--proposal <束の名> --summary <何をする提案か> --reason <なぜ> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>]")
-    changes = _field_values(given, on)
+    changes = {**_field_values(given, on), **look_at}
     if PROPOSAL_OPTION not in given and "--parent" in given:
         raise BadWords("親の付け替えは提案 (--proposal) でだけ出せます")
     _proposal_only(given, *PROPOSAL_WORDS)
@@ -429,6 +432,16 @@ def _answer(rest: list[str], tab: str, session: str | None) -> Plan:
 
 
 ASK_UNDER_MISSING = "ask_under_missing"
+LOOK_AT_MISSING = "look_at_missing"
+
+
+def _look_at(words: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """`words` without the `--see` pairs, and the field `look_at` they make (nothing when there is none)."""
+    try:
+        rest, entries = take_look_at(words)
+    except BadLookAt as error:
+        raise BadWords(str(error)) from error
+    return rest, {"look_at": entries} if entries else {}
 
 
 def _take_outcomes(words: list[str]) -> tuple[list[str], list[str]]:
@@ -462,22 +475,26 @@ def _outcomes_of(found: list[str], candidates: list[str]) -> list[str]:
 
 def _ask(rest: list[str], tab: str, session: str | None) -> Plan:
     rest, outcome_texts = _take_outcomes(rest)
+    rest, look_at = _look_at(rest)
     plain, given, on = _options(rest, {"--book", "--at", "--under", "--due", "--recommendation", "--candidates", "--conclusion", "--since-last", "--now"},
-                                {BOX3_SWITCH, REWRITE_SWITCH})
+                                {BOX3_SWITCH, REWRITE_SWITCH, NO_SEE_SWITCH})
     if len(plain) != 1:
         raise BadWords("使い方: tabs deck ask <問い> --under <タスクの番号> --due <日> --since-last <その後の流れ> --now <今どうなっているか> "
                        "--outcome \"<候補>: <選ぶと起きる事>\" (候補の数だけ) --recommendation <推奨> --conclusion <推奨の理由> --candidates <a,b> "
-                       "[--rewrite] [--box3] [--book <名>]")
+                       f"{SEE_FORM} (見る物の数だけ。 無ければ {NO_SEE_SWITCH}) [--rewrite] [--box3] [--book <名>]")
     if "--under" not in given:
         raise BadWords(f"{ASK_UNDER_MISSING}: この問いがどのタスクの判断かを --under <タスクの番号> で指してください。 問いはそのタスクの「操作者待ち」"
                        "になります。 どのタスクにも属さない問いは、先にそのタスクを `tabs deck add task <題>` で作り (テーマか PJ が無ければ親なしで置けます)、その番号を --under で名指します")
+    if not look_at and NO_SEE_SWITCH not in on:
+        raise BadWords(f"{LOOK_AT_MISSING}: 操作者がこの問いの中身を読む物 (計画書・表・絵) を {SEE_FORM} で付けてください。 札の一番上に釦で出て、 1 回押すと開きます。 "
+                       f"見る物が無い問いは {NO_SEE_SWITCH} を付けます")
     given, (task,) = _rows(given, given["--under"], name="--under")
     candidates = _field_values(given, on).get("candidates", [])
     # What the question lacks is refused by the backend (`missing_field:<name>`), as for every other write.
     body = {"tab": tab, "question": plain[0], "recommendation": given.get("--recommendation", ""), "due": given.get("--due", ""),
             "candidates": candidates, "needs_human": BOX3_SWITCH in on, "rewrite": REWRITE_SWITCH in on,
             **_given(given, conclusion="--conclusion", since_last="--since-last", now_state="--now", at="--at"),
-            **({"outcomes": _outcomes_of(outcome_texts, candidates)} if outcome_texts else {})}
+            **({"outcomes": _outcomes_of(outcome_texts, candidates)} if outcome_texts else {}), **look_at}
     return Plan("POST", _item_path(task, given, "/ask"), body)
 
 

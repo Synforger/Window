@@ -3,8 +3,8 @@
 // and the two are told apart by `source`. No screen, no request. Used by `SheetRecord.jsx`.
 
 import { machineLabel } from './agentNames.js'
+import { whoText } from './holderLabel.js'
 import { labelOr } from './labelOr.js'
-import { tierLabel, parseTierId } from './tierId.js'
 
 // The lines the sheet does not write in its history: the operator's mark that a change was seen is not something that happened to the row, the work done on a row
 // has its own part of the sheet, and the look Deck made at a day it follows is Deck's own bookkeeping.
@@ -29,8 +29,7 @@ function writerText(event, t) {
     const at = typeof event.writer_id === 'string' ? event.writer_id.indexOf('@') : -1
     return at > 0 && at < event.writer_id.length - 1 ? t('deck.sheet_writer_human_via', { machine: machineLabel(event.writer_id.slice(at + 1)) }) : t('deck.sheet_writer_human')
   }
-  const tier = parseTierId(event.writer_id)
-  return tier ? tierLabel(tier, { withAgent: false }) : event.writer_id
+  return whoText(event.writer_id, { t, withAgent: false })
 }
 
 const valueText = (value, t) => {
@@ -39,19 +38,23 @@ const valueText = (value, t) => {
   return String(value)
 }
 
+// The fields that hold a name: of who holds the row, who owns it, whom it waits for
+const WHO_FIELDS = new Set(['assignee', 'owner', 'waiting_on'])
+
 const stateText = (state, t) => labelOr(t, `deck.state_${state}`, state)
 
-/** The words of a change `{ field: { from, to } }` of one or more fields: `<field> <from> → <to>`. */
-function changeText(payload, t) {
+/** The words of a change `{ field: { from, to } }` of one or more fields: `<field> <from> → <to>`, a name named as the screen names it. */
+function changeText(payload, { t, withAgent }) {
   return Object.entries(payload)
     .filter(([, change]) => change && typeof change === 'object' && 'to' in change)
-    .map(([field, change]) => t('deck.sheet_record_change', {
-      field: labelOr(t, `deck.sheet_f_${field}`, field), from: valueText(change.from, t), to: valueText(change.to, t),
-    }))
+    .map(([field, change]) => {
+      const words = (value) => valueText(WHO_FIELDS.has(field) ? whoText(value, { t, withAgent }) : value, t)
+      return t('deck.sheet_record_change', { field: labelOr(t, `deck.sheet_f_${field}`, field), from: words(change.from), to: words(change.to) })
+    })
     .join(' / ')
 }
 
-function whatText(event, t, titleOf) {
+function whatText(event, { t, titleOf, withAgent }) {
   const { kind, payload } = event
   if (kind === 'created') return t('deck.sheet_record_created', { level: t(`deck.list_level_${payload.level}`), title: payload.title ?? '' })
   if (kind === 'state_changed') {
@@ -59,7 +62,7 @@ function whatText(event, t, titleOf) {
     return payload.reason ? `${base} (${t('deck.sheet_record_reason', { reason: payload.reason })})` : base
   }
   if (kind === 'started') return t('deck.sheet_record_started')
-  if (kind === 'answered') return changeText(payload, t) || t('deck.sheet_record_answered')
+  if (kind === 'answered') return changeText(payload, { t, withAgent }) || t('deck.sheet_record_answered')
   if (kind === 'reordered') return t('deck.sheet_record_reordered', { from: payload.from + 1, to: payload.to + 1 })
   if (kind === 'link_added' || kind === 'link_removed') {
     return t(`deck.sheet_record_${kind}`, { title: titleOf(payload.other_id) || payload.external_db || '' })
@@ -67,7 +70,7 @@ function whatText(event, t, titleOf) {
   if (kind === 'noted') return t(`deck.sheet_record_noted_${NOTED_WORDS.includes(payload.decision) ? payload.decision : 'decided'}`, { proposal: payload.proposal ?? '', note: payload.note ?? '' })
   if (kind === 'dependency_resolved') return t('deck.sheet_record_dependency_resolved', { title: payload.prerequisite_title ?? '' })
   if (kind === 'label_added' || kind === 'label_removed') return t(`deck.sheet_record_${kind}`, { label: payload.name ?? payload.label ?? '' })
-  return changeText(payload, t) || labelOr(t, `deck.sheet_record_kind_${kind}`, kind)
+  return changeText(payload, { t, withAgent }) || labelOr(t, `deck.sheet_record_kind_${kind}`, kind)
 }
 
 // The decisions a sentence of the operator's is written with, besides passing a proposal (`decided`): taking one back, and looking at the changes of a tab (`seen`, or `reverted` when they put them back).
@@ -77,8 +80,8 @@ const NOTED_WORDS = ['withdrawn', 'seen', 'reverted']
 const LOG_PARTS = [['what', 'deck.sheet_record_log_what'], ['decided', 'deck.sheet_record_log_decided'], ['next', 'deck.sheet_record_log_next'], ['body', null]]
 const BEFORE_ALL = Number.NEGATIVE_INFINITY
 
-function eventLine(event, { t, titleOf, now }) {
-  return { id: event.id, source: 'event', at: event.at, time: timeText(event.at, now), who: writerText(event, t), what: whatText(event, t, titleOf), parts: [] }
+function eventLine(event, { t, titleOf, now, withAgent }) {
+  return { id: event.id, source: 'event', at: event.at, time: timeText(event.at, now), who: writerText(event, t), what: whatText(event, { t, titleOf, withAgent }), parts: [] }
 }
 
 function logLine(entry, index, { t, now }) {
@@ -109,13 +112,13 @@ const momentOf = (at) => {
  * time, the text that came before the first heading of the file, goes first; lines of the same time stay in the order they came, the record's before the log's; the record's own
  * order is kept as the backend gave it).
  * @param {Array<{ id: number, at: string, writer_kind: string, writer_id: string, kind: string, payload: object }>} events
- * @param {{ t: Function, titleOf: (id: number | null) => string | null, now?: Date, log?: Array<{ at: string | null, what: string | null, decided: string | null, next: string | null, body: string | null }> }} words
+ * @param {{ t: Function, titleOf: (id: number | null) => string | null, now?: Date, withAgent?: boolean, log?: Array<{ at: string | null, what: string | null, decided: string | null, next: string | null, body: string | null }> }} words
  *   `titleOf` gives the title of a row of the book (for a dependency line), `now` the day the year of a time is compared with (a time of another year has its year
- *   written), `log` the entries of `log.md` in the order of the file
+ *   written), `log` the entries of `log.md` in the order of the file, `withAgent` whether a tier in a change is named with its agent (several agents)
  * @returns {Array<{ id: number | string, source: 'event' | 'log', time: string, who: string, what: string, parts: Array<{ name: string, label: string, text: string }> }>}
  */
-export function recordLines(events, { t, titleOf, now = new Date(), log = [] }) {
-  const recorded = events.filter((event) => !SKIPPED_KINDS.has(event.kind)).map((event) => eventLine(event, { t, titleOf, now }))
+export function recordLines(events, { t, titleOf, now = new Date(), log = [], withAgent = false }) {
+  const recorded = events.filter((event) => !SKIPPED_KINDS.has(event.kind)).map((event) => eventLine(event, { t, titleOf, now, withAgent }))
   const logged = log
     .map((entry, index) => logLine(entry, index, { t, now }))
     .sort((left, right) => momentOf(left.at) - momentOf(right.at))

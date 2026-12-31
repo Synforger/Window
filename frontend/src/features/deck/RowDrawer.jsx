@@ -3,6 +3,7 @@
 // the screen stays quiet and the operator opens the rows to look into. Used by the three kinds of row.
 
 import { originOf } from './originView.js'
+import RefLine from './RefLine.jsx'
 import RowForm from './RowForm.jsx'
 import RowSummary from './RowSummary.jsx'
 
@@ -61,7 +62,7 @@ export function RowDrawer({ row, counterpart, t, children }) {
       <RowForm row={row} t={t} />
       <RowSummary row={row} t={t} />
       <dl className="deck-turn-fields">
-        {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion">{row.conclusion}</Field>}
+        {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} /></Field>}
         {!row.hasForm && row.candidates.length > 0 && (
           <Field name={t('deck.turn_d_candidates')} testid="deck-drawer-candidates">
             {row.candidates.map((candidate) => (
@@ -71,10 +72,10 @@ export function RowDrawer({ row, counterpart, t, children }) {
         )}
         {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
         {counterpart?.name && <Field name={t('deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
-        {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why">{row.why}</Field>}
+        {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
         <WhyFields row={row} t={t} />
-        {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer">{row.answer}</Field>}
-        {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence">{row.evidence}</Field>}
+        {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} /></Field>}
+        {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence"><RefLine text={row.evidence} /></Field>}
       </dl>
       {children}
     </div>

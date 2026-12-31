@@ -31,6 +31,7 @@ import time
 
 from backend._common.paths import LAUNCH_MARKS_PATH
 from backend._common.state import atomic_write_text, sessions_meta, sessions_overview
+from backend._common.within import within
 from backend._internal.stop_signal import BackendStopping, until_stop
 
 logger = logging.getLogger(__name__)
@@ -205,4 +206,4 @@ async def wait_ready(session_id: str, timeout: float | None = None) -> bool:
 
 async def _wait_for_flag(flag: asyncio.Event, timeout: float) -> None:
     """Wait for `flag`, up to `timeout`. Nothing waits before this runs, so a stop that came first leaves nothing unawaited."""
-    await asyncio.wait_for(flag.wait(), timeout=timeout)
+    await within(flag.wait(), timeout)

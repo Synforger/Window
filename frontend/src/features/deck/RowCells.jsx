@@ -4,8 +4,8 @@
 import { Fragment } from 'react'
 import { openPreferringApp } from '../../_common/appLink.js'
 import { machineLabel } from './agentNames.js'
+import { holderText } from './holderLabel.js'
 import { PlacesCell } from './table/KindCells.jsx'
-import { tierLabel } from './tierId.js'
 
 const PLACE_COLUMNS = new Set(['theme', 'milestone', 'project'])
 const FORK_MARK = '⑂'
@@ -29,9 +29,9 @@ function TabCell({ counterpart, t }) {
 
 function TierCell({ row, t }) {
   const machine = row.machine && <span className="deck-tag deck-tag-machine" title={row.machine} data-testid="deck-row-machine">{machineLabel(row.machine)}</span>
-  if (row.isOperator) return <>{machine}<span className="deck-tag deck-tag-operator" data-testid="deck-row-tier">{t('deck.assignee_operator')}</span></>
+  if (row.isOperator) return <>{machine}<span className="deck-tag deck-tag-operator" data-testid="deck-row-tier">{holderText({ kind: 'operator' }, { t })}</span></>
   if (!row.tier) return machine || null
-  const label = tierLabel(row.tier, { withAgent: false, machine: row.machine || null })
+  const label = holderText({ kind: 'tier', tier: row.tier }, { t, withAgent: false, machine: row.machine || null })
   return <>{machine}<span className="deck-tag" title={label} data-testid="deck-row-tier">{label}</span></>
 }
 

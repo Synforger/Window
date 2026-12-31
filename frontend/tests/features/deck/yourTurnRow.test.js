@@ -183,3 +183,12 @@ describe('the way of a question under the standing rows', () => {
     expect(rowOf(QUESTION, TODAY).way).toHaveLength(3)
   })
 })
+
+describe('rowOf of a row that waits', () => {
+  it('keeps what it waits for apart from the name it waits on, so that the screen can say the name', () => {
+    const waits = (fields) => rowOf({ ...PROVISIONAL, item: { ...PROVISIONAL.item, level: 'goal', ...fields } }, TODAY)
+    expect(waits({ waiting_on: 'operator', wait_condition: null })).toMatchObject({ waiting: '', waitingOn: 'operator' })
+    expect(waits({ waiting_on: 'Sato', wait_condition: 'the reply comes' })).toMatchObject({ waiting: 'the reply comes', waitingOn: 'Sato' })
+    expect(waits({ assignee: ' Operator' }).isOperator).toBe(true)
+  })
+})

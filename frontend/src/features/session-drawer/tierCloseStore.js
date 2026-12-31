@@ -2,6 +2,7 @@
 // (the confirmation card), and the close itself. The steps are the backend's (`backend/tier_close/`); this only asks
 // first (`dry_run`), shows the answer and, once the operator confirms, asks again for real.
 import { apiFetch } from '../../_common/api.js'
+import { peerRefusal, peerTabId, withPeerTab } from '../../_common/peerTab.js'
 
 // The guard's script moves a folder with a long history: the real close gets more than a normal request.
 const CLOSE_TIMEOUT_MS = 180_000
@@ -27,7 +28,10 @@ export function getSnapshot() {
 
 async function ask(tab, dryRun) {
   const body = new URLSearchParams({ tab, evidence: EVIDENCE, dry_run: String(dryRun) })
-  const res = await apiFetch('/tiers/close', { method: 'POST', body, timeoutMs: dryRun ? undefined : CLOSE_TIMEOUT_MS })
+  // the form names the tab, and the query names it again so that the tier of a peer tab is closed on its machine
+  const res = await apiFetch(withPeerTab('/tiers/close', peerTabId(tab)), { method: 'POST', body, timeoutMs: dryRun ? undefined : CLOSE_TIMEOUT_MS })
+  const refusal = await peerRefusal(tab, res)
+  if (refusal !== null) throw new Error(refusal)
   const answer = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(answer?.detail?.message || `HTTP ${res.status}`)
   return answer

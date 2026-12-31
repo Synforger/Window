@@ -6,6 +6,7 @@
 //   const detail = translateHttpErrorDetail((await r.json())?.detail)
 //   alert(t('alert.attach_failed', { detail }))
 import { tRaw } from '../i18n/t.js'
+import { peerErrorCode, peerErrorText } from './peerTab.js'
 
 /**
  * @param {unknown} raw - backend レスポンスの `.detail`。
@@ -19,6 +20,8 @@ export function translateHttpErrorDetail(raw, fallback = '') {
   if (typeof raw === 'string') return raw
   if (typeof raw !== 'object') return fallback
   const { code, message, params } = raw
+  // a refusal about a peer tab names its machine in the screen's language
+  if (peerErrorCode(raw) !== null && params?.peer) return peerErrorText(code, params.peer)
   if (typeof code === 'string' && code) {
     const key = `backend.${code}`
     const translated = tRaw(key, params || {})

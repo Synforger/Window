@@ -1,14 +1,17 @@
 // The picture of the rows the list, today and week screens keep (the truth is the notebook files behind the backend): every row of
 // every book, the 7-day outlook, and the day the backend counts as today. One read fills all three screens; the steps that change
-// the picture are here, and the read itself is in boardReader.js.
+// the picture are here, with which reads are on their way (several parts of a screen ask at once, and reads come back in any
+// order), and the read itself is in boardReader.js.
 
 import { createStore } from '../../state/_store.js'
 import { applyOrder } from './boardData.js'
-import { resetAgentNames, takeAgentNames } from './agentNames.js'
+import { agentNamesAsAnswer, resetAgentNames, takeAgentNames } from './agentNames.js'
 import { kindsOf, peersOf } from './yourTurnData.js'
 
 const INITIAL = {
-  loaded: false,        // the first read of the rows has come back
+  loaded: false,        // there are rows to show: a read has come back, or the last picture was taken from the device
+  stale: false,         // what is shown is from before the screen was opened, and the read asked for since has not come back
+  waitingFor: [],       // the other machines whose rows are still to come since the screen was opened, this machine's being there already
   today: null,          // the day on the machine of the backend, YYYY-MM-DD
   books: [],            // [{ name, items, links, health_advice }] as the backend gives them
   outlook: null,        // { accounts, today } or null before the read (and when only the outlook could not be read)
@@ -24,6 +27,43 @@ const store = createStore(INITIAL, { name: 'deck-board' })
 export const getSnapshot = () => store.getSnapshot()
 export const subscribe = (listener) => store.subscribe(listener)
 
+// Reads are numbered as they are asked for. One numbered at or below `shownRead` is not put on the screen: the picture of a
+// later one already is, or the operator has changed the picture since it was asked for.
+let askedRead = 0
+let shownRead = 0
+let sharedRead = null   // `{ key, holders }` while a read the screens asked for by themselves is on its way and somebody holds it
+
+/** The number of a read that starts now. */
+export function startBoardRead() {
+  askedRead += 1
+  return askedRead
+}
+
+/** Whether what the read numbered `read` brought is still news. */
+export const isNewBoardRead = (read) => read > shownRead
+
+/**
+ * Hold the read on its way for `key`, or the one `start` makes now when there is none: all who hold the same `key` while it is on
+ * its way share it, and it goes on whether or not any of them stays. Once nobody holds it (the screen is shut), the next to ask
+ * makes a read of its own.
+ * @param {string} key what the read is asked for (the revisions of the books)
+ * @param {() => unknown} start makes the read
+ * @returns {() => void} lets go of it
+ */
+export function holdBoardRead(key, start) {
+  if (sharedRead?.key !== key) {
+    const made = { key, holders: 0 }
+    sharedRead = made
+    Promise.resolve(start()).finally(() => { if (sharedRead === made) sharedRead = null })
+  }
+  const read = sharedRead
+  read.holders += 1
+  return () => {
+    read.holders -= 1
+    if (read.holders === 0 && sharedRead === read) sharedRead = null
+  }
+}
+
 const isBook = (book) => !!book && typeof book.name === 'string' && Array.isArray(book.items)
 
 /** The blocks of the other machines an answer carries: each with the books it gave, in the shape of a book of this machine. */
@@ -34,16 +74,42 @@ const machinesOf = (items) => (Array.isArray(items.machines) ? items.machines : 
     books: block.books.filter(isBook).map((book) => ({ ...book, links: book.links || [], health_advice: book.health_advice || {} })),
   }))
 
-/** A read came back: the rows (the `items` answer) and the outlook, which is undefined when it could not be read. */
-export function applyBoardRead({ items, outlook }) {
+const booksOf = (items) => (Array.isArray(items.books) ? items.books : []).filter(isBook)
+  .map((book) => ({ ...book, links: book.links || [], health_advice: book.health_advice || {} }))
+
+/**
+ * The rows of this machine's books came back first, with `elsewhere` (`yourTurnData.js:elsewhereOf`) still to come in the read
+ * numbered `read`: they go in, and the books and rows of the other machines stay as they were.
+ */
+export function applyBoardHere(items, elsewhere, read) {
+  shownRead = read - 1   // the reads before are no news; the rest of this one is
   takeAgentNames(items)
   store.setState((prev) => ({
     ...prev,
     loaded: true,
+    stale: false,
+    waitingFor: !prev.loaded || prev.stale || prev.waitingFor.length > 0 ? elsewhere.machines : [],
     today: typeof items.today === 'string' ? items.today : prev.today,
-    books: (Array.isArray(items.books) ? items.books : []).filter(isBook).map((book) => ({
-      ...book, links: book.links || [], health_advice: book.health_advice || {},
-    })),
+    books: [...booksOf(items), ...prev.books.filter((book) => elsewhere.books.includes(book.name))],
+    kinds: kindsOf(items, prev.kinds),
+    readFailure: null,
+  }))
+}
+
+/**
+ * A read came back: the rows (the `items` answer) and the outlook, which is undefined when it could not be read. `read` is its
+ * number; the reads asked for before it are no news from then on.
+ */
+export function applyBoardRead({ items, outlook }, read = shownRead) {
+  shownRead = read
+  takeAgentNames(items)
+  store.setState((prev) => ({
+    ...prev,
+    loaded: true,
+    stale: false,
+    waitingFor: [],
+    today: typeof items.today === 'string' ? items.today : prev.today,
+    books: booksOf(items),
     outlook: outlook ?? null,
     outlookFailed: outlook === undefined,
     machines: machinesOf(items),
@@ -54,19 +120,44 @@ export function applyBoardRead({ items, outlook }) {
 }
 
 export function applyBoardFailure(code) {
-  store.setState((prev) => ({ ...prev, readFailure: code }))
+  store.setState((prev) => ({ ...prev, readFailure: code, waitingFor: [] }))
 }
 
 /** The operator put the children of one row in a new order: `reordered` is the backend's answer, the rows with their new places. */
 export function applyReordered(book, reordered) {
+  shownRead = askedRead   // a read on its way may still hold the old places
   store.setState((prev) => ({
     ...prev,
     books: prev.books.map((entry) => (entry.name === book ? { ...entry, items: applyOrder(entry.items, reordered) } : entry)),
   }))
 }
 
+/** The screen is opened anew: the rows it has are from before, until a read comes back. */
+export function markBoardStale() {
+  store.setState((prev) => (prev.loaded && !prev.stale ? { ...prev, stale: true } : prev))
+}
+
+const KEPT = ['today', 'books', 'outlook', 'machines', 'peers', 'kinds']
+
+/** What of the picture is kept on the device, with the names its tier ids are written by. */
+export function keptBoard(picture) {
+  return { ...Object.fromEntries(KEPT.map((name) => [name, picture[name]])), names: agentNamesAsAnswer() }
+}
+
+/** Whether what `keptBoard` keeps differs between two pictures. */
+export const isOtherBoard = (one, other) => KEPT.some((name) => one?.[name] !== other[name])
+
+/** Show the picture kept on the device, as stale, unless a read has come back first. */
+export function restoreBoard(kept) {
+  if (store.getSnapshot().loaded || !Array.isArray(kept?.books)) return
+  takeAgentNames(kept.names)
+  store.setState((prev) => ({ ...prev, ...Object.fromEntries(KEPT.map((name) => [name, kept[name] ?? prev[name]])), loaded: true, stale: true }))
+}
+
 /** Forget everything (a test starts from the same place). */
 export function resetBoard() {
+  shownRead = askedRead
+  sharedRead = null
   resetAgentNames()
   store.setState(INITIAL)
 }

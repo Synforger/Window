@@ -10,6 +10,11 @@
 // then returns only the lines behind it, and the same `reached` rule holds.
 import { apiFetch } from '../../_common/api.js'
 import { LS_MESSAGES_V2_PREFIX } from '../../_common/constants.js'
+import { peerOfTab } from '../../_common/peerTab.js'
+
+// A peer tab's history is read by this backend from the tab's machine, which it waits for longer than the screen waits
+// for its own backend. The screen waits longer still, so that it is this backend that gives up, and says why.
+const PEER_HISTORY_TIMEOUT_MS = 40_000
 
 /**
  * Path of the history request. `since` (the screen's offset for the tab), `after` (what an earlier fetch on this
@@ -36,7 +41,8 @@ function withPositions(data) {
  */
 export async function fetchHistory(sid, since, after, before) {
   try {
-    const response = await apiFetch(historyPath(sid, since, after, before))
+    const path = historyPath(sid, since, after, before)
+    const response = await (peerOfTab(sid) === null ? apiFetch(path) : apiFetch(path, { timeoutMs: PEER_HISTORY_TIMEOUT_MS }))
     if (!response || !response.ok) return null
     const data = await response.json().catch(() => null)
     return data && Array.isArray(data.events) ? withPositions(data) : null

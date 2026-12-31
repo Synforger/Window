@@ -57,22 +57,23 @@ def _close_reason(client: TestClient, path: str) -> str:
 def test_every_route_of_a_tab_that_the_table_lacks_is_refused_and_nothing_is_sent(screen, peers):
     refused = []
     for method, path in _tab_routes():
+        if open_door(method, path, TIER_TAB) is not None:
+            continue
         if method == "WS":
             assert _close_reason(screen, path) == "peer_tab_not_here"
-        elif open_door(method, path, TIER_TAB) is None:
+        else:
             response = screen.request(method, path, json={})
             assert (response.status_code, _code(response)) == (409, "peer_tab_not_here"), (method, path)
-        else:
-            continue
         refused.append((method, path))
-    assert ("WS", f"/ws/pty/{TIER_TAB}") in refused
-    assert ("DELETE", f"/sessions/{TIER_TAB}") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/pin") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/rollover") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/children/x/sleep") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/voice/synthesis") in refused
     assert peers.home.doors() == []
 
 
 @pytest.mark.parametrize("method,path", [
-    ("GET", "/file/download"), ("PUT", "/file"), ("GET", "/file/open"), ("GET", "/capacity"),
+    ("POST", "/file/os-open"), ("GET", "/task-transcript"), ("GET", "/file/view/x"), ("GET", "/capacity"),
     ("POST", "/pty/ses_dddddddddddd/send")])
 def test_the_tab_in_the_query_of_another_door_is_refused(screen, peers, method, path):
     response = screen.request(method, path, params={"session_id": TIER_TAB, "path": "~/x"}, json={})
@@ -81,8 +82,8 @@ def test_the_tab_in_the_query_of_another_door_is_refused(screen, peers, method, 
 
 
 def test_every_open_door_refuses_a_program_on_this_machine(program, peers):
-    for door in DOORS:
-        path = door.template.replace("{sid}", TIER_TAB)
+    for door in (door for door in DOORS if door.method != "WS"):
+        path = door.template.replace("{sid}", TIER_TAB).replace("{run_id}", "x").replace("{agent_id}", "x").replace("{path:path}", "x")
         params = {"session_id": TIER_TAB, "path": "~/x"} if door.is_named_by_query else None
         response = program.request(door.method, path, params=params, json={},
                                    headers={"X-Cpc-Program": "voice-call", "Origin": "http://testserver"})

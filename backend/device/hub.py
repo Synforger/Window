@@ -27,6 +27,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from backend._common.within import within
+
 logger = logging.getLogger(__name__)
 
 # 操作が時間を名乗らない時に、 答えを待つ長さ
@@ -128,7 +130,7 @@ class DeviceHub:
         started = time.monotonic()
         try:
             await link.send({"type": "call", "id": call_id, "op": op, "args": args})
-            return await asyncio.wait_for(future, wait)
+            return await within(future, wait)
         except asyncio.TimeoutError as error:
             raise DeviceTimeout(f"{op} did not answer within {wait:.0f} s") from error
         finally:

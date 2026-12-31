@@ -5,6 +5,7 @@ The lists leave out a hidden row (one with `hidden_at`); a row read by its numbe
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, Sequence
 
@@ -13,7 +14,7 @@ from backend.deck.question import Question
 from backend.deck.rules.party_form import IDENTITY, PartyForm
 from backend.deck.rules.question_of_item import QUESTION_FIELDS, shown_in_row
 from backend.deck.store import question_rows
-from backend.deck.store.deck_database import parties_of
+from backend.deck.store.deck_database import kept_of, parties_of
 from backend.deck.vocabulary import CLOSED_STATES, Health, Level, State
 
 _COLUMNS = ", ".join(FIELD_NAMES)
@@ -35,6 +36,7 @@ def to_item(row: sqlite3.Row, parties: PartyForm = IDENTITY, question: Question 
     values["health"] = Health(values["health"]) if values["health"] is not None else None
     values["needs_human"] = bool(values["needs_human"])
     values["no_depends"] = bool(values["no_depends"])
+    values["look_at"] = tuple(json.loads(values["look_at"]))
     return Item(**values)
 
 
@@ -46,6 +48,7 @@ def _parameters(item: Item, parties: PartyForm) -> dict[str, Any]:
         values[name] = values[name].value if values[name] is not None else None
     values["needs_human"] = int(item.needs_human)
     values["no_depends"] = int(item.no_depends)
+    values["look_at"] = json.dumps(list(item.look_at), ensure_ascii=False)
     values.update(candidates="[]", outcomes="[]", **{name: None for name in QUESTION_FIELDS if name not in ("candidates", "outcomes")})
     return values
 
@@ -78,16 +81,30 @@ def ancestors_of(connection: sqlite3.Connection, parent_id: int | None) -> list[
     return found
 
 
+def _whole(connection: sqlite3.Connection, name: str, query: str, parameters: Sequence[Any] = ()) -> list[Item]:
+    """A list of the whole book (`name` says which). One picture of a screen asks for these over and over, so while the book stays as
+    it is each row is made into a value once and each list is read once."""
+    kept = kept_of(connection)
+    if kept is None:
+        return _items(connection, connection.execute(query, parameters).fetchall())
+    if name not in kept:
+        rows = connection.execute(query, parameters).fetchall()
+        made: dict[int, Item] = kept.setdefault("rows", {})
+        if missing := [row for row in rows if row["id"] not in made]:
+            made.update({row["id"]: item for row, item in zip(missing, _items(connection, missing))})
+        kept[name] = tuple(made[row["id"]] for row in rows)
+    return list(kept[name])
+
+
 def list_all(connection: sqlite3.Connection) -> list[Item]:
     """Every row, by id."""
-    return _items(connection, connection.execute(f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL ORDER BY id").fetchall())
+    return _whole(connection, "all", f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL ORDER BY id")
 
 
 def list_for_waits(connection: sqlite3.Connection) -> list[Item]:
     """`list_all` with the hidden rows that are closed: a row put out of sight still says that the wait for it is over (`rules/prerequisites.py`)."""
     closed = [state.value for state in CLOSED_STATES]
-    rows = connection.execute(f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL OR state IN (?, ?) ORDER BY id", closed)
-    return _items(connection, rows.fetchall())
+    return _whole(connection, "for_waits", f"SELECT {_COLUMNS} FROM items WHERE hidden_at IS NULL OR state IN (?, ?) ORDER BY id", closed)
 
 
 def list_children(connection: sqlite3.Connection, parent_id: int | None) -> list[Item]:

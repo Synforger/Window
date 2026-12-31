@@ -7,20 +7,27 @@ from datetime import date
 
 from backend.deck.rules.dates import parse_date
 from backend.deck.rules.stall_digest import Digest, Finding, Section
+from backend.deck.vocabulary import NoticeKind
 
 _HEADINGS = {
     Section.OVERDUE: "期日を過ぎたまま開いている (担当はあなたの段)",
     Section.LATE_REQUEST: "あなたが頼んだ行が、期日から 2 日以上過ぎた",
     Section.DONE_REQUEST: "あなたが頼んだ行が済になった",
     Section.DONE_READY: "下が全部済んだ PJ (持ち主はあなたの段)",
-    Section.GIVEN_UP: "担当を渡した知らせが 1 週間届かなかった",
+    Section.GIVEN_UP: "知らせが前の日から届かなかった",
+}
+# What a notice that did not arrive was about.
+_KINDS = {
+    NoticeKind.ASSIGNED: "担当を渡した", NoticeKind.ANSWERED: "操作者の答え", NoticeKind.DID: "操作者がやった", NoticeKind.DECIDED: "提案の決め",
+    NoticeKind.WITHDRAWN: "提案の取り下げ", NoticeKind.UNBLOCKED: "待ちが解けた", NoticeKind.SEEN: "操作者が変更を見た", NoticeKind.REVERTED: "操作者が変更を戻した",
+    NoticeKind.CHECKED: "機械が済にした", NoticeKind.NEXT_CHECK: "次に当てる日", NoticeKind.DUE_FOLLOW: "期日の合わせ先が動いた", NoticeKind.RECHECK: "まだ要るかの問い",
 }
 _ACTIONS = {
     Section.OVERDUE: "済ませて `tabs deck done <番号> --evidence <証拠> --book {book}`、日が違えば `tabs deck set <番号> --due <日> --book {book}`",
     Section.LATE_REQUEST: "担当の段に当て直し、日が違えば `tabs deck set <番号> --due <日> --book {book}`、要らなければ `tabs deck cancel <番号> --reason <理由> --book {book}`",
     Section.DONE_REQUEST: "`tabs deck show <番号> --book {book}` で証拠を読み、自分の行の残りを進める",
     Section.DONE_READY: "中身を確かめて `tabs deck done <番号> --evidence <証拠> --book {book}`、残りがあれば下にタスクを足す",
-    Section.GIVEN_UP: "担当の段が働いているか確かめ、`tabs send` で知らせるか `tabs deck set <番号> --assignee <段> --book {book}` で渡し直す",
+    Section.GIVEN_UP: "宛先の段が働いているか確かめ、`tabs deck show <番号> --book {book}` で中身を読んで `tabs send` で伝える。担当を渡した物は `tabs deck set <番号> --assignee <段> --book {book}` で渡し直せる",
 }
 
 
@@ -41,4 +48,5 @@ def digest_body(digest: Digest, book: str, today: date) -> str:
 
 def _row_line(finding: Finding) -> str:
     due = parse_date(finding.due)
-    return f"#{finding.item_id} 期日 {due:%m-%d}" if due else f"#{finding.item_id}"
+    line = f"#{finding.item_id} 期日 {due:%m-%d}" if due else f"#{finding.item_id}"
+    return f"{line} ({_KINDS[finding.kind]})" if finding.kind in _KINDS else line

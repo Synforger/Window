@@ -1,27 +1,29 @@
 // @vitest-environment jsdom
 //
-// A peer tab (a tab of another machine) in the conversation list: it has the row of a tab of this machine, in the same
-// folder, and nothing that would change it from here. A tab of this machine keeps all of it.
+// A peer tab (a tab of another machine) in the conversation list: the same tree, rows and menu as a tab of this machine,
+// with the accounts of its own machine. What differs is the mark of its machine not answering, and the pins, which are
+// this machine's own order.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, renderHook, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 
-const LOCAL = { id: 'ses_local', agent_id: 'agent_a', title: 'Desk', created_at: 3, tier: 'tiers/App', tier_tab: 'tiers/App', account_id: 'work' }
-const OTHER = { id: 'ses_other', agent_id: 'agent_a', title: 'Notes', created_at: 2, account_id: 'work' }
-const PEER = {
-  id: 'ses_peer', agent_id: 'agent_a', title: 'Far desk', created_at: 4, tier: 'tiers/App', tier_tab: 'tiers/App',
-  account_id: 'work', account_pinned: true, peer: 'home',
-}
 const ACCOUNTS = [{ id: 'work', display_name: 'Work', is_default: true }, { id: 'spare', display_name: 'Spare' }]
+const FAR_ACCOUNTS = [{ id: 'far', display_name: 'Far', is_default: true }, { id: 'far2', display_name: 'Far two' }]
 
 const overview = vi.hoisted(() => ({ handler: null }))
 vi.mock('../../../src/transport/select.ts', () => ({
   overviewSse: { subscribe: (handler) => { overview.handler = handler; return () => {} } },
 }))
-const server = vi.hoisted(() => ({ rows: [], asked: [] }))
+const server = vi.hoisted(() => ({ rows: [], asked: [], farAccounts: [], refusal: null }))
 vi.mock('../../../src/_common/api.js', () => ({
-  apiFetch: (path) => {
-    server.asked.push(path)
-    const body = path === '/sessions?peers=1' ? server.rows : path === '/accounts' ? ACCOUNTS : []
+  apiFetch: (path, options) => {
+    server.asked.push([options?.method ?? 'GET', path])
+    if (server.refusal && options?.method) {
+      const answer = { ok: false, status: 503, json: async () => ({ detail: server.refusal }) }
+      return Promise.resolve({ ...answer, clone: () => answer })
+    }
+    const body = path === '/sessions?peers=1' ? server.rows
+      : path === '/accounts' ? ACCOUNTS
+        : path.startsWith('/accounts?session_id=') ? server.farAccounts : []
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   },
 }))
@@ -29,104 +31,195 @@ vi.mock('../../../src/features/permission-window/useOpenPermissionWindows.js', (
 
 import SessionDrawer from '../../../src/features/session-drawer/SessionDrawer.jsx'
 import { useSessionsOverview } from '../../../src/features/session-drawer/useSessionsOverview.js'
-import { refetchFromBackend } from '../../../src/features/session-drawer/useSessions.js'
-import { folderTree } from '../../../src/features/session-drawer/folderTree.js'
+import { moveToAccount, refetchFromBackend, removeSession, renameSession } from '../../../src/features/session-drawer/useSessions.js'
 import { tierNames } from '../../../src/features/settings/tierAccountsDraft.js'
 import { getSnapshot, setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { setOverlay } from '../../../src/state/ui.js'
 import { setLang } from '../../../src/state/locale.js'
 
+const APP = 'tiers/App'
+const row = (id, title, extra = {}) => ({ id, agent_id: 'agent_a', title, created_at: 1, tier: APP, account_id: 'work', ...extra })
+// the tab of a tier with a fork, a child tab, and another tab of the tier with a fork of its own
+const TREE = [
+  row('ses_head', 'Desk', { created_at: 5, tier_tab: APP, account_pinned: true }),
+  row('ses_fork', 'Branch', { parent_id: 'ses_head' }),
+  row('ses_kid', 'Errand', { parent_id: 'ses_head', child: true }),
+  row('ses_more', 'Notes'),
+  row('ses_more_fork', 'Notes branch', { parent_id: 'ses_more' }),
+]
+const asPeer = rows => rows.map(r => ({ ...r, peer: 'home' }))
+const HERE = row('ses_here', 'Here', { created_at: 6, tier_tab: APP })
+const FAR = [
+  row('ses_far', 'Far desk', { created_at: 4, tier_tab: APP, account_id: 'far', account_pinned: true, peer: 'home' }),
+  row('ses_far_fork', 'Far branch', { parent_id: 'ses_far', account_id: 'far', peer: 'home' }),
+  row('ses_far_kid', 'Far errand', { parent_id: 'ses_far', child: true, account_id: 'far', peer: 'home' }),
+]
+
 const rowOf = (container, sid) => container.querySelector(`[data-cpc-sid="${sid}"]`)
 const menuButtonOf = (container, sid) => rowOf(container, sid).querySelector('.drawer-item-menu')
+const listOf = container => container.querySelector('.drawer-list')
+const shown = container => [...container.querySelectorAll('[data-cpc-sid]')].map(el => el.dataset.cpcSid)
 
-async function openList(rows = [LOCAL, OTHER, PEER]) {
+async function openList(rows) {
   server.rows = rows
   setSessions(rows)
   setOverlay('drawer', true)
   const view = render(<SessionDrawer />)
-  // the accounts have arrived once the row of this machine says which it runs on
-  await waitFor(() => expect(rowOf(view.container, 'ses_other').textContent).toContain('Work'))
-  // the peer tab of a tier sits under the tab of this machine for that tier, folded until its ▾ is pressed
-  const fold = view.queryByTestId('session-fold')
-  if (fold && !rowOf(view.container, 'ses_peer')) fireEvent.click(fold)
+  // the accounts have arrived once the first row says which it runs on
+  await waitFor(() => expect(view.container.querySelector('.drawer-item-account')).not.toBeNull())
   return view
+}
+
+// The menu of a row, as its words
+async function menuOf(view, sid) {
+  fireEvent.click(menuButtonOf(view.container, sid))
+  await waitFor(() => expect(rowOf(view.container, sid).querySelector('.drawer-item-popup')).not.toBeNull())
+  return rowOf(view.container, sid).querySelector('.drawer-item-popup')
 }
 
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   server.asked = []
+  server.farAccounts = ACCOUNTS
+  server.refusal = null
+  vi.stubGlobal('alert', vi.fn())
   setLang('en')
-  setActiveId('ses_local')
+  setActiveId('ses_head')
 })
-afterEach(() => { cleanup(); setSessions([]); setOverlay('drawer', false) })
+afterEach(() => { cleanup(); setSessions([]); setOverlay('drawer', false); vi.unstubAllGlobals() })
 
-describe('the row of a peer tab', () => {
-  it('is in the folder of its tier, under the tab of this machine that stands for it', () => {
-    const rows = folderTree([PEER, LOCAL], { toggledFolders: new Set(['agent_a/App']) })
-    expect(rows.map(row => row.session?.id ?? row.name)).toEqual(['ses_local', 'ses_peer'])
-    expect(rows[0].tierHead).toBe(true)
+// The list and a menu of the tree, folded and then opened one mark after another
+async function pictures(rows) {
+  localStorage.clear()
+  sessionStorage.clear()
+  const view = await openList(rows)
+  const seen = [listOf(view.container).innerHTML]
+  for (const mark of ['session-forks-fold', 'session-children-fold', 'session-fold']) {
+    fireEvent.click(view.getByTestId(mark))
+    seen.push(listOf(view.container).innerHTML)
+  }
+  for (const sid of ['ses_head', 'ses_fork', 'ses_kid']) {
+    seen.push((await menuOf(view, sid)).innerHTML)
+    fireEvent.click(menuButtonOf(view.container, sid))
+  }
+  const ids = shown(view.container)
+  cleanup()
+  setSessions([])
+  return { seen, ids }
+}
+
+describe('a tree of peer tabs', () => {
+  it('is drawn, folded and offered its menus as the same tree of this machine', async () => {
+    const here = await pictures(TREE)
+    const far = await pictures(asPeer(TREE))
+    expect(here.ids).toEqual(['ses_head', 'ses_fork', 'ses_kid', 'ses_more'])
+    expect(far).toEqual(here)
   })
 
-  it.each([
-    ['rename', 'Rename'],
-    ['closing', 'Delete'],
-    ['moving to another account', 'Spare'],
-    ['pinning to its account', 'Pin to'],
-    ['the account of its child tabs', 'child tabs'],
-    ['moving to Other', 'Other'],
-    ['pinning to the top', 'Pin to top'],
-    ['closing its tier', 'Close this tier'],
-    ['its notifications', 'Notif'],
-  ])('offers no %s', async (_, words) => {
-    const { container } = await openList()
-    expect(menuButtonOf(container, 'ses_peer')).toBeNull()
-    expect(rowOf(container, 'ses_peer').textContent).not.toContain(words)
+  it('differs only by the mark of a machine that does not answer', async () => {
+    const reachable = await openList(asPeer(TREE))
+    const before = listOf(reachable.container).innerHTML
+    cleanup()
+    const view = await openList(asPeer(TREE).map(r => ({ ...r, unreachable: true })))
+    const marks = view.container.querySelectorAll('[data-testid="session-unreachable"]')
+    expect([...marks].map(m => m.textContent)).toEqual(['Not reachable'])
+    marks.forEach(m => m.remove())
+    expect(listOf(view.container).innerHTML).toBe(before)
   })
 
-  it('leaves the menu of a tab of this machine as it was, with every entry', async () => {
-    const { container } = await openList()
-    fireEvent.click(menuButtonOf(container, 'ses_local'))
-    await waitFor(() => expect(rowOf(container, 'ses_local').querySelector('.drawer-item-popup')).not.toBeNull())
-    const popup = rowOf(container, 'ses_local').querySelector('.drawer-item-popup')
-    expect(popup.querySelector('[data-testid="session-tier-close"]')).not.toBeNull()
-    expect(popup.querySelector('[data-testid="session-account-pin-toggle"]')).not.toBeNull()
-    expect(popup.textContent).toContain('Rename')
-    expect(popup.textContent).toContain('Spare')
+  it('under the tab of this machine that heads the tier, folds its forks and its child tabs apart', async () => {
+    const view = await openList([HERE, ...FAR])
+    fireEvent.click(view.getByTestId('session-fold'))
+    expect(shown(view.container)).toEqual(['ses_here', 'ses_far'])
+    const far = () => rowOf(view.container, 'ses_far')
+    expect(far().querySelector('button.drawer-item-fold')).toBeNull()
+    fireEvent.click(far().querySelector('[data-testid="session-children-fold"]'))
+    expect(shown(view.container)).toEqual(['ses_here', 'ses_far', 'ses_far_kid'])
+    fireEvent.click(far().querySelector('[data-testid="session-forks-fold"]'))
+    expect(shown(view.container)).toEqual(['ses_here', 'ses_far', 'ses_far_fork', 'ses_far_kid'])
+  })
+})
+
+describe('the menu of a peer tab', () => {
+  it('has every entry of a tab of this machine but the pins of the folder', async () => {
+    const view = await openList([HERE, ...FAR])
+    fireEvent.click(view.getByTestId('session-fold'))
+    const popup = await menuOf(view, 'ses_far')
+    for (const words of ['Rename', 'Delete', 'Close this tier']) expect(popup.textContent).toContain(words)
+    for (const id of ['session-account-pin-toggle', 'session-list-other-toggle', 'session-tier-close']) {
+      expect(popup.querySelector(`[data-testid="${id}"]`)).not.toBeNull()
+    }
+    expect(popup.querySelector('[data-testid="session-pin-add"]')).toBeNull()
   })
 
-  it('shows no account and no pin of an account, which belong to its own machine', async () => {
-    const { container } = await openList()
-    expect(rowOf(container, 'ses_peer').textContent).not.toContain('Work')
-    expect(rowOf(container, 'ses_peer').querySelector('[data-testid="session-account-pinned"]')).toBeNull()
+  it('names, moves and pins by the accounts of its own machine', async () => {
+    server.farAccounts = FAR_ACCOUNTS
+    const view = await openList([HERE, ...FAR])
+    fireEvent.click(view.getByTestId('session-fold'))
+    await waitFor(() => expect(rowOf(view.container, 'ses_far').textContent).toContain('Far'))
+    expect(rowOf(view.container, 'ses_far').querySelector('[data-testid="session-account-pinned"]')).not.toBeNull()
+    const popup = await menuOf(view, 'ses_far')
+    expect(popup.textContent).toContain('Far two')
+    expect(popup.textContent).not.toContain('Spare')
+    expect(server.asked).toContainEqual(['GET', '/accounts?session_id=ses_far'])
+    expect(server.asked).toContainEqual(['GET', '/settings?session_id=ses_far'])
   })
 
-  it('does not count as a tab of this machine: the only one left here still cannot be deleted', async () => {
-    const { container } = await openList([OTHER, PEER])
-    fireEvent.click(menuButtonOf(container, 'ses_other'))
-    await waitFor(() => expect(container.querySelector('.drawer-item-popup .danger')).not.toBeNull())
-    expect(container.querySelector('.drawer-item-popup .danger').disabled).toBe(true)
+  it('counts the last tab by machine: the only one of each cannot be deleted', async () => {
+    const view = await openList([HERE, FAR[0]])
+    fireEvent.click(view.getByTestId('session-fold'))
+    expect((await menuOf(view, 'ses_far')).querySelector('.danger').disabled).toBe(true)
   })
 
-  it('is not a tab the table of accounts by tier names a tier from', () => {
-    expect(tierNames({ tab_marks: { ses_peer: 'abc' } }, [PEER])).toEqual({})
+  it('is not a tab the table of accounts by tier of this machine names a tier from', () => {
+    expect(tierNames({ tab_marks: { ses_far: 'abc' } }, [FAR[0]])).toEqual({})
+  })
+})
+
+describe('a change a peer tab\'s machine did not take', () => {
+  const unreachable = { code: 'peer_tab_unreachable', message: 'x', params: { peer: 'home' } }
+  const SAID = 'Cannot reach the home machine. Nothing was delivered'
+
+  beforeEach(() => { setSessions([HERE, ...FAR]); server.refusal = unreachable })
+
+  it('keeps the row of a tab it could not close, and says why', async () => {
+    await removeSession('ses_far')
+    expect(globalThis.alert).toHaveBeenCalledWith(SAID)
+    expect(getSnapshot().sessions.map(s => s.id)).toContain('ses_far')
+  })
+
+  it('takes a new name back, and says why', async () => {
+    await renameSession('ses_far', 'Renamed')
+    expect(globalThis.alert).toHaveBeenCalledWith(SAID)
+    expect(getSnapshot().sessions.find(s => s.id === 'ses_far').title).toBe('Far desk')
+  })
+
+  it('names the machine of a refused move in the screen\'s words', async () => {
+    await moveToAccount('ses_far', 'far2')
+    expect(globalThis.alert.mock.calls[0][0]).toContain(SAID)
   })
 })
 
 describe('a peer tab whose machine does not answer', () => {
   it('asks the list with the peer rows, and says so on the row while the overview says so', async () => {
-    const { container } = await openList()
+    const view = await openList([HERE, ...FAR])
+    fireEvent.click(view.getByTestId('session-fold'))
+    const { container } = view
     renderHook(() => useSessionsOverview({ setLoading: () => {}, optimisticRef: { current: {} } }))
-    await act(async () => overview.handler({ ses_local: {}, ses_other: {}, ses_peer: { peer: 'home', unreachable: true } }))
-    const said = () => rowOf(container, 'ses_peer').querySelector('[data-testid="session-unreachable"]')
+    const snapshot = unreachable => ({
+      ses_here: {}, ses_far: { peer: 'home', unreachable }, ses_far_fork: {}, ses_far_kid: {},
+    })
+    await act(async () => overview.handler(snapshot(true)))
+    const said = () => rowOf(container, 'ses_far').querySelector('[data-testid="session-unreachable"]')
     await waitFor(() => expect(said()).not.toBeNull())
     expect(said().textContent).toBe('Not reachable')
     // GET /sessions does not say it: the row keeps it when the list is fetched again
     await act(() => refetchFromBackend())
-    expect(server.asked).toContain('/sessions?peers=1')
+    expect(server.asked).toContainEqual(['GET', '/sessions?peers=1'])
     expect(said()).not.toBeNull()
-    await act(async () => overview.handler({ ses_local: {}, ses_other: {}, ses_peer: { peer: 'home', unreachable: false } }))
+    await act(async () => overview.handler(snapshot(false)))
     await waitFor(() => expect(said()).toBeNull())
-    expect(getSnapshot().sessions.find(s => s.id === 'ses_peer').unreachable).toBe(false)
+    expect(getSnapshot().sessions.find(s => s.id === 'ses_far').unreachable).toBe(false)
   })
 })

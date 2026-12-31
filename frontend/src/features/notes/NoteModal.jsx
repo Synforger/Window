@@ -13,6 +13,8 @@ import { useT } from '../../i18n/t.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
 import MessageRenderer from '../chat/MessageRenderer.jsx'
 import { openLinkedPath } from '../file-preview/openPath.js'
+import { peerTabId } from '../../_common/peerTab.js'
+import { ReplyTabContext } from '../chat/writtenPath.js'
 import '../../_common/Modal.css'
 import './NoteModal.css'
 
@@ -113,7 +115,8 @@ export default function NoteModal() {
   const handleCancel = () => { setEditMode(false); setError(null) }
   const handleReset = async () => { setResetConfirm(false); await write('') }
   // path をタップしたら開く (= 開き先は openLinkedPath)。 木やプレビューへ移る時はメモを畳む (= 同じ場所に重なるため)
-  const handleOpenFile = useCallback((path) => openLinkedPath(path, { onLeave: () => setOverlay('notes', false) }), [])
+  // The memo of a peer tab names files of that tab's machine
+  const handleOpenFile = useCallback((path) => openLinkedPath(path, { tabId: activeId, onLeave: () => setOverlay('notes', false) }), [activeId])
 
   useEscape(() => {
     if (resetConfirm) setResetConfirm(false)
@@ -171,7 +174,11 @@ export default function NoteModal() {
           ) : (
             // 枠の見た目は markdown のファイルプレビューと同じ物 (= 見出し / 表 / コードの罫と余白)
             <div className="md-preview" ref={textRef} data-testid="notes-text">
-              <MessageRenderer text={content} onOpenFile={handleOpenFile} asWritten />
+              {/* a tab is named here only for a peer: its pictures are read on its machine. A memo of this machine has
+                  no tab whose folder a relative path would start from */}
+              <ReplyTabContext.Provider value={peerTabId(activeId)}>
+                <MessageRenderer text={content} onOpenFile={handleOpenFile} asWritten />
+              </ReplyTabContext.Provider>
             </div>
           )}
         </div>

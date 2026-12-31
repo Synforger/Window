@@ -9,14 +9,19 @@ vi.mock('../../../src/features/voice/audio.js', () => ({ unlockAudio: vi.fn(), p
 vi.mock('onnxruntime-web/wasm', () => ({ env: { wasm: {} } }))
 // the browser's detector must not be made inside the app
 vi.mock('@ricky0123/vad-web', () => ({ MicVAD: { new: vi.fn(async () => { throw new Error('MicVAD in the app') }) } }))
+// how long the detection of speech loads (each test may hold it back)
+const detection = vi.hoisted(() => ({ loaded: null }))
 // the model: a piece is speech when its first sample is above 0
 vi.mock('@ricky0123/vad-web/dist/models', () => ({
   Silero: {
-    new: async () => ({
-      process: async (piece) => ({ isSpeech: piece[0] > 0 ? 0.9 : 0.01, notSpeech: 0 }),
-      reset_state: () => {},
-      release: async () => {},
-    }),
+    new: async () => {
+      await detection.loaded
+      return {
+        process: async (piece) => ({ isSpeech: piece[0] > 0 ? 0.9 : 0.01, notSpeech: 0 }),
+        reset_state: () => {},
+        release: async () => {},
+      }
+    },
   },
 }))
 
@@ -29,6 +34,8 @@ const { setSessions, setActiveId } = await import('../../../src/state/sessions.j
 const { _resetForTest: resetVoice } = await import('../../../src/state/voice.js')
 const { tRaw } = await import('../../../src/i18n/t.js')
 const { callUrl } = await import('../../../src/features/voice/nativeCall.js')
+// the listening loads this one at its first start; loaded here, `settle` waits for no reading of files
+await import('../../../src/features/voice/conversation.js')
 
 const CONVERSATION = { pause_ms: 700, wait_ms: 3000, unfinished_endings: ['、'], interrupt: true }
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body })
@@ -98,7 +105,15 @@ const places = () => apiFetch.mock.calls
   .filter(([path, opts]) => path.endsWith('/voice/input') && opts.method === 'POST')
   .map(([, opts]) => !!opts.jsonBody.resume)
 
+// The detection of speech does not finish loading until what is returned is called.
+function holdDetection() {
+  let load
+  detection.loaded = new Promise((resolve) => { load = resolve })
+  return async () => { load(); await settle() }
+}
+
 beforeEach(() => {
+  detection.loaded = null
   resetVoice()
   resetTalk()
   _resetForTest()
@@ -269,5 +284,46 @@ describe('inside the app', () => {
     expect(app.start).not.toHaveBeenCalled()
     expect(app.addListener).not.toHaveBeenCalled()
     expect(browserMic).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('inside the app, while the detection of speech still loads', () => {
+  it('lights at the first sound, and writes out what was said before the detection ran', async () => {
+    const load = holdDetection()
+    await listening()
+    await hear(0, 1)
+    expect(inputOf().phase).toBe('listening')
+    await say()
+    expect(spokenOf()).toEqual({})
+    await load()
+    expect(spokenOf()).toEqual({ a: ['聞こえた文'] })
+    expect(isVoiceInputOn()).toBe(true)
+    await say()
+    expect(spokenOf()).toEqual({ a: ['聞こえた文', '聞こえた文'] })
+  })
+
+  it('lets the microphone go when stopped, and still writes out what was said', async () => {
+    const load = holdDetection()
+    await listening()
+    await hear(0.5, SPEECH_PIECES)
+    const stopped = stopVoiceInput()
+    await settle()
+    expect(app.stop).toHaveBeenCalled()
+    expect(inputOf().phase).toBe('hearing')
+    await load()
+    await stopped
+    expect(spokenOf()).toEqual({ a: ['聞こえた文'] })
+    expect(isVoiceInputOn()).toBe(false)
+  })
+
+  it.each([
+    ['the sound comes first', async () => { const load = holdDetection(); await listening(); await hear(0, 1); await load() }],
+    ['the detection is ready first', async () => { await listening(); await hear(0, 2) }],
+  ])('records once how long the start took: %s', async (_, start) => {
+    await start()
+    const starts = apiFetch.mock.calls
+      .filter(([path, opts]) => path === '/log/sw' && opts.jsonBody.stage === 'voice-input:start')
+      .map(([, opts]) => opts.jsonBody)
+    expect(starts).toEqual([{ stage: 'voice-input:start', app: true, soundMs: expect.any(Number), readyMs: expect.any(Number) }])
   })
 })

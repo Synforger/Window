@@ -101,6 +101,14 @@ def _remote_books(names: str | None) -> list[RemoteBook]:
     return remote_named(read_declarations(), names_of(names))
 
 
+def _elsewhere(names: str | None) -> dict[str, list[str]]:
+    """What a read of this machine's own books leaves out: the other machines the whole read would ask, and the books of the read
+    that one of them keeps."""
+    remote = _remote_books(names)
+    asked = _config.AGENT_MESSAGE_PEERS if _config.DECK_SHOW_OTHER_MACHINES else {}
+    return {"machines": list(dict.fromkeys([*asked, *(book.machine for book in remote)])), "books": [book.name for book in remote]}
+
+
 def _declared(names: str | None) -> list[BookDeclaration]:
     """The declared books a read names (`a,b`), every declared book when left out, that are kept here (`_remote_books` are the other machine's). `deck_unknown_book` for one not declared."""
     declared = read_declarations()
@@ -171,12 +179,15 @@ def _book_kinds() -> dict[str, str]:
 
 
 @router.get("/deck/operator/your-turn")
-async def get_your_turn(request: Request, book: str | None = None) -> dict:
-    """What waits for the operator in the books, what they answered, and the rows to confirm."""
+async def get_your_turn(request: Request, book: str | None = None, here: bool = False) -> dict:
+    """What waits for the operator in the books, what they answered, and the rows to confirm. `here`: of this machine's own books
+    alone, no other machine asked (`elsewhere` says what the whole read would add)."""
     _from_the_operators_screen(request)
     books = await asyncio.to_thread(_read_books, book)
-    own, found = await asyncio.gather(asyncio.to_thread(read_your_turn, [(declaration.name, database) for declaration, database in books]),
-                                      peer_books.read(peer_books.PEER_YOUR_TURN_PATH))
+    reading = asyncio.to_thread(read_your_turn, [(declaration.name, database) for declaration, database in books])
+    if here:
+        return {**await reading, "book_kinds": _book_kinds(), **_names(), "elsewhere": _elsewhere(book)}
+    own, found = await asyncio.gather(reading, peer_books.read(peer_books.PEER_YOUR_TURN_PATH))
     merged = peer_books.merge_your_turn(own, found)
     return {**await joined(request, None, merged, _remote_books(book), peer_books.merge_own_your_turn), "book_kinds": _book_kinds(), **_names()}
 
@@ -208,11 +219,16 @@ def _book_pictures(books: list[tuple[BookDeclaration, DeckDatabase]]) -> list[di
 
 
 @router.get("/deck/operator/items")
-async def get_items(request: Request, book: str | None = None) -> dict:
-    """Every row of the books with its labels, marks and place in the order, the lines between rows, and the advised health."""
+async def get_items(request: Request, book: str | None = None, here: bool = False) -> dict:
+    """Every row of the books with its labels, marks and place in the order, the lines between rows, and the advised health.
+    `here`: of this machine's own books alone, as `get_your_turn` reads it."""
     _from_the_operators_screen(request)
     books = await asyncio.to_thread(_read_books, book)
-    pictures, found = await asyncio.gather(asyncio.to_thread(_book_pictures, books), peer_books.read(peer_books.PEER_ITEMS_PATH))
+    reading = asyncio.to_thread(_book_pictures, books)
+    if here:
+        return {"ok": True, "today": date.today().isoformat(), "books": await reading, "book_kinds": _book_kinds(), **_names(),
+                "elsewhere": _elsewhere(book)}
+    pictures, found = await asyncio.gather(reading, peer_books.read(peer_books.PEER_ITEMS_PATH))
     merged = peer_books.merge_items({"ok": True, "today": date.today().isoformat(), "books": pictures}, found)
     return {**await joined(request, None, merged, _remote_books(book), relay_merge.merge_pictures), "book_kinds": _book_kinds(), **_names()}
 

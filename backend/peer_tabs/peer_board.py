@@ -20,6 +20,7 @@ from functools import partial
 from backend import api_tabs
 from backend._common import config as _config
 from backend._common.state import sessions_meta, sessions_overview
+from backend._common.within import within
 from backend.peer_tabs import row_store
 from backend.peer_tabs.peer_http import PeerUnconfirmed, PeerUnreachable, ask
 from backend.peer_tabs.peer_stream import PeerStream
@@ -129,6 +130,29 @@ class PeerBoard:
         if watch is not None:
             self._lost(watch)
 
+    def adopt(self, name: str, row: dict) -> dict | None:
+        """Keep the row the peer `name` answered with (a new fork, or a tab that changed), so that the tab is known here
+        before the screen reads the answer. → the row as this screen lists it, None when the peer is no longer shown."""
+        watch, peer = self._watches.get(name), shown_peers().get(name)
+        if watch is None or peer is None:
+            return None
+        old = {kept["id"]: kept for kept in watch.rows or []}
+        row = {**old.get(row["id"], {}), **row}
+        self._replace(watch, list({**old, row["id"]: row}.values()))
+        return listed_row(row, name, peer.as_agent)
+
+    def forget(self, name: str, tab_id: str) -> None:
+        """The tab `tab_id` of the peer `name` is closed."""
+        watch = self._watches.get(name)
+        if watch is not None:
+            self._replace(watch, [row for row in watch.rows or [] if row["id"] != tab_id])
+
+    def read_again(self, name: str) -> None:
+        """Read the tab list of the peer `name` now, when it is being read at all."""
+        watch = self._watches.get(name)
+        if watch is not None:
+            watch.stale.set()
+
     def add_ownership_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call `listener` whenever which tabs are on which machine changes. → what takes it off again."""
         self._listeners.add(listener)
@@ -157,12 +181,13 @@ class PeerBoard:
             except Exception:
                 logger.exception("peer tabs: reading the list of %s failed", name)
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(watch.stale.wait(), LIST_EVERY_SEC)
+                await within(watch.stale.wait(), LIST_EVERY_SEC)
 
     async def _read_list(self, name: str, watch: _Watch) -> None:
         peer = shown_peers().get(name)
         if peer is None:
             return
+        edits = watch.edits
         try:
             answer = await ask(peer.url, "GET", "/sessions", is_cut_with_caller=True)
             rows = json.loads(answer.body) if answer.status == 200 else None
@@ -171,6 +196,9 @@ class PeerBoard:
             rows = None
         if not isinstance(rows, list):
             self._lost(watch)
+            return
+        if watch.edits != edits:  # a door changed the rows while this list was on its way: it may be older
+            watch.stale.set()
             return
         chosen = choose_rows(rows, peer.agent, peer.tiers)
         is_changed = chosen != watch.rows
@@ -200,6 +228,14 @@ class PeerBoard:
 
     def _lost(self, watch: _Watch) -> None:
         watch.is_reachable = False
+        self._publish(watch)
+
+    def _replace(self, watch: _Watch, rows: list[dict]) -> None:
+        """Take `rows` as what was read last of one peer, ahead of its next list."""
+        watch.rows = rows
+        watch.edits += 1
+        self._keep()
+        self._reown()
         self._publish(watch)
 
     def _keep(self) -> None:
@@ -234,6 +270,8 @@ class _Watch:
 
     #: The chosen rows of its tab list; None until the list has been read once.
     rows: list[dict] | None = None
+    #: How many times a door has changed the rows.
+    edits: int = 0
     status: dict = field(default_factory=dict)
     overview: dict = field(default_factory=dict)
     is_reachable: bool = True

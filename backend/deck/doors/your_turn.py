@@ -10,6 +10,8 @@ from datetime import datetime
 from typing import Any, Sequence
 
 from backend.deck.doors.book_reader import path_of
+from backend.deck.doors.kept_picture import kept_picture
+from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.doors.place_view import milestone_ids_of
 from backend.deck.doors.proposal_view import proposals_json
 from backend.deck.doors.row_view import row_json, why_json
@@ -47,10 +49,10 @@ def order_key(head: tuple[int, int], rank: int | None, item: dict[str, Any]) -> 
     return [*head, NO_PLACE_RANK if rank is None else rank, item.get("question_due") or item["due"] or FAR_DAY, item["book"], item["id"]]
 
 
-def _events_by_row(database: DeckDatabase) -> dict[int, list]:
-    """The record of every row of the book, by the row's id, each oldest first."""
+def _events_by_row(database: DeckDatabase, item_ids: set[int]) -> dict[int, list]:
+    """The record of the rows `item_ids`, by the row's id, each oldest first."""
     found: dict[int, list] = {}
-    for event in read_service.events_of(database):
+    for event in read_service.events_of_rows(database, item_ids) if item_ids else ():
         found.setdefault(event.item_id, []).append(event)
     return found
 
@@ -100,9 +102,13 @@ def _news_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item], l
 
 def _bundle_touch(bundle: dict[str, Any], by_id: dict[int | None, Item], records: dict[int, list]) -> dict[str, Any] | None:
     """What the operator last said about the rows a bundle holds or the rows above them: `{at, words}`, None when they said nothing."""
+    return last_touch(*(records.get(number, ()) for number in _bundle_rows(bundle, by_id)))
+
+
+def _bundle_rows(bundle: dict[str, Any], by_id: dict[int | None, Item]) -> set[int]:
+    """The rows a bundle holds and the rows just above them."""
     numbers = {entry["item"]["id"] for entry in bundle["entries"]}
-    numbers |= {by_id[number].parent_id for number in numbers if number in by_id and by_id[number].parent_id is not None}
-    return last_touch(*(records.get(number, ()) for number in numbers))
+    return numbers | {by_id[number].parent_id for number in numbers if number in by_id and by_id[number].parent_id is not None}
 
 
 def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
@@ -115,42 +121,59 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
     news: list[dict[str, Any]] = []
     changed_count = 0
     for name, database in books:
-        changed_count += sitting_count(review_service.unseen_changes(database))
-        items = read_service.list_items(database)
-        by_id = {item.id: item for item in items}
-        labels = read_service.labels_by_item(database)
-        links = read_service.list_links(database)
-        today = database.today()
-        waited = read_service.list_for_waits(database)
-        ranks = {item.id: place for place, item in enumerate(priority_order(waited, links, today))}
-        heads = order_heads(waited, links, today)
-        now = parse_time(database.now())
-        waited_by_id = {item.id: item for item in waited}
-        kinds = {item.id: kind for item in items if item.state is not State.PROVISIONAL and (kind := _kind_of(item, links, waited_by_id))}
-        answered_ids = {item.id for item in items if item.id not in kinds and _is_answered_candidate(item)}
-        dos = _dos_for(links, by_id)
-        news += _news_of(name, database, by_id, labels)
-        asked_ids = {item.id for item in items if is_rechecked(item)}
-        shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
-        records = _events_by_row(database) if (now is not None and answered_ids) or kinds or asked_ids or shown_proposals else {}
-        toward = {item.id: milestone_ids_of(item, by_id, links) for item in items if item.level is Level.PROJECT and item.id is not None}
-        for item in items:
-            if item.state is State.PROVISIONAL:
-                continue
-            if item.id in kinds:
-                asked = _entry(name, item, labels, by_id, ranks, company_book=database.is_company)
-                asked["kind"] = kinds[item.id]
-                asked["order_key"] = order_key(heads.get(item.id, NO_PLACE_HEAD), ranks.get(item.id), asked["item"])
-                asked["waiting_since"] = waiting_since(records.get(item.id or 0, ()), asked["item"]["created_at"])
-                asked["milestones"] = _milestones_of(asked["path"], by_id, toward)
-                asked["recheck"] = recheck_is_open(item, records.get(item.id or 0, ()))
-                asked["last_touch"] = row_touch(records.get(item.id or 0, ()), asked["item"]["created_at"])
-                open_rows.append(asked)
-            elif item.id in answered_ids and (now is None or answer_is_shown(item, records.get(item.id or 0, ()), now)):
-                answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
-        proposals.extend({**bundle, "last_touch": _bundle_touch(bundle, by_id, records)} for bundle in shown_proposals)
+        part = kept_picture(name, database, f"your_turn:{database.is_company}", lambda: _of_book(name, database))
+        open_rows += part["open"]
+        answered += part["answered"]
+        # whether the tab that put a proposal forward is still there is not the book's to say
+        proposals += [{**bundle, "tab_alive": tab_is_alive(bundle["tab"])} for bundle in part["proposals"]]
+        news += part["news"]
+        changed_count += part["changed_count"]
     open_rows.sort(key=lambda row: row["order_key"])
     answered.sort(key=lambda row: row["item"]["updated_at"], reverse=True)
     news.sort(key=lambda line: (line["at"], line["event_id"]), reverse=True)
     return {"ok": True, "open": open_rows, "answered": answered, "proposals": proposals, "news": news, "changed_count": changed_count,
             "count": len(open_rows) + sum(1 for bundle in proposals if not bundle.get("blocked"))}
+
+
+def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
+    """What one book holds of "your turn", its open and answered rows in the order they were found."""
+    open_rows: list[dict[str, Any]] = []
+    answered: list[dict[str, Any]] = []
+    changed_count = sitting_count(review_service.unseen_changes(database))
+    items = read_service.list_items(database)
+    by_id = {item.id: item for item in items}
+    labels = read_service.labels_by_item(database)
+    links = read_service.list_links(database)
+    today = database.today()
+    waited = read_service.list_for_waits(database)
+    ranks = {item.id: place for place, item in enumerate(priority_order(waited, links, today))}
+    heads = order_heads(waited, links, today)
+    now = parse_time(database.now())
+    waited_by_id = {item.id: item for item in waited}
+    kinds = {item.id: kind for item in items if item.state is not State.PROVISIONAL and (kind := _kind_of(item, links, waited_by_id))}
+    answered_ids = {item.id for item in items if item.id not in kinds and _is_answered_candidate(item)}
+    dos = _dos_for(links, by_id)
+    news = _news_of(name, database, by_id, labels)
+    asked_ids = {item.id for item in items if is_rechecked(item)}
+    shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
+    # only the records something below reads: a book keeps tens of thousands of lines
+    read_rows = set(kinds) | asked_ids | (answered_ids if now is not None else set())
+    read_rows.update(*(_bundle_rows(bundle, by_id) for bundle in shown_proposals))
+    records = _events_by_row(database, read_rows)
+    toward = {item.id: milestone_ids_of(item, by_id, links) for item in items if item.level is Level.PROJECT and item.id is not None}
+    for item in items:
+        if item.state is State.PROVISIONAL:
+            continue
+        if item.id in kinds:
+            asked = _entry(name, item, labels, by_id, ranks, company_book=database.is_company)
+            asked["kind"] = kinds[item.id]
+            asked["order_key"] = order_key(heads.get(item.id, NO_PLACE_HEAD), ranks.get(item.id), asked["item"])
+            asked["waiting_since"] = waiting_since(records.get(item.id or 0, ()), asked["item"]["created_at"])
+            asked["milestones"] = _milestones_of(asked["path"], by_id, toward)
+            asked["recheck"] = recheck_is_open(item, records.get(item.id or 0, ()))
+            asked["last_touch"] = row_touch(records.get(item.id or 0, ()), asked["item"]["created_at"])
+            open_rows.append(asked)
+        elif item.id in answered_ids and (now is None or answer_is_shown(item, records.get(item.id or 0, ()), now)):
+            answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
+    proposals = [{**bundle, "last_touch": _bundle_touch(bundle, by_id, records)} for bundle in shown_proposals]
+    return {"open": open_rows, "answered": answered, "proposals": proposals, "news": news, "changed_count": changed_count}

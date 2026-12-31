@@ -58,7 +58,7 @@ tasks:
     desc: One-shot setup (uv sync + pnpm install + config + VAPID + git hooks)
     cmds:
       - task: verify-deps
-      - uv sync
+      - python3 scripts/ci/sync_env.py
       - cd frontend && pnpm install
       - task: cli:install
       # contracts は独立した node の置き場で、 `task ci` の最後の段 (= contracts:check) がその依存を使う。
@@ -120,7 +120,7 @@ tasks:
     desc: Sync the Python environment from the lockfile (= no-op when already up to date)
     run: once
     cmds:
-      - uv sync
+      - python3 scripts/ci/sync_env.py
 
   install:frontend:
     desc: Install frontend dependencies from the lockfile (= no-op when already up to date)
@@ -176,9 +176,11 @@ tasks:
       - frontend/dist/index.html
       - frontend/dist/sw.js
     cmds:
-      # Behind the machine's heavy-run gate when the template has brought it (it waits until the memory has room)
+      # A worktree's build waits behind the machine's heavy-run gate when the template has brought it. The clone's own does
+      # not (.git is a folder there): it is the one the backend serves, and the gate, which keeps no order, held a merged
+      # screen back for as long as test runs kept coming.
       - |
-        if [ -z "${CI:-}" ] && [ -f .tooling/runners/heavy_run.py ]; then
+        if [ -z "${CI:-}" ] && [ -f .git ] && [ -f .tooling/runners/heavy_run.py ]; then
           python3 .tooling/runners/heavy_run.py --label build -- sh -c 'cd frontend && pnpm run build'
         else
           cd frontend && pnpm run build

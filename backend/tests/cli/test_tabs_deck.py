@@ -83,12 +83,12 @@ def test_the_words_make_the_call_the_doors_expect() -> None:
         "POST", "/deck/labels/{book}", {"tab": "ses_a", "name": "backend", "note": "the services", "on_row": 4})
     assert plan("labels", "add", "backend", "--note", "the services", "--on", "company#4", "--book", "company")[1:] == (
         "/deck/labels/company", {"tab": "ses_a", "name": "backend", "note": "the services", "on_row": 4})
-    assert plan("ask", "Pick?", "--under", "9", "--due", "2026-12-20", "--recommendation", "a", "--candidates", "a,b", "--conclusion", "smaller",
+    assert plan("ask", "Pick?", "--no-see", "--under", "9", "--due", "2026-12-20", "--recommendation", "a", "--candidates", "a,b", "--conclusion", "smaller",
                 "--since-last", "asked on Tuesday", "--now", "built", "--outcome", "b: b goes ahead", "--outcome", "a: a goes: ahead") == (
         "POST", "/deck/items/{book}/9/ask", {"tab": "ses_a", "question": "Pick?", "recommendation": "a", "due": "2026-12-20", "candidates": ["a", "b"],
                                              "needs_human": False, "rewrite": False, "conclusion": "smaller", "since_last": "asked on Tuesday",
                                              "now_state": "built", "outcomes": ["a goes: ahead", "b goes ahead"]})
-    assert plan("ask", "Pick?", "--under", "9", "--rewrite")[2]["rewrite"] is True
+    assert plan("ask", "Pick?", "--no-see", "--under", "9", "--rewrite")[2]["rewrite"] is True
 
 
 def test_the_words_of_what_a_task_needs_first_make_the_calls_the_doors_expect() -> None:
@@ -439,11 +439,11 @@ def test_ask_names_the_row_it_is_a_decision_of_and_is_refused_without_one_with_o
     for words in (["Spend?", "--due", "2099-12-01"], ["Spend?", "--due", "2099-12-01", "--box3"]):
         with pytest.raises(BadWords, match="^ask_under_missing: .*--under"):
             plan_of("ask", words, "t", None)
-    plain = plan_of("ask", ["Spend?", "--under", "5", "--due", "2099-12-01"], "t", None)
+    plain = plan_of("ask", ["Spend?", "--no-see", "--under", "5", "--due", "2099-12-01"], "t", None)
     assert plain.body["needs_human"] is False and plain.path == "/deck/items/{book}/5/ask"
     assert (plain.body["recommendation"], plain.body["candidates"]) == ("", [])
     assert not {"outcomes", "since_last", "now_state"} & plain.body.keys()
-    under = plan_of("ask", ["Spend?", "--box3", "--under", "5", "--due", "2099-12-01", "--conclusion", "Yes"], "t", None)
+    under = plan_of("ask", ["Spend?", "--no-see", "--box3", "--under", "5", "--due", "2099-12-01", "--conclusion", "Yes"], "t", None)
     assert (under.path, under.body["needs_human"], under.body["conclusion"]) == ("/deck/items/{book}/5/ask", True, "Yes")
     with pytest.raises(BadWords):
         plan_of("add", ["task", "T", "--box3"], "t", None)
@@ -535,7 +535,7 @@ def test_a_tab_makes_works_and_closes_a_row_with_the_words_against_the_real_door
 
 def test_a_decision_asked_with_the_words_shows_on_the_operators_screen_and_its_answer_comes_back(deck_env, monkeypatch, capsys) -> None:
     call = _through(deck_env, "ses_deck", monkeypatch)
-    code, out, err = _run(call, capsys, "ask", "Which one?", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "A", "--candidates", "A,B",
+    code, out, err = _run(call, capsys, "ask", "Which one?", "--no-see", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "A", "--candidates", "A,B",
                           "--conclusion", "Pick one", *_form("A", "B"))
     assert (code, err) == (0, "") and "操作者に訊きました" in out
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
@@ -606,7 +606,7 @@ def test_a_request_kept_with_add_is_not_changed_and_a_box3_question_is_not_answe
     assert _run(call, capsys, "set", str(goal_id), "--title", "Renamed", "--operator-said")[0] == 0
     code, _, err = _run(call, capsys, "set", str(row), "--request", "other")
     assert code == 2 and "--request" in err
-    code, _, err = _run(call, capsys, "ask", "Spend the money?", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "no", "--candidates", "yes,no",
+    code, _, err = _run(call, capsys, "ask", "Spend the money?", "--no-see", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "no", "--candidates", "yes,no",
                         "--box3", "--conclusion", "It is the safer one.", *_form("yes", "no"))
     assert (code, err) == (0, "")
     (waiting,) = [entry["item"] for entry in deck_env.screen.get("/deck/operator/your-turn").json()["open"]]
@@ -620,7 +620,7 @@ def test_answer_of_a_row_that_needs_a_human_goes_with_a_quote_of_the_operator_an
     monkeypatch.setattr("backend.routes.deck.operator_words_of", lambda tab: "tidy the notes")
     monkeypatch.setattr("backend.routes.deck.operator_quote_is_said", lambda tab, quote: quote == "no, keep it")
     call = _through(deck_env, "ses_deck", monkeypatch)
-    code, _, err = _run(call, capsys, "ask", "Spend the money?", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "yes", "--candidates", "yes,no",
+    code, _, err = _run(call, capsys, "ask", "Spend the money?", "--no-see", "--under", _waiting_task(deck_env, call, capsys), "--due", "2099-12-01", "--recommendation", "yes", "--candidates", "yes,no",
                         "--box3", "--conclusion", "It is the safer one.", *_form("yes", "no"))
     assert (code, err) == (0, "")
     (waiting,) = [entry["item"] for entry in deck_env.screen.get("/deck/operator/your-turn").json()["open"]]
@@ -956,3 +956,27 @@ def test_the_words_of_notice_make_the_calls_and_print_what_was_put_out(deck_env,
     for words in (["add", "--title", "T", "--what", "W"], ["list", "more"], []):
         with pytest.raises(BadWords):
             plan_of("notice", words, "ses_deck", None)
+
+
+ASK = ["Pick?", "--under", "9", "--due", "2026-12-20", "--recommendation", "a", "--candidates", "a,b"]
+
+
+def test_a_question_names_what_the_operator_opens_or_says_there_is_nothing(tmp_path, monkeypatch):
+    """A question with neither is refused by the command, and the refusal shows how to write both."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "plans").mkdir()
+    (tmp_path / "plans" / "week.md").write_text("# week")
+    with pytest.raises(BadWords, match="look_at_missing.*--see.*--no-see"):
+        plan_of("ask", ASK, "t", None)
+    assert "look_at" not in plan_of("ask", [*ASK, "--no-see"], "t", None).body
+    asked = plan_of("ask", [*ASK, "--see", "計画書: ~/plans/week.md", "--see", f"置き場: {tmp_path}/plans", "--see", "頁: https://example.com/a"], "t", None)
+    assert asked.body["look_at"] == ["計画書: ~/plans/week.md", "置き場: ~/plans/", "頁: https://example.com/a"]
+
+
+def test_what_to_look_at_is_put_on_a_row_that_is_there(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "a.md").write_text("a")
+    assert plan_of("set", ["5", "--see", "計画書: ~/a.md"], "t", None).body["changes"] == {"look_at": ["計画書: ~/a.md"]}
+    for wrong, why in ((["--see"], "値がありません"), (["--see", "~/a.md"], "の形で書きます"), (["--see", "計画書: ~/gone.md"], "この機械にありません")):
+        with pytest.raises(BadWords, match=why):
+            plan_of("set", ["5", *wrong], "t", None)

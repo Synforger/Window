@@ -20,6 +20,7 @@ from backend.deck.rules.approval_line import (
 from backend.deck.rules.dates import format_time, parse_time
 from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_problems
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
+from backend.deck.rules.look_at import look_at_problems
 from backend.deck.rules.notices import assigned_notice, dependents_of, did_notice, unblocked_notices
 from backend.deck.rules.operator_refusals import removed_dates, stops
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
@@ -414,6 +415,9 @@ def _typed(changes: Mapping[str, Any]) -> dict[str, Any]:
         values["health"] = Health(values["health"])
     if "candidates" in values:
         values["candidates"] = tuple(values["candidates"] or ())
+    if "look_at" in values:
+        values["look_at"] = tuple(values["look_at"] or ())
+        _refuse(look_at_problems(values["look_at"]))
     for name in ("needs_human", "no_depends"):
         if name in values:
             values[name] = bool(values[name])

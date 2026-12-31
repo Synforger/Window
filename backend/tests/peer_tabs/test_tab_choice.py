@@ -13,11 +13,11 @@ def _row(number: int, title: str, **fields: object) -> dict:
     return peer_row(f"ses_{number:012x}", title=title, **fields)
 
 
-def test_only_the_tier_tabs_of_the_agent_are_listed():
+def test_only_the_tier_tabs_of_the_agent_stand_for_a_tier():
     rows = [
         _row(1, "tier", tier_tab="tiers/A", tier="tiers/A"),
-        _row(2, "child", tier_tab="tiers/A", child=True),
-        _row(3, "fork", tier_tab="tiers/A", parent_id="ses_000000000001"),
+        _row(2, "child of nothing listed", tier_tab="tiers/A", child=True),
+        _row(3, "fork of a closed tab", tier_tab="tiers/A", parent_id="ses_0000000000ff"),
         _row(4, "unmarked", tier="tiers/A"),
         _row(5, "other agent", tier_tab="tiers/A", agent_id="someone"),
         _row(6, "tier not asked for", tier_tab="tiers/B", tier="tiers/B"),
@@ -47,10 +47,30 @@ def test_at_most_one_tab_for_each_tier():
     assert _chosen(rows, ["tiers/A", "tiers/A"]) == ["first"]
 
 
-def test_a_listed_row_takes_this_machines_agent_and_no_place_in_the_list():
-    row = listed_row(_row(1, "t", parent_id=None), "home", "agent_a")
-    assert (row["peer"], row["agent_id"], row["parent_id"]) == ("home", "agent_a", None)
-    assert (row["pin"], row["pin_folder"], row["list_in_other"]) == (None, None, False)
+def test_every_child_and_fork_under_a_tier_tab_is_listed_after_the_tier_tabs():
+    def under(number: int) -> str:
+        return f"ses_{number:012x}"
+
+    rows = [
+        _row(5, "fork of the child", parent_id=under(3)),
+        _row(1, "A", tier_tab="tiers/A", tier="tiers/A"),
+        _row(2, "normal", tier="normal"),
+        _row(3, "child", parent_id=under(1), child=True),
+        _row(4, "fork", parent_id=under(1)),
+        _row(6, "a tab of a tier not asked for", tier_tab="tiers/B"),
+        _row(7, "its child", parent_id=under(6), child=True),
+        _row(8, "api tab under A", parent_id=under(1), kind="api"),
+    ]
+    assert _chosen(rows) == ["normal", "A", "fork of the child", "child", "fork"]
+    # what was kept is chosen again the same way
+    assert _chosen(choose_rows(rows, "agent_home", TIERS)) == _chosen(rows)
+
+
+def test_a_listed_row_keeps_its_parent_and_takes_this_machines_agent_and_no_pin():
+    row = listed_row(_row(1, "t", parent_id="ses_000000000002", list_folder="agent_home/x"), "home", "agent_a")
+    assert (row["peer"], row["agent_id"], row["parent_id"]) == ("home", "agent_a", "ses_000000000002")
+    assert (row["pin"], row["pin_folder"], row["list_in_other"]) == (None, None, True)
+    assert row["list_folder"] == "agent_a/x"
 
 
 def test_an_unreachable_tab_shows_no_work():

@@ -77,7 +77,7 @@ endpoints:
           kind:        { type: string, enum: [api], description: "api = a tab with no Claude Code whose conversation a program outside the client writes to a record file and the client only shows (id api_<name>, account_id = its wallet, tier null, never asleep). A Claude tab's row has no kind" }
           context_tokens: { type: integer, nullable: true, description: "API tabs only: how much of the context the conversation holds. A tab of api_tabs counts it from its record (= input_tokens + cache_read_input_tokens + cache_creation_input_tokens of the last answer that carries a usage); a tab an api_tab_sources file lists has the amount its program wrote (0 right after the program rolled the conversation over). null when there is none, never 0 for none" }
           context_window: { type: integer, nullable: true, description: "API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none" }
-          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, and parent_id, pin and pin_folder are null and list_in_other is false. A row of this machine has no peer" }
+          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer" }
         required: [sid, title, agent_id]
     response_kind: json
     auth: tailnet
@@ -1325,7 +1325,7 @@ endpoints:
     description: "タブの中の claude が、 自分の会話を終了して新しい会話を起動し直すよう頼む (= multipart / urlencoded form)"
     request_body:
       type: object
-      description: "form: text (= 新しい会話の最初の発話に入れる本文)"
+      description: "form: text (= 新しい会話の最初の発話に入れる本文)、 conversation (省ける。 頼む会話の id)、 answered (省ける bool。 操作者の最後の発話にこの turn で答えた印)"
     response:
       type: object
       properties:
@@ -1336,6 +1336,7 @@ endpoints:
     caller: agent
     invariants:
       - "202 を返してからタブを終了する (= 呼び手は終了されるタブの中で動いている)"
+      - "答えていない操作者の発話か届く途中の発話が在れば 409 (rollover_operator_waiting)。 answered が在る時は、 最後の発話の後にこの会話の地の文が在れば、 答えていない発話では断らない"
       - "終了の後、 本文を封筒に入れた発話を最初の発話として新しい会話を起動する (= 1 行目は固定、 人の送信口 /pty/{sid}/send には付かない)"
       - "config の agent_message_check が在れば、 本文を「どの会話でもない宛先」 の名前 (= rollover:<sid>) で検査し、 0 以外で終われば 403 で返して終了しない"
     implementation: backend/routes/rollover.py
@@ -2483,6 +2484,7 @@ endpoints:
               created_at:            { type: string }
               updated_at:            { type: string }
               request_text:          { type: string, nullable: true, description: "the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it" }
+              look_at:               { type: array, items: { type: string }, description: "what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none" }
               next_step:             { type: string, nullable: true, description: "the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none" }
               work_path:             { type: string, nullable: true, description: "where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none" }
               question_due:          { type: string, nullable: true, description: "YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing" }
@@ -2764,7 +2766,7 @@ endpoints:
       properties:
         tab:    { type: string, description: "the id of the tab that writes" }
         book:   { type: string, nullable: true, description: "the book to write; left out, the tab's default book" }
-        fields: { type: object, description: "the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab" }
+        fields: { type: object, description: "the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, look_at, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab" }
         depends: { type: array, items: { type: integer }, nullable: true, description: "rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`)" }
         needed_by: { type: integer, nullable: true, description: "the task the new one is made for: the new task goes under its parent (a parent of its own only when that task has none; else `needed_by_sets_parent`), takes its due day and start when none is given, and that task depends on the new one, all in the same write (`needed_by_only_task`, `not_found:needed_by`)" }
         source: { type: string, nullable: true, description: "`<name>:<id>`, cut at the first colon: the key of the row in an outside list. A row with that key is mended in the fields given (its state is kept unless `state` is given); there is none, it is made, and with no `state` given it is made `provisional`" }
@@ -3055,6 +3057,7 @@ endpoints:
         since_last:     { type: string, nullable: true, description: "what happened since the operator last touched the question and why it is asked again now (1 to 3 lines); a question is refused without it (`missing_field:since_last`)" }
         now_state:      { type: string, nullable: true, description: "how things stand now, in words the operator reads; a question is refused without it (`missing_field:now_state`)" }
         outcomes:       { type: array, items: { type: string }, nullable: true, description: "for each candidate, in the same number and order as `candidates`, what the operator would see happen if they chose it; a question is refused without them (`missing_field:outcomes`)" }
+        look_at:        { type: array, items: { type: string }, nullable: true, description: "what the operator opens to see what the question is about, each `<title>: <path or URL>` (= `--see`); kept in the row, and what the row has stays when none is given" }
         rewrite:        { type: boolean, nullable: true, description: "true writes again a question the task asks now (= `tabs deck ask --rewrite`), by the tab that asked it, its tier or the operator, with the answer still waiting; a task that asks none is refused `not_asking`" }
         needs_human:    { type: boolean, nullable: true, description: "true makes it a question only a human answers (= `--box3`: money, what reaches others, the guard's yes, the operator's keys)" }
         at:             { type: string, nullable: true }
@@ -4060,10 +4063,12 @@ endpoints:
     description: "the rows of every book that wait for the operator (a task that waits on the operator, and a task of theirs whose turn it is), each with its way from the goal and in the one order of what to do; and the answered ones, which stay with their answer"
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
+      here: { type: boolean, nullable: true, description: "read this machine's own books alone: no other machine is asked, and `elsewhere` says which would be. The screen reads this first, then the whole, so another machine that is slow to answer holds nothing back" }
     response:
       type: object
       properties:
         unreachable_books: *unreachable_books
+        elsewhere: { type: object, description: "only with `here`: what the whole read would add", properties: { machines: { type: array, items: { type: string }, description: "the other machines the whole read would ask (none: this answer is the whole)" }, books: { type: array, items: { type: string }, description: "the books of this read that are kept on one of them" } }, required: [machines, books] }
         ok: { type: boolean }
         open:
           type: array
@@ -4232,10 +4237,12 @@ endpoints:
     description: "every row of the books, with its labels, marks and place in the one order, and the lines between rows, for the list, today and week screens"
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
+      here: { type: boolean, nullable: true, description: "read this machine's own books alone: no other machine is asked, and `elsewhere` says which would be. The screen reads this first, then the whole, so another machine that is slow to answer holds nothing back" }
     response:
       type: object
       properties:
         unreachable_books: *unreachable_books
+        elsewhere: { type: object, description: "only with `here`: what the whole read would add", properties: { machines: { type: array, items: { type: string }, description: "the other machines the whole read would ask (none: this answer is the whole)" }, books: { type: array, items: { type: string }, description: "the books of this read that are kept on one of them" } }, required: [machines, books] }
         ok:    { type: boolean }
         today: { type: string, description: "the day on this machine, YYYY-MM-DD" }
         books:

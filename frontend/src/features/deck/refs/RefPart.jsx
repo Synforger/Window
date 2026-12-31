@@ -2,9 +2,10 @@
 // browser, a path as the link the chat draws (it opens the file in the client's own way), a command with its copy button, and a row of a
 // book as the link of its title. Used by `RefText.jsx`.
 
-import React from 'react'
+import React, { useContext } from 'react'
 import { openInBrowser } from '../../../_common/externalBrowser.js'
 import RelativeFileLink from '../../chat/RelativeFileLink.jsx'
+import { ReplyTabContext } from '../../chat/writtenPath.js'
 import { openLinkedPath } from '../../file-preview/openPath.js'
 import RefCommand from './RefCommand.jsx'
 
@@ -23,9 +24,11 @@ function WebRef({ part }) {
 }
 
 function PathRef({ part }) {
+  // A path written without its start is found in the folders of this tab, so it is opened on that tab's machine
+  const tabId = useContext(ReplyTabContext)
   const link = isHostPath(part.path)
     ? <span className="file-link" onClick={() => openFile(part.path)}>{part.text}</span>
-    : <RelativeFileLink written={part.path} onOpenFile={openFile}>{part.text}</RelativeFileLink>
+    : <RelativeFileLink written={part.path} onOpenFile={(path) => openLinkedPath(path, { tabId })}>{part.text}</RelativeFileLink>
   return <span className="deck-ref-path" onClick={stop}>{link}</span>
 }
 

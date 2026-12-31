@@ -9,6 +9,8 @@ import { runRowWrite, useRowWrite } from './rowWrites.js'
 import { DrawerToggle } from './RowDrawer.jsx'
 import RowCells, { TalkThere } from './RowCells.jsx'
 import RowHead from './RowHead.jsx'
+import LookAt from './LookAt.jsx'
+import RefLine from './RefLine.jsx'
 import ProposalNote from './ProposalNote.jsx'
 import { doPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
@@ -45,6 +47,7 @@ export default function DoRow({ turn, places, columns, today, t }) {
     <div className="deck-table-row deck-turn-row deck-do-row" data-testid="deck-do-row" data-book={row.book} data-item={row.id} data-machine={row.machine || undefined}>
       <DrawerToggle open={open} onToggle={() => setOpen(!open)} title={row.title} t={t} />
       <RowHead row={row} onGo={here ? go : null} places={places} lock={row.needsHuman ? t('deck.turn_human_mark') : undefined}>
+        <LookAt lookAt={row.lookAt} t={t} />
         {row.doneCondition && <span className="deck-turn-line deck-do-condition" data-testid="deck-do-condition">{t('deck.do_done_when', { text: row.doneCondition })}</span>}
         {row.recheck && <span className="deck-turn-line deck-turn-recheck" data-testid="deck-row-recheck">{t('deck.turn_recheck')}</span>}
       </RowHead>
@@ -63,10 +66,10 @@ export default function DoRow({ turn, places, columns, today, t }) {
       {open && (
         <div className="deck-turn-drawer" data-testid="deck-row-drawer">
           <dl className="deck-turn-fields">
-            {row.doneCondition && <Field name={t('deck.do_d_done_when')} testid="deck-drawer-done-condition">{row.doneCondition}</Field>}
+            {row.doneCondition && <Field name={t('deck.do_d_done_when')} testid="deck-drawer-done-condition"><RefLine text={row.doneCondition} /></Field>}
             {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
             {counterpart?.name && <Field name={t('deck.do_d_made_by')} testid="deck-drawer-asked">{counterpart.name}</Field>}
-            {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why">{row.why}</Field>}
+            {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
           </dl>
           {row.needsHuman && <p className="deck-turn-human-note" data-testid="deck-row-human">🔒 {t('deck.do_human_note')}</p>}
         </div>

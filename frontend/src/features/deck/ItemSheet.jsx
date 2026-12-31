@@ -7,6 +7,8 @@ import { useT } from '../../i18n/t.js'
 import { getSnapshot, subscribe } from './boardState.js'
 import { clockOfTime, dayOfTime } from './doneDay.js'
 import LevelTag from './LevelTag.jsx'
+import LookAt from './LookAt.jsx'
+import { lookAtOf } from './lookAt.js'
 import SheetEdit from './SheetEdit.jsx'
 import SheetFields from './SheetFields.jsx'
 import SheetFrame from './SheetFrame.jsx'
@@ -61,15 +63,16 @@ export default function ItemSheet({ book, id }) {
   return (
     <SheetFrame title={item.title} head={head} foot={isEditing ? null : <SheetTalk item={item} t={t} />} t={t}>
       <SheetPath item={item} byId={byId} t={t} />
+      <LookAt lookAt={lookAtOf(item)} t={t} />
       {isEditing
         ? <SheetEdit key={`${item.book}:${item.id}`} item={item} rows={shown.items} t={t} onDone={() => setIsEditing(false)} />
         : (
           <>
             <SheetFields fields={readFields(sheetFields(item, context).filter(({ key }) => key !== 'path'))} t={t} />
-            <SheetRowsBelow rows={below} today={today} t={t} />
+            <SheetRowsBelow rows={below} today={today} withAgent={withAgent} t={t} />
           </>
         )}
-      <SheetRecord item={item} record={record} titleOf={titleOf} t={t} />
+      <SheetRecord item={item} record={record} titleOf={titleOf} withAgent={withAgent} t={t} />
       <SheetQuestions item={item} book={shown} t={t} />
       <SheetArtifacts item={item} record={record} t={t} />
     </SheetFrame>

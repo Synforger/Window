@@ -13,7 +13,7 @@ number `12` (its book is `--book`, else this tab's own). A `personal#12` whose b
 
 Put in Deck what does not end in this turn, or involves someone else (another tab, the operator, a person). What ends in the
 turn stays in the journal. **A request is a task, assigned to the one who is asked** (`tabs deck add task <title> --assignee <tab>
---needed-by <your task> --done-condition "..." --no-depends`) with a one-line `tabs send` that names its number (the assignee is not told by the row); `--needed-by`
+--needed-by <your task> --done-condition "..." --no-depends`). The row tells the tab of its assignee by itself, so no `tabs send` goes with it (when one does: below); `--needed-by`
 puts it beside your task and makes yours depend on it, so yours cannot be taken up until it is closed. Something the operator does or checks with their own hands is a
 task assigned to `operator` (below). A question for the operator is kept on the task it is a decision of (below).
 
@@ -28,7 +28,7 @@ tabs deck add <goal|project|task> <title> --parent N --assignee me --done-condit
                                        [--depends N[,N] | --no-depends] [--needed-by N]    (a task says what it needs first: below)
                                        a theme is `goal` here: `tabs deck add goal <title> --overview "<what is in it and what it aims at>" --done-condition "<the state it aims at>"`;
                                        `tabs deck set <theme id> --overview "..."` mends the overview (a theme takes no `--due` or `--deadline`; `--summary` is a proposal's sentence, not the theme's overview)
-tabs deck set <id> --<field> <value> ... [--depends N[,N] | --no-depends]
+tabs deck set <id> --<field> <value> ... [--see "<title>: <path or URL>" ...] [--depends N[,N] | --no-depends]
 tabs deck start <id> [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
                                        take it up: it becomes `doing` and this conversation is written down (the actuals are counted from here)
 tabs deck run <id>... [--operator-said | --operator-quote <words>]
@@ -50,7 +50,7 @@ tabs deck log <id> --what "..." [--decided "..."] [--next "..."] [--at <ISO 8601
                                        what you give to `--decided` shows as a decision on the timeline of the project and the theme above it (below)
                                        a theme has no folder: a tab of the tier that owns it writes, and the entry is kept in the row's record
 tabs deck ask <question> --under <task id> --due D --since-last S --now N --outcome "<candidate>: <what happens>" (once for each candidate)
-                  --recommendation R --conclusion C --candidates a,b [--rewrite] [--box3]
+                  --recommendation R --conclusion C --candidates a,b --see "<title>: <path or URL>" (once for each) | --no-see [--rewrite] [--box3]
                                        put a question to the operator on the task: the task waits on them (below). All four things the operator reads are required
                                        (what happened since they last touched it, how it stands now, what each candidate would do, your recommendation and why)
 tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <words>] [--operator-does "<what they do>" --due D --done-condition C [--check "<kind> ..."]]
@@ -133,6 +133,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   (`P3-76`) or the name of a slip (`company-261212-28`)**: the title and the four fields are refused when one is in them (`unreadable_words:<field>:<words>`, which names the words found).
   Say what the thing is instead. A day (`12-20`), a time, a version (`v1.12.0`) and a port are fine. On the operator's screen Deck puts above them, under the title, what the operator
   last said about this (read from the record, not by you): "前回: 12/20 に『…』".
+  **Give the operator the thing to read (`--see "<title>: <path or URL>"`, once for each).** The plan, the table or the picture the question is about stands as a button at the top of the card, and one press opens it over the screen. The title is
+  in the operator's words ("週次の改善の計画書"), the path starts at `~/` and must be there. `ask` with none is refused (`look_at_missing`); `--no-see` says there is nothing to open. `add` and `set` take `--see` for any row (a do, a task with a plan); a `set`
+  writes the whole list again. A path or a URL inside the four texts can be pressed too.
   A question that was asked before the form (the operator still waits for it) stays as it is and is listed under `決まりに合わない行` of `tabs deck mine` with `(問い)`: write it again with
   `tabs deck ask <title> --under <id> --rewrite ...` (the same options; the operator's wait goes on, and only the tab that asked it, its tier or the operator may).
   The operator answers on the screen, or in this tab's chat; when they tell you the answer in the chat, write it with `tabs deck answer <task id> ...`.
@@ -147,7 +150,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   happened to it first, then answer: `tabs deck show <id>` for the task (the question in `wait_condition`, the conclusion, recommendation, candidates, why,
   the words it was asked in) and `tabs deck record <id>` for its history. Do not rely on what you remember of the conversation. When the answer is decided,
   write it with `tabs deck answer <id> ...`. When the tab that asked a question is closed and the operator comes to talk about it, the tab of your tier takes the row and is sent no message:
-  the sentence in the operator's input field (`問い『<title>』について: ` or `提案『<summary>』について: `) names it, so find the row by that title (`tabs deck mine`, `tabs deck list`) and read it the same way. Words the operator types straight into a tab's chat always go to that tab.
+  the sentence in the operator's input field (`問い『<title>』について: ` or `提案『<summary>』について: `) names it, so find the row by that title (`tabs deck mine`, `tabs deck list`) and read it the same way. Words the operator types straight into a tab's chat always go to that tab. What the operator settles is different: an answer, a "did it", or the decision or
+  taking back of a proposal is sent to the tab of the asker's tier when the tab that asked is closed (one is opened when the tier has none), and the row then
+  names that tab. You get it as a `<deck-notice>` for a row you may not remember: read it with `tabs deck show <id>` and carry the work on.
 - **What the operator does with their own hands, or checks, is a task assigned to them, not a question.** A step at the PC, a login, making a key again, telling a
   person, looking at what you made: `tabs deck add task <title> --parent <project> --assignee operator --done-condition C --due D --no-depends [--check "<kind> ..."]`
   (or `--needed-by <your task>` when your task waits for it, which gives its parent, due day and start) and **no** `--recommendation` or `--candidates` (refused
@@ -175,7 +180,8 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   operator, a person or an outside event is not asked. A row that waits behind one the operator has to answer is marked so (`waits_on_operator`),
   with the numbers.
 - **What stands still comes once a day** (`<deck-notice kind="digest">`): the rows past their due day that your tier holds, the rows you asked for
-  that are two days late or done, your projects with everything under them done, and rows you gave whose notice never arrived. Do the step
+  that are two days late or done, your projects with everything under them done, and notices about rows you asked for that have not arrived since the day before (pass
+  the content on with `tabs send`, or give the row again). Do the step
   it names for each kind.
 - **Every text you write is judged by the guard** as a message to the place of the book: a refusal names the
   reason and the lines that hit, and nothing is written. Say it in words that fit the boundary the book belongs to.
@@ -284,7 +290,8 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   `kind="run_nudge"` says a row you were told to start is still untaken: start it, or write why it cannot move (`wait`, `ask`, or `log`), else the operator's screen shows it as stuck. `kind="run_stop"` says they stopped the run (or put a row of it away for someday): bring the rows it names
   as begun to a break, write where each stands (`tabs deck log <id> --what ... --next ...`) and stop; do not start the ones it names as not begun.
 - **A row you give to another tier tells that tier's tab** in one line (`<deck-notice kind="assigned" ...>`: read it with `tabs deck show`);
-  you are not told of a row you give yourself, and the operator is not told by this.
+  you are not told of a row you give yourself, and the operator is not told by this. Send a message (`tabs send`) only to carry the operator's own words, to a tier that cannot read the book of the row (it cannot be made its assignee), or when you add
+  something to a row its holder was told of already (a change of its fields tells nobody).
 - **A question about what reaches people or outside, cannot be undone, money, keys or sudo (box 3) is always put with `--box3`.** The question
   then needs a human answer: the operator's screen closes it, or you with `answer --operator-quote <their words>`; `answer` without
   the quote is refused.

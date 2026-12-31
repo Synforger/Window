@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The buttons around the conversation of a peer tab (a tab of another machine) offer nothing it cannot do from here: no
-// terminal, no end of the session, no call window, no memo, no reply read aloud and no call. The line above the
-// conversation says when its machine does not answer, and a refused answer to a window says why.
+// The buttons around the conversation of a peer tab (a tab of another machine) are those of any tab: the terminal screen,
+// ending the session and the memo among them. No call window, reply read aloud or call is offered for one. The line above
+// the conversation says when its machine does not answer, and a refused answer to a window says why.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, fireEvent, act } from '@testing-library/react'
 
@@ -28,6 +28,7 @@ import { sendRawKey } from '../../../src/features/status-bar/PromptReplyControls
 import { ReplyTabContext } from '../../../src/features/chat/writtenPath.js'
 import { refreshVoiceAvailable } from '../../../src/features/voice/voice.js'
 import { setSessions, setActiveId, patchSession } from '../../../src/state/sessions.js'
+import { getSnapshot } from '../../../src/state/ui.js'
 import { setLang } from '../../../src/state/locale.js'
 
 const HERE = { id: 'ses_here', agent_id: 'agent_a', title: 'Desk', created_at: 2 }
@@ -52,26 +53,31 @@ describe('the ⋯ menu of a peer tab', () => {
     return view
   }
 
-  it.each(['view-toggle', 'more-menu-call-picture', 'more-menu-end-session'])('has no %s', (id) => {
+  it.each(['more-menu-call-picture'])('has no %s', (id) => {
     expect(entries('ses_far').queryByTestId(id)).toBeNull()
     cleanup()
     expect(entries('ses_here').queryByTestId(id)).not.toBeNull()
   })
 
-  it('keeps what is done on this screen: attaching, the file tree, reading the conversation again', () => {
+  it('opens the file tree of its own machine', () => {
+    fireEvent.click(entries('ses_far').getByTestId('more-menu-file-tree'))
+    expect([getSnapshot().overlays.treeOpen, getSnapshot().overlays.treeTab]).toEqual(['~', 'ses_far'])
+    cleanup()
+    fireEvent.click(entries('ses_here').getByTestId('more-menu-file-tree'))
+    expect([getSnapshot().overlays.treeOpen, getSnapshot().overlays.treeTab]).toEqual(['~', null])
+  })
+
+  it('has attaching, the file tree, the terminal screen, reading the conversation again and ending the session', () => {
     const view = entries('ses_far')
-    for (const id of ['more-menu-file-attach', 'more-menu-file-tree', 'refetch-chat']) {
+    for (const id of ['more-menu-file-attach', 'more-menu-file-tree', 'view-toggle', 'refetch-chat', 'more-menu-end-session']) {
       expect(view.queryByTestId(id)).not.toBeNull()
     }
   })
 })
 
 describe('the title bar over a peer tab', () => {
-  it('has no memo button', () => {
+  it('has the memo button of any tab', () => {
     show('ses_far')
-    expect(render(<Topbar />).queryByTestId('notes-open-button')).toBeNull()
-    cleanup()
-    show('ses_here')
     expect(render(<Topbar />).queryByTestId('notes-open-button')).not.toBeNull()
   })
 })
@@ -102,14 +108,20 @@ describe('the line above the conversation', () => {
 })
 
 describe('what a reply of a peer tab offers', () => {
-  it('has no output of a background task to open, which is a file of the other machine', () => {
+  it('opens the output of a background task, read from that machine', async () => {
+    apiFetch.mockResolvedValue({ ok: true, json: async () => ({ content: 'raw task output' }) })
     const msg = { summary: 'Background command "x" completed', outputFile: '/tmp/x.output', exitCode: 0 }
-    const open = (sid) => render(
-      <ReplyTabContext.Provider value={sid}><TaskNotification msg={msg} /></ReplyTabContext.Provider>,
-    ).container.querySelector('button.task-note-head')
-    expect(open('ses_far').disabled).toBe(true)
+    const open = (sid) => {
+      const view = render(<ReplyTabContext.Provider value={sid}><TaskNotification msg={msg} /></ReplyTabContext.Provider>)
+      fireEvent.click(view.container.querySelector('button.task-note-head'))
+      return view
+    }
+    await open('ses_far').findByText('raw task output')
     cleanup()
-    expect(open('ses_here').disabled).toBe(false)
+    await open('ses_here').findByText('raw task output')
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([
+      '/task-output?path=%2Ftmp%2Fx.output&session_id=ses_far', '/task-output?path=%2Ftmp%2Fx.output',
+    ])
   })
 })
 
