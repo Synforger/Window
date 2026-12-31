@@ -29,6 +29,7 @@ from backend import api_tabs
 from backend.jsonl import chain, message_window
 from backend.jsonl import history as session_history
 from backend.jsonl.events import jsonl_line_to_events
+from backend.jsonl.record_row_cache import RecordRowCache
 from backend.terminal.send_dedup import send_dedup
 from backend.observability.correlation import current_corr_id
 from backend.observability.metrics import metrics
@@ -212,6 +213,18 @@ def _shrink_tool_results(ev: dict) -> None:
                 block["content"] = kept
 
 
+def _history_row_events(text: str, language: str | None) -> list[dict]:
+    """1 行を、 過去の会話として画面へ渡す形の event にする (= tool_result は縮めた後)。"""
+    events = message_window.row_events(text, language)
+    for event in events:
+        _shrink_tool_results(event)
+    return events
+
+
+# 履歴の GET と stream の流し直しが同じ行を読み直さないための覚え (= 中身は縮めた後の event)。
+history_rows = RecordRowCache(_history_row_events)
+
+
 @router.get("/jsonl/history/{session_id}")
 def get_chat_history(
     session_id: str,
@@ -248,7 +261,7 @@ def get_chat_history(
     language = session_language(session_id)
     window = message_window.read_window(
         segs, message_count=HISTORY_WINDOW_MESSAGES, max_rows=HISTORY_WINDOW_MAX_ROWS,
-        before=before, language=language)
+        before=before, language=language, cache=history_rows)
     rows, reached = window.rows, False
     if before is None:
         if after is not None:
@@ -264,7 +277,6 @@ def get_chat_history(
     for row in rows:
         for ev in row.events:
             _inject_envelope(ev, session_id)
-            _shrink_tool_results(ev)
             events.append(ev)
             positions.append(row.end)
     oldest = next((pos for seg in segs

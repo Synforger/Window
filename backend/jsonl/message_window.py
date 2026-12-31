@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 from backend.jsonl.chain import Segment
 from backend.jsonl.events import jsonl_line_to_events
 from backend.jsonl.jsonl_tail import rows_backward, rows_forward
+from backend.jsonl.record_row_cache import RecordRowCache
 
 # The event types the screen draws as a message of its own. Tool results, turn metadata and the like only change a
 # message that is there. A `system` event draws one only when it marks a compaction.
@@ -49,13 +51,15 @@ class MessageWindow:
 
 
 def read_window(segments: list[Segment], *, message_count: int, max_rows: int,
-                before: int | None = None, language: str | None = None) -> MessageWindow:
+                before: int | None = None, language: str | None = None,
+                cache: RecordRowCache | None = None) -> MessageWindow:
     """The latest `message_count` messages of the chain, or those that come before position `before`.
 
     A row is taken whole or not at all, and the window starts at the first row of its oldest message, so the rows
     that follow an older message (its tool results) stay with that message in the window before. A window holds no
     more than `max_rows` rows once it has a message in it. Only the rows of the window and the one that ends it are
-    read. Blocking: the records are read from disk.
+    read. With `cache`, a row read before is taken from it, and the events are the ones the cache makes of a row.
+    Blocking: the records are read from disk.
     """
     if not segments:
         return MessageWindow([], 0, before or 0, True)
@@ -64,7 +68,7 @@ def read_window(segments: list[Segment], *, message_count: int, max_rows: int,
     messages: set[tuple[str, object]] = set()
     kept_count = 0  # rows up to the oldest one that belongs to a message
     end = segments[-1].base if before is None else before
-    for position, (row, start) in enumerate(_rows_newest_first(segments, before, language)):
+    for position, (row, start) in enumerate(_rows_newest_first(segments, before, language, cache)):
         if before is None and position == 0:
             end = row.end
         found = {key for event in row.events if (key := _message_key(event, row.end)) is not None}
@@ -85,28 +89,36 @@ def first_message_position(segment: Segment, language: str | None = None) -> int
     """Where the first message of one conversation's record ends, as a position through the chain; None when the
     record holds no message. Only the head of the record is read."""
     for text, end in rows_forward(segment.path):
-        if any(_message_key(event, end) is not None for event in _events(text, language)):
+        if any(_message_key(event, end) is not None for event in row_events(text, language)):
             return segment.base + end
     return None
 
 
-def _rows_newest_first(segments: list[Segment], before: int | None,
-                       language: str | None) -> Iterator[tuple[WindowRow, int]]:
-    """The rows of the chain that end before `before`, newest first, each with the position where it starts."""
-    for segment in reversed(segments):
-        limit = None if before is None else before - segment.base - 1
-        if limit is not None and limit <= 0:
-            continue
-        for text, start, end in rows_backward(segment.path, limit):
-            yield WindowRow(_events(text, language), segment.base + end), segment.base + start
-
-
-def _events(text: str, language: str | None) -> list[dict]:
+def row_events(text: str, language: str | None) -> list[dict]:
+    """The events one record row becomes; none for a row that is no JSON."""
     try:
         row = json.loads(text)
     except json.JSONDecodeError:
         return []
     return jsonl_line_to_events(row, language)
+
+
+def _rows_newest_first(segments: list[Segment], before: int | None, language: str | None,
+                       cache: RecordRowCache | None) -> Iterator[tuple[WindowRow, int]]:
+    """The rows of the chain that end before `before`, newest first, each with the position where it starts."""
+    for segment in reversed(segments):
+        limit = None if before is None else before - segment.base - 1
+        if limit is not None and limit <= 0:
+            continue
+        read = _rows_from_disk if cache is None else cache.rows_backward
+        for events, start, end in read(segment.path, limit, language):
+            yield WindowRow(events, segment.base + end), segment.base + start
+
+
+def _rows_from_disk(path: Path, end: int | None,
+                    language: str | None) -> Iterator[tuple[list[dict], int, int]]:
+    for text, start, row_end in rows_backward(path, end):
+        yield row_events(text, language), start, row_end
 
 
 def _message_key(event: dict, row_end: int) -> tuple[str, object] | None:

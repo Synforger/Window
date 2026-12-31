@@ -56,7 +56,7 @@ from backend.jsonl.routes import (
     _inject_envelope,
     _latest_jsonl,
     _parse_all_from,
-    _shrink_tool_results,
+    history_rows,
 )
 from backend.observability.metrics import metrics
 from backend.deck.doors import deck_feed, deck_wake
@@ -217,13 +217,12 @@ def _replay_frames(sid: str, start: int | None) -> list[dict]:
         segments = chain.segments(sid, _latest_jsonl(sid))
     window = message_window.read_window(
         segments, message_count=HISTORY_WINDOW_MESSAGES, max_rows=HISTORY_WINDOW_MAX_ROWS,
-        language=session_language(sid))
+        language=session_language(sid), cache=history_rows)
     if start is not None and not window.reaches(start):
         frames.append({"ch": "jsonl", "pos": None, "ev": _inject_envelope({"type": "history_refetch"}, sid)})
     for row in window.after(start):
         for event in row.events:
             _inject_envelope(event, sid)
-            _shrink_tool_results(event)
             frames.append({"ch": "jsonl", "pos": row.end, "ev": event})
     from backend.terminal.prompt_detector_loop import current_prompt_event  # noqa: PLC0415
     snap = _inject_envelope(current_prompt_event(sid), sid)
