@@ -3,12 +3,15 @@ tier of the Deck tabs `work`; a row last written by a tab of that machine is rec
 machine is told of no account but its own; what the other machine carries here to read is answered whole."""
 from __future__ import annotations
 
+import json
+import sys
 import urllib.error
 from types import SimpleNamespace
 
 import pytest
 
 from backend.accounts.tier_account_settings import tier_mark
+from backend.deck.doors import screen_route
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.screen_route import without_other_accounts
 from backend.deck.relay.relay_door import run_door
@@ -162,7 +165,29 @@ def test_the_accounts_of_a_row_lose_their_name_and_a_share_of_no_known_account_s
     answer = {"item": {"accounts": {"head": "work", "child": "personal"},
                        "account_use": {"estimate": [{**share, "account": None}, {**share, "account": "work"}], "spent": [], "left": []}},
               "labels": [{"name": "work", "note": "a word of a text is not an account"}]}
-    shown = without_other_accounts(answer, {"personal"})
+    shown = without_other_accounts(json.dumps(answer), {"personal"})
     assert shown["item"]["accounts"] == {"head": None, "child": "personal"}
     assert shown["item"]["account_use"]["estimate"] == [{**share, "account": None}]
     assert shown["labels"] == answer["labels"]
+
+
+def test_an_answer_is_taken_apart_once_however_many_values_it_holds() -> None:
+    # the list of the screen is several megabytes: a second walk over its values costs more than composing it
+    rows = [{"id": number, "title": "t", "look_at": ["a", "b", "c"], "accounts": {"head": "personal", "child": "work"}}
+            for number in range(200)]
+    raw = json.dumps({"books": [{"items": rows, "numbers": list(range(5000))}]})
+    calls = 0
+
+    def count(frame, event, _argument) -> None:
+        nonlocal calls
+        if event == "call" and frame.f_code.co_filename == screen_route.__file__:
+            calls += 1
+
+    before = sys.getprofile()
+    sys.setprofile(count)
+    try:
+        shown = without_other_accounts(raw, {"personal"})
+    finally:
+        sys.setprofile(before)
+    assert shown["books"][0]["items"][0]["accounts"] == {"head": "personal", "child": None}
+    assert calls < 6 * len(rows)
