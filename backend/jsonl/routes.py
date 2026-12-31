@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,6 +46,7 @@ from backend.jsonl.session_status import (
     update_busy as _update_busy,
 )
 from backend._common.typed_words import is_from_row_screen
+from backend._common.within import within
 from backend.jsonl.jsonl_predicates import INTERRUPT_USER_RE, is_client_message
 from backend.jsonl.jsonl_tail import (
     read_complete_lines as _read_complete_lines,
@@ -76,6 +78,14 @@ HISTORY_WINDOW_MAX_ROWS = 3000
 
 # tail の polling 間隔 (秒)。
 POLL_INTERVAL = 0.5
+
+# 変化の信号をまとめる長さ (ms)。 awatch は、 次の変化が STEP の間無いか、 最初の変化から DEBOUNCE 経つと返る。
+# 実測 (負荷 11〜28): 20 / 50 は書いてから信号まで中央 0.05 秒・静かな 10 秒の CPU 0.009 秒、 awatch の既定の 1600 と step 100 は 0.16 秒。
+_WATCH_STEP_MS = 20
+_WATCH_DEBOUNCE_MS = 50
+# 信号を返した後、 次を取りに行くまでの間 (秒)。 この間の変化は awatch が持っていて、 次の 1 回にまとまる (静かな所への最初の書き込みは待たない)。
+# タブ 50 本のうち 5 本が毎秒 3 行の実測: 空けないと書くたびに loop が 1 周して CPU が約 1.3 倍、 0.2 は画面に届くまでが中央 0.17 秒に伸びる。
+_WATCH_GAP_SEC = 0.1
 
 # idle 時の back-off 上限秒 (= monitor の polling 上限。 新着検知の最悪遅延を決める)。
 _IDLE_MAX_INTERVAL = 2.0
@@ -320,6 +330,8 @@ class SessionTailState:
     SessionTailer pattern を最小コストで導入する。 既存挙動は完全互換。
     """
     path: Path | None = None
+    # path の link を解いた先 (= 変化の信号はこちらで来る)
+    real_path: Path | None = None
     offset: int = 0
     # path の記録の、 タブの記録を通した位置での起点 (= publish する行の位置に足す。 backend/jsonl/chain.py)
     base: int = 0
@@ -369,6 +381,8 @@ async def _initialize_sid_tail(sid: str, tstate: SessionTailState, path: Path) -
         session_history.record_end(sid, prev_path.stem, str(prev_path))
     tstate.offset = 0
     tstate.path = path
+    # 変化の信号は link を解いた先の path で来る。
+    tstate.real_path = Path(os.path.realpath(path))
     tstate.base = chain.base_of(sid, path)
     if prev_path is not None and prev_path != path:
         _reset_jsonl_session_metadata(sid)
@@ -523,9 +537,8 @@ async def _tick_sid(sid: str, tstate: SessionTailState, now_mono: float) -> None
 
 
 # F-01: 信号源 (= watchfiles の awatch から得た「変更があった jsonl path」 set)。
-# monitor が awatch task を別途回し、 信号で next_poll_at を即時 advance させる
-# (= 既存 polling と並走する fallback 設計、 watchfiles 起動失敗時も 0.5s polling で
-# 自己回復する安全側の設計)。
+# monitor が awatch task を別途回し、 信号で眠りから起きてそのタブを読む
+# (= polling は残るので、 watchfiles が起動できなくても 0.5s polling で読める)。
 _watch_signal_paths: set[Path] = set()
 _watch_signal_lock: asyncio.Lock | None = None
 
@@ -539,10 +552,10 @@ def _get_watch_signal_lock() -> asyncio.Lock:
     return _watch_signal_lock
 
 
-async def _watch_jsonl_paths_loop():
-    """watchfiles で全 sid の jsonl_path 親 dir 群を監視し、 変更があった path を
-    `_watch_signal_paths` に積む (= backend-F-01 / F-16)。 monitor がこれを per-tick
-    で吸い出して next_poll_at[sid] を即時 advance する。
+async def _watch_jsonl_paths_loop(wake: asyncio.Event, folders: set[Path], folders_grown: asyncio.Event):
+    """watchfiles で `folders` (= monitor が読む記録の親 dir 群) を監視し、 変更があった path を
+    `_watch_signal_paths` に積んで `wake` を立てる (= backend-F-01 / F-16)。 monitor が `folders` に
+    dir を足して `folders_grown` を立てると、 全部を見る形に組み直す。
 
     watchfiles 未到達の path (= claude が path 解決前) は次の per-sid initialize で
     polling 経路が拾うので、 awatch failure は致命的でない。 例外時は loop を再起動。
@@ -555,30 +568,19 @@ async def _watch_jsonl_paths_loop():
     logger.info("_watch_jsonl_paths_loop started (watchfiles driver)")
     while True:
         try:
-            # 監視対象 dir 群 (= 全 sid の jsonl 親 dir)。 sid 追加 / path 切替で随時
-            # 変わるので、 awatch を「現存 path 群」 で起動し、 path 変動時は loop を
-            # 短く回して再起動する。
-            from backend._common.state import sessions_meta as _sm  # noqa: PLC0415
-            dirs: set[Path] = set()
-            for sid in list(_sm.keys()):
-                p = _latest_jsonl(sid)
-                if p is not None:
-                    dirs.add(p.parent)
-            if not dirs:
-                await asyncio.sleep(POLL_INTERVAL)
+            folders_grown.clear()
+            folders.difference_update([folder for folder in folders if not folder.is_dir()])
+            if not folders:
+                await folders_grown.wait()
                 continue
-            # awatch は内部で 100ms polling (= macOS fsevents ベース) なので一般に体感
-            # 即時。 step=100ms 指定で wake up を加速。
-            async for changes in awatch(*dirs, step=100, recursive=False):
+            async for changes in awatch(*folders, step=_WATCH_STEP_MS, debounce=_WATCH_DEBOUNCE_MS,
+                                        recursive=False, stop_event=folders_grown):
                 lock = _get_watch_signal_lock()
                 async with lock:
                     for _evt_type, raw_path in changes:
                         _watch_signal_paths.add(Path(raw_path))
-                # 既存 dirs に追加 sid が出てきたら awatch を再起動する必要があるため、
-                # 一定間隔で外側 while に戻して dirs を再評価する。 5 回 change 受けたら
-                # break。 信号は while 外でも吸われるので取りこぼし無し。
-                if len(_watch_signal_paths) > 50:
-                    break
+                wake.set()
+                await asyncio.sleep(_WATCH_GAP_SEC)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -586,16 +588,26 @@ async def _watch_jsonl_paths_loop():
             await asyncio.sleep(1.0)
 
 
-def _drain_watch_signals_to_state(states: dict[str, SessionTailState], sid_by_path: dict[Path, str]) -> None:
+def _add_watch_folders(states: dict[str, SessionTailState], folders: set[Path], folders_grown: asyncio.Event) -> None:
+    """読んでいる記録の親 dir のうち、 まだ見ていない物を `folders` に足して、 監視を組み直させる。"""
+    parents = {(ts.real_path or ts.path).parent for ts in states.values() if ts.path is not None}
+    new = {folder for folder in parents - folders if folder.is_dir()}
+    if new:
+        folders.update(new)
+        folders_grown.set()
+
+
+def _drain_watch_signals_to_state(states: dict[str, SessionTailState], sid_by_path: dict[Path, str]) -> set[str]:
     """awatch の信号 set から「changed sid」 を解決して next_poll_at を即時 advance
-    する。 watchfiles が拾った change から数 ms で monitor が tail に進む経路 (= F-01)。"""
+    する (= F-01)。 → 信号の来た sid。"""
     if not _watch_signal_paths:
-        return
+        return set()
     # asyncio.Lock を sync で取得しないために集合を交換する手法 (= GIL で原子的に空 set
     # と差し替え) を取る。 take は別の参照、 _watch_signal_paths はクリアされる。
     take = _watch_signal_paths.copy()
     _watch_signal_paths.clear()
     now_mono = time.monotonic()
+    woken: set[str] = set()
     for p in take:
         sid = sid_by_path.get(p)
         if sid is None:
@@ -603,6 +615,20 @@ def _drain_watch_signals_to_state(states: dict[str, SessionTailState], sid_by_pa
         ts = states.get(sid)
         if ts is not None:
             ts.next_poll_at = now_mono  # 次 tick 即発火
+            woken.add(sid)
+    return woken
+
+
+async def _wait_for_signal(wake: asyncio.Event, deadline: float) -> bool:
+    """`wake` が立つか、 `deadline` (monotonic) が来るまで眠る。 → 期限が来た (= 周期の読みの番)。"""
+    left = deadline - time.monotonic()
+    if left > 0:
+        try:
+            await within(wake.wait(), left)
+        except TimeoutError:
+            pass  # benign: the deadline came with no signal, which the answer below says
+    wake.clear()
+    return time.monotonic() >= deadline
 
 
 async def monitor_all_sessions_loop():
@@ -616,16 +642,24 @@ async def monitor_all_sessions_loop():
     interval / next_poll_at / consecutive_failures、 backend-F-03 で集約)。 SSE 経路の
     `offsetRef` とは独立した backend 内追跡 (= frontend の localStorage が消えても影響
     無し)。 F-65: per-sid 連続失敗 counter で poison 1 sid を一時 quarantine する。
-    F-01: watchfiles awatch task を別途起動し、 信号で next_poll_at を advance する。
+    F-01: watchfiles awatch task を別途起動し、 信号が来たら眠りから起きて、 そのタブだけを読む。
+    周期 (= POLL_INTERVAL) の読みは信号と別に期限を持つので、 書き続けるタブがあっても遅れない。
     """
     states: dict[str, SessionTailState] = {}
     logger.info("monitor_all_sessions_loop started")
     # F-01: watchfiles 駆動の wake-up task を並走 (= fallback として polling は維持)。
-    watcher_task = asyncio.create_task(_watch_jsonl_paths_loop())
+    wake = asyncio.Event()
+    folders: set[Path] = set()
+    folders_grown = asyncio.Event()
+    watcher_task = asyncio.create_task(_watch_jsonl_paths_loop(wake, folders, folders_grown))
+    next_period_at = time.monotonic() + POLL_INTERVAL
     try:
         while True:
             try:
-                await asyncio.sleep(POLL_INTERVAL)
+                on_period = await _wait_for_signal(wake, next_period_at)
+                if on_period:
+                    # 先に進めておく: この周が途中で落ちても、 次の周が眠らずに回り続けない。
+                    next_period_at = time.monotonic() + POLL_INTERVAL
                 from backend._common.state import sessions_meta as _sessions_meta  # 動的参照
                 # 削除済み session の追跡 entry を刈り取る (= 無停止運用での単調増加防止)
                 for stale in [s for s in states if s not in _sessions_meta]:
@@ -642,10 +676,15 @@ async def monitor_all_sessions_loop():
                 sid_by_path: dict[Path, str] = {}
                 for sid, ts in states.items():
                     if ts.path is not None:
-                        sid_by_path[ts.path] = sid
-                _drain_watch_signals_to_state(states, sid_by_path)
+                        sid_by_path[ts.real_path or ts.path] = sid
+                woken = _drain_watch_signals_to_state(states, sid_by_path)
                 now_mono = time.monotonic()
-                for sid in list(_sessions_meta.keys()):
+                if on_period:
+                    due = list(_sessions_meta.keys())
+                else:
+                    # 読めずにいるタブは周期の読みだけで試す (= 信号で試す回数を増やさない)。
+                    due = [sid for sid in woken if sid in _sessions_meta and not states[sid].consecutive_failures]
+                for sid in due:
                     tstate = states.get(sid)
                     if tstate is None:
                         tstate = SessionTailState()
@@ -675,6 +714,10 @@ async def monitor_all_sessions_loop():
                                 "monitor: sid=%s tick failed (count=%d)",
                                 sid, tstate.consecutive_failures,
                             )
+                if on_period:
+                    _add_watch_folders(states, folders, folders_grown)
+                    # 周期は、 周の仕事の後から数える。
+                    next_period_at = time.monotonic() + POLL_INTERVAL
             except asyncio.CancelledError:
                 raise
             except Exception:
