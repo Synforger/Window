@@ -11,7 +11,7 @@ import RowHead from './RowHead.jsx'
 import ProposalNote from './ProposalNote.jsx'
 import { newsPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
-import { errorText } from './YourTurnRow.jsx'
+import { errorText } from './errorText.js'
 import { counterpartOf, rowOf, stampText } from './yourTurnRow.js'
 
 /** @param {{ turn: object, columns: string[], today: string | null, t: Function }} props `turn` is the row of the table (`turnRowOf`): `payload` is the line of the look (`{ item, event_id, at, writer_id }`), `tab` the tab that closed the row */

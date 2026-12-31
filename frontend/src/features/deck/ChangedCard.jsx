@@ -15,7 +15,7 @@ import { DrawerToggle } from './RowDrawer.jsx'
 import { changedPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { useSharedRowState } from './sharedRowState.js'
-import { errorText } from './YourTurnRow.jsx'
+import { errorText } from './errorText.js'
 import { counterpartOf } from './yourTurnRow.js'
 
 // What a card holds while the operator looks at it: 'seen' or 'revert' while a press is on its way (the buttons and the line cannot be used then), the failure, the sentence of its line,

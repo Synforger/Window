@@ -110,6 +110,24 @@ describe('the four groups', () => {
     expect(screen.queryByTestId('deck-row')).toBeNull()
   })
 
+  it('opens in a do the drawer of every row: where it came from, its purpose and whom it is for, what makes it done and who made it, with no sentences of a question', async () => {
+    const why = { origin: 'https://example.com/plan', purpose: 'So the phone can sign in', for_whom: 'The team', from_above: ['purpose'] }
+    api.fetchYourTurn.mockResolvedValue({ ...RESPONSE, open: [DO(31, { needs_human: true, why })] })
+    await show().catch(() => {})
+    await waitFor(() => expect(count('dos')).toBe('1'))
+    fireEvent.click(screen.getByTestId('deck-switch-dos'))
+    const row = screen.getByTestId('deck-do-row')
+    fireEvent.click(part(row, 'deck-row-toggle'))
+    expect(part(row, 'deck-drawer-done-condition').textContent).toBe('Done whenThe new key works')
+    expect(part(row, 'deck-drawer-asked').textContent).toBe('Made byDeck tab')
+    expect(part(row, 'deck-drawer-purpose').textContent).toContain('So the phone can sign in (from the row above)')
+    expect(part(row, 'deck-drawer-for-whom').textContent).toContain('The team')
+    expect(part(row, 'deck-drawer-origin-link').getAttribute('href')).toBe('https://example.com/plan')
+    expect(part(row, 'deck-row-human').textContent).toContain('This needs you at the PC')
+    expect(part(row, 'deck-drawer-summary')).toBeNull()
+    expect(part(row, 'deck-row-open-sheet')).not.toBeNull()
+  })
+
   it('draws no cell of the holder in a do (every do is the operator\'s) and keeps it in a question', async () => {
     await show()
     expect(screen.getByTestId('deck-row').querySelector('[data-column="assignee"]')).not.toBeNull()
