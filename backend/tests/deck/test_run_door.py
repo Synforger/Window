@@ -83,7 +83,11 @@ def test_each_holding_tier_gets_one_notice_and_the_next_rows_are_told_when_their
 def test_a_row_outside_the_run_is_told_that_the_end_of_its_wait_is_no_start(deck_env):
     project = make_tree(deck_env)["project"]
     first = make(deck_env, project, "First", DECK_TIER_ID)
-    make(deck_env, project, "Later", CLIENT_TIER_ID, needs=(first,))
+    # a row a tab made, which nobody asked for, does not go into the run by itself
+    later = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "depends": [first], "fields": {
+        "level": "task", "parent_id": project, "title": "Later", "assignee": CLIENT_TIER_ID, "done_condition": "it works",
+        "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS}})
+    assert later.status_code == 200, later.json()
 
     finish(deck_env, first)
 

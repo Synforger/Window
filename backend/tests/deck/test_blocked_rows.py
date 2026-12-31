@@ -155,7 +155,23 @@ def test_nothing_is_red_while_a_row_further_down_is_worked_on(world):
     assert told(world, KIND) == [] and red(world, row) == (False, None)
     move(world, bottom, "done", evidence="x https://example.test/proof")
     two_looks(world)
-    assert row_of(world, middle)["state"] == "todo" and red(world, row) == (True, middle)
+    # the middle row follows the bottom one into the run, so it is no row that nobody moves
+    assert row_of(world, middle)["state"] == "todo" and row_of(world, middle)["run"] is not None
+    assert told(world, KIND) == [] and red(world, row) == (False, None)
+
+
+def test_a_row_left_outside_the_run_after_the_rows_below_it_closed_holds_back(world):
+    bottom = tab_row(world, "Bottom")
+    start(world, bottom)
+    world.working.add("ses_deck")
+    middle = tab_row(world, "Middle")
+    wait(world, middle, waiting_on=f"#{bottom}", depends=[bottom])
+    row = held_by(world, middle)
+
+    move(world, bottom, "done", evidence="x https://example.test/proof")
+    two_looks(world)
+
+    assert row_of(world, middle)["run"] is None and red(world, row) == (True, middle)
 
 
 def test_a_row_in_doing_outside_the_run_holds_back_once_nobody_moves_it(world):
