@@ -12,9 +12,16 @@ from starlette.routing import compile_path
 
 from backend.peer_tabs.peer_http import READ_TIMEOUT_SEC, SEND_TIMEOUT_SEC
 
-#: What happens to a request at an open door: passed to the other machine, or answered by this one.
+#: What happens to a request at an open door: passed to the other machine, answered by this one, passed on with the
+#: answer handed back as it comes (a file, a page's asset), or turned to the address of the other machine's page here.
 FORWARD = "forward"
 ANSWER_HERE = "answer_here"
+DOWNLOAD = "download"
+PAGE = "page"
+OPEN_PAGE = "open_page"
+#: The address of a page of the other machine on this one (`/file/peer-view/<tab>/<full path there>`), so that what a
+#: page names beside itself is asked of the same machine.
+PAGE_PREFIX = "/file/peer-view/"
 #: The kinds of body the gate rewrites before it passes a request on.
 JSON_BODY = "json"
 FORM_BODY = "form"
@@ -78,6 +85,12 @@ DOORS: tuple[Door, ...] = (
     Door("GET", "/file", is_named_by_query=True),
     Door("GET", "/file/raw", is_named_by_query=True),
     Door("GET", "/file/resolve", is_named_by_query=True),
+    Door("GET", "/files/tree", is_named_by_query=True),
+    Door("PUT", "/file", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
+    Door("GET", "/file/open", handling=OPEN_PAGE, is_named_by_query=True),
+    Door("GET", PAGE_PREFIX + "{sid}/{path:path}", handling=PAGE, timeout_sec=SEND_TIMEOUT_SEC),
+    Door("GET", "/file/download/check", is_named_by_query=True),
+    Door("GET", "/file/download", handling=DOWNLOAD, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
     Door("GET", "/sessions/{sid}/voice", handling=ANSWER_HERE),
     Door("GET", "/sessions/{sid}/voice/engine", handling=ANSWER_HERE),
     Door("POST", "/sessions/{sid}/voice/transcription", handling=ANSWER_HERE),

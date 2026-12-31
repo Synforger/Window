@@ -9,7 +9,7 @@ import json
 from collections.abc import Iterable
 from email.message import Message
 from email.parser import BytesHeaderParser
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, quote, urlencode
 
 #: The headers of a request that cross. Everything else stays: who the screen is (Origin, Referer, Cookie,
 #: Authorization, Sec-*, X-Forwarded-*) is between the screen and this machine.
@@ -47,6 +47,24 @@ def settings_of_tab(body: bytes, tab_id: str) -> bytes:
         entry = None
     table = {} if entry is None else {tab_id: entry}
     return json.dumps({"tier_accounts": {"tab_accounts": table}}, ensure_ascii=False).encode("utf-8")
+
+
+def download_headers(headers: Iterable[tuple[str, str]]) -> list[tuple[bytes, bytes]]:
+    """The headers of an answer that is handed back as it comes: the carried ones and its length."""
+    return [(name.lower().encode("latin-1"), value.encode("latin-1")) for name, value in headers
+            if name.lower() in CARRIED_ANSWER_HEADERS | {"content-length"}]
+
+
+def page_headers(headers: Iterable[tuple[str, str]], policy: str) -> list[tuple[bytes, bytes]]:
+    """The headers of a page or a page's asset of the other machine. It is served from this machine's address, so this
+    machine puts its own `policy` (which shuts the page into an origin of its own) on every one of them."""
+    own = (("content-security-policy", policy), ("referrer-policy", "no-referrer"))
+    return download_headers(headers) + [(name.encode("latin-1"), value.encode("latin-1")) for name, value in own]
+
+
+def page_address(tab_id: str, folder: str, name: str) -> str:
+    """Where `/file/open` turns to for the file `name` in the other machine's `folder`, relative to `/file/open`."""
+    return f"peer-view/{tab_id}/" + quote(f"{folder.rstrip('/')}/{name}".lstrip("/"))
 
 
 def file_query(query: str, tab_id: str) -> str:
