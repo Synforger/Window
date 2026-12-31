@@ -14,6 +14,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,12 @@ PEER_LIST_TIMEOUT_SEC = 10.0
 # kept (= a connection over the tailnet opens in well under a second when the machine is up). A call whose own
 # timeout is shorter waits no longer than that for the connection, so that it does not hold its thread past its limit.
 CONNECT_TIMEOUT_SEC = PEER_LIST_TIMEOUT_SEC
+# How many calls may wait for other machines at once. A waiting thread costs next to nothing, and a handed-over message may
+# hold one for the whole `RELAY_TIMEOUT_SEC`, so there are more than the calls of a busy machine.
+PEER_CALL_THREADS = 32
+# The threads of these calls alone. In the threads `asyncio.to_thread` shares with the whole backend, a machine that hangs
+# would hold them all, and the reads of this machine would wait behind it.
+_peer_threads = ThreadPoolExecutor(max_workers=PEER_CALL_THREADS, thread_name_prefix="peer-call")
 # The paths the backends call on each other (= accepted only from a configured machine's address).
 RELAYED_PATH = "/agent-messages/relayed"
 PEER_TABS_PATH = "/agent-messages/tabs"
@@ -89,7 +96,8 @@ async def call_peer(name: str, peer: dict, path: str, payload: dict | None = Non
                     timeout: float = RELAY_TIMEOUT_SEC) -> PeerReply:
     """Call the other machine's backend once. `payload` None = GET, else POST of its JSON."""
     try:
-        status, body = await asyncio.to_thread(_call_peer, peer["url"] + path, payload, timeout)
+        status, body = await asyncio.get_running_loop().run_in_executor(
+            _peer_threads, _call_peer, peer["url"] + path, payload, timeout)
     except urllib.error.URLError as error:
         # urllib wraps what goes wrong while connecting and sending, and nothing that happens after the request left
         logger.warning("agent message: peer %s could not be reached: %s", name, error)
