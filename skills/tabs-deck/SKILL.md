@@ -89,7 +89,8 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   and left open is written back (`wait` with what it waits for, `set --waiting-on ... --wait-condition ...`, or `done`).
   Its last lines may carry two more things: `Deck の変更 <title>` (a change of Deck you have not been told) or `器の知らせ <title>` (a notice a tab put out), each with what changed and what you do, said once (one told at once reached a running tab as a message
   `<deck-notice kind="changed" ...>`), and `決まりに合わない行 N 本` (rows of yours, or entries of your proposals, that the rules would refuse now; mend them,
-  they stay there until you do).
+  they stay there until you do). `知らせが届かなかった行 N 件` lists notices about rows you hold or asked for, of a book with a boundary, that had no tab or tier on this machine to go to: they are never carried to
+  the other machine and are not tried again, so give the row to a tier that is here or see to it yourself. A line stays for 7 days. `mine` reads your default book only, so name the book (`--book`) when the row is in another.
 - **A notice to the tabs (`tabs deck notice add`)** is only for a tab of a tier the machine's configuration lists (`notice_not_yours` otherwise). Use it for something a tab has to learn once (a number or a place moved, a date): a new way of
   typing from now on goes into the rules or the skill, not into a notice, and what one tier has to do is a task of theirs. Leave `--when` out (each tab reads it at its next `mine`, nothing is sent) unless something breaks or the operator gets more work
   if the tabs do not change what they are doing now; then `--when now` with `--to` naming only the tiers it concerns. It runs out after 14 days (`--until`), and a tab opened later is not told it.
