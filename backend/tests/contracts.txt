@@ -341,12 +341,15 @@ backend/observability/unhandled_error.py | backend/tests/observability/test_unha
 # --- page URLs and notifications ---
 backend/page_url/page_url.py | backend/tests/page_url/test_page_url.py | A page's tailnet URL is made from the serve status, or refused with the command that would serve it.
 backend/page_url/tailnet.py | backend/tests/page_url/test_tailnet.py | A failing or missing tailscale command is refused with its reason.
+backend/page_url/moved_page.py | backend/tests/page_url/test_moved_page.py | Of the path of a page that is gone, only what a rename of the tier folders leaves unchanged is looked for.
+backend/page_url/tier_folder_search.py | backend/tests/page_url/test_tier_folder_search.py | The one served file below a tier folder is found, and none is named when there are two or the time is up.
 backend/push/push.py | backend/tests/push/test_broadcast_push_real.py | A push is sent and counted unread unless the tab is being viewed, on a call or muted, dead subscriptions are dropped, and a push service out of reach is a warning while the other devices are still sent to.
 backend/push/push.py | backend/tests/push/test_push.py | Notification text is plain one-line text without Markdown.
 backend/push/push.py | backend/tests/push/test_broadcast_push_url.py | A push carries the address to open when a same-origin path is given, carries none when none is given, and drops an outside address (`https://`, `//host`) with one warning.
 
 # --- web doors ---
 GET /page-url | backend/tests/routes/test_page_url.py | A URL is given only for a page the page origin really serves.
+page port GET /{path} | backend/tests/routes/test_moved_page_routes.py | The old URL of a page is sent to where the page is now only when one served file can be it, and nothing is told of folders that are not served.
 backend/api_tabs | backend/tests/routes/test_api_tabs_doors.py | List, overview, stream and history show an API tab, and the doors that need a Claude Code refuse it or leave it alone.
 POST /sessions/{id}/ask | backend/tests/routes/test_ask_routes.py | The ask door refuses bad values before anything is typed.
 GET /accounts | backend/tests/routes/test_accounts_same_login.py | Each account names the other accounts logged in to the same login, and reveals nothing of the login.

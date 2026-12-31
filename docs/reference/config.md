@@ -297,6 +297,15 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
     `https://<tailnet の名前>[:<口の port>]/<folder の中の path>` を組む (= 口は `GET /page-url?path=<絶対 path>`、
     同じ機械の中からだけ)。 folder か一覧の外の file・page_origin が無い・待ち受けが開いていない・serve がその port を
     出していない時は、 URL を作らずに理由を返す
+  - **段の folder の名前を変えた後の URL**: その port に path の file が無い時 (= 404 になる時) は、 今の場所を探して 302 で送る
+    (問い合わせの文字は残す)。 送るのは頁を開く要求 (= ブラウザの印 `Sec-Fetch-Dest` が `document`・`iframe`・`frame`)
+    だけで、 ページが自分で `fetch` する要求と、 印の無い要求 (= `http://` で localhost でない口・古いブラウザ・curl) は
+    404 のまま (= 転送の先には CSP の path の絞りが効かないので、 送ると隣の folder のページが読める)。 探すのは段の folder (`tiers/<名前>`。 前の並びの `projects`・`subprojects` も) の下だけで、
+    当たるのは次の 2 つの形。 配る file がただ 1 つの時だけ送り、 0 か 2 つ以上なら 404 のまま
+    - `…/pages/<タブの id>/<残り>`: id と残りが同じ file (= どの folder の下でもよい)
+    - それ以外の段のページ: 段の folder の並びだけが違う file (= 段の folder より上と、 下が同じ)
+    - 一覧の外の path は今どおり 403 で、 探さない。 保存箱 (`/.store/`) は送らないので、 場所が変わったページは保存箱の
+      中身を引き継がない (= 保存箱は path ごと)
   - **チャットの localhost のリンク**: 返事に `http://localhost:<port>/…` や `http://127.0.0.1:<port>/…` のリンクが書かれていても、
     画面を別の端末 (= tailnet の名前) で開いている時は、 画面がリンクを `<画面の scheme>://<画面の host>:<port>/…` に置き換えて
     開く (= 上と同じく、 serve が同じ番号を出している前提)。 画面をその機械の上 (= `localhost`) で開いている時は書いたまま
