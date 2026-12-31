@@ -275,6 +275,21 @@ export interface GetMachineLoadResponse {
     })[]
 }
 
+/** GET /platform-update response */
+export interface GetPlatformUpdateResponse {
+  /** the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read */
+  stalled: ({
+      /** the repository's name in the record */
+      repo?: string
+      /** what the last run met (the words of the platform's manifest/README.md) */
+      why?: string
+      /** the first run in a row that left it behind (ISO 8601 with its offset) */
+      since?: string
+      /** how many runs in a row that has been */
+      runs?: number
+    })[]
+}
+
 /** GET /tab-status response */
 export interface GetTabStatusResponse {
   /** count / oldest_activity_sec (the longest any child's conversation has done nothing, null without a record) / tokens (input, cache write, cache read and output tokens of the conversations the client keeps for the children, sub-agents included, each answer once; null without a record) / without_record (the children with no conversation record, left out of the two figures) */

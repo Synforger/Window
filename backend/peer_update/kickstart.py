@@ -26,8 +26,10 @@ NO_SERVICE_EXIT_CODE = 113
 KICKSTART_TIMEOUT_SEC = 5.0
 #: Where the platform keeps its state, under its root (`AGENT_PLATFORM_ROOT`, else `~/agent-platform`).
 DEFAULT_PLATFORM_ROOT = Path.home() / "agent-platform"
+#: The platform's own state folder, from its root.
+PLATFORM_STATE_DIR = ("state", "platform")
 #: The mark the platform's update reads at the end of a run: newer than the run's start asks for one more run.
-RERUN_MARK = ("state", "platform", "update-rerun")
+RERUN_MARK = "update-rerun"
 
 
 @dataclass(frozen=True)
@@ -52,9 +54,14 @@ def kickstart_command() -> list[str]:
     return [LAUNCHCTL, "kickstart", f"gui/{os.getuid()}/{UPDATE_LABEL}"]
 
 
+def platform_state_path(name: str) -> Path:
+    """A file of the platform's own state: `<platform root>/state/platform/<name>`."""
+    return (paths.PLATFORM_ROOT or DEFAULT_PLATFORM_ROOT).joinpath(*PLATFORM_STATE_DIR, name)
+
+
 def rerun_mark_path() -> Path:
     """The platform's rerun mark: `<platform root>/state/platform/update-rerun`."""
-    return (paths.PLATFORM_ROOT or DEFAULT_PLATFORM_ROOT).joinpath(*RERUN_MARK)
+    return platform_state_path(RERUN_MARK)
 
 
 def mark_rerun() -> bool:

@@ -47,6 +47,7 @@ main /ide/windows/{window}/talker
 main /calendar/events
 main /capacity
 main /machine-load
+main /platform-update
 main /device/catalog
 main /device/screen/settings
 main /device/screen

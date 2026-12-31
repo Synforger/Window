@@ -1,0 +1,14 @@
+/* The band of the platform's update: its colours, those of the storage warning (features/status-bar/StorageWarning.css).
+   Its shape is _common/FoldingBand.css */
+.platform-update {
+  background: #4a3f10;
+  color: #ffd866;
+  border-bottom: 1px solid #6b5a18;
+}
+/* The time and the count follow the name and the reason, also on a wide screen; only the chevron goes to the end */
+.platform-update .fold-band-text {
+  flex: 0 1 auto;
+}
+.platform-update .fold-band-chevron {
+  margin-left: auto;
+}
