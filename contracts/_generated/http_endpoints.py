@@ -1797,7 +1797,10 @@ class PostAgentMessagesDeckActualsRequest(BaseModel):
     """POST /agent-messages/deck/actuals request body"""
     model_config = ConfigDict(extra="forbid")
     holder: Optional[str] = None  # the tier id that holds the row, whose accounts' windows the % is of
-    spans: list[dict[str, Any]]  # the stretches to count, times with a zone
+    spans: list[dict[str, Any]]  # the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share
+    row: Optional[str] = None  # the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none)
+    row_spans: Optional[list[dict[str, Any]]] = None  # every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time
+    count_given: Optional[bool] = None  # count the child tabs opened for the row as well, answered apart in `given`
 
 
 class PostAgentMessagesDeckActualsResponse(BaseModel):
@@ -1809,6 +1812,8 @@ class PostAgentMessagesDeckActualsResponse(BaseModel):
     substituted: dict[str, Any]  # actual field to the models counted at another's price (model to that one)
     blocked: Optional[str] = None  # the reason code when nothing at all could be counted (the values then mean nothing)
     parts: Optional[list[dict[str, Any]]] = None  # what the values are made of, by account and day (a version before this gave none)
+    knows_rows: Optional[bool] = None  # this machine reads `row` and `row_spans` (a version before this says nothing)
+    given: Optional[dict[str, Any]] = None  # what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked
 
 
 class PostAgentMessagesDeckRelayRequest(BaseModel):

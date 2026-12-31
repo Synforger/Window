@@ -136,7 +136,8 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 
 ## `backend/data/tab_records.jsonl`
 
-**形式**: 1 行が `{"tab": <pwa_sid>, "path": <jsonl の絶対パス>}`。 タブが会話の記録に結び付くたびに 1 行足し、 消さない
+**形式**: 1 行が `{"tab": <pwa_sid>, "path": <jsonl の絶対パス>, "parent": <子のタブなら親の pwa_sid、 他は空>}`。 Deck の行のために立てた子の行は
+`"rows": ["<帳面>#<番号>", …]` も持ちます (子を閉じた後も残り、 Deck の実績がその行に数えます)。 タブが会話の記録に結び付くたびに 1 行足し、 消さない
 (= 閉じたタブの記録も残る。 [閉じた票の費用](tickets.md#閉じた票の時間と費用)が読む)。 無くしても画面と会話は変わりません。
 
 **writer**: `backend/jsonl/tab_records.py::add` (`jsonl_watcher.confirm_bind` が呼ぶ)。

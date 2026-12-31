@@ -4007,7 +4007,10 @@ endpoints:
       type: object
       properties:
         holder: { type: string, nullable: true, description: "the tier id that holds the row, whose accounts' windows the % is of" }
-        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string }, children_end: { type: string, description: "up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none)" } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone" }
+        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string }, children_end: { type: string, description: "up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none)" }, since: { type: string, description: "when the tab took the row up: the time before the first answer of the stretch is counted from there; `start` when absent" }, hands: { type: integer, description: "how many rows the tab had in hand, this one among them; sent with `others_done`" }, others_done: { type: array, items: { type: string }, description: "when those of the other rows that were done before this one were: what a child tab that keeps no rows uses after that is weighed up to the rows left" } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share" }
+        row:    { type: string, description: "the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none)" }
+        row_spans: { type: array, items: { type: object }, description: "every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time" }
+        count_given: { type: boolean, description: "count the child tabs opened for the row as well, answered apart in `given`" }
       required: [holder, spans]
     response:
       type: object
@@ -4018,6 +4021,8 @@ endpoints:
         substituted: { type: object, description: "actual field to the models counted at another's price (model to that one)" }
         blocked:     { type: string, nullable: true, description: "the reason code when nothing at all could be counted (the values then mean nothing)" }
         parts:       { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, machine: { type: string }, day: { type: string, description: "YYYY-MM-DD, in Japan" }, pct: { type: number, nullable: true }, cost_per_pct: { type: number, nullable: true, description: "what made 1% of the account's window" }, hours: { type: number, nullable: true }, assumed: { type: boolean }, provisional: { type: boolean } }, required: [side, account, machine, day, assumed] }, description: "what the values are made of, by account and day (a version before this gave none)" }
+        knows_rows:  { type: boolean, description: "this machine reads `row` and `row_spans` (a version before this says nothing)" }
+        given:       { type: object, description: "what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked" }
       required: [ok, values, why, substituted]
     response_kind: json
     auth: peer
