@@ -176,7 +176,7 @@ describe('editing in the sheet', () => {
     expect(api.postState).not.toHaveBeenCalled()
   })
 
-  it('moves the state through its own door, asks for the reason of a cancel, and stays on the form with the reasons of a refusal', async () => {
+  it('cancels through the door of states with no reason typed, and stays on the form with the reasons of a refusal', async () => {
     api.postState.mockRejectedValue(new DeckApiError('deck_refused', 'refused', 400, ['dependency_open:7']))
     await show()
     act(() => openRowSheet('personal', 3))
@@ -184,7 +184,7 @@ describe('editing in the sheet', () => {
     fireEvent.change(screen.getByTestId('deck-sheet-edit-state'), { target: { value: 'cancelled' } })
     fireEvent.click(screen.getByTestId('deck-sheet-edit-save'))
     expect((await screen.findByTestId('deck-sheet-refused')).textContent).toMatch(/./)
-    expect(api.postState).not.toHaveBeenCalled()
+    expect(api.postState).toHaveBeenCalledWith({ book: 'personal', id: 3, to: 'cancelled' })
     fireEvent.change(screen.getByTestId('deck-sheet-edit-reason'), { target: { value: 'no longer needed' } })
     fireEvent.click(screen.getByTestId('deck-sheet-edit-save'))
     await waitFor(() => expect(api.postState).toHaveBeenCalledWith({ book: 'personal', id: 3, to: 'cancelled', reason: 'no longer needed' }))

@@ -6,7 +6,7 @@ import { holderOf } from '../holderLabel.js'
 import { tierResolver } from '../tierId.js'
 
 const OPERATOR = 'operator'
-const PICKABLE_STATES = new Set(['todo', 'waiting'])
+const PICKABLE_STATES = new Set(['todo', 'waiting', 'someday', 'provisional'])
 
 /**
  * @typedef {{ key: string, item: object | null, book: string | null }} Need what a row waits for: a row of its own book (`item`), or a book it only names (`book`)
@@ -17,6 +17,16 @@ export const isSettled = (item) => item.state === 'done' || item.state === 'canc
 
 /** Whether a row can be picked to run: a task of this machine that has not started and is not running already. */
 export const isPickable = (item) => item.level === 'task' && PICKABLE_STATES.has(item.state) && !item.run && !item.machine
+
+/**
+ * What a task that was started shows in the place of its box: `run` (it was started by running), `doing` (it is being worked on), null for every other row
+ * (one that can be picked, one that is done or cancelled, and a row of another kind or machine).
+ */
+export function startedAs(item) {
+  if (item.level !== 'task' || item.machine || isSettled(item)) return null
+  if (item.run) return 'run'
+  return item.state === 'doing' ? 'doing' : null
+}
 
 /** Whether an open row waits on the operator, as a task whose question is not answered does (the same reading as the backend's `rules/run_state.py`). */
 export const hasQuestion = (item) => !isSettled(item) && (item.waiting_on ?? '').trim().toLowerCase() === OPERATOR

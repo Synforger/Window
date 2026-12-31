@@ -82,7 +82,7 @@ describe('the plan of the picked rows', () => {
   })
 
   it('stops behind a row that cannot be picked and behind another book', () => {
-    expect(toneOf(plan([102], changed({ 101: { state: 'someday' } })), 101)).toMatchObject({ kind: 'unpickable', stopped: true })
+    expect(toneOf(plan([102], changed({ 101: { level: 'project' } })), 101)).toMatchObject({ kind: 'unpickable', stopped: true })
     const outside = plan([101], RUN_ITEMS, [depends(101, null, { external_db: 'company' })])
     expect(outside.cards.get('personal>company')).toMatchObject({ kind: 'elsewhere', stopped: true })
     expect(outside.summary.blocked).toBe(1)
@@ -96,6 +96,14 @@ describe('the plan of the picked rows', () => {
   it('does not start a row that waits for an outside answer at once', () => {
     const { summary } = plan([101, 201], changed({ 201: { state: 'waiting' } }))
     expect(summary).toMatchObject({ immediate: 1, outside: 1 })
+  })
+
+  it('counts a row set to someday and a provisional one as rows that can be picked', () => {
+    const items = changed({ 101: { state: 'someday' }, 102: { state: 'provisional' } })
+    expect(toneOf(plan([102], items), 101)).toMatchObject({ kind: 'unpicked', stopped: true })
+    const both = plan([101, 102], items)
+    expect(both.picked).toEqual([key(101), key(102)])
+    expect(both.summary).toMatchObject({ count: 2, immediate: 1, blocked: 0, hours: 3.5 })
   })
 
   it('drops a ticked row that can no longer be picked', () => {

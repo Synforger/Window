@@ -21,16 +21,17 @@ describe('what the typed form of the sheet changes', () => {
     expect(editRequest(task, { ...typedFrom(task), estimate_hours: 'two' })).toMatchObject({ changes: {}, problems: ['invalid_number'] })
   })
 
-  it('moves a deadline together with whom it was promised to, asks for the person, and takes both off together', () => {
+  it('moves a deadline together with whom it was promised to, with or without a person, and takes both off together', () => {
     expect(editRequest(task, { ...typedFrom(task), deadline: '2026-12-27' }).changes).toEqual({ deadline: '2026-12-27', deadline_with: 'the customer' })
-    expect(editRequest(task, { ...typedFrom(task), deadline_with: ' ' }).problems).toEqual(['deadline_with_required'])
+    expect(editRequest(task, { ...typedFrom(task), deadline_with: ' ' })).toMatchObject({ changes: { deadline_with: null }, problems: [] })
     expect(editRequest(task, { ...typedFrom(task), deadline: '', deadline_with: '' }).changes).toEqual({ deadline: null, deadline_with: null })
   })
 
-  it('moves the state with its reason for a cancel and its evidence for a done, and asks for the reason', () => {
+  it('moves the state with its reason for a cancel and its evidence for a done, either of which may be left empty', () => {
     expect(editRequest(task, { ...typedFrom(task), state: 'done', evidence: ' checked ' }).move).toEqual({ to: 'done', evidence: 'checked' })
     expect(editRequest(task, { ...typedFrom(task), state: 'cancelled', reason: 'no longer' }).move).toEqual({ to: 'cancelled', reason: 'no longer' })
-    expect(editRequest(task, { ...typedFrom(task), state: 'cancelled' }).problems).toEqual(['cancel_reason_required'])
+    expect(editRequest(task, { ...typedFrom(task), state: 'cancelled' })).toMatchObject({ move: { to: 'cancelled' }, problems: [] })
+    expect(editRequest(task, { ...typedFrom(task), state: 'done' })).toMatchObject({ move: { to: 'done' }, problems: [] })
   })
 
   it('does not offer the health, which Deck no longer shows or has written by hand', () => {
