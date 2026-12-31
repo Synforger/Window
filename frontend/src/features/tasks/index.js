@@ -24,6 +24,9 @@ registerMessage('task', {
     status: event.status || null,
     outputFile: event.outputFile || null,
     exitCode: typeof event.exitCode === 'number' ? event.exitCode : null,
+    startsTurn: !!event.startsTurn,
+    // the time of the record's row, by which the card stands among the messages
+    ...(typeof event.ts === 'number' ? { ts: event.ts } : {}),
   }),
   Render: TaskNotification,
 })

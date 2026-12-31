@@ -355,7 +355,7 @@ function AgentReply({ text, onOpenFile, live }) {
   )
 }
 
-const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast, voiceMarks }) {
+const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast, voiceMarks, answered }) {
   // 表示する文。 agent の文からは言い方の印を (= 声を持つ agent のタブだけ)、 人の文からは頭の印 (= `[voice]` `[aloud]`) と
   // VS Code の場所の 1 行を外す (= 印の一覧を書かない声の設定でも外れるよう、 一覧には頼らない)。 記録とコピーの文は msg.text のまま。
   const shownText = useMemo(() => {
@@ -393,7 +393,7 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
     const entry = getMessageEntry(msg.kind)
     if (entry && entry.Render) {
       const Render = entry.Render
-      return <Render msg={msg} />
+      return <Render msg={msg} answered={answered} />
     }
     // 未知 kind は安全側に倒して何も描画しない (= 旧実装も該当 if が無ければ素通りで
     // 下の通常分岐に落ちて空 message を出していたが、 system は通常分岐に乗らない方が
@@ -648,6 +648,8 @@ function areEqual(prev, next) {
     // isLast は「進行中か」 の導出元。 落とすと、 新しい bubble が来て末尾でなく
     // なった bubble が「…」 を出したまま固まる。
     && prev.isLast === next.isLast
+    // 知らせのカードは、 返事が付いた時に理由の 1 行へ変わる
+    && prev.answered === next.answered
   )
 }
 

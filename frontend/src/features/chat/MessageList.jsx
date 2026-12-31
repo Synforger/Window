@@ -16,6 +16,7 @@ import { AT_BOTTOM_THRESHOLD_PX } from './stickToBottom.js'
 import { useVoiceMarks } from '../voice/index.js'
 import { useT } from '../../i18n/t.js'
 import { sortByTs } from './sortByTs.js'
+import { answeredNotices } from './noticeCard.js'
 
 export default function MessageList({
   scrollerDomRef,
@@ -34,6 +35,8 @@ export default function MessageList({
   const voiceMarks = useVoiceMarks()
   // 表示直前に時系列ソート (= 順序バグ根治)。 displayMessages 参照が変わった時だけ再計算。
   const orderedMessages = useMemo(() => sortByTs(displayMessages || []), [displayMessages])
+  // The cards whose turn has a reply say why it started.
+  const answered = useMemo(() => answeredNotices(orderedMessages), [orderedMessages])
   // Messages from other tabs and the replies to them stand as one line until pressed. Which ones are open is kept by
   // the ids of their rows and not saved: a reload shows them folded again.
   const folds = useMemo(() => tabMessageFolds(orderedMessages), [orderedMessages])
@@ -84,6 +87,7 @@ export default function MessageList({
               // 中間 message には result event が来ないので flag が落ちない)。 時系列
               // ソート後の末尾かどうかと合わせて MessageItem 側で導出する。
               isLast={i === orderedMessages.length - 1}
+              answered={answered.has(msg.id)}
             />
           )
           const fold = folds.get(i)

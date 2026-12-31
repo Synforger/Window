@@ -111,6 +111,8 @@ export interface TaskNotificationEvent {
   summary?: string
   /** summary 末尾の (exit code N) から抽出 */
   exitCode?: number | null
+  /** true on the event of the user row Claude Code writes when the notice starts a turn; absent on the event of the queueing row. The screen stands the card right above that turn */
+  startsTurn?: boolean
   /** epoch ms (= 時系列表示ソートキー) */
   ts?: number | null
 }
@@ -175,8 +177,12 @@ export interface SystemNoteEvent {
   corr_id: string
   subtype: "local_command" | "scheduled_task_fire"
   content: string
+  /** scheduled_task_fire: the words the wake-up was set with, null when the row holds none */
+  prompt?: string | null
   level?: "info" | "warn" | "error"
   timestamp?: string
+  /** epoch ms (= 時系列表示ソートキー) */
+  ts?: number | null
 }
 
 /** ユーザ手動ファイル添付 (= user メッセージに紐付く file 添付) */
