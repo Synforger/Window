@@ -14,7 +14,7 @@ from backend.deck.question import Question
 from backend.deck.rules.party_form import IDENTITY, PartyForm
 from backend.deck.rules.question_of_item import QUESTION_FIELDS, shown_in_row
 from backend.deck.store import question_rows
-from backend.deck.store.deck_database import kept_of, parties_of
+from backend.deck.store.deck_database import kept_of, made_of, parties_of
 from backend.deck.vocabulary import CLOSED_STATES, Health, Level, State
 
 _COLUMNS = ", ".join(FIELD_NAMES)
@@ -55,10 +55,21 @@ def _parameters(item: Item, parties: PartyForm) -> dict[str, Any]:
 
 def _items(connection: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> list[Item]:
     """The rows read as values, each with the last question put on it. The questions of every row are read at once when the whole book is read,
-    else the ones of the rows given."""
+    else the ones of the rows given. A row of a book that reads as it did when its value was made is given that value again: making the
+    value costs many times the read, and a write leaves all rows but a few as they were."""
     parties = parties_of(connection)
     questions = question_rows.last_by_item(connection, None if len(rows) > _READ_ALL_FROM else [row["id"] for row in rows])
-    return [to_item(row, parties, questions.get(row["id"])) for row in rows]
+    made = made_of(connection)
+    if made is None:
+        return [to_item(row, parties, questions.get(row["id"])) for row in rows]
+    found: list[Item] = []
+    for row in rows:
+        source = (tuple(row), questions.get(row["id"]), parties)
+        kept = made.get(row["id"])
+        if kept is None or kept[0] != source:
+            kept = made[row["id"]] = (source, to_item(row, parties, source[1]))
+        found.append(kept[1])
+    return found
 
 
 def get(connection: sqlite3.Connection, item_id: int) -> Item | None:
