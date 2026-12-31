@@ -183,16 +183,16 @@ def stopped_by_operator(events: Sequence[Event]) -> bool:
     return last is not None and not last.payload["run_at"].get("to") and (last.writer_kind is WriterKind.HUMAN or bool(last.payload.get("operator_said")))
 
 
-def grounded_adds(candidates: Collection[int], *, on_words: bool, asked_by_operator: Collection[int], in_run: Collection[int],
+def grounded_adds(candidates: Collection[int], *, on_words: bool, given_on_screen: Collection[int], in_run: Collection[int],
                   stopped: Collection[int], links: Sequence[Link]) -> set[int]:
-    """The rows of `candidates` a tab may put into the run: all of them when its write carries the operator's words (`on_words`); else, of the ones the operator
-    did not stop (`stopped`), those the record says the operator asked for (`asked_by_operator`) and those needed first by them or by a row in the run already
-    (`in_run`)."""
+    """The rows of `candidates` a tab may put into the run: all of them when its write carries words of the operator's that ask (`on_words`); else, of the ones
+    the operator did not stop (`stopped`), those they made or gave on the screen (`given_on_screen`) and those needed first by them or by a row in the run
+    already (`in_run`)."""
     if on_words:
         return set(candidates)
     free = set(candidates) - set(stopped)
-    asked = free & set(asked_by_operator)
-    return asked | (free & needed_first({*asked, *in_run}, links))
+    given = free & set(given_on_screen)
+    return given | (free & needed_first({*given, *in_run}, links))
 
 
 def may_go_on(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
