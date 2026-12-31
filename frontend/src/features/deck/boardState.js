@@ -1,6 +1,7 @@
 // The picture of the rows the list, today and week screens keep (the truth is the notebook files behind the backend): every row of
 // every book, the 7-day outlook, and the day the backend counts as today. One read fills all three screens; the steps that change
-// the picture are here, and the read itself is in boardReader.js.
+// the picture are here, with which reads are on their way (several parts of a screen ask at once, and reads come back in any
+// order), and the read itself is in boardReader.js.
 
 import { createStore } from '../../state/_store.js'
 import { applyOrder } from './boardData.js'
@@ -24,6 +25,43 @@ const store = createStore(INITIAL, { name: 'deck-board' })
 export const getSnapshot = () => store.getSnapshot()
 export const subscribe = (listener) => store.subscribe(listener)
 
+// Reads are numbered as they are asked for. One numbered at or below `shownRead` is not put on the screen: the picture of a
+// later one already is, or the operator has changed the picture since it was asked for.
+let askedRead = 0
+let shownRead = 0
+let sharedRead = null   // `{ key, holders }` while a read the screens asked for by themselves is on its way and somebody holds it
+
+/** The number of a read that starts now. */
+export function startBoardRead() {
+  askedRead += 1
+  return askedRead
+}
+
+/** Whether what the read numbered `read` brought is still news. */
+export const isNewBoardRead = (read) => read > shownRead
+
+/**
+ * Hold the read on its way for `key`, or the one `start` makes now when there is none: all who hold the same `key` while it is on
+ * its way share it, and it goes on whether or not any of them stays. Once nobody holds it (the screen is shut), the next to ask
+ * makes a read of its own.
+ * @param {string} key what the read is asked for (the revisions of the books)
+ * @param {() => unknown} start makes the read
+ * @returns {() => void} lets go of it
+ */
+export function holdBoardRead(key, start) {
+  if (sharedRead?.key !== key) {
+    const made = { key, holders: 0 }
+    sharedRead = made
+    Promise.resolve(start()).finally(() => { if (sharedRead === made) sharedRead = null })
+  }
+  const read = sharedRead
+  read.holders += 1
+  return () => {
+    read.holders -= 1
+    if (read.holders === 0 && sharedRead === read) sharedRead = null
+  }
+}
+
 const isBook = (book) => !!book && typeof book.name === 'string' && Array.isArray(book.items)
 
 /** The blocks of the other machines an answer carries: each with the books it gave, in the shape of a book of this machine. */
@@ -34,8 +72,12 @@ const machinesOf = (items) => (Array.isArray(items.machines) ? items.machines : 
     books: block.books.filter(isBook).map((book) => ({ ...book, links: book.links || [], health_advice: book.health_advice || {} })),
   }))
 
-/** A read came back: the rows (the `items` answer) and the outlook, which is undefined when it could not be read. */
-export function applyBoardRead({ items, outlook }) {
+/**
+ * A read came back: the rows (the `items` answer) and the outlook, which is undefined when it could not be read. `read` is its
+ * number; the reads asked for before it are no news from then on.
+ */
+export function applyBoardRead({ items, outlook }, read = shownRead) {
+  shownRead = read
   takeAgentNames(items)
   store.setState((prev) => ({
     ...prev,
@@ -59,6 +101,7 @@ export function applyBoardFailure(code) {
 
 /** The operator put the children of one row in a new order: `reordered` is the backend's answer, the rows with their new places. */
 export function applyReordered(book, reordered) {
+  shownRead = askedRead   // a read on its way may still hold the old places
   store.setState((prev) => ({
     ...prev,
     books: prev.books.map((entry) => (entry.name === book ? { ...entry, items: applyOrder(entry.items, reordered) } : entry)),
@@ -67,6 +110,8 @@ export function applyReordered(book, reordered) {
 
 /** Forget everything (a test starts from the same place). */
 export function resetBoard() {
+  shownRead = askedRead
+  sharedRead = null
   resetAgentNames()
   store.setState(INITIAL)
 }
