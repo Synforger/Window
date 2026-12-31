@@ -8,6 +8,26 @@ import { fetchQuestionsOf } from './pages/pageApi.js'
 import { questionRowsOf } from './pages/pageFeed.js'
 import { useFeed } from './pages/useFeed.js'
 
+/** What an answered question was asked with: its candidates, the recommendation and why. The history is the one place these are shown once the answer is in. */
+function AnsweredWith({ entry, t }) {
+  const parts = [
+    ['candidates', (entry.candidates ?? []).join(' / ')],
+    ['recommendation', entry.recommendation],
+    ['conclusion', entry.conclusion],
+  ].filter(([, text]) => text)
+  if (parts.length === 0) return null
+  return (
+    <dl className="deck-sheet-question-asked" data-testid="deck-sheet-question-asked">
+      {parts.map(([name, text]) => (
+        <div key={name}>
+          <dt>{t(`deck.sheet_f_${name}`)}</dt>
+          <dd><RefLine text={text} writtenAt={entry.asked_at} /></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** @param {{ item: { book: string, id: number }, book: { items: object[] }, t: Function }} props `book` is the book of the row */
 export default function SheetQuestions({ item, book, t }) {
   const page = useMemo(() => ({ kind: 'task', book: item.book, id: item.id }), [item.book, item.id])
@@ -29,6 +49,7 @@ export default function SheetQuestions({ item, book, t }) {
             <b>{entry.title}</b>
           </div>
           {entry.answer && <p><RefLine text={entry.answer} writtenAt={entry.answered_at} /></p>}
+          {entry.answered_at && <AnsweredWith entry={entry} t={t} />}
         </article>
       ))}
     </section>

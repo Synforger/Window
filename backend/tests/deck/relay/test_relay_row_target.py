@@ -95,8 +95,19 @@ def test_a_conversation_on_the_other_machine_is_answered_as_its_page_and_nothing
         assert "tab" not in answer.json() and two.machines.woken == woken_there and _counterpart(two, row) == counterpart
 
 
+def _needs_a_hand(env, row: int) -> None:
+    """Make the row need a task of the operator's, so that a tab may put it on them with no question."""
+    rows = [item for book in env.screen.get("/deck/operator/items?book=personal").json()["books"] for item in book["items"]]
+    held = next(item for item in rows if item["id"] == row)
+    made = env.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
+        "level": "task", "parent_id": held["parent_id"], "title": "By hand", "assignee": "operator", "due": held["due"], "done_condition": "done"}})
+    assert made.status_code == 200, made.text
+    tied = env.client.post("/deck/links", json={"tab": "ses_client", "book": "personal", "item_id": row, "kind": "depends", "other_id": made.json()["item"]["id"]})
+    assert tied.status_code == 200, tied.text
+
+
 def _put_on_the_operator(env, row: int, way: str, tab: str = "ses_client", **more) -> None:
-    """The tab makes the row wait for the operator with no question asked: `wait` (the move) or `set` (the field)."""
+    """The tab makes the row wait for the operator's hand, with no question asked: `wait` (the move) or `set` (the field)."""
     waits = {"waiting_on": "operator", "next_check": "2099-12-01"}
     sent = (env.client.post(f"/deck/items/personal/{row}/state", json={"tab": tab, "to": "waiting", **waits}) if way == "wait"
             else env.client.patch(f"/deck/items/personal/{row}", json={"tab": tab, "changes": {**waits, **more}}))
@@ -106,6 +117,7 @@ def _put_on_the_operator(env, row: int, way: str, tab: str = "ses_client", **mor
 @pytest.mark.parametrize("way", ["wait", "set"])
 def test_a_row_a_tab_put_on_the_operator_without_a_question_leads_back_to_that_tab_on_its_machine(two, way):
     row = _task(two, None)
+    _needs_a_hand(two, row)
     _put_on_the_operator(two, row, way)
     assert _counterpart(two, row) == "company:ses_client"
     answer = _open(two, row, "home")
@@ -115,6 +127,7 @@ def test_a_row_a_tab_put_on_the_operator_without_a_question_leads_back_to_that_t
 
 def test_the_tab_a_write_names_and_the_tab_of_a_row_that_waits_already_are_left(two):
     row = _task(two, None)
+    _needs_a_hand(two, row)
     _put_on_the_operator(two, row, "set", counterpart_tab="home:ses_far")
     named = _counterpart(two, row)
     _put_on_the_operator(two, row, "wait")
