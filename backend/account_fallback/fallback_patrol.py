@@ -467,15 +467,16 @@ def accounts_on_wake(read_rows: Callable[[], list[dict]]) -> dict[str, str]:
     return out
 
 
-async def move_before_wake(session_id: str) -> bool:
+async def move_before_wake(session_id: str, *, carries_on: bool = False) -> bool:
     """Called before a sleeping tab, or a tab with no claude that has a conversation to reopen
     (`new_conversation_account.move_before_reopen`), is reopened: when the account it belongs to is at its line, or near
     it (`ahead_pct`), the tab is moved to the account its fallback names and wakes there; when it runs on the fallback
     account and the account it belongs to is clear of its line, or the account it runs on has reached its own line, it
     is brought back and wakes there. It has no claude, so it is at a break by definition, and its cache is cold. The
-    judgement is `wake_decision`, the same one the lists show. → True when the tab is on the account it is to be reopened
-    on (it stays, or it was moved); False when it was to be moved and was not (another move holds it, or the move
-    failed)."""
+    judgement is `wake_decision`, the same one the lists show. `carries_on` says the caller moves the tab to send it a
+    message to carry on (`account_move.move_tab_account`): the move then keeps the results of the turn that was cut and
+    owes the tab that message. → True when the tab is on the account it is to be reopened on (it stays, or it was
+    moved); False when it was to be moved and was not (another move holds it, or the move failed)."""
     decision = await asyncio.to_thread(wake_decision, session_id, read_all_rate_limits_tail)
     if decision is None or decision.move is Move.STAY:
         return True
@@ -487,13 +488,14 @@ async def move_before_wake(session_id: str) -> bool:
             return False
         asleep = sessions_meta[session_id].sleep is not None
         stop = await asyncio.to_thread(sleeping_stop, session_id)
-        # a tab cut off in the middle of its work (`lost_resume/`) keeps the results of the turn that was cut too
-        mid_turn = stop is not None or sessions_meta[session_id].lost is not None
+        # a tab cut off in the middle of its work (`lost_resume/`), or one to be told to carry on, keeps the results of
+        # the turn that was cut too
+        mid_turn = carries_on or stop is not None or sessions_meta[session_id].lost is not None
         cut = LineageCut.THROUGH_TOOL_RESULTS if mid_turn else LineageCut.CLEAN_TURN
         kind = "asleep=1" if asleep else "no_claude=1"
         try:
             await move_tab_account(session_id, target, cut=cut, fallback_from=home if moving else None,
-                                   at_break=True)
+                                   at_break=True, carries_on=carries_on)
         except HTTPException as error:
             logger.warning("account fallback: a tab with no claude stays on its account session=%s asleep=%d: %s",
                            session_id, asleep, error.detail)

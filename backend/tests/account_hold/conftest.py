@@ -71,14 +71,18 @@ def env(monkeypatch, isolated_state):
         state.sent_how.append(kwargs)
         return state.deliver if isinstance(state.deliver, Stage) else Stage.DELIVERED if state.deliver else Stage.NOT_TYPED
 
-    async def _move_home(session_id):
+    async def _move_home(session_id, *, carries_on=False):
         with claimed(session_id) as mine:
             if not mine:
-                return
+                return False
             state.moved.append(session_id)
             meta = sessions_meta[session_id]
             if state.move_works and meta.fallback_from is not None:
                 meta.account_id, meta.fallback_from = meta.fallback_from, None
+                meta.sleep = None                       # the move starts a claude
+                if carries_on:
+                    meta.owes_carry_on, meta.held_at = True, None
+        return True
 
     monkeypatch.setattr(new_conversation_account, "is_unstarted_tab", lambda session_id: session_id in state.unstarted)
     monkeypatch.setattr(new_conversation_account, "has_no_claude", lambda session_id: session_id in state.unstarted)

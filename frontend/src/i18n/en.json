@@ -491,7 +491,7 @@
   "settings.held.continue_all": "Continue all",
   "settings.held.blocked": "Now {pct} / line today {line}%",
   "settings.held.done": "Asked {done} tabs to carry on",
-  "settings.held.partly": "Asked {done}; {failed} did not take it (press again)",
+  "settings.held.partly": "Asked {done}; {failed} did not take it (press again for the tabs still asleep; the ones that woke are sent it later)",
   "settings.held.still_at_line": "The usage is still at the line ({line}%), so the tabs cannot continue",
   "settings.pinned.title": "Tabs pinned to this account",
   "settings.pinned.remove": "Unpin",

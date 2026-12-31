@@ -28,7 +28,7 @@ def stop_envelope(account: str, account_name: str, *, both: bool = False) -> str
 
 def continue_envelope(account: str, *, stopped: bool = True) -> str:
     """The message that asks a tab to carry on with what it was doing: one that was stopped (`stopped`), or one that
-    was asked to come to a break and then was neither stopped nor moved."""
+    is not held: asked to come to a break and then not stopped, or moved to another account to be carried on."""
     body = ("止めていたタブを続けます。止める前の作業を続けてください" if stopped else
-            "区切りを頼みましたが、止めずにこのまま続けます。頼む前の作業を続けてください")
+            "途中だった作業を続けてください。区切りを頼まれていた時も、止まらずにこのまま続けます")
     return client_envelope(OPENING, TAG, body, {"phase": CONTINUE, "account": account})

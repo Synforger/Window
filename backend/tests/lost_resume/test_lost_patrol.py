@@ -130,6 +130,14 @@ async def _to_the_end() -> None:
             idle += 1
 
 
+async def _until(happened, cap_sec: float = 10.0) -> None:
+    """Wait until `happened()`, for `cap_sec` at most: the assertion that follows says what did not happen."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + cap_sec
+    while not happened() and loop.time() < deadline:
+        await asyncio.sleep(0.005)
+
+
 def _told_tabs(env) -> list[str]:
     return [session_id for session_id, _ in env.sent]
 
@@ -273,7 +281,8 @@ def test_the_next_tab_is_started_as_soon_as_a_start_ends(env, monkeypatch):
             return Stage.DELIVERED
         monkeypatch.setattr(patrol, "send_to_tab", _send)
         await patrol.tick()
-        await asyncio.sleep(0.05)
+        await _until(lambda: len(env.sent) >= judgement.WAKE_SLOTS)
+        await asyncio.sleep(0.05)                           # a fifth start would show by now
         held = len(env.sent)
         let_go.set()
         await _to_the_end()
@@ -365,7 +374,7 @@ def test_a_send_that_takes_long_does_not_hold_the_look(env, monkeypatch):
             return Stage.DELIVERED
         monkeypatch.setattr(patrol, "send_to_tab", _send)
         await asyncio.wait_for(patrol.tick(), 5)
-        await asyncio.sleep(0.05)
+        await _until(lambda: len(env.sent) >= 2)
         told = sorted(_told_tabs(env))
         await asyncio.wait_for(patrol.tick(), 5)            # the ones being told are left to their sends
         await asyncio.sleep(0.05)

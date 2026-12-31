@@ -57,7 +57,8 @@ def write_account_only(meta: SessionDef, account_id: str, *, fallback_from: str 
 
 
 async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut = LineageCut.CLEAN_TURN,
-                           fallback_from: str | None = None, pin: bool = False, at_break: bool = False) -> SessionDef:
+                           fallback_from: str | None = None, pin: bool = False, at_break: bool = False,
+                           carries_on: bool = False) -> SessionDef:
     """Move the tab to `account_id` (= an account of the configuration) and return its definition. A tab already on
     that account is left alone. A tab with no conversation yet (= a tier tab before its first message) only changes
     its account. `cut` says where the conversation is carried to. `fallback_from` is the account the tab belongs to
@@ -71,7 +72,10 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     `launch_owed`), and
     `spawn_failed` when the tab cannot be opened under the new account (it is pinned: it runs there). `at_break` says
     the caller has found the tab at a break (a running tab is then reopened as it is when the accounts share their
-    records; the operator's own move leaves it false, and writes the conversation out)."""
+    records; the operator's own move leaves it false, and writes the conversation out). `carries_on` is a move made to
+    send the tab a message to carry on: the save that writes the account also owes the tab that message
+    (`owes_carry_on`) and takes the mark of a stop at a line off (`held_at`), so that a backend stopped after it, or a
+    message that is not typed, leaves the message to the account hold."""
     meta = sessions_meta[session_id]
     if account_id == (meta.account_id or default_account_id()):
         if pin:
@@ -110,9 +114,13 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     meta.moves_at_break = False
     meta.fallback_copy = str(written.path) if fallback_from is not None and written is not None and written.moved else None
     meta.account_pinned = meta.account_pinned or pin
-    if meta.sleeping_claude_sid() is not None:
-        # a sleep mark that still names a conversation the tab can reopen (= the accounts share their records) is
-        # read before `resume_session_id`, and would open the old conversation instead of the one chosen here
+    if carries_on:
+        meta.owes_carry_on = True
+        meta.held_at = None
+    if meta.sleep is not None:
+        # The move starts a claude, so the tab sleeps no more. A mark left would be read before `resume_session_id`
+        # when the accounts share their records, and would keep a tab whose claude did not come up from being opened
+        # again (`launch_owed` is picked up only for a tab that does not sleep).
         meta.sleep = None
         note_woken(session_id)
     meta.launch_owed = True            # until the claude of the terminal opened below announces itself

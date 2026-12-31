@@ -34,10 +34,13 @@ def owed(env, monkeypatch):
     monkeypatch.setattr(hold_mail, "read_all_rate_limits_tail", lambda: env.rows)
     monkeypatch.setattr(hold_resume, "read_tab_break", lambda _sid: TabBreak(env.stop, env.blocked_by))
 
-    async def _move(session_id):
+    async def _move(session_id, *, carries_on=False):
         env.moved.append(session_id)
         meta = sessions_meta[session_id]
         meta.account_id, meta.fallback_from = "personal", meta.account_id
+        if carries_on:
+            meta.owes_carry_on, meta.held_at = True, None
+        return True
 
     monkeypatch.setattr(hold_resume, "move_before_wake", _move)
     return env
@@ -125,7 +128,7 @@ def test_a_tab_asked_to_stop_and_then_not_stopped_is_told_to_carry_on_once_at_it
     run(patrol.tick())
     run(patrol.tick())
     [text] = _texts_to(owed, owed.tab.id)
-    assert f'phase="{CONTINUE}"' in text and "止めずに" in text and owed.tab.owes_carry_on is False
+    assert f'phase="{CONTINUE}"' in text and "止まらずにこのまま続けます" in text and owed.tab.owes_carry_on is False
 
 
 def test_the_carry_on_waits_while_the_account_the_tab_runs_on_is_at_its_line(owed):

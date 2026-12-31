@@ -8,6 +8,7 @@ import logging
 import pytest
 
 from backend._common.state import SleepMark
+from backend.account_fallback.fallback_sensors import TabBreak
 from backend.account_hold import hold_resume
 from backend.account_hold import hold_patrol as patrol
 from backend.account_hold.hold_envelope import CONTINUE
@@ -198,14 +199,17 @@ def test_a_tab_that_is_being_worked_on_by_another_feature_is_left_for_the_next_l
     assert held.tab.account_id == "work" and held.tab.held_at is None
 
 
-def test_a_tab_back_on_work_that_did_not_take_the_message_is_sent_it_again_without_another_move(held):
+def test_a_tab_back_on_work_that_did_not_take_the_message_is_sent_it_again_without_another_move(held, monkeypatch):
     held.rows = [usage_row("work", seven=10), usage_row(seven=90)]
     held.deliver = False
+    monkeypatch.setattr(hold_resume, "read_tab_break", lambda _sid: TabBreak(None, ("claude_not_running",)))
     run(patrol.tick())
-    assert held.tab.account_id == "work" and held.tab.held_at == 100.0 and len(held.sent) == 1
+    assert (held.tab.account_id, held.tab.held_at, held.tab.owes_carry_on) == ("work", None, True)
+    assert len(held.sent) == 1
     held.deliver = True
+    monkeypatch.setattr(hold_resume, "read_tab_break", lambda _sid: TabBreak(None, ()))
     run(patrol.tick())
-    assert held.moved == [held.tab.id] and len(held.sent) == 2 and held.tab.held_at is None
+    assert held.moved == [held.tab.id] and len(held.sent) == 2 and not held.tab.owes_carry_on
 
 
 def test_a_continued_tab_is_not_continued_again(held):
