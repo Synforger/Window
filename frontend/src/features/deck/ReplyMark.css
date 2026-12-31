@@ -1,0 +1,2 @@
+/* "A reply came": a small filled pill in the accent colour, so that it is found by eye in a long list and is easy to press with a finger. */
+.deck-reply-mark { flex: 0 0 auto; align-self: flex-start; margin: 0; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--bg); font: inherit; font-size: 11px; font-weight: 600; line-height: 1.6; white-space: nowrap; cursor: pointer; }

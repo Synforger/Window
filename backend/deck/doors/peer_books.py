@@ -204,12 +204,15 @@ def merge_own_your_turn(own: dict, answers: list[dict]) -> dict:
     (no mark of a machine, so the screen reads and writes them as the rows kept here), in the one order of the rows kept here."""
     opened, answered, proposals = list(own["open"]), list(own["answered"]), list(own["proposals"])
     unsent = list(own.get("unsent") or [])
+    replies = list(own.get("replies") or [])
     for answer in answers:
         opened += answer.get("open") or []
         answered += answer.get("answered") or []
         proposals += answer.get("proposals") or []
         unsent += answer.get("unsent") or []
-    return {**own, **_in_order(opened, answered, proposals), "unsent": sorted(unsent, key=lambda line: line["sent_at"], reverse=True)}
+        replies += answer.get("replies") or []
+    return {**own, **_in_order(opened, answered, proposals), "unsent": sorted(unsent, key=lambda line: line["sent_at"], reverse=True),
+            "replies": sorted(replies, key=lambda line: line["at"], reverse=True)}
 
 
 def _book_of(machine: str, book: object) -> dict | None:

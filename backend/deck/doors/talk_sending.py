@@ -127,7 +127,8 @@ def _shown(talk: Talk, screen: str, here: str, peers: list[str]) -> dict[str, An
     named = talk.tab if not talk.tab.endswith(":") else ""
     machine, tab = machine_and_tab(named, keeper=here, machines=peers)
     return {"id": talk.id, "words": talk.words, "sent_at": talk.sent_at, "via": talk.via.value, "tab": written_for(machine, tab, screen) if named else "",
-            "tab_name": talk.tab_name, "state": talk.state.value, "reply": talk.reply, "replied_at": talk.replied_at, "reason": talk.reason}
+            "tab_name": talk.tab_name, "state": talk.state.value, "reply": talk.reply, "replied_at": talk.replied_at, "reason": talk.reason,
+            "unseen": talk.is_unseen}
 
 
 async def list_talks(declaration: BookDeclaration, database: DeckDatabase, item_id: int, screen: str) -> dict[str, Any]:

@@ -2587,6 +2587,7 @@ endpoints:
               in_hand:               { type: boolean, description: "whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads" }
               accounts:              { type: object, description: "only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it", properties: { head: { type: string, nullable: true }, child: { type: string, nullable: true } }, required: [head, child] }
               account_use:           { type: object, nullable: true, description: "the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row", properties: { estimate: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number, nullable: true } }, required: [side, account, pct] } }, spent: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number }, assumed: { type: boolean } }, required: [side, account, pct, assumed] } }, left: { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, pct: { type: number, nullable: true } }, required: [side, account, pct] } } }, required: [estimate, spent, left] }
+              unseen_reply:          { type: boolean, description: "whether a tab answered words sent from the row and the operator has not seen the answer (`POST .../talks/seen`); only on the rows the screen reads" }
               state_at:              { type: string, nullable: true, description: "when the last line of the record that moved the row into its state was written; only on the rows of a book read" }
               due_kind:              { type: string, nullable: true, enum: [sure, estimate], description: "`sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read" }
               due_follow:            { type: object, nullable: true, description: "what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read", properties: { kind: { type: string, enum: [deadline, event, after, operator] }, target: { type: string, nullable: true }, title: { type: string, nullable: true } } }
@@ -4236,6 +4237,17 @@ endpoints:
               tab_name: { type: string }
             required: [item, talk, words, sent_at, state, reason, tab_name]
           description: "the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not"
+        replies:
+          type: array
+          items:
+            type: object
+            properties:
+              item: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] }
+              talk: { type: integer, description: "the newest answer of the row that is not seen" }
+              at: { type: string }
+              writer_id: { type: string, description: "the tab that answered" }
+            required: [item, talk, at, writer_id]
+          description: "a line for each row with an answer the operator has not seen that is in none of `open`, `answered` and `news` (a row there says it with `unseen_reply`), newest first, not counted on the band; those of the books the other machine keeps are in it too"
         news:
           type: array
           items:
@@ -4926,6 +4938,7 @@ endpoints:
               state:      { type: string, enum: [sending, waiting, answered, elsewhere, failed, unsure], description: "sending: on the way into the tab; waiting: in the tab, or kept for it; elsewhere: the answer is in the tab's conversation and is not copied here; failed: not delivered; unsure: not known whether it arrived" }
               reply:      { type: string, nullable: true }
               replied_at: { type: string, nullable: true }
+              unseen:     { type: boolean, description: "an answer to words sent from the row that the operator has not seen" }
               reason:     { type: string, description: "of `failed` and `unsure` the code of why (`backend_stopped` for words a stop of the backend cut off); `kept` of a waiting talk kept for a tab that cannot take it yet; else empty" }
             required: [id, words, sent_at, via, tab, tab_name, state, reply, replied_at]
       required: [talks]
@@ -4980,6 +4993,28 @@ endpoints:
       - "under /deck/operator/, closed to the tabs by the guard"
       - "words are sent once for one press: a talk that arrived or is on its way already is 409 deck_talk_not_unsent; a talk that is not there is 404 deck_not_found"
       - "a refusal of `/message` leaves the talk as it was; words that cross to another machine are judged by the guard again"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/items/{book}/{item}/talks/seen
+    description: "the screen showed these answers of a row to the operator: the mark of a reply leaves the row, on every screen"
+    request_body:
+      type: object
+      properties:
+        talks: { type: array, items: { type: integer }, description: "the `id` of each talk whose answer was shown" }
+      required: [talks]
+    response:
+      type: object
+      properties:
+        ok:   { type: boolean }
+        seen: { type: integer, description: "how many were not seen before" }
+      required: [ok, seen]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard"
+      - "a talk of another row, one not answered and one already seen are left as they are"
     implementation: backend/routes/deck_operator.py
 
   - method: POST

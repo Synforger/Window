@@ -1904,6 +1904,7 @@ class GetDeckOperatorYourTurnResponse(BaseModel):
     open: list[dict[str, Any]]  # not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine
     answered: list[dict[str, Any]]  # answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`
     unsent: Optional[list[dict[str, Any]]] = None  # the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not
+    replies: Optional[list[dict[str, Any]]] = None  # a line for each row with an answer the operator has not seen that is in none of `open`, `answered` and `news` (a row there says it with `unseen_reply`), newest first, not counted on the band; those of the books the other machine keeps are in it too
     news: list[dict[str, Any]]  # the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off)
     proposals: list[dict[str, Any]]  # what the tabs put forward for the operator to decide: a bundle for each tab and name, with its live entries (a row that is still provisional, a change not decided yet); a bundle with nothing left is not here
     changed_count: int  # how many sittings the changes a tab made on its own and the operator has not seen make (one for each tab and day: the pairs of `writer_id` and the day on this machine of `at` (the time moved to the machine's own zone, as the name of a bundle is) over `GET /deck/operator/changes`)
@@ -2186,6 +2187,19 @@ class PostDeckOperatorItemsBookItemTalksTalkResendResponse(BaseModel):
     kept: bool
     talk: int
     tab_name: str
+
+
+class PostDeckOperatorItemsBookItemTalksSeenRequest(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/seen request body"""
+    model_config = ConfigDict(extra="forbid")
+    talks: list[int]  # the `id` of each talk whose answer was shown
+
+
+class PostDeckOperatorItemsBookItemTalksSeenResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/seen response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    seen: int  # how many were not seen before
 
 
 class PostDeckOperatorItemsBookItemTalksDeliverRequest(BaseModel):
@@ -2939,6 +2953,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/resend"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/seen"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/deliver"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/reply"): "operator",
     ("main", "POST", "/deck/operator/proposals/{book}/{proposal}/conversation"): "operator",

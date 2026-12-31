@@ -1005,6 +1005,8 @@
   "deck.do_human_note": "PC の前が要る事です。やったら「やった」を押してください",
   "deck.watch_news": "頼んだ行が済んだ",
   "deck.watch_news_empty": "頼んだ行で、済んだのにまだ見ていない物はありません",
+  "deck.watch_news_and_replies": "返事が来た・頼んだ行が済んだ",
+  "deck.reply_came": "返事が来た",
   "deck.watch_seen_all": "全部見た ({count})",
   "deck.turn_moved_to": "答えの後: {tier} の担当で {state}",
   "deck.turn_moved_to_nobody": "答えの後: {state}",

@@ -1,5 +1,5 @@
 // The one way in the drawer of a row of "your turn" to the sheet of that row, over this screen: the answers of the tab to what was sent and the record of the row are read there.
-// Only a row of this machine has it (the sheet reads the row from this machine's board). Used by `YourTurnRow.jsx` and `DoRow.jsx`.
+// Only a row of this machine has it (the sheet reads the row from this machine's board). Used by `YourTurnRow.jsx`, `DoRow.jsx` and `NewsRow.jsx` (a reply).
 
 import { openRowSheet } from './sheetState.js'
 

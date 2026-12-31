@@ -398,9 +398,17 @@ DB に欄は足しません。 文は次の順で、 行に値が無い物は文
 
 | 口 | 本文 | 答え |
 | --- | --- | --- |
-| `GET /deck/operator/items/{book}/{item}/talks` | — | `{talks: [{id, words, sent_at, via, tab, tab_name, state, reply, replied_at, reason}]}` 古い順。 `via` = `sheet` (送信欄) / `chat` (チャット)、 `state` は下の表 |
+| `GET /deck/operator/items/{book}/{item}/talks` | — | `{talks: [{id, words, sent_at, via, tab, tab_name, state, reply, replied_at, reason, unseen}]}` 古い順。 `via` = `sheet` (送信欄) / `chat` (チャット)、 `state` は下の表、 `unseen` は下の「返事が来た印」 |
+| `POST /deck/operator/items/{book}/{item}/talks/seen` | `{talks: [控えの番号]}` | `{ok, seen}`。 画面に出た返事を見た事にします (下の「返事が来た印」) |
 | `POST /deck/operator/items/{book}/{item}/talks/{talk}/resend` | — | `/message` と同じ形。 届かなかった文 (`failed`・`unsure`) をもう一度送ります。 1 回の押しで 1 回だけで、 送っている途中か届いた文は `409 deck_talk_not_unsent`、 `/message` と同じ断りの時は控えはそのままです |
 | `POST /deck/operator/items/{book}/{item}/talks` | `{text, tab}` | `{ok, talk}`。 チャットで送った文を控えるだけで、 送りません。 タスクでない行は `409 deck_no_talks`、 閉じたタブは `404 deck_tab_gone` |
+
+**返事が来た印**: 送信欄から送った文にタブが返事をすると (`via` が `sheet` で `state` が `answered`)、 操作者が見るまでの間、 その行に「返事が来た」が付きます。 表・カンバン・「実行中」の札・「あなたの番」の行に出て、 押すとその行の 1 枚が開きます。 「あなたの番」のどこにも居ない行の返事は、 「見る」の欄の表に 1 行で出ます (`GET /deck/operator/your-turn` の `replies`。 上の帯の件数 `count` には入りません)。
+
+- 1 枚に会話が出た時に、 画面が `POST /deck/operator/items/{book}/{item}/talks/seen` を打って印が消えます。 帳面に持つので (`talks.seen_at`)、 どの画面でも同じに消えます
+- チャットで打った文の返事と、 会話の側にだけ在る返事 (`elsewhere`) には付きません
+- この印が入る前の返事は、 見た事になっています
+- 端末の通知は鳴りません
 
 **どこまで届いたか** (`state`):
 
