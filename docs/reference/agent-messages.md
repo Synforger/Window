@@ -284,7 +284,7 @@ session) を受け取り、 見せてよい名前ごとに `<外向きの名前>
 | `agent_message_empty` | 本文が空 |
 | `agent_message_unknown_sender` | 送り主の id が backend のタブに無い |
 | `agent_message_receiver_not_running` | 宛先のタブで Claude が動いておらず、 起動もできない (= 起動ラッパを使わないエージェントで、 開き直す会話も無い。 上の「Claude が動いていないタブへ送った時」) |
-| `agent_message_receiver_not_ready` | 何も届いていない: 宛先の Claude が時間内に起動しなかった、 入力を受け付ける状態にならなかった、 入力欄に残った文を消して空けた (= 上の確かめ)、 または宛先の会話がまだ始まっていないため検査できない (= 検査を設定している時のみ)。 もう一度送る |
+| `agent_message_receiver_not_ready` | 何も届いていない: 宛先の Claude が時間内に起動しなかった、 入力を受け付ける状態にならなかった、 入力欄に残った文を消して空けた (= 上の確かめ)、 宛先の端末が何を動かしているかを読めない (tmux が時間内に答えないなど)、 または宛先の会話がまだ始まっていないため検査できない (= 検査を設定している時のみ)。 もう一度送る |
 | `agent_message_refused` | 検査が連絡を通さなかった。 理由が `reason` に、 検査が「本文のどこが当たったか」 を出していればその行が `hits` に入っている |
 | `agent_message_sender_not_allowed` | 宛先のタブは、 名指しされた送り主からの連絡だけを受ける (= 下の「受けるタブが送り主を絞る」)。 何も打っていない。 理由の文 (`reason` はその設定の `refusal`) に書かれた先へ送る (403) |
 | `agent_message_not_sent` | 何かを打つ前に、 想定外のエラーが起きた、 または backend が止まる所だった (`detail.params.reason` が `backend_stopping`、 503)。 宛先には何も届いていない。 もう一度送る (= 止まる所だった時は、 backend の起動を待ってから)。 繰り返す時は code と時刻を client の不具合として送る |

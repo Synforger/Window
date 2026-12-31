@@ -43,6 +43,7 @@ from backend.sleep.record_facts import RecordFacts
 
 # The reasons a tab is left awake (= logged as they are).
 CLAUDE_NOT_RUNNING = "claude_not_running"
+CLAUDE_UNKNOWN = "claude_unknown"      # the pane could not be read
 STARTING = "starting"
 TURN_OPEN = "turn_open"
 NO_RECORD = "no_record"
@@ -82,7 +83,7 @@ NOT_ASKED_BY_HAND = frozenset({NOT_QUIET})
 LEFT_BY_A_LIMIT_STOP = frozenset({TURN_OPEN, AWAITING_TOOL_RESULT, STARTING})
 # The conditions that pass by themselves within moments of a report: the child finishing its last answer and the
 # commands of that answer. A sleep asked for by hand waits for these, and answers with the others at once.
-PASSING = frozenset({STARTING, TURN_OPEN, PROCESSES_RUNNING, AWAITING_TOOL_RESULT})
+PASSING = frozenset({CLAUDE_UNKNOWN, STARTING, TURN_OPEN, PROCESSES_RUNNING, AWAITING_TOOL_RESULT})
 
 # The shells Claude runs its commands in (= its Bash tool and Monitor run `<shell> -c source <snapshot> && eval …`),
 # and its hooks. Matched against a process's own name only, whole: an argument named `sh` or a server named
@@ -154,6 +155,7 @@ class SleepFacts:
                         judge it, `tab_work/` looks at how long each has run
     """
     claude_running: bool | None = None
+    claude_unknown: bool = False       # not known: `claude_running` is None, and nothing else was read
     starting: bool | None = None
     turn_open: bool | None = None
     record_found: bool | None = None
@@ -240,6 +242,8 @@ def _unmet(facts: SleepFacts, minutes: float) -> tuple[str, ...]:
     reasons: list[str] = []
     if facts.claude_running is False:
         reasons.append(CLAUDE_NOT_RUNNING)
+    if facts.claude_unknown:
+        reasons.append(CLAUDE_UNKNOWN)
     if facts.starting:
         reasons.append(STARTING)
     if facts.turn_open:

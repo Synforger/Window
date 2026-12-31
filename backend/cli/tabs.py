@@ -867,6 +867,7 @@ def close_child(child: str, force: bool) -> int:
 #: 子を眠らせられなかった理由 (= backend の `reasons`) の読み方
 SLEEP_REASONS = {
     "claude_not_running": "claude が動いていません",
+    "claude_unknown": "claude が動いているかを読めません",
     "starting": "claude が起動の途中です",
     "turn_open": "まだ答えを書いています",
     "processes_running": "裏のコマンドが走っています",

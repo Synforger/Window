@@ -195,7 +195,7 @@ ask: refused session=<タブの id> code=<code> reason=<理由>
 
 - `ask_tab_busy`: `pane_working` (画面のスピナー)・`busy` (記録の開いたターン)・`queued_sends=<数>` (Claude の列に積んだ未処理の送り) の、 真だった物をコンマでつなぎます
 - `ask_in_progress`: `another_ask_waits(typed_at=<時刻>)` です。 前の問いを打った時刻で、 まだ打っていなければ `not_typed_yet` です
-- `ask_not_ready`: `backend_stopping`・タブへの配達の失敗の名前 (`agent_message_…`)・`conversation_not_opened`・`command_not_typed`・`no_claude_to_resume` のどれかです
+- `ask_not_ready`: `backend_stopping`・タブへの配達の失敗の名前 (`agent_message_…`)・`conversation_not_opened`・`command_not_typed`・`no_claude_to_resume`・`pane_unknown` (タブの端末が何を動かしているかを読めない) のどれかです
 
 ## 使用量の上限に当たった時
 

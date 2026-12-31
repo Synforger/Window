@@ -317,9 +317,11 @@ def last_written(record: Path) -> float:
 @dataclass(frozen=True)
 class BackgroundShells:
     """The tools' shells a tab's claude runs in the background, and whether the records the foreground calls are read
-    from were all read (False = a shell listed may be that of a foreground call)."""
+    from were all read (False = a shell listed may be that of a foreground call). `is_seen` False: what the pane runs
+    is not known, and the empty list says nothing."""
     shells: list[ToolShell]
     is_complete: bool = True
+    is_seen: bool = True
 
 
 def background_shells(session_id: str, record: Path) -> BackgroundShells:
@@ -327,7 +329,7 @@ def background_shells(session_id: str, record: Path) -> BackgroundShells:
     foreground calls of its `record` and of its sub-agents left out. Blocking."""
     pid = claude_pid_in_pane(session_id)
     if pid is None:
-        return BackgroundShells(shells=[])
+        return BackgroundShells(shells=[], is_seen=claude_in_pane(session_id) is False)
     now = time.time()
     rows: list[ProcessRow] = []
     try:
@@ -516,6 +518,8 @@ async def tick() -> str | None:
         if not await asyncio.to_thread(claude_in_pane, sid):
             continue
         held = shells_of[sid] if sid in shells_of else await asyncio.to_thread(background_shells, sid, Path(key))
+        if not held.is_seen:
+            continue        # asked now, the close could end commands that were not seen
         if held.shells:
             _log_held(sid, key, reason, held.shells)
             continue

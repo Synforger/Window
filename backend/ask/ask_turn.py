@@ -50,7 +50,7 @@ import backend.jsonl.jsonl_watcher as jsonl_watcher
 from backend.ask import limit_watch, screen_watch, turn_waiters
 from backend.routes.agent_messages import deliver_message, judge, resolve_receiver, wake_tab
 from backend.routes.overview import busy_reason
-from backend.terminal.pty_discover import claude_in_pane
+from backend.terminal.pty_discover import claude_in_pane, look_until_known
 from backend.terminal.routes import VOICE_INTERRUPT_WAIT_SEC, pty_send, wait_stop_cleared
 from backend.terminal.session_resolver import takes_asks
 
@@ -237,7 +237,11 @@ async def _prepare(session_id: str, text: str, waiter: turn_waiters.TurnWaiter, 
     with _as_ask_error(session_id):
         woke = await wake_tab(session_id)
     # A tab with no claude yet starts a new conversation with the text itself: there is nothing to clear.
-    cleared = fresh and await asyncio.to_thread(claude_in_pane, session_id)
+    runs = await look_until_known(claude_in_pane, session_id) if fresh else False
+    if runs is None:        # taken for no claude, the question would go into the old conversation
+        _refuse(409, "ask_not_ready", "このタブの端末が何を動かしているかを読めません。 何も聞いていません",
+                session_id, reason="pane_unknown")
+    cleared = bool(runs)
     # read after the look at the pane: a turn may begin during it
     if (busy := busy_reason(session_id)) is not None:
         _refuse(409, "ask_tab_busy", "このタブは別の仕事の途中です。 何も聞いていません。 終わってから聞いてください", session_id,
