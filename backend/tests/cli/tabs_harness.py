@@ -132,6 +132,12 @@ class Backend:
                             "params": {"reasons": "voice_call,wakeup_scheduled"}}})
                     return self.reply(200, {"ok": True, "already": False})
                 if method == "POST" and self.path.endswith("/children"):
+                    if backend.answers.get("children-in-turn"):
+                        turn = backend.answers["children-in-turn"].pop(0)    # (status, body), or None to drop the connection
+                        if turn is None:
+                            self.close_connection = True
+                            return None
+                        return self.reply(*turn)
                     if backend.answers.get("children", 200) != 200:
                         return self.reply(backend.answers["children"], {"detail": {"code": "child_session_limit", "message": "full"}})
                     return self.reply(200, {"id": "ses_new", "child": True, "parent_id": "ses_parent", "started": True})

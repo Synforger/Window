@@ -261,6 +261,12 @@ class SessionDef:
     # child's next conversation, so that it starts again with them. Empty for a tab that is not a child, and for a
     # child that was given none.
     child_settings: dict[str, str] = field(default_factory=dict)
+    # For a child tab: the id of the request of `tabs new` that opened it, so that the same request asked again (a
+    # restart of the backend cut the first one) opens no second tab (`routes/child_sessions.py`). None for every other
+    # tab, and for a child opened by a request that carried none.
+    open_request: str | None = None
+    # For a child tab: its task has not reached its terminal yet (`terminal/first_task.py`).
+    task_owed: bool = False
 
     def working_tier(self) -> str | None:
         """The tier the tab works in: the one its claude was last started in, else the one it was placed for as a tier
@@ -317,6 +323,8 @@ class SessionDef:
             "list_in_other": self.list_in_other,
             "landed_at": self.landed_at,
             "child_settings": dict(self.child_settings),
+            "open_request": self.open_request,
+            "task_owed": self.task_owed,
         }
 
 
@@ -428,6 +436,8 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         list_in_other=_optional_bool(entry.get("list_in_other")),
         landed_at=_optional_number(entry.get("landed_at")),
         child_settings=_text_map(entry.get("child_settings")),
+        open_request=_optional_str(entry.get("open_request")),
+        task_owed=entry.get("task_owed") is True,
     )
 
 
@@ -938,6 +948,8 @@ def register_session(
     parent_home: str | None = None,
     account_named: bool = False,
     moves_at_break: bool = False,
+    open_request: str | None = None,
+    task_owed: bool = False,
 ) -> SessionDef:
     """新規セッションを登録して全状態 dict を初期化する。 永続化まで行う。
 
@@ -949,6 +961,7 @@ def register_session(
     child_account は、 このタブが立てる子の口座 (= フォークは元のタブから写す)。 parent_home は子のタブ (とそのフォーク) の
     親の本来の口座。 account_named は、 子のタブの口座が `tabs new --account` で名指された物のままの時の印。
     list_folder は、 一覧でこのタブを並べる folder (= 確かめ済みの値。 `_common/list_folder.py`)。
+    open_request は、 子を立てた request の id。 task_owed は、 子の端末にまだ仕事が渡っていない印。
     moves_at_break は、 口座の設定で行き先が変わってまだ移っていないタブの印 (= フォークは元のタブから写す)。
     child_settings は、 親が子のタブに選んだ model と effort (= 子の最初の発話の `<child-start>` の塊から読んだ物)。
     account_id は config.json accounts の key (= 個人 / 会社 OAuth の選択)。 None は
@@ -969,7 +982,7 @@ def register_session(
         account_id=account_id, child=child, tier_tab=tier_tab, tier=tier,
         account_pinned=account_pinned, fallback_from=fallback_from, list_folder=list_folder,
         child_settings=dict(child_settings or {}), child_account=child_account, parent_home=parent_home,
-        account_named=account_named, moves_at_break=moves_at_break,
+        account_named=account_named, moves_at_break=moves_at_break, open_request=open_request, task_owed=task_owed,
     )
     if child:
         # 子のタブは親が仕事を渡すために立てる物で、 進みは親への報告で届く。 通知は切って立てる (= 画面の ⚙ で入れ直せる)
