@@ -69,11 +69,11 @@ def build_long_sample(database: DeckDatabase) -> None:
     other = make(OPERATOR_WRITER, level=Level.PROJECT, origin="https://example.test/talk", parent_id=goal, title=LONG_TITLE, owner=TIER, deliverable=LONG_TEXT, done_condition=LONG_TEXT,
                  purpose=LONG_PURPOSE, due=_day(12))
     todo = make(TAB_WITH_DEADLINE, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(0),
-                deadline=_day(3), deadline_with=LONG_TEXT, estimate_hours=6.0, estimate_head_pct=3.0, estimate_children_pct=8.0)
+                deadline=_day(3), deadline_with=LONG_TEXT, hold_reason=LONG_TEXT, estimate_hours=6.0, estimate_head_pct=3.0, estimate_children_pct=8.0)
     unbroken = make(TAB, level=Level.TASK, parent_id=project, title=UNBROKEN_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(1))
     blocked = make(TAB_WITH_DEADLINE, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(2),
-                   deadline=_day(4), deadline_with="the operator")
-    link_service.add_link(database, TAB, blocked, LinkKind.DEPENDS, todo)
+                   deadline=_day(4), deadline_with="the operator", hold_reason=LONG_TEXT)
+    link_service.add_link(database, TAB, blocked, LinkKind.DEPENDS, todo, hold_reason=LONG_TEXT)
     waiting = make(TAB, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(3),
                    waiting_on=LONG_TEXT, next_check=_day(5))
     item_service.move_state(database, TAB, waiting, State.WAITING)
@@ -104,8 +104,9 @@ def build_long_sample(database: DeckDatabase) -> None:
     _ask(database, answered, LONG_TITLE, 0, (LONG_TEXT, "short"))
     question_service.answer_question(database, OPERATOR_WRITER, answered, LONG_TEXT)
     for title, due in ((LONG_TITLE, 1), (UNBROKEN_TITLE, 3)):
-        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=OPERATOR, counterpart_tab="tab-long", due=_day(due), done_condition=LONG_TEXT)
-    asked_for = make(TAB, level=Level.TASK, parent_id=other, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(-1), request_text=LONG_TEXT,
+        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=OPERATOR, counterpart_tab="tab-long", due=_day(due), done_condition=LONG_TEXT,
+             since_last=LONG_TEXT, now_state=LONG_TEXT)
+    asked_for = make(TAB, level=Level.TASK, parent_id=other, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(-1), request_text=LONG_TEXT, hold_reason=LONG_TEXT,
                      estimate_hours=2.0, estimate_head_pct=1.0, estimate_children_pct=1.0)
     item_service.start_item(database, TAB, asked_for, "session-asked")
     item_service.record_actual(database, TAB, asked_for, head_pct=1.0, children_pct=1.0, hours=2.0)
