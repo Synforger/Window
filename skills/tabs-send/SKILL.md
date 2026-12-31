@@ -37,7 +37,9 @@ pick up, a decision that affects it. Do not wait for the operator to carry it.
    of a tab you can see, nothing is sent and the reason and the ids are listed: choose by id. An outward name with no tab says so; `tabs open` does not apply to it.
 
    `届きました` means the note is in the receiver's terminal; a receiver in the middle of work reads it at its
-   next break. A tab with no running Claude is started first, the way the operator's action would start it: without
+   next break. `列に入りました` means the receiver had not begun its answer yet (it was starting, or a turn had just
+   begun): the note waits in Claude's queue and is read after that answer. Do not send it again.
+   A tab with no running Claude is started first, the way the operator's action would start it: without
    a tmux session, or with only a shell left in the pane, its last conversation is reopened (a child too). A new
    conversation starts in its tier (`normal` when it has none) only when there is no conversation to reopen or the
    operator restarted the tab with ⟳. A tab put to sleep is woken and its conversation reopened, which takes about

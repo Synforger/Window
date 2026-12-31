@@ -561,6 +561,7 @@ backend/terminal/routes.py | backend/tests/terminal/test_closed_tab_is_not_start
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_follows_clear.py | A command that opens a new conversation is confirmed from the new record.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_queued.py | A text typed into a running turn stops waiting as soon as Claude Code has queued it, and is answered as not confirmed.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_rescue.py | Confirming a send only watches and never presses a key.
+backend/terminal/receipt.py | backend/tests/terminal/test_receipt_queued.py | A message queued by a row without its words is answered as in the queue, by every door, only when the row can be no other message's and the text is not in the input; any other case is answered as before.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_taken.py | A typed message counts as taken only when a row, or a queued row, with its own tag line and words appears after the typing: another message's row, the same words from another sender and a person's words do not count.
 backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snapshot.py | A newly attached terminal gets the current screen at its own size first, then only later output.
 backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snapshot_control_mode.py | Behind a real tmux the first screen arrives at the size the terminal asked for.

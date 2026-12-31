@@ -288,6 +288,31 @@ async def wait_text_row(path, initial_pos: int, timeout: float, text: str, *,
     return await _wait_count_added(_text_row_counter(text), path, initial_pos, timeout=timeout, follow=follow)
 
 
+def _is_wordless_queueing(d: dict) -> bool:
+    return d.get("type") == "queue-operation" and d.get("operation") == "enqueue" and "content" not in d
+
+
+def wordless_queueings(path: Path, pos: int, at: float) -> int:
+    """How many rows of the record `path` after `pos`, written at `at` or later, say that Claude put a text in its queue
+    without saying which: Claude Code writes those for a text that comes before its answer has begun (while it starts,
+    too). A row without a readable time is not counted. Blocking."""
+    try:
+        lines, _end = read_complete_lines(path, pos)
+    except OSError:
+        return 0
+    found = 0
+    for raw in lines:
+        if "queue-operation" not in raw:
+            continue
+        try:
+            d = json.loads(raw)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        found += (isinstance(d, dict) and _is_wordless_queueing(d)
+                  and (written := _row_time(d)) is not None and written >= at)
+    return found
+
+
 def _delivery_counter(text: str):
     """送信本文に応じた確認カウンタを返す。 slash command は `<command-name>` 行、
     素プロンプトは素の user 行で確認する。 返り値 (counter, is_slash)。"""
