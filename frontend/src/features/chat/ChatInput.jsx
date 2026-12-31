@@ -17,7 +17,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/t.js'
 import { setDraftSource } from './draftSource.js'
 import { subscribe as subscribePrefill, takePrefill } from '../../state/inputPrefill.js'
-import { endComposition } from './endComposition.js'
+import { endComposition, isRefocusing } from './endComposition.js'
 import { useSpokenText } from './useSpokenText.js'
 import { isDraftVoice, unmarkDraftVoice } from '../../state/draftVoice.js'
 import { sendSwLog } from '../app-effects/swLog.js'
@@ -129,6 +129,14 @@ function ChatInputInner({
     if (stopUnavailable && !showStopButton) onStopRecovered?.()
   }, [stopUnavailable, showStopButton, onStopRecovered])
 
+  // WebKit sends no `compositionend` for a conversion it left behind as the focus went, so a new focus on the field
+  // starts with none; one that does go on shows itself by its next `compositionupdate`.
+  const forgetLeftConversion = (event) => {
+    if (!composingRef.current || isRefocusing(event.target)) return
+    composingRef.current = false
+    applySpokenLater()
+  }
+
   const handleSend = () => {
     if (!activeSid) return
     // 送信時は textOverride を渡して App→useChatStream の sendMessage に直接届ける。
@@ -219,7 +227,9 @@ function ChatInputInner({
             setLocalText(e.target.value)
             if (!e.target.value) unmarkDraftVoice(activeSid)
           }}
+          onFocus={forgetLeftConversion}
           onCompositionStart={() => { composingRef.current = true }}
+          onCompositionUpdate={() => { composingRef.current = true }}
           onCompositionEnd={() => { composingRef.current = false; applySpokenLater() }}
           onKeyDown={(e) => {
             // デスクトップ (= 物理キーボード + マウス) のみ Enter を送信に倒す。
