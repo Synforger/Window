@@ -601,7 +601,7 @@ async def _autoresume_watchdog(
             logger.warning("autoresume watchdog: what the pane runs stayed unknown, nothing typed session=%s", session_id)
             return
         # a terminal replaced while the pane was watched has a launch of its own
-        if runs or (session is not None and pty_sessions.get(session_id) is not session):
+        if runs or (session is not None and pty_sessions.get(session_id, session) is not session):
             return
         # 投入直前 gate: SessionStart hook 経由で confirmed binding が更新されてれば成功扱い
         info = jsonl_watcher.list_bindings().get(session_id)
