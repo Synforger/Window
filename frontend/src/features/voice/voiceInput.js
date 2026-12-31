@@ -15,6 +15,10 @@
 // closed and opened again and says so, so nothing of micReturn.js is used there. After each opening again, the place of
 // the listening screen is confirmed and what was held is written out.
 //
+// In the app the microphone opens at the press, while the detection of speech still loads: the button is lit from the
+// first piece of sound, and what is said before the detection runs is held (soundHold.js) and heard then, also when the
+// person has already pressed again to stop.
+//
 // The words go to the tab that was on the screen when the end of the speech was sent to be written out; when no tab
 // with an input field was, to the tab it was started from, whose listening door and settings it uses.
 
@@ -26,12 +30,14 @@ import {
 import { appendSpoken } from '../../state/spokenText.js'
 import { wakeTab } from '../session-drawer/wakeTab.js'
 import { isApiTab } from '../../_common/apiTab.js'
+import { apiFetch } from '../../transport/http.ts'
 import { tRaw } from '../../i18n/t.js'
 import {
   MIC, callElsewhere, dropVoiceInput, fetchModel, holdVoiceInput, refreshVoiceAvailable, transcribe, turnModelOf,
 } from './voice.js'
 import { appMicPlugin, createAppMic, reportAppMic } from './appMic.js'
 import { createPieceClock, isSeen, reportReturn, stoppedSigns, watchReturn } from './micReturn.js'
+import { createSoundHold } from './soundHold.js'
 import { LATE, within } from './within.js'
 import { NOTICE_MS } from './noticeTime.js'
 
@@ -55,7 +61,11 @@ export const REOPENS = 2
 //   closed, stopping     released / stopped by the person and writing out its last words
 //   endedBy              why it ended, when not by the person
 //   handle, stream, track, audioContext, settings     the open parts (handle: null while loading or opening again)
-//   app, flowing         the microphone of the iPhone app, in place of stream and audioContext / a piece has come
+//   app, sound, flowing  the microphone of the iPhone app, in place of stream and audioContext / what it gives, held
+//                        until the detection runs / a piece has come
+//   appOpened            the app's answer to the opening of its microphone
+//   pressedAt            when the button was pressed
+//   soundMs, readyMs     how long after it the first sound of the app came / the detection first ran
 //   parts                counts the parts opened and given up, so that late answers of old ones are left out
 //   opening, lastWords   the first opening / the words of parts that were closed, being written out
 //   pieces, looking, away   when sound last came / a look after a return runs / how often the screen went away
@@ -88,7 +98,8 @@ export function startVoiceInput(sid) {
   if (run && !run.stopping) return
   const started = {
     sid, target: sid, closed: false, stopping: false, endedBy: null,
-    handle: null, stream: null, track: null, audioContext: null, settings: null, parts: 0, app: null, flowing: false,
+    handle: null, stream: null, track: null, audioContext: null, settings: null, parts: 0, app: null, sound: null,
+    appOpened: null, flowing: false, pressedAt: performance.now(), soundMs: null, readyMs: null,
     stopped: null, opening: null, lastWords: null, pieces: createPieceClock(), looking: false, away: 0,
     unwatch: null, unwatchReturn: null,
   }
@@ -96,7 +107,7 @@ export function startVoiceInput(sid) {
   setVoiceInputPhase(sid, 'starting')
   try {
     const plugin = appMicPlugin()
-    if (plugin) started.app = createAppMic(plugin, { onState: (event) => onAppState(started, event) })
+    if (plugin) openAppMicrophone(started, plugin)
     else openMicrophone(started)
   } catch (error) {
     fail(started, micRefusedText(error))
@@ -128,14 +139,39 @@ export function stopVoiceInput() {
   stopping.stopping = true
   // the microphone of the app is closed once the app has answered
   const closeApp = () => stopping.app?.stop()
-  if (!stopping.handle && !stopping.lastWords) { release(stopping); return Promise.resolve(closeApp()) }
+  if (!stopping.handle && !stopping.lastWords && !stopping.flowing) {
+    release(stopping)
+    return Promise.resolve(closeApp())
+  }
   setVoiceInputPhase(stopping.sid, 'hearing')
-  stopping.stopped = closeParts(stopping).then(closeApp).finally(() => release(stopping))
+  // sound was held while the parts load: let the microphone go, and hear what was said once they are open
+  const opened = stopping.handle ? Promise.resolve() : Promise.resolve(closeApp()).then(() => stopping.opening)
+  stopping.stopped = opened.then(() => closeParts(stopping)).then(closeApp).finally(() => release(stopping))
   return stopping.stopped
 }
 
 // Neither stopped by the person nor released
 const isOver = (started) => started.closed || started.stopping
+
+// The microphone of the app, asked for at once. Its sound is held until the detection of speech asks for it, and the
+// button is lit once it arrives.
+function openAppMicrophone(started, plugin) {
+  started.app = createAppMic(plugin, { onState: (event) => onAppState(started, event) })
+  started.sound = createSoundHold()
+  started.app.pieces((piece) => {
+    if (!started.flowing) {
+      started.flowing = true
+      if (!started.stopping) setVoiceInputPhase(started.sid, 'listening')
+      started.soundMs = sincePress(started)
+      reportStart(started)
+    }
+    started.sound.push(piece)
+  })
+  started.appOpened = started.app.start()
+  started.appOpened.then(() => reportAppMic('started'), () => {})   // a refusal is told by `listen`
+}
+
+const sincePress = (started) => Math.round(performance.now() - started.pressedAt)
 
 // The microphone and the sound of the browser. Throws when the sound cannot be made; a microphone that is refused
 // rejects `stream`.
@@ -158,7 +194,7 @@ async function openParts(started, parts = started.parts) {
   const { openConversation } = await import('./conversation.js')
   if (!isCurrent()) return null
   const handle = await openConversation({
-    ...(started.app ? { pieces: started.app.pieces } : { audioContext: started.audioContext, stream: started.stream }),
+    ...(started.app ? { pieces: started.sound.pieces } : { audioContext: started.audioContext, stream: started.stream }),
     turnModelUrl: turnModelOf(started.sid),
     settings: started.settings,
     fetchModel,
@@ -172,12 +208,7 @@ async function openParts(started, parts = started.parts) {
     subscribeSpeaking: () => () => {},
     interrupt: () => {},
     onPiece: (samples) => {
-      if (parts !== started.parts) return
-      if (!started.app) { started.pieces.piece(samples); return }
-      if (started.flowing) return
-      // the app's microphone is lit once its sound arrives
-      started.flowing = true
-      if (!started.stopping) setVoiceInputPhase(started.sid, 'listening')
+      if (parts === started.parts && !started.app) started.pieces.piece(samples)
     },
     onPhase: (phase) => {
       if (!isCurrent() || started.stopping || (started.app && !started.flowing)) return
@@ -358,23 +389,27 @@ async function openAgain(started, away) {
 }
 
 async function listen(started) {
-  try {
-    await inOrder(() => holdVoiceInput(started.sid))
-  } catch (error) {
+  const placed = inOrder(() => holdVoiceInput(started.sid)).catch((error) => {
     if (error?.code !== 'voice_unknown_session') throw error
     closeForGoneTab(started)
-  }
-  if (started.closed) return
-  // read again at each start, so pauses the agent changed count from the next one
-  await refreshVoiceAvailable(started.sid)
-  await started.stream
+  })
+  // the settings are read again at each start, so pauses the agent changed count from the next one
+  await Promise.all([placed, refreshVoiceAvailable(started.sid), started.stream, started.appOpened])
   if (started.closed) return
   started.settings = getVoiceSnapshot().conversation[started.sid]
   if (!started.settings) throw new Error(tRaw('voice.conversation_unavailable'))
   started.handle = await openParts(started)
-  if (!started.app || !started.handle || isOver(started)) return
-  await started.app.start()
-  reportAppMic('started')
+  if (!started.handle) return
+  started.readyMs = sincePress(started)
+  reportStart(started)
+}
+
+// One line in the record of the backend about how long the start took, counted from the press: until sound came (the
+// app only) and until the detection of speech ran. Written once both are known, whichever comes last.
+function reportStart({ app, soundMs, readyMs }) {
+  if (readyMs === null || (app && soundMs === null)) return
+  const jsonBody = { stage: 'voice-input:start', app: !!app, soundMs, readyMs }
+  apiFetch('/log/sw', { method: 'POST', jsonBody, keepalive: true }).catch(() => {})
 }
 
 async function writeOut(started, wav) {

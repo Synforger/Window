@@ -124,7 +124,9 @@ function comeBack() {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-const records = () => apiFetch.mock.calls.filter(([path]) => path === '/log/sw').map(([, opts]) => opts.jsonBody)
+const records = () => apiFetch.mock.calls
+  .filter(([path, opts]) => path === '/log/sw' && opts.jsonBody.stage === 'voice-input:return')
+  .map(([, opts]) => opts.jsonBody)
 const resumes = () => apiFetch.mock.calls.filter(([path, opts]) => path.endsWith('/voice/input') && opts.jsonBody.resume)
 // how long the microphone held at the return is watched before it is given up, and one that was opened again
 const HELD_MS = PIECE_WAIT_MS * HELD_WATCHES
