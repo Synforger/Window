@@ -704,6 +704,7 @@
   "deck.run_pick_label": "「{title}」を選ぶ",
   "deck.run_word": "実行中",
   "deck.run_word_doing": "作業中",
+  "deck.run_word_stopped": "止まっている",
   "deck.run_panel": "実行する物",
   "deck.run_panel_title": "実行する物 {count} 本",
   "deck.run_grip": "引いて高さを変える",

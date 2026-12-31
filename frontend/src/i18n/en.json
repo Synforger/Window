@@ -704,6 +704,7 @@
   "deck.run_pick_label": "Pick “{title}”",
   "deck.run_word": "running",
   "deck.run_word_doing": "working",
+  "deck.run_word_stopped": "Stopped",
   "deck.run_panel": "What to run",
   "deck.run_panel_title": "To run: {count}",
   "deck.run_grip": "Drag to change the height",
