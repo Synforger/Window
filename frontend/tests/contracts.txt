@@ -63,6 +63,8 @@ src/state/voiceVolume.js                                      | tests/state/voic
 
 # --- transport ---
 src/transport/unified.ts                                      | tests/transport/unified.test.js                                           | One stream delivers each channel to its subscribers, resumes from confirmed offsets that only move forward, and asks for the same subscriptions again after a reconnect or a failed request.
+src/transport/unified.ts                                      | tests/transport/reconnect.test.js                                         | After a loss the stream is tried again at once and then with growing waits of at most 3 s, so it is back within 1 s of a restarted backend.
+src/transport/awayRetry.js                                    | tests/transport/awayRetry.test.js                                         | A read made while the backend restarts shows its content once the backend is back, while a write is made once, a refusal of the backend is handed back at once and a backend that stays away ends in the same failure.
 src/transport/statusCache.ts                                  | tests/transport/statusCache.test.js                                       | The status saved on the device is read at startup, and a missing or broken one reads as empty.
 
 # --- layout ---
@@ -178,6 +180,7 @@ src/features/status-bar/PromptReplyControls.jsx               | tests/features/s
 src/features/status-bar/PromptStateBanner.jsx                 | tests/features/status-bar/PromptStateBanner.render.test.jsx               | The terminal banner appears only when that state lasts, and prompts that take a reply appear at once.
 src/features/status-bar/StatusBar.jsx                         | tests/features/status-bar/StatusBar.api.render.test.jsx                   | The status bar of an API tab shows its context and spend, never a Claude figure, NaN or a made-up 0.
 src/features/status-bar/StatusBar.jsx                         | tests/features/status-bar/StatusBar.render.test.jsx                       | Usage windows show only while they have a current figure, and an unknown one is never shown as 0%.
+src/features/status-bar/useShownOnline.js                     | tests/features/status-bar/offlineMark.test.jsx                            | The offline mark says nothing over a restart of the backend and is shown while the backend stays away.
 src/features/extensions/bandHeight.js                         | tests/features/extensions/bandHeight.test.js                              | The height of the extension band stays within its limits and is kept on the device.
 src/features/extensions/slotTap.js                            | tests/features/extensions/slotTap.test.js                                 | One tap opens the extension this window used last (a new window: the last on the device) or the first one, and another closes it.
 src/features/extensions/useExtensions.js                      | tests/features/extensions/useExtensions.test.js                           | Only extensions that answer, or have an address of their own, are offered, in the declared order.
@@ -218,6 +221,7 @@ src/features/notes/NoteModal.jsx                              | tests/features/n
 # --- terminal ---
 src/features/terminal/screenFeed.js                           | tests/features/terminal/screenFeed.test.js                                | A reconnected terminal keeps the old screen until the new one arrives and then replaces it, without stacking.
 src/features/terminal/screenFeed.js                           | tests/features/terminal/snapshotRender.test.js                            | The screen painted on connect matches the program screen cell for cell.
+src/features/terminal/Terminal.jsx                            | tests/features/terminal/reconnect.test.jsx                                | The terminal writes nothing over a restart of the backend, says it is disconnected while a loss lasts, and keeps what was typed while there is no socket.
 
 # --- settings ---
 src/features/settings/SettingsScreen.jsx                      | tests/features/settings/SettingsScreen.test.jsx                           | The settings screen shows what the backend holds, saves only what changed, and asks before discarding a change.
@@ -453,6 +457,7 @@ src/features/deck/useEventEditor.js | tests/features/deck/EventWrite.test.jsx | 
 src/features/session-drawer/SessionDrawer.jsx | tests/features/session-drawer/peerTabRow.test.jsx | A tree of tabs of another machine is drawn, folded and offered its menu as the same tree of this one, with that machine's accounts, and says when the machine does not answer or did not take a change.
 src/features/chat/useChatStream.js | tests/features/chat/useChatStream.peer.test.jsx | A send to a tab of another machine names no VS Code window, says why it was not taken, and is not put back to be sent again when it may have arrived.
 src/features/chat/useChatStream.js | tests/features/chat/useChatStream.keys.test.jsx | A stop or an answer pressed while the backend restarts reaches it once it is back, and never a later answer.
+src/features/chat/useChatStream.js                            | tests/features/chat/useChatStream.keys.test.jsx                           | A stop pressed while disconnected is told to the backend only after its Escape got through, and the stop button comes back when it did not.
 src/features/chat/postSend.js      | tests/features/chat/postSend.test.js            | A message sent while the backend restarts is posted until it is back and typed once, and an answer of the backend itself is not posted again.
 src/features/file-preview/openPath.js | tests/features/file-preview/peerFiles.test.jsx | A file or folder of the machine of a tab of another machine is browsed, read, saved and written from that machine as one of this machine is, never opened by this one's OS, and is not offered as a favorite.
 src/features/status-bar/MoreMenu.jsx | tests/features/status-bar/peerTabControls.test.jsx | The buttons around a tab of another machine are those of any tab, but for what cannot reach its machine, and a refused answer says why.
