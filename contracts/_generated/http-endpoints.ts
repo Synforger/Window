@@ -5185,7 +5185,7 @@ export interface GetDeckProposalsResponse {
       last_seen?: string | null
     })[]
   ok: boolean
-  /** each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`) */
+  /** each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`); an entry the operator pressed to pass and was refused also holds `refused` (`{at, why}`, the last such press) */
   proposals: (Record<string, unknown>)[]
   /** whether only the entries that would be refused are in `proposals` */
   check: boolean

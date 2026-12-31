@@ -87,6 +87,8 @@ class EventKind(StrEnum):
     NOTED = "noted"
     LOGGED = "logged"
     PATROLLED = "patrolled"
+    #: A press of the operator's on a proposal was refused for this row; nothing of the row changed.
+    REFUSED = "refused"
 
 
 class Mark(StrEnum):
@@ -125,7 +127,7 @@ class NoticeKind(StrEnum):
     row, or the operator decided a proposal of its or took it back, or rows of its no longer fit the rules (`off_rule`, told once when Deck is deployed), or the operator saw the changes it wrote on its own (with a sentence)
     or put them back, or the machine closed a task it made for the operator because its `done_check` held (`checked`), or one it made is still open the day after its due (`recheck`: is it still needed), or the operator pressed "did it" on a thing it made for them (`did`), or a row it holds waits and the day it was to be looked at has passed (`next_check`), or what a due day of a row it holds was fitted to has moved (`due_follow`),
     or rows it holds were put into the run by the operator's press or another tier's tab (`run_start`), a run row it was told to start is still untaken (`run_nudge`), or the operator stopped the run of rows it holds (`run_stop`),
-    or rows of the run are held back by a row that nobody moves (`run_blocked`: told to the tiers of both and to the owner of the project)."""
+    or rows of the run are held back by a row that nobody moves (`run_blocked`: told to the tiers of both and to the owner of the project), or a press of the operator's on a proposal of its was refused (`refused`)."""
 
     UNBLOCKED = "unblocked"
     ANSWERED = "answered"
@@ -145,6 +147,7 @@ class NoticeKind(StrEnum):
     RUN_NUDGE = "run_nudge"
     RUN_STOP = "run_stop"
     RUN_BLOCKED = "run_blocked"
+    REFUSED = "refused"
 
 
 # The states a row leaves its work behind in.

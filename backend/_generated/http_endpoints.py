@@ -1523,7 +1523,7 @@ class GetDeckProposalsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
     ok: bool
-    proposals: list[dict[str, Any]]  # each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`)
+    proposals: list[dict[str, Any]]  # each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`); an entry the operator pressed to pass and was refused also holds `refused` (`{at, why}`, the last such press)
     check: bool  # whether only the entries that would be refused are in `proposals`
 
 

@@ -133,7 +133,9 @@ def test_a_refusal_of_the_other_machine_comes_back_as_it_gave_it_row_by_row_and_
     # the same refusal the proposal's own machine gives its screen: the codes and the rows (the book, the row and the entry) it names
     assert detail["code"] == "deck_refused" and detail["params"]["rows"][code] == [f"personal#{bare['item']['id']} 項目 {bare['id']}"]
     assert detail["params"]["machine"] == "company"
-    assert _states(machines) == {**_states(machines), "Fine": "provisional", "Bare": "provisional"} and machines.typed == []
+    assert _states(machines) == {**_states(machines), "Fine": "provisional", "Bare": "provisional"}
+    # the machine that holds the proposal tells its tab of the refused press, and the screen that pressed is told so
+    assert detail["params"]["told_tab"] is True and wait_for(lambda: any('kind="refused"' in text for tab, text in machines.typed if tab == "ses_deck"))
     fine = next(entry for entry in bundle["entries"] if entry["item"]["title"] == "Fine")
     passed = _carry(machines, kind="entry", book="personal", proposal=proposal, entry=fine["id"])
     assert passed.status_code == 200 and (passed.json()["settled"], passed.json()["left"]) == (1, 1)

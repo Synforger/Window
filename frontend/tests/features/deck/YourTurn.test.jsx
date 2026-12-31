@@ -792,6 +792,18 @@ describe('the proposals', () => {
     expect(part(card(), 'deck-proposal-withdraw').disabled).toBe(false)
   })
 
+  it('says under a refusal that the tab that put the proposal forward was told, when the backend says so, on the card and on the entry pressed alone', async () => {
+    const told = new DeckApiError('deck_refused', 'その行は確定できません', 409, [], {}, { told_tab: true })
+    api.postDecideProposal.mockRejectedValue(told)
+    api.postConfirmEntry.mockRejectedValue(told)
+    await openCard()
+    expect(screen.queryByTestId('deck-proposal-told')).toBeNull()
+    fireEvent.click(part(card(), 'deck-proposal-decide'))
+    expect((await screen.findByTestId('deck-proposal-told')).textContent).toBe('Told the tab that put it forward')
+    fireEvent.click(part(entryOf('Tables and rules'), 'deck-proposal-confirm'))
+    await waitFor(() => expect(textOf(entryOf('Tables and rules'), 'deck-proposal-told')).toBe('Told the tab that put it forward'))
+  })
+
   it('keeps both buttons and the line shut while a decision is on its way, so that it is not sent twice nor taken back at the same time', async () => {
     let settle
     api.postDecideProposal.mockReturnValue(new Promise((resolve) => { settle = resolve }))
