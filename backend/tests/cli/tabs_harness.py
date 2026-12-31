@@ -17,8 +17,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TABS = REPO_ROOT / "backend" / "cli" / "tabs.py"
-# 一覧の伏せ方の判定 (= 番人の置き場は import の時に HOME から決まるので、 試験は HOME を変えてから読み込む)
-HIDDEN_TABS = REPO_ROOT / "backend" / "cli" / "hidden_tabs.py"
 SHIM = REPO_ROOT / "bin" / "tabs"
 SESSION = "11111111-2222-3333-4444-555555555555"
 
