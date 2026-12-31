@@ -245,8 +245,8 @@ async def get_mine(request: Request, tab: str, book: str | None = None) -> dict:
     off_rule: list[dict[str, Any]] = []
     unreached: list[dict[str, Any]] = []
     for declaration, database in chosen:
-        unreached += [{"book": declaration.name, "id": item_id, "kind": kind.value, "about": KIND_WORDS[kind], "why": pending_notice_service.UNREACHED_WORDS}
-                      for item_id, kind in await asyncio.to_thread(pending_notice_service.unreached_for, database, caller.tier_id)]
+        unreached += [{"book": declaration.name, "id": item_id, "kind": kind.value, "about": KIND_WORDS.get(kind, "実行の始めの知らせ"), "why": why}
+                      for item_id, kind, why in await asyncio.to_thread(pending_notice_service.unreached_for, database, caller.tier_id)]
         off_rule += [{"book": declaration.name, "id": found.item.id, "codes": list(found.codes), "where": found.where}
                      for found in await asyncio.to_thread(follow_service.rows_off_the_rules, database) if found.tier == caller.tier_id]
         back_marked += [{"book": declaration.name, "id": found.id, "title": found.title, "back_to": state.value}

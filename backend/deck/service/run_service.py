@@ -26,6 +26,7 @@ from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.rules.ended_waits import Answer
 from backend.deck.rules.notices import is_release
+from backend.deck.service import pending_notice_service
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase, book_name_of, kept_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
@@ -171,7 +172,8 @@ class _Board:
         found = self.trace(item, now)
         working = self.is_at_work(item.id or 0, at_work)
         blocker = self.red_blocker(item, now, at_work)
-        stuck = blocker is not None or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
+        refused = run_state.may_go_on(item, self.links, self.items) and pending_notice_service.refused_since_put_in(self.record(item.id or 0))
+        stuck = blocker is not None or refused or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
         # a press of a row the operator holds in its wait adds something: it lets the row go on
         return stuck, not self.is_stopped_on_words(item) and run_state.in_hand(item, found, now, stuck=stuck, at_work=working), blocker
 
@@ -614,6 +616,8 @@ def _look_at_ready(board: _Board, now: str, moment: datetime, to_read: Mapping[i
         if doing and (read is None or read.last_line != board.last_line(item_id)):
             continue
         record = board.record(item_id)
+        if pending_notice_service.refused_since_put_in(record):
+            continue
         taker = run_state.last_taker(record) if doing else None
         if looks.is_unknown(taker):
             unknown.append(item_id)
@@ -791,5 +795,7 @@ def _stop_of_row(board: _Board, item: Item, seats: Seats) -> str | None:
     if (holder is None or item.run_at is None or item.state not in run_state.TAB_RUNNABLE_STATES or run_state.waits_on_the_operator(item)
             or board.is_stopped_on_words(item)):
         return None
+    if pending_notice_service.refused_since_put_in(board.record(item.id or 0)):
+        return pending_notice_service.PEER_ACCOUNT
     taker = run_state.last_taker(board.record(item.id or 0)) if item.state is State.DOING else None
     return next((stop for tab in (taker, seats.tab_of(holder)) if tab is not None and (stop := seats.stop_of(tab)) is not None), None)

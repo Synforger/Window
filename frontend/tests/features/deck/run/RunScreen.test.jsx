@@ -268,6 +268,11 @@ describe('"Running"', () => {
     expect(cardOf('Sort the questions').textContent).toContain('! Stopped by an error of the tab')
   })
 
+  it('says on a stuck card what to do when no word can reach the tab on the other machine', async () => {
+    await open(changed({ 102: { run: started({ stuck: true, stop: 'peer_account' }), in_hand: false } }, RUNNING))
+    expect(cardOf('Add the order').textContent).toContain('! Not delivered: tell the other tab to start')
+  })
+
   it('says on a card why it is held back, the whole of it in the tooltip, also on a row that is only waited for', async () => {
     const reason = 'The store review is not back yet'
     await open(changed({ 112: { run: started(), hold_reason: reason }, 101: { run: null, state: 'waiting', hold_reason: reason } }, RUNNING))
