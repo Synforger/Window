@@ -9,7 +9,7 @@ e2e="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$e2e/../.." && pwd)"
 [ -d "$e2e/node_modules/@playwright/test" ] || npm ci --prefix "$e2e" --no-audit --no-fund || exit $?
 if [ ! -x "$repo/.venv/bin/python3" ] && command -v uv > /dev/null; then
-  (cd "$repo" && uv sync --quiet) || exit $?
+  python3 "$repo/scripts/ci/sync_env.py" --quiet || exit $?
 fi
 if [ -z "${CI:-}" ] && [ -f "$gate" ]; then
   exec python3 "$gate" --label e2e -- npx "$@"
