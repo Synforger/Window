@@ -97,6 +97,9 @@
 .deck-gantt-title .deck-table-fold { flex: none; }
 .deck-gantt-title .deck-table-group-count { flex: none; }
 .deck-gantt-title .deck-places-mark { align-self: center; padding: 0 4px; }
+/* The count of a heading and the mark of a row drawn in several places are zoomed as the title is, with its floor, so that neither stands over the rows above and below. */
+.deck-gantt-title .deck-table-group-count { margin-left: max(1px, calc(4px * var(--gantt-shrink, 1))); font-size: max(6px, calc(11px * var(--deck-zoom, 1))); }
+.deck-gantt-title .deck-places-mark { padding: 0 max(2px, calc(4px * var(--gantt-shrink, 1))); font-size: max(6px, calc(11px * var(--deck-zoom, 1))); line-height: max(6px, calc(18px * var(--deck-zoom, 1))); }
 .deck-gantt-title .deck-machine-heading { margin: 0; font-size: inherit; overflow: hidden; text-overflow: ellipsis; }
 .deck-gantt-row[data-state="done"] .deck-table-title-button, .deck-gantt-row[data-state="cancelled"] .deck-table-title-button { color: var(--dim, #8a8f98); }
 
@@ -192,6 +195,11 @@
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-edge,
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-cut { display: none; }
 .deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-table-mark { display: none; }
+/* There a row is lower than a line of words with its room around it: each line is as high as its letters and the boxes of a title take none above and below, so that it stands inside its row. */
+.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title,
+.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title * { line-height: 1; }
+.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-box,
+.deck-gantt[data-zoom-detail="dots"] .deck-gantt-title .deck-places-mark { padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; }
 /* The name tag of a level in a row's title is drawn at the zoom as well, so that it stays inside its row. */
 .deck-gantt-title .deck-level { font-size: max(5px, calc(10px * var(--deck-zoom, 1))); padding: 0 max(2px, calc(6px * var(--deck-zoom, 1))); line-height: 1.3; }
 /* The estimate is drawn hatched, so that it reads as unsure at a glance whatever the colour of its level. */

@@ -18,7 +18,7 @@ import { resetBoard } from '../../../src/features/deck/boardState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
 import { resetSort } from '../../../src/features/deck/sortState.js'
 import { chooseDisplay, resetDisplay } from '../../../src/features/deck/displayState.js'
-import { getSnapshot as getPrefills } from '../../../src/state/inputPrefill.js'
+import { getSnapshot as getPrefills, takeHeadedRow, takePrefill } from '../../../src/state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { setOverlay } from '../../../src/state/ui.js'
 import { CHANGES, QUESTION, SAMPLE_RESPONSE } from './sampleYourTurn.js'
@@ -209,5 +209,28 @@ describe('the look group', () => {
     expect(api.postSeenChanges).toHaveBeenCalledWith({ book: 'personal', eventIds: [77], decision: 'seen', note: 'thanks', label: 'Write the release note' })
     expect(count('watch')).toBe('0')
     expect(screen.getByTestId('deck-news-empty')).not.toBeNull()
+  })
+
+  async function pressTalkOfTheNews(writer) {
+    api.fetchYourTurn.mockResolvedValue({ ...RESPONSE, news: [{ ...NEWS, writer_id: writer }] })
+    await show()
+    fireEvent.click(screen.getByTestId('deck-switch-watch'))
+    fireEvent.click(part(screen.getByTestId('deck-news-row'), 'deck-news-go'))
+  }
+
+  it('goes from the news to the tab that closed the row while it is there, and keeps what is sent with the sentence in the talk of that row', async () => {
+    setSessions([{ id: 'tab-deck', title: 'Deck tab', created_at: 1 }, { id: 'tab-other', title: 'Other', created_at: 2 }, { id: 'tab-closer', title: 'Closer', created_at: 3 }])
+    await pressTalkOfTheNews('tab-closer')
+    await waitFor(() => expect(getSessionsSnapshot().activeId).toBe('tab-closer'))
+    expect(api.postOpenRowConversation).not.toHaveBeenCalled()
+    const written = takePrefill('tab-closer')
+    expect(written).toBe("About the thing that was done 'Write the release note': ")
+    expect(takeHeadedRow('tab-closer', written)).toEqual({ book: 'personal', id: 40 })
+  })
+
+  it('goes from the news by the door of the row, to the tab of its tier, when the tab that closed it is gone', async () => {
+    await pressTalkOfTheNews('tab-closed-long-ago')
+    await waitFor(() => expect(getSessionsSnapshot().activeId).toBe('tab-deck'))
+    expect(api.postOpenRowConversation).toHaveBeenCalledWith({ book: 'personal', id: 40 })
   })
 })
