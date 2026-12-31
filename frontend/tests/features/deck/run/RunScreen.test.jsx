@@ -259,6 +259,15 @@ describe('"Running"', () => {
     expect(cardOf('Decide the order of questions').textContent).toContain('! Could go, but stopped')
   })
 
+  it('says on a stuck card why the tab that holds the row cannot go on, in place of the row that holds it back', async () => {
+    const stopped = (stop, extra = {}) => ({ run: started({ stuck: true, stop, ...extra }), in_hand: false })
+    await open(changed({ 101: { run: null, state: 'waiting' }, 102: stopped('usage_limit', { blocker: 101 }), 111: stopped('login'), 112: stopped('bad_request') }, RUNNING))
+    expect(cardOf('Add the order').textContent).toContain('! Stopped at a usage limit')
+    expect(cardOf('Add the order').textContent).not.toContain('needed first')
+    expect(cardOf('Decide the order of questions').textContent).toContain('! Stopped: signed out')
+    expect(cardOf('Sort the questions').textContent).toContain('! Stopped by an error of the tab')
+  })
+
   it('says on a card why it is held back, the whole of it in the tooltip, also on a row that is only waited for', async () => {
     const reason = 'The store review is not back yet'
     await open(changed({ 112: { run: started(), hold_reason: reason }, 101: { run: null, state: 'waiting', hold_reason: reason } }, RUNNING))

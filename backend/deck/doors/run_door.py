@@ -1,7 +1,8 @@
 """The mouth of the run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
 called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them; the patrol also takes off
 the waits that have ended and finds the held rows),
-the `run` and `in_hand` fields of the rows the screen reads, whether a tab is at work, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
+the `run` and `in_hand` fields of the rows the screen reads, whether a tab is at work and why one cannot take a word, and the look of the ten-minute
+patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
 add to the run, which tells through `tell_put_in`, and a tab's close of a row, through `tell_closed`) and `check_loop.py`.
 """
 from __future__ import annotations
@@ -29,9 +30,12 @@ from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind, State
 from backend.deck.writer import Writer
+from backend.permission_window import window_state
 from backend.routes.overview import is_busy
-from backend.sleep.sleep_judgement import AWAITING_TOOL_RESULT, CRON_SCHEDULED, NOT_QUIET, PROCESSES_RUNNING, TURN_OPEN, WAKEUP_SCHEDULED, judge
-from backend.sleep.sleep_sensors import gather
+from backend.tab_stop.stop_kinds import HOLD_LINE
+from backend.tab_stop.stop_reason import stop_of
+from backend.tab_work.work_judgement import WorkState
+from backend.tab_work.work_sensors import read_work
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +46,8 @@ _UNREACHABLE_CODES = ("deck_book_unreachable", "deck_peer_version_old")
 
 Row = tuple[str, int]
 
-#: The conditions of the sleep that show a tab at work: it answers, waits for a tool, runs a command, or has a wake-up or a cron job scheduled.
-_WORKING = frozenset({TURN_OPEN, AWAITING_TOOL_RESULT, PROCESSES_RUNNING, WAKEUP_SCHEDULED, CRON_SCHEDULED})
+#: Why a tab that waits at a permission window cannot take a word, beside the kinds of stop the client names (`tab_stop/stop_kinds.py`).
+PERMISSION_WINDOW = "permission"
 
 
 def _with_children(tab_id: str) -> list[str]:
@@ -56,15 +60,37 @@ def is_at_work(tab_id: str) -> bool:
 
 
 def read_tab_work(tab_id: str) -> run_state.TabWork:
-    """One tab as the sleep reads it (its processes and its conversation record with it). A tab this machine does not have and one asleep run no claude
-    and do nothing; a turn a usage limit stopped is not an answer. Blocking."""
-    tab = sessions_meta.get(tab_id)
-    if tab is None or tab.sleep is not None:
-        return run_state.TabWork()
-    minutes = int(run_state.NUDGE_AFTER.total_seconds() // 60)
-    facts = gather(tab_id, minutes, read_all=True)
-    unmet = set(judge(facts, minutes, stopped_by_limit=bool(facts.ends_in_limit_stop)))
-    return run_state.TabWork(working=bool(unmet & _WORKING), recent=NOT_QUIET in unmet)
+    """One tab as `tab_work/` reads it (its processes and its conversation record with it); a tab of another machine is unknown. Blocking."""
+    reading = read_work(tab_id, int(run_state.NUDGE_AFTER.total_seconds() // 60))
+    return run_state.TabWork(working=reading.state is WorkState.WORKING, recent=reading.recent, unknown=reading.state is WorkState.UNKNOWN)
+
+
+def stop_of_tab(tab_id: str) -> str | None:
+    """Why the tab cannot take a word now: it waits at a permission window, the account hold keeps it, or it stopped on a limit, a lapsed login or another
+    error no message gets past (`tab_stop/stop_reason.py`). None for a tab that can, one that is answering and one this machine does not have. Blocking."""
+    meta = sessions_meta.get(tab_id)
+    if meta is None:
+        return None
+    if window_state.is_open(tab_id):
+        return PERMISSION_WINDOW
+    if is_busy(tab_id):
+        return None
+    # asked of a sleeping tab only: for one that is awake the hold looks at the process table, and `stop_of` names its stop
+    if meta.sleep is not None and notice_sender.held_now(tab_id):
+        return HOLD_LINE
+    stop = stop_of(meta)
+    return stop.kind if stop is not None else None
+
+
+def seats() -> run_service.Seats:
+    """What one look knows of the tabs besides what they do; each tab's stop is read once."""
+    read = functools.cache(read_tab_work)
+
+    def children_of(tab_id: str) -> list[run_state.ChildWork]:
+        return [run_state.ChildWork(tuple(tab.deck_rows), tab.created_at, read(child_id).working)
+                for child_id, tab in list(sessions_meta.items()) if tab.child and tab.parent_id == tab_id]
+
+    return run_service.Seats(notice_sender.tab_for, functools.cache(stop_of_tab), children_of)
 
 
 def patrol_look() -> run_service.TabLook:
@@ -81,7 +107,7 @@ def with_runs(database: DeckDatabase, rows: list[dict[str, Any]]) -> list[dict[s
     """`rows` of one book, each given its `run` field (null for a row not in the run) and `in_hand`: whether a press would add nothing, the row
     being in the run and not stuck, or being worked on and moving. Put in each time, since the tabs at work are no part of the book."""
     started = [row["id"] for row in rows if row.get("run_at") or row.get("state") == State.DOING.value]
-    fields = run_service.screen_fields(database, started, is_at_work)
+    fields = run_service.screen_fields(database, started, is_at_work, seats())
     return [{**row, **fields.get(row["id"], {"run": None, "in_hand": False})} for row in rows]
 
 
@@ -164,10 +190,12 @@ async def look_in_books() -> int:
             freed = await asyncio.to_thread(wait_release_service.release, database)
             # told before the run is looked at, so that a row freed into the run is written as told and is not told twice
             notice_sender.tell(declaration.name, database, freed.notices)
-            found = await asyncio.to_thread(run_service.patrol, database, look)
+            found = await asyncio.to_thread(run_service.patrol, database, look, seats())
             await _tell(declaration.name, database, NoticeKind.RUN_START, found.to_start)
             await _tell(declaration.name, database, NoticeKind.RUN_NUDGE, found.to_nudge)
             notice_sender.tell(declaration.name, database, found.blocked)
+            if found.unknown:
+                logger.info("deck run rows of another machine's tabs, told nothing book=%s count=%d", declaration.name, len(found.unknown))
         except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)
             logger.exception("deck run look failed book=%s", declaration.name)
             continue

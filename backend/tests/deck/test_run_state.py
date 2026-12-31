@@ -50,7 +50,7 @@ def test_a_row_is_ready_when_every_row_it_needs_is_over_and_nothing_else_holds_i
 def test_the_run_field_of_a_done_row_names_the_line_to_mark_seen() -> None:
     finished = row(run_at="2026-12-01T00:00:00+00:00", state=State.DONE)
     field = run_state.run_field(finished, [done_line(9, NOW)], set(), NOW, is_stuck=False)
-    assert field == {"at": finished.run_at, "done_event_id": 9, "seen": False, "stuck": False, "blocker": None}
+    assert field == {"at": finished.run_at, "done_event_id": 9, "seen": False, "stuck": False, "blocker": None, "stop": None}
     assert run_state.run_field(finished, [done_line(9, NOW)], {9}, NOW, is_stuck=False)["seen"]
     assert run_state.run_field(finished, [done_line(9, NOW)], set(), NOW + timedelta(days=15), is_stuck=False)["seen"]
     by_operator = run_state.run_field(finished, [done_line(9, NOW, WriterKind.HUMAN)], set(), NOW, is_stuck=False)

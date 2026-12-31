@@ -379,7 +379,8 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         logged = f"  (置き場の log.md に「{'問いと答え' if verb == ANSWER_VERB else '済'}」の 1 件を足しました)" if body.get("log_written") else ""
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}{_next_lines(body)}{_request_words_line(body)}"
+        out = "  (実行中から外しました)" if body.get("left_run") else ""
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{still}{_next_lines(body)}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

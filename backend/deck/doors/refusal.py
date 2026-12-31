@@ -170,8 +170,11 @@ _CLOSERS = {
 def _move_words(codes: list[str]) -> str:
     """` (…)` that says what to do for a move a tab was refused: the operator's words that confirm a provisional row, the quote of them that answers a question
     only a human answers, the proposal that asks the operator to cancel a goal, a standing row that still has open rows below it, and who may close a row. Also the row that a `parent` names
-    and is not there."""
+    and is not there. Also what to do instead of a wait a row of the run is refused."""
     words = []
+    if "run_row_cannot_wait" in codes:
+        words.append("実行中の行は待ちに出来ません。 作り終えたなら済にして、 残る確かめは実行中でない別の行へ。 残りが在るなら続ける。 "
+                     "操作者の判断が要る時は `tabs deck ask`")
     if "operator_only:confirm_provisional" in codes:
         words.append("仮の行を確定できるのは操作者です。 操作者がこの会話で確定してよいと言った時は、 その発話を添えて動かしてください "
                      "(`todo <番号> --operator-said`、 束なら `decide <束の番号> --operator-said`。 原文を引くなら --operator-quote <原文>)。 "

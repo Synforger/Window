@@ -446,7 +446,7 @@ async def patch_item(request: Request, book: str, item: int, body: PatchDeckItem
                           lambda: item_service.update_item(database, writer, item, changes, at=body.at, wait=_wait_ask(changes, caller),
                                                           depends=body.depends or ()))
     _tell(caller, declaration, database, result)
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, item)}
+    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "left_run": result.left_run}
 
 
 @router.post("/deck/items/{book}/{item}/state")
@@ -483,7 +483,8 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckItems
                                     is_the_writers=lambda notice: _is_to_the_writer(caller, database, notice))
     else:
         said = {"told": _tell(caller, declaration, database, result)}
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), **said, "log_written": logged, "asked_open": asked_open}
+    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), **said, "log_written": logged, "asked_open": asked_open,
+            "left_run": result.left_run}
 
 
 @router.post("/deck/items/{book}/{item}/start")

@@ -11,6 +11,8 @@ task by its assignee, a task whose `done_check` holds by Deck's own look at the 
 `operator_only:milestone`; one still provisional is only a proposal, so a tab may cancel it), a row that still names whom it waits on is not done, a row whose dependency is
 not closed is neither taken up nor done, a row is cancelled only with a reason, a task enters `doing` only with
 its estimates and `done` only with its actuals, and a standing row is closed only when no open row is left below it.
+A tab does not stop a task of the run without the operator's words (`run_wait_problems`, asked of a change of fields too): it does not put it to wait, name whom it
+waits on, or put it away (`run_row_cannot_wait`); a question to the operator (`ask`) is no move of this table.
 Going back to provisional has its own rule, `back_problems`: a row that is not closed goes back on the operator's words, by any tab that carries them, and
 nothing but its state changes (`back_holder` says whose bundle it goes into). Used by `service/item_service.py`.
 """
@@ -24,7 +26,7 @@ from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.prerequisites import is_met
 from backend.deck.rules.required_fields import entry_value_problems, is_blank, item_problems
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
-from backend.deck.writer import Writer
+from backend.deck.writer import CLIENT_WRITER_ID, Writer
 
 ALLOWED_MOVES: dict[State, frozenset[State]] = {
     State.PROVISIONAL: frozenset({State.TODO, State.DOING, State.WAITING, State.SOMEDAY, State.DONE, State.CANCELLED}),
@@ -63,12 +65,38 @@ def move_problems(before: Item, after: Item, parent: Item | None, writer: Writer
         return found
     if before.permanent_key is not None and after.state in CLOSED_STATES and open_below and (found := stops(writer, ["permanent_cannot_close"])):
         return found
-    problems = _permission_problems(before, after, writer)
+    problems = run_wait_problems(before, after, writer) or _permission_problems(before, after, writer)
     if problems:
         return problems
     # a row Deck closes by its own look is not work a tab did, so no actuals are asked
     entry = [] if writer.is_check else entry_value_problems(after)
     return stops(writer, [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry])
+
+
+def run_wait_problems(before: Item, after: Item, writer: Writer) -> list[str]:
+    """`run_row_cannot_wait` for a tab's write that stops a task of the run with no word of the operator's (`_stops_in_run`)."""
+    if writer.answers_for_human or writer.is_check or writer.id == CLIENT_WRITER_ID or not _stops_in_run(before, after):
+        return []
+    return ["run_row_cannot_wait"]
+
+
+def leaves_the_run(before: Item, after: Item, writer: Writer) -> bool:
+    """Whether the write takes the row out of the run because a tab holds it on the operator's words: it stops it (`_stops_in_run`), or writes anew what a
+    row of the run that waits already waits for."""
+    if writer.is_human or not writer.operator_said or before.run_at is None:
+        return False
+    rewritten = after.state is State.WAITING and (before.waiting_on, before.wait_condition) != (after.waiting_on, after.wait_condition)
+    return rewritten or _stops_in_run(before, after)
+
+
+def _stops_in_run(before: Item, after: Item) -> bool:
+    """Whether `before` is a task of the run and the write puts it into a wait or away, or names whom it waits on while it was in no wait. A row that waits
+    already is mended as before."""
+    if before.run_at is None or before.level is not Level.TASK or before.state in CLOSED_STATES:
+        return False
+    if after.state is not before.state and after.state in (State.WAITING, State.SOMEDAY):
+        return True
+    return before.state is not State.WAITING and is_blank(before.waiting_on) and not is_blank(after.waiting_on)
 
 
 def _permission_problems(before: Item, after: Item, writer: Writer) -> list[str]:

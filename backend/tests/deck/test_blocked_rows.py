@@ -7,7 +7,7 @@ from backend.deck.doors import notice_sender
 from backend.tests.deck.deck_env import CLIENT_TIER, CLIENT_TIER_ID, DECK_TIER_ID, deck_env, make_do  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
 from backend.tests.deck.run_look_env import (
-    HELD, QUESTION, change, close, cut, later, move, pass_minutes, patrol, press, row_of, screen_row, settled, start, tab_line, tab_row, told, wait,
+    HELD, QUESTION, change, close, cut, later, move, pass_minutes, patrol, press, row_of, screen_row, settled, start, stop, tab_line, tab_row, told, wait,
     world,  # noqa: F401
 )
 
@@ -79,7 +79,7 @@ def test_the_red_goes_when_the_stalled_row_moves_and_is_said_again_when_it_stand
     assert len(told_of(world, blocker)) == before * 2
 
 
-def test_a_note_of_work_on_the_held_row_does_not_clear_the_red_and_a_wait_with_a_reason_does(world):
+def test_a_note_of_work_on_the_held_row_does_not_clear_the_red_and_a_wait_on_the_operators_words_does(world):
     blocker = stalled(world)
     row = held_by(world, blocker)
     two_looks(world)
@@ -87,12 +87,12 @@ def test_a_note_of_work_on_the_held_row_does_not_clear_the_red_and_a_wait_with_a
     assert world.client.post(f"/deck/items/personal/{row}/log", json={"tab": "ses_client", "what": "looked at it"}).status_code == 200
     assert red(world, row) == (True, blocker)
 
-    wait(world, row, waiting_on=f"#{blocker}", tab="ses_client")
+    wait(world, row, waiting_on=f"#{blocker}", tab="ses_client", operator_said=True)
 
-    assert red(world, row) == (False, None)
+    assert row_of(world, row)["run"] is None
     before = len(told_of(world, blocker))
     two_looks(world)
-    assert len(told_of(world, blocker)) == before and red(world, row) == (False, None)
+    assert len(told_of(world, blocker)) == before
 
 
 def test_a_cut_line_clears_the_red(world):
@@ -160,7 +160,7 @@ def test_nothing_is_red_while_a_row_further_down_is_worked_on(world):
     assert told(world, KIND) == [] and red(world, row) == (False, None)
 
 
-def test_a_row_left_outside_the_run_after_the_rows_below_it_closed_holds_back(world):
+def test_a_row_left_to_be_taken_up_after_the_rows_below_it_closed_goes_into_the_run(world):
     bottom = tab_row(world, "Bottom")
     start(world, bottom)
     world.working.add("ses_deck")
@@ -171,11 +171,13 @@ def test_a_row_left_outside_the_run_after_the_rows_below_it_closed_holds_back(wo
     move(world, bottom, "done", evidence="x https://example.test/proof")
     two_looks(world)
 
-    assert row_of(world, middle)["run"] is None and red(world, row) == (True, middle)
+    assert row_of(world, middle)["run"] is not None and told_of(world, middle) == [] and red(world, row) == (False, None)
 
 
-def test_a_row_in_doing_outside_the_run_holds_back_once_nobody_moves_it(world):
+def test_a_row_in_doing_the_operator_took_out_of_the_run_holds_back_once_nobody_moves_it(world):
     blocker = tab_row(world, "Taken up")
+    press(world, blocker)
+    stop(world, blocker)
     start(world, blocker)
     world.working.add("ses_deck")
     row = held_by(world, blocker)
@@ -188,20 +190,19 @@ def test_a_row_in_doing_outside_the_run_holds_back_once_nobody_moves_it(world):
     assert told_of(world, blocker) and red(world, row) == (True, blocker)
 
 
-def test_a_row_in_doing_that_found_it_needs_another_first_is_looked_at_once_its_tab_rests(world):
+def test_a_row_in_doing_that_found_it_needs_another_first_draws_that_one_into_the_run(world):
     row = screen_row(world, "Begun", CLIENT_TIER_ID)
     press(world, row)
     start(world, row, tab="ses_client")
     world.working.add("ses_client")
     blocker = tab_row(world, "Found later", needs=())
     tab_line(world, row, blocker, tab="ses_client")
-    two_looks(world)
-    assert told_of(world, blocker) == []
 
+    assert row_of(world, blocker)["run"] is not None
     world.working.clear()
     two_looks(world)
 
-    assert told_of(world, blocker) and red(world, row) == (True, blocker)
+    assert told(world, "run_start", blocker) and told_of(world, blocker) == [] and red(world, row) == (False, None)
 
 
 def test_another_press_sends_the_word_again_at_the_next_look(world):

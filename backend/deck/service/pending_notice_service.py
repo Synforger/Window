@@ -5,15 +5,18 @@ and the patrol in `loops.py`); nothing here sends.
 """
 from __future__ import annotations
 
+import sqlite3
 from datetime import timedelta
 from typing import Sequence
 
 from backend.deck.notice import Notice
 from backend.deck.pending_notice import PendingNotice
+from backend.deck.rules import held_rows, run_state
 from backend.deck.rules.dates import parse_time
-from backend.deck.store import pending_notice_rows
+from backend.deck.store import event_log, item_rows, pending_notice_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import NoticeKind
+from backend.deck.vocabulary import EventKind, NoticeKind
+from backend.deck.writer import CHECK_WRITER
 
 # How long a notice is tried: a week is the longest a tab is left alone in a normal run of work.
 MAX_AGE = timedelta(days=7)
@@ -53,9 +56,20 @@ def sent_details(database: DeckDatabase, kind: NoticeKind) -> list[tuple[str, st
 
 
 def mark_delivered(database: DeckDatabase, notice_id: int) -> None:
+    """Mark the notice delivered, and write on each row of the run it speaks of that a word about it arrived: the patrol counts its next word from then."""
     now = database.now()
     with database.transaction() as connection:
         pending_notice_rows.mark_delivered(connection, notice_id, now)
+        if (pending := pending_notice_rows.get(connection, notice_id)) is not None:
+            _write_arrival(connection, now, pending.notice)
+
+
+def _write_arrival(connection: sqlite3.Connection, now: str, notice: Notice) -> None:
+    held = notice.kind is NoticeKind.RUN_BLOCKED
+    about = {held_rows.BLOCKER_KEY: notice.item_id} if held else {}
+    for item_id in run_state.blocked_numbers(notice.detail) if held else run_state.rows_asked_to_start(notice):
+        if item_rows.get(connection, item_id) is not None:
+            event_log.append(connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: run_state.DELIVERED, **about})
 
 
 def count_failed_try(database: DeckDatabase, notice_id: int) -> None:
