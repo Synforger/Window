@@ -67,6 +67,12 @@ class _StreamingBackend:
         self.server.server_close()
 
 
+@pytest.fixture(autouse=True)
+def outside_every_tab(monkeypatch):
+    """The forms these tests read are those of a program outside every tab, also when the tests run in a tab."""
+    monkeypatch.delenv("PWA_SID", raising=False)
+
+
 @pytest.fixture
 def question(tmp_path) -> Path:
     file = tmp_path / "q.txt"
