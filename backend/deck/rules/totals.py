@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from backend.deck.item import ACTUAL_FIELDS, ESTIMATE_FIELDS, Item
+from backend.deck.rules.row_tree import children_of
 
 
 # Amounts are in % of a window and in hours: sums are kept to this many digits.
@@ -41,29 +42,22 @@ class Totals:
 def totals_of(item_id: int, items: Sequence[Item]) -> Totals:
     """The totals under (and in) the row `item_id`."""
     by_id = {item.id: item for item in items}
-    children: Mapping[int, list[Item]] = _children_of(items)
-    return Totals(
-        estimate=_leaf_sum(by_id[item_id], children, ESTIMATE_FIELDS),
-        actual=_leaf_sum(by_id[item_id], children, ACTUAL_FIELDS),
-    )
+    return totals_in(by_id[item_id], children_of(items))
+
+
+def totals_in(item: Item, children: Mapping[int, list[Item]]) -> Totals:
+    """`totals_of` for a caller that holds `children`, the rows just under each row (`rules/row_tree.py`)."""
+    return Totals(estimate=_leaf_sum(item, children, ESTIMATE_FIELDS), actual=_leaf_sum(item, children, ACTUAL_FIELDS))
 
 
 def estimate_below(item_id: int, items: Sequence[Item]) -> Amounts | None:
     """The sum of the estimates of the rows under `item_id` (each row counting as what is under it), `None` when nothing under it holds one."""
-    children = _children_of(items)
+    children = children_of(items)
     parts = [part for child in children.get(item_id, []) if (part := _leaf_sum(child, children, ESTIMATE_FIELDS)) is not None]
     total: Amounts | None = None
     for part in parts:
         total = part if total is None else total.plus(part)
     return total
-
-
-def _children_of(items: Sequence[Item]) -> dict[int, list[Item]]:
-    found: dict[int, list[Item]] = {}
-    for item in items:
-        if item.parent_id is not None:
-            found.setdefault(item.parent_id, []).append(item)
-    return found
 
 
 def _leaf_sum(item: Item, children: Mapping[int, list[Item]], names: tuple[str, str, str]) -> Amounts | None:

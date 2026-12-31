@@ -11,8 +11,8 @@ from enum import StrEnum
 from typing import Mapping, Sequence
 
 from backend.deck.item import Item
-from backend.deck.rules.rows_under import children_of
-from backend.deck.rules.totals import DIGITS, Amounts, Totals, totals_of
+from backend.deck.rules.row_tree import children_of
+from backend.deck.rules.totals import DIGITS, Amounts, Totals, totals_in
 from backend.deck.vocabulary import Level, State
 
 
@@ -56,7 +56,7 @@ def derive_all(items: Sequence[Item]) -> dict[int, Derived]:
     for item in items:
         if item.level is Level.PROJECT and item.id is not None:
             counted = [child for child in children.get(item.id, []) if child.level in COUNTED_LEVELS[Level.PROJECT]]
-            found[item.id] = derive(counted, found, totals_of(item.id, items))
+            found[item.id] = derive(counted, found, totals_in(item, children))
     return found
 
 
