@@ -38,7 +38,7 @@ from backend.jsonl.session_status import (
 from backend._common.busy_mark import lower_busy_at_stop, raise_busy_at_prompt
 from backend._common.prose_language import foreign_prose
 from backend._common.tab_landing import note_landed
-from backend._common.state import is_read_aloud, session_language, sessions_meta
+from backend._common.state import is_read_aloud, save_sessions_meta, session_language, sessions_meta
 from backend.terminal import input_ready, pty_discover, tab_waking
 from backend.terminal.prompt_detector_loop import note_turn_ended
 from backend.terminal.pty_discover import runs_inside_another_claude
@@ -315,6 +315,7 @@ async def _handle_session_start(ctx: HookContext) -> dict:
     # The claude that started is awake, so the sleep mark of the tab comes off now and not at the patrol's next look.
     # It is not in `mark_ready`, which a failed start and a re-attach call too.
     await _clear_sleep_mark(ctx)
+    _drop_left_conversation(ctx)
     tab_waking.clear_failure(ctx.pwa_sid_hdr)
     # claude 本体が起動を通知した = このタブへの打鍵を解禁する。 restart 直後の窓で
     # 送信を待たせている側がここで起きる (= `backend/terminal/input_ready.py`)。
@@ -346,6 +347,17 @@ async def _clear_sleep_mark(ctx: HookContext) -> None:
         await clear_when_awake(meta, bound_claude_sid=ctx.claude_sid)
     except Exception:
         logger.exception("SessionStart: the sleep mark was not taken off: pwa_sid=%s", ctx.pwa_sid_hdr)
+
+
+def _drop_left_conversation(ctx: HookContext) -> None:
+    """Stop naming the conversation a move or a fork had the tab open, once its claude has opened another one (`/clear`,
+    `/resume`): it is read before the tab's last conversation, and would be opened instead of it. The one that was opened
+    is not named in its place, since it has no record to open until its first message."""
+    meta = sessions_meta.get(ctx.pwa_sid_hdr)
+    if ctx.bound_path is None or meta is None or meta.resume_session_id in (None, ctx.claude_sid):
+        return
+    meta.resume_session_id = None
+    save_sessions_meta()
 
 
 def _context_window_size(payload: dict) -> int | None:
