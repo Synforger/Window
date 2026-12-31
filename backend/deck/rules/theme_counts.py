@@ -10,6 +10,7 @@ from typing import Sequence
 
 from backend.deck.item import Item
 from backend.deck.link import Link
+from backend.deck.rules.row_tree import RowTree
 from backend.deck.rules.rows_under import rows_under
 from backend.deck.rules.situation import end_day
 from backend.deck.vocabulary import CLOSED_STATES, Level
@@ -25,11 +26,16 @@ class ThemeCounts:
 
 def theme_counts_all(items: Sequence[Item], links: Sequence[Link], today: date) -> dict[int, ThemeCounts]:
     """The counts of every theme of `items` (every row of the file), by id."""
-    return {item.id: theme_counts_of(item, items, links, today) for item in items if item.level is Level.GOAL and item.id is not None}
+    tree = RowTree(items, links)
+    return {item.id: _counts(tree.under(item), today) for item in items if item.level is Level.GOAL and item.id is not None}
 
 
 def theme_counts_of(theme: Item, items: Sequence[Item], links: Sequence[Link], today: date) -> ThemeCounts:
     """The counts of `theme` on `today`."""
-    open_rows = [row for row in rows_under(theme, items, links) if row.state not in CLOSED_STATES]
+    return _counts(rows_under(theme, items, links), today)
+
+
+def _counts(under: Sequence[Item], today: date) -> ThemeCounts:
+    open_rows = [row for row in under if row.state not in CLOSED_STATES]
     return ThemeCounts(open=len(open_rows), late=sum(1 for row in open_rows if (day := end_day(row)) is not None and day < today))
 

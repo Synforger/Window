@@ -1,7 +1,11 @@
-"""What the screen's doors compose of a book is used again while the book stays as it is, and never once it may have changed: after a write (told to the screens or not), after
-the day has turned, and for what is not the book's to say (which tabs are there and working) with no write at all."""
+"""What the doors compose of a book is used again while the book stays as it is, and never once it may have changed: after a write (told to the screens or not), after
+the day has turned, and for what is not the book's to say (which tabs are there and working, the accounts of a tier) with no write at all. Reads that find nothing to use
+at the same time compose it once, and what a read hands out is its own."""
 from __future__ import annotations
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -12,6 +16,7 @@ from backend._common.state import SessionDef
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import book_picture as book_pictures
 from backend.deck.doors import book_reader, deck_wake, your_turn
+from backend.deck.doors.holder_accounts import HolderAccounts
 from backend.deck.doors.your_turn import read_your_turn
 from backend.deck.proposal import ProposalWords
 from backend.deck.service import item_service, proposal_service, question_service
@@ -131,4 +136,78 @@ def test_what_only_the_tabs_change_is_shown_with_no_write(book: tuple[DeckDataba
     working["child-tab"] = True
     assert [bundle["tab_alive"] for bundle in _turn(database)["proposals"]] == [True]
     assert book_pictures.book_picture(BOOK, database)["working_children"] == {str(ids["task"]): 1}
+    assert composed == ["personal"]
+
+
+def _one(database: DeckDatabase, item_id: int) -> dict[str, Any]:
+    return book_reader.read_one(database, "personal", item_id)["item"]
+
+
+def test_one_row_read_after_a_write_says_what_was_written_also_when_the_write_came_while_the_rows_were_composed(
+        book: tuple[DeckDatabase, dict[str, int]], monkeypatch: pytest.MonkeyPatch) -> None:
+    database, ids = book
+    composing, written = threading.Event(), threading.Event()
+    read_rows = book_reader.read_rows
+
+    def held(database: DeckDatabase, name: str, **options: Any) -> list[dict[str, Any]]:
+        rows = read_rows(database, name, **options)
+        if not composing.is_set():
+            composing.set()
+            written.wait(5)
+        return rows
+
+    monkeypatch.setattr(book_reader, "read_rows", held)
+    with ThreadPoolExecutor(2) as threads:
+        before = threads.submit(_one, database, ids["task"])
+        assert composing.wait(5)
+        item_service.update_item(database, HUMAN, ids["task"], {"title": "renamed"})
+        after = threads.submit(_one, database, ids["task"])
+        written.set()
+        assert (before.result()["title"], after.result()["title"]) == ("task", "renamed")
+    item_service.update_item(database, HUMAN, ids["task"], {"title": "renamed again"})
+    assert _one(database, ids["task"])["title"] == "renamed again"
+
+
+def test_reads_at_the_same_time_compose_the_rows_once(book: tuple[DeckDatabase, dict[str, int]], monkeypatch: pytest.MonkeyPatch) -> None:
+    database, ids = book
+    made: list[str] = []
+    read_rows = book_reader.read_rows
+
+    def slow(database: DeckDatabase, name: str, **options: Any) -> list[dict[str, Any]]:
+        made.append(name)
+        time.sleep(0.2)  # long enough for every other read to arrive while this one composes
+        return read_rows(database, name, **options)
+
+    monkeypatch.setattr(book_reader, "read_rows", slow)
+    together = threading.Barrier(8)
+
+    def read(_: int) -> str:
+        together.wait(5)
+        return _one(database, ids["task"])["title"]
+
+    with ThreadPoolExecutor(8) as threads:
+        assert list(threads.map(read, range(8))) == ["task"] * 8
+    assert made == ["personal"]
+
+
+def test_what_a_caller_writes_into_the_rows_it_was_given_is_not_seen_by_the_next(book: tuple[DeckDatabase, dict[str, int]], composed: list[str]) -> None:
+    database, ids = book
+    first = _one(database, ids["task"])
+    for row in (_one(database, ids["task"]), *book_reader.kept_rows(database, "personal"), *book_pictures.book_picture(BOOK, database)["items"]):
+        row["title"] = "written over"
+        row["labels"].append("written over")
+        row["why"]["from_above"].append("written over")
+    assert _one(database, ids["task"]) == first
+    assert composed == ["personal"]
+
+
+def test_the_accounts_of_the_tier_that_holds_a_row_are_shown_with_no_write(book: tuple[DeckDatabase, dict[str, int]], composed: list[str],
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    database, ids = book
+    given = {"head": "first"}
+    monkeypatch.setattr(HolderAccounts, "of", lambda self, holder: (given["head"], given["head"]))
+    item_service.update_item(database, HUMAN, ids["task"], {"assignee": "alpha:tiers/one"})
+    assert _one(database, ids["task"])["accounts"] == {"head": "first", "child": "first"}
+    given["head"] = "second"
+    assert _one(database, ids["task"])["accounts"] == {"head": "second", "child": "second"}
     assert composed == ["personal"]

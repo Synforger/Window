@@ -68,12 +68,20 @@ def read_of_kind(connection: sqlite3.Connection, kind: EventKind) -> list[Event]
     return [_event(row, parties_of(connection)) for row in rows]
 
 
-def read_of_rows_carried(connection: sqlite3.Connection) -> list[Event]:
-    """The lines of the rows that a tab of another machine (`<machine>:<tab id>`) ever wrote, oldest first: no other row's
-    last tab can be one."""
-    rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT item_id FROM events WHERE writer_kind = ? "
-                              "AND instr(writer_id, ':') > 0) ORDER BY id", (WriterKind.TAB.value,))
-    return [_event(row, parties_of(connection)) for row in rows]
+def read_last_of_rows_carried(connection: sqlite3.Connection, decides: Callable[[Event], bool]) -> list[Event]:
+    """Of each row that a tab of another machine (`<machine>:<tab id>`) ever wrote (no other row's last tab can be one), the last line a
+    tab wrote that `decides` takes; a row with none is left out. Only the numbers of the lines are gone through, newest first, and a line
+    is read while its row has none yet: a book holds many times more lines than rows."""
+    numbers = connection.execute("SELECT id, item_id FROM events WHERE writer_kind = ? AND item_id IN (SELECT item_id FROM events "
+                                 "WHERE writer_kind = ? AND instr(writer_id, ':') > 0) ORDER BY id DESC",
+                                 (WriterKind.TAB.value, WriterKind.TAB.value)).fetchall()
+    found: dict[int, Event] = {}
+    for line, item_id in numbers:
+        if item_id not in found:
+            event = _event(connection.execute(f"{_SELECT} WHERE id = ?", (line,)).fetchone(), parties_of(connection))
+            if decides(event):
+                found[item_id] = event
+    return list(found.values())
 
 
 def _event(row: sqlite3.Row, parties: PartyForm) -> Event:
