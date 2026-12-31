@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { useT } from '../../i18n/t.js'
-import { classifyTaskNotification, iconForTaskType } from './classifyTaskNotification.js'
+import { classifyTaskNotification, iconForTaskType, wakeReason } from './classifyTaskNotification.js'
 import TaskOutputBody from './TaskOutputBody.jsx'
 import './TaskNotification.css'
 
 // background task (= Task subagent / バックグラウンド Bash / Monitor) の完了通知を表す中央寄せ
 // の system カード。 exit code が 0 以外なら error 色。 タップすると型を問わずカード直下に inline 展開する
 // (= /task-output raw。 会話の流れから modal に飛ばされる断絶をなくし、 tool-block の ▸/▾ 開閉と同じ所作に揃えた)。
-function TaskNotification({ msg }) {
+// A card whose notice started a turn that has a reply (`answered`) says why it started, in the screen's language.
+function TaskNotification({ msg, answered = false }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const type = classifyTaskNotification(msg.summary)
   const isError = msg.exitCode != null && msg.exitCode !== 0
-  const label = msg.summary || t('task_note.background_task')
+  const reason = answered ? wakeReason(msg.summary, isError) : null
+  const label = reason
+    ? t(reason.key, { title: reason.title || t('task_note.background_task') })
+    : msg.summary || t('task_note.background_task')
   const canOpen = !!msg.outputFile
   const handleTap = () => {
     if (!msg.outputFile) return

@@ -4,7 +4,7 @@ windows of these accounts (`outlook.py`), a task shows them (`row_view.py`) and 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from backend._common import config as _config
 from backend.accounts.tier_account_settings import TierTable, read_table
@@ -17,6 +17,8 @@ class HolderAccounts:
 
     table: TierTable
     default_account: str | None
+    #: What `of` has answered of this reading, by holder: a book names the same few tiers on hundreds of rows.
+    answered: dict[str | None, tuple[str | None, str | None]] = field(default_factory=dict, compare=False, repr=False)
 
     @classmethod
     def read(cls) -> HolderAccounts:
@@ -24,9 +26,12 @@ class HolderAccounts:
 
     def of(self, holder: str | None) -> tuple[str | None, str | None]:
         """The accounts (head, children) of the tier id `holder`; a holder that names no tier (the operator, a person, nobody) takes the table's default."""
-        parts = split_tier_id(holder) if holder else None
-        accounts = self.table.for_tier(parts[1] if parts is not None else None)
-        return accounts.parent or self.default_account, accounts.child or self.default_account
+        found = self.answered.get(holder)
+        if found is None:
+            parts = split_tier_id(holder) if holder else None
+            accounts = self.table.for_tier(parts[1] if parts is not None else None)
+            found = self.answered[holder] = (accounts.parent or self.default_account, accounts.child or self.default_account)
+        return found
 
     def names(self) -> list[str]:
         """Every account the table gives (the default's, then each row's, `only` applied), once each, in that order."""

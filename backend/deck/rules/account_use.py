@@ -138,8 +138,10 @@ def holds_a_value(item: Item, reckoning: Reckoning) -> bool:
     return item.id in reckoning.parts or any(getattr(item, name) is not None for name in _ALL_VALUES)
 
 
-def uses_of_rows(items: Sequence[Item], holder_of: Callable[[Item], "str | None"], reckoning: Reckoning) -> dict[int, AccountUse]:
-    """The amounts of every row that holds a value or has one under it: its own, or else the sum of those under it."""
+def uses_of_rows(items: Sequence[Item], holder_of: Callable[[Item], "str | None"], reckoning: Reckoning,
+                 wanted: "Sequence[Item] | None" = None) -> dict[int, AccountUse]:
+    """The amounts of every row that holds a value or has one under it: its own, or else the sum of those under it. `wanted`
+    names the rows asked for (every row when left out): only they and the rows under them are worked out."""
     children: dict[int, list[Item]] = {}
     for item in items:
         if item.parent_id is not None:
@@ -163,7 +165,7 @@ def uses_of_rows(items: Sequence[Item], holder_of: Callable[[Item], "str | None"
         found[item.id or 0] = total
         return total
 
-    for item in items:
+    for item in items if wanted is None else wanted:
         of(item)
     return found
 

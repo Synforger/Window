@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import { endComposition } from '../../../src/features/chat/endComposition.js'
+import { endComposition, isRefocusing } from '../../../src/features/chat/endComposition.js'
 
 function focusedField() {
   const field = document.createElement('textarea')
@@ -19,6 +19,16 @@ describe('endComposition', () => {
     expect(endComposition(field, true)).toBe(true)
     expect(seen).toEqual(['blur', 'focus'])
     expect(document.activeElement).toBe(field)
+  })
+
+  it('tells the focus it gives back apart from any other focus of the field', () => {
+    const { field } = focusedField()
+    const told = []
+    field.addEventListener('focus', () => told.push(isRefocusing(field)))
+    endComposition(field, true)
+    field.blur()
+    field.focus()
+    expect(told).toEqual([true, false])
   })
 
   it('leaves a field without an open conversion alone', () => {

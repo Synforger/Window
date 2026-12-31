@@ -70,9 +70,9 @@ async def confirm_row(declaration: BookDeclaration, database: DeckDatabase, writ
     await _write(declaration, lambda: item_service.move_state(database, writer, item_id, State.TODO))
 
     def read_row() -> dict[str, Any]:
-        found = next((row for row in book_reader.read_rows(database, declaration.name) if row["id"] == item_id), None)
-        if found is None:
+        found = book_reader.kept_rows(database, declaration.name, [item_id])
+        if not found:
             raise Refused(["not_found"])
-        return found
+        return found[0]
 
     return {"ok": True, "item": await _in_thread(read_row)}

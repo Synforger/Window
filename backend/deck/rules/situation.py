@@ -14,7 +14,8 @@ from typing import Sequence
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.dates import parse_date
-from backend.deck.rules.rows_under import children_of, rows_under
+from backend.deck.rules.row_tree import RowTree, children_of
+from backend.deck.rules.rows_under import rows_under
 from backend.deck.rules.thresholds import DATE_SOON_DAYS, WORK_HOURS_PER_DAY
 from backend.deck.rules.wait_rules import next_check_has_passed
 from backend.deck.vocabulary import CLOSED_STATES, Health, Level
@@ -33,18 +34,23 @@ class Situation:
 
 def situation_all(items: Sequence[Item], links: Sequence[Link], today: date) -> dict[int, Situation]:
     """The situation of every project and milestone of `items` (every row of the file), by id."""
-    return {item.id: situation_of(item, items, links, today) for item in items if item.level in JUDGED_LEVELS and item.id is not None}
+    tree = RowTree(items, links)
+    return {item.id: _judged(item, tree.under(item), tree.children, today) for item in items if item.level in JUDGED_LEVELS and item.id is not None}
 
 
 def situation_of(subject: Item, items: Sequence[Item], links: Sequence[Link], today: date) -> Situation:
     """The situation of `subject` (a project or a milestone) on `today`; `items` is every row of the file and `links` every line."""
-    under = [row for row in rows_under(subject, items, links) if subject.level is not Level.MILESTONE or row.level is not Level.PROJECT]
+    return _judged(subject, rows_under(subject, items, links), children_of(items), today)
+
+
+def _judged(subject: Item, every_under: Sequence[Item], children: dict[int, list[Item]], today: date) -> Situation:
+    under = [row for row in every_under if subject.level is not Level.MILESTONE or row.level is not Level.PROJECT]
     open_under = [row for row in under if row.state not in CLOSED_STATES]
     open_rows = open_under if subject.state in CLOSED_STATES else [subject, *open_under]
     own_day = end_day(subject)
     late_reasons = _late_reasons(open_rows, today)
     risk_reasons = [*_soon_reasons(subject, own_day, open_under, today), *_stale_wait_reasons(open_rows, today),
-                    *_estimate_reasons(subject, own_day, open_under, children_of(items), today)]
+                    *_estimate_reasons(subject, own_day, open_under, children, today)]
     if late_reasons:
         return Situation(Health.LATE, tuple(late_reasons + risk_reasons))
     return Situation(Health.AT_RISK if risk_reasons else Health.ON_TRACK, tuple(risk_reasons))

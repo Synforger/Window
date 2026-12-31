@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -51,3 +52,23 @@ def nobody_listening() -> str:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     return f"http://127.0.0.1:{port}/healthz"
+
+
+@contextmanager
+def backend_still_for(delay_sec: float) -> Iterator[str]:
+    """The `/healthz` address of a backend that stands still for `delay_sec`: it takes connections and answers them
+    only after that."""
+    server = HTTPServer(("127.0.0.1", 0), type("_Handler", (_HealthzHandler,), {}))
+
+    def come_back() -> None:
+        time.sleep(delay_sec)
+        server.serve_forever()
+
+    thread = threading.Thread(target=come_back, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/healthz"
+    finally:
+        server.shutdown()  # waits for `serve_forever`, also one that has not begun yet
+        server.server_close()
+        thread.join()
