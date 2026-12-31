@@ -5,6 +5,7 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
+from backend.watchdog.life_record import life_file_in
 from backend.watchdog.watch_config import (
     LAUNCHCTL_DEFAULT,
     STALL_SEC_DEFAULT,
@@ -22,6 +23,7 @@ def parse_args(argv: Sequence[str]) -> WatchConfig:
     parser.add_argument("--port", type=int, required=True, help="the backend's port on 127.0.0.1")
     parser.add_argument("--label", required=True, help="the launchd label of the backend's job")
     parser.add_argument("--state-file", type=Path, help="where the watchdog keeps its state (default: the client's data folder, watchdog/<label>.json)")
+    parser.add_argument("--life-file", type=Path, help="the backend's record of its own process (default: the client's data folder, watchdog/backend-life.json)")
     parser.add_argument("--launchctl", default=LAUNCHCTL_DEFAULT, help="the launchctl to run (for tests)")
     parser.add_argument("--url", help="the address to ask (default: http://127.0.0.1:<port>/healthz)")
     parser.add_argument("--stall-sec", type=float, default=STALL_SEC_DEFAULT, help="how long without an answer is a stall")
@@ -36,6 +38,7 @@ def parse_args(argv: Sequence[str]) -> WatchConfig:
         launchctl=args.launchctl,
         stall_sec=args.stall_sec,
         timeout_sec=args.timeout_sec,
+        life_file=args.life_file or _default_life_file(),
     )
 
 
@@ -45,3 +48,10 @@ def _default_state_file(label: str) -> Path:
     from backend._common import paths
 
     return paths.DATA_DIR / "watchdog" / f"{label}.json"
+
+
+def _default_life_file() -> Path:
+    # Imported here for the same reason as above.
+    from backend._common import paths
+
+    return life_file_in(paths.DATA_DIR)
