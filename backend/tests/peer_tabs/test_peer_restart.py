@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.peer_tabs import board, row_store
-from backend.tests.peer_tabs.conftest import NORMAL_TAB, SCREEN, TIER_TAB, learn
+from backend.tests.peer_tabs.conftest import CHILD_TAB, NORMAL_TAB, SCREEN, TIER_TAB, learn
 
 
 def _restart() -> None:
@@ -22,8 +22,8 @@ def test_the_rows_read_once_are_listed_and_sent_to_while_the_machine_does_not_an
     reads = peers.home.list_reads
     _restart()
     screen = TestClient(app, client=SCREEN)
-    assert _listed(screen) == [NORMAL_TAB, TIER_TAB]
-    assert set(board.overview_rows()) == {NORMAL_TAB, TIER_TAB}
+    assert _listed(screen) == [NORMAL_TAB, TIER_TAB, CHILD_TAB]
+    assert set(board.overview_rows()) == {NORMAL_TAB, TIER_TAB, CHILD_TAB}
     assert screen.post(f"/pty/{TIER_TAB}/send", json={"text": "a"}).json()["detail"]["code"] == "peer_tab_unconfirmed"
     assert [request.path for request in peers.home.doors()] == [f"/pty/{TIER_TAB}/send"]
     assert peers.home.list_reads == reads

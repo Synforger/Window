@@ -34,6 +34,7 @@ import { deriveSessionBadges } from '../push-notify/useSessionBadges.js'
 import { AccountPinMark, AccountPinMenuItem } from './AccountPin.jsx'
 import { TabAccountMenuItems } from './TabAccountMenuItems.jsx'
 import { useTabTierAccounts } from './useTabTierAccounts.js'
+import { usePeerAccounts } from './usePeerAccounts.js'
 import { keepMenuInReach } from './keepMenuInReach.js'
 import { OtherFolderMenuItem } from './OtherFolderMenuItem.jsx'
 import { PinMenuItems } from './PinMenuItems.jsx'
@@ -72,6 +73,9 @@ import './SessionDrawer.css'
 // ⋯ メニューを押した時、 viewport 下端からどれくらい離れていれば「上方向に展開する」 と
 // 判定するか (= px)。 近すぎると下に展開した popup が画面外に出るので flip-up に切替。
 const MENU_FLIP_UP_THRESHOLD_PX = 140
+
+// The accounts of a machine that has not answered yet
+const NO_ACCOUNTS = []
 
 // 左サイドからスライドインする会話一覧ドロワー (ChatGPT 風)。
 // - 上部: 「+ 新規会話」 → agent を選ぶ → createSession
@@ -164,9 +168,9 @@ export default function SessionDrawer() {
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef(null)
   const globalMenuRef = useRef(null)
-  // The last Claude tab cannot be removed (an API tab is no tab to work in: it has no menu and is removed in the
-  // configuration; a peer tab is another machine's and is not one of this machine's to count)
-  const isLastSession = sessions.filter(s => !isApiTab(s) && !peerOf(s)).length <= 1
+  // The last Claude tab of a machine cannot be removed (an API tab is no tab to work in: it has no menu and is removed
+  // in the configuration), so the tabs are counted by machine: this one's, and each peer's
+  const isLastSessionOf = session => sessions.filter(s => !isApiTab(s) && peerOf(s) === peerOf(session)).length <= 1
   // 総合メニュー (= ⚙) に出す項目は、 設定を開く・文字の大きさ・言語で、 常にあるので ⚙ は常に表示される。
   const hasGlobalMenuItems = true
 
@@ -291,8 +295,13 @@ export default function SessionDrawer() {
     [accounts],
   )
 
+  // The accounts of a row are those of the machine its tab runs on
+  const peerAccounts = usePeerAccounts(sessions)
+  const accountsOf = session => (peerOf(session) === null ? accounts : peerAccounts[peerOf(session)] ?? NO_ACCOUNTS)
+
   // What the open ⋯ menu needs of the table of accounts by tier (its tab's children's forced account, where unpinning goes).
-  const menuTierAccounts = useTabTierAccounts(menuFor, accounts.length > 1)
+  const menuTab = sessions.find(s => s.id === menuFor)
+  const menuTierAccounts = useTabTierAccounts(menuFor, accountsOf(menuTab).length > 1)
 
   // Tabs sit in the folder of their tier, forks and child tabs under their parent; nothing below a folded
   // folder or parent is shown (= `folderTree.js`). F-38: rebuilt only when the tabs, badges or folds change.
@@ -509,21 +518,24 @@ export default function SessionDrawer() {
             const isRenaming = renameFor === s.id
             // account_id が空のタブ (= 古い時期に作られた) は既定アカウントで動いている。
             // backend が /accounts の is_default で「未設定と等価な account」 を教えてくれる。
-            const effectiveAccount = s.account_id || defaultAccountId
+            const rowAccounts = accountsOf(s)
+            const rowDefaultAccountId = peerOf(s) === null ? defaultAccountId : rowAccounts.find(a => a.is_default)?.id || null
+            const effectiveAccount = s.account_id || rowDefaultAccountId
             // No label with a single account (= every row would say the same). A sleeping tab shows the account it wakes on,
             // with the account it last ran on in brackets only when the two differ.
-            const accountLabel = accountLabelOf(s, accounts, defaultAccountId)
+            const accountLabel = accountLabelOf(s, rowAccounts, rowDefaultAccountId)
             // 移し先候補 = 今と違うアカウント。 1 つなら選択させず直接その名前のボタンを出す。
-            const moveTargets = accounts.filter(a => a.id !== effectiveAccount)
+            const moveTargets = rowAccounts.filter(a => a.id !== effectiveAccount)
             // An API tab (no Claude Code behind it, `backend/api_tabs/`) shows its name and how much of the context its
             // conversation holds (in percent when its program says the window's size), and nothing else: no marks of work, sleep, account or unread, and no menu (it is
             // renamed and removed in the configuration).
             const isApi = isApiTab(s)
             const contextLabel = isApi ? formatContext(s.context_tokens, s.context_window) : null
-            // A peer tab runs on another machine: it is looked at and written to from here, and nothing its menu holds
-            // (name, accounts, folder, pin, closing, notifications) can be done to it, so it has no menu
+            // A peer tab (= a tab of another machine) has the row and the menu of any tab, but for the pins: the order of
+            // a folder is this machine's list's own, and the other machine takes no pin from here
             const isPeer = peerOf(s) !== null
-            const hasMenu = !isApi && !isPeer
+            const hasMenu = !isApi
+            const isLastSession = isLastSessionOf(s)
             return (
               <div
                 key={s.id}
@@ -574,7 +586,7 @@ export default function SessionDrawer() {
                     {/* The tab of a tier folds its forks (⑂N) and its child tabs (↳N) each on its own and apart from its
                         folder, so either opens with one press whatever else is folded. The marks sit in the button that
                         opens the tab, so a press on one stops there and opens nothing. */}
-                    {isTierHead && (forkCount > 0 || kidCount > 0) && (
+                    {(forkCount > 0 || kidCount > 0) && (
                       <span className="drawer-item-folds">
                         {forkCount > 0 && (
                           <span
@@ -619,7 +631,7 @@ export default function SessionDrawer() {
                       <span className="drawer-item-permission" data-testid="session-permission-window" title={t('drawer.permission_window')}>🔐</span>
                     )}
                     {isFolded && <span className="drawer-item-hidden" title={t('drawer.hidden', { count: hidden })}>+{hidden}</span>}
-                    {!isPeer && <AccountPinMark session={s} accountCount={accounts.length} />}
+                    <AccountPinMark session={s} accountCount={rowAccounts.length} />
                     {accountLabel && <span className="drawer-item-account">{accountLabel}</span>}
                     {contextLabel && <span className="drawer-item-context" data-testid="session-context">{contextLabel}</span>}
                     {badge && <span className={`tab-badge ${badge.kind}`}>{badge.label}</span>}
@@ -670,15 +682,15 @@ export default function SessionDrawer() {
                     )}
                     <AccountPinMenuItem
                       session={s}
-                      accountCount={accounts.length}
-                      unpinTo={unpinTargetOf(s, menuTierAccounts, accounts, defaultAccountId)}
-                      pinTo={pinTargetOf(menuTierAccounts, accounts)}
+                      accountCount={rowAccounts.length}
+                      unpinTo={unpinTargetOf(s, menuTierAccounts, rowAccounts, rowDefaultAccountId)}
+                      pinTo={pinTargetOf(menuTierAccounts, rowAccounts)}
                       onSetPinned={(id, pinned) => { setMenuFor(null); onSetAccountPinned(id, pinned) }}
                     />
                     <TabAccountMenuItems
                       session={s}
-                      accounts={accounts}
-                      defaultAccountId={defaultAccountId}
+                      accounts={rowAccounts}
+                      defaultAccountId={rowDefaultAccountId}
                       tierAccounts={isMenuOpen ? menuTierAccounts : null}
                       onSetChildAccount={(id, accountId) => { setMenuFor(null); setChildAccount(id, accountId) }}
                     />
@@ -691,7 +703,7 @@ export default function SessionDrawer() {
                       />
                     )}
                     {/* The tab of a tier stands for its folder and is always the first there, so it is not pinned */}
-                    {!isFork && !isTierHead && (
+                    {!isFork && !isTierHead && !isPeer && (
                       <PinMenuItems
                         session={s}
                         folderKey={folderKey}

@@ -94,8 +94,10 @@ def test_the_list_adds_the_chosen_tabs_for_a_screen_that_asks(peers):
     assert [row["id"] for row in plain] == [LOCAL_TAB]
     rows = screen.get("/sessions", params={"peers": 1}).json()
     assert [(row["id"], row.get("peer"), row["agent_id"]) for row in rows] == [
-        (LOCAL_TAB, None, "agent_a"), (NORMAL_TAB, "home", "agent_a"), (TIER_TAB, "home", "agent_a")]
-    assert (rows[1]["pin"], rows[1]["pin_folder"], rows[1]["list_in_other"]) == (None, None, False)
+        (LOCAL_TAB, None, "agent_a"), (NORMAL_TAB, "home", "agent_a"), (TIER_TAB, "home", "agent_a"),
+        (CHILD_TAB, "home", "agent_a")]
+    assert (rows[1]["pin"], rows[1]["pin_folder"], rows[1]["list_in_other"]) == (None, None, True)
+    assert (rows[3]["parent_id"], rows[3]["child"]) == (TIER_TAB, True)
     assert program.get("/sessions", params={"peers": 1}).json() == plain
 
 
@@ -108,11 +110,11 @@ def test_a_screens_stream_carries_the_marks_of_the_chosen_tabs(peers):
             await until(lambda: screen.of("overview") and screen.latest("overview").get(TIER_TAB, {}).get("busy"))
             await until(lambda: TIER_TAB in screen.latest("status"))
             overview = screen.latest("overview")
-            assert set(overview) == {LOCAL_TAB, TIER_TAB, NORMAL_TAB}
+            assert set(overview) == {LOCAL_TAB, TIER_TAB, NORMAL_TAB, CHILD_TAB}
             assert (overview[TIER_TAB]["peer"], overview[TIER_TAB]["unreachable"], overview[TIER_TAB]["pin"]) == (
                 "home", False, None)
             assert overview[NORMAL_TAB]["busy"] is False and "peer" not in overview[LOCAL_TAB]
-            assert set(screen.latest("status")) == {LOCAL_TAB, TIER_TAB}
+            assert set(screen.latest("status")) == {LOCAL_TAB, TIER_TAB, CHILD_TAB}
             assert "home-only" not in json.dumps(screen.of("deck"))
             assert len(peers.home.status_streams()) == 1 and not peers.home.jsonl_streams()
 
@@ -186,6 +188,8 @@ def test_the_controls_of_a_screen_go_to_the_tabs_machine(peers):
             await until(lambda: peers.home.jsonl_streams())
             (link,) = peers.home.jsonl_streams()
             assert link.offsets == {TIER_TAB: 50}
+            # before the machine's greeting is in, changes are gathered and told in an order of their own
+            await until(lambda: unified._conns[screen.conn].peers._links["home"].is_ready)
             await screen.control({"op": "jsonl", "sids": [{"sid": TIER_TAB, "from": 50},
                                                           {"sid": NORMAL_TAB, "from": None}]})
             await screen.control({"op": "view", "sid": TIER_TAB})

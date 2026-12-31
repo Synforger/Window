@@ -111,8 +111,8 @@ export default function ChatPanel({ sid }) {
   // An API tab (no Claude Code behind it, `backend/api_tabs/`) is only shown: no input, no terminal, no stop, no
   // attachments, no fork, no plan approval. Its conversation is drawn as any other.
   const isApi = isApiTab(activeSession)
-  // A peer tab (a tab of another machine) is read and written to from here; it is not forked, and the screen's VS Code
-  // window says nothing to it.
+  // A peer tab (a tab of another machine) is read, written to and forked from here as any tab. The screen's VS Code
+  // window is on this machine, so it says nothing to it.
   const isPeer = peerOf(activeSession) !== null
 
   // タブごとの表示モード ('chat' | 'terminal')。 hidden ラッパは viewMode 派生で gate する。 API のタブに端末は無い。
@@ -382,7 +382,7 @@ export default function ChatPanel({ sid }) {
           viewMode={listMode}
           displayMessages={displayMessages}
           onOpenFile={handleOpenPath}
-          onFork={activeSid && !isApi && !isPeer ? handleFork : null}
+          onFork={activeSid && !isApi ? handleFork : null}
           showScrollBtn={showScrollBtn}
           hasNew={hasNew}
           scrollToBottom={scrollToBottom}

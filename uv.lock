@@ -660,6 +660,7 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"] },
     { name = "watchdog" },
     { name = "watchfiles" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -688,6 +689,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.49" },
     { name = "watchdog", specifier = ">=4" },
     { name = "watchfiles", specifier = ">=1.2" },
+    { name = "websockets", specifier = ">=15" },
 ]
 provides-extras = ["voice-call"]
 

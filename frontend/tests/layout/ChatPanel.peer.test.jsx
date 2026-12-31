@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 //
-// The conversation of a peer tab (a tab of another machine) is written to like any other, but is not forked and shows no
-// VS Code place. The parts that read the backend are replaced; what is checked is which parts the panel mounts.
+// The conversation of a peer tab (a tab of another machine) is written to and forked like any other, but shows no VS Code
+// place (= the editor is on this machine). The parts that read the backend are replaced; what is checked is which parts
+// the panel mounts.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 
 const seen = { messageList: null }
+const forked = vi.fn()
 
 vi.mock('../../src/features/session-drawer/useSessions.js', async () => {
   const sessions = await import('../../src/state/sessions.js')
-  return { useSessions: () => ({ sessions: sessions.getSnapshot().sessions, setActiveId: () => {}, forkSession: () => {} }) }
+  return { useSessions: () => ({ sessions: sessions.getSnapshot().sessions, setActiveId: () => {}, forkSession: (...args) => forked(...args) }) }
 })
 vi.mock('../../src/features/session-drawer/useSessionsOverview.js', () => ({ useSessionsOverview: () => {} }))
 vi.mock('../../src/features/session-drawer/useSessionActivity.js', () => ({ useSessionActivity: () => {} }))
@@ -57,12 +59,13 @@ beforeEach(() => { setSessions([HERE, FAR]); seen.messageList = null; opened.moc
 afterEach(() => { cleanup(); setSessions([]) })
 
 describe('ChatPanel of a peer tab', () => {
-  it('keeps the input and attachments, with no fork and no VS Code place', () => {
+  it('keeps the input, attachments and fork, with no VS Code place', () => {
     const { queryByTestId } = render(<ChatPanel sid="ses_far" />)
     expect(queryByTestId('chat-input')).not.toBeNull()
     expect(document.querySelector('input[type="file"]')).not.toBeNull()
     expect(queryByTestId('ide-place')).toBeNull()
-    expect(seen.messageList.onFork).toBeNull()
+    seen.messageList.onFork('uuid-1')
+    expect(forked).toHaveBeenCalledWith('ses_far', 'uuid-1')
   })
 
   it('keeps both for a tab of this machine', () => {

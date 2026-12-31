@@ -18,15 +18,26 @@ from backend._common.local_door import from_this_machine_scope
 from backend._generated.http_endpoints import CALLER_BY_DOOR as HTTP_DOORS
 from backend._generated.ws_channels import CALLER_BY_DOOR as WS_DOORS
 from backend.peer_tabs import refusals
-from backend.peer_tabs.door_table import ANSWER_HERE, FORM_BODY, JSON_BODY, Door, open_door
+from backend.peer_tabs.door_table import (
+    ANSWER_HERE,
+    FORM_BODY,
+    JSON_BODY,
+    TAB_CLOSED,
+    TAB_ROW,
+    TAB_SETTINGS,
+    Door,
+    open_door,
+)
 from backend.peer_tabs.peer_board import ShownPeer, board
-from backend.peer_tabs.peer_http import PeerUnconfirmed, PeerUnreachable, ask
+from backend.peer_tabs.peer_http import PeerAnswer, PeerUnconfirmed, PeerUnreachable, ask
+from backend.peer_tabs.peer_socket import relay
 from backend.peer_tabs.request_rewrite import (
     carried_answer_headers,
     carried_request_headers,
     file_query,
     form_without_local_fields,
     json_without_local_fields,
+    settings_of_tab,
 )
 
 logger = logging.getLogger(__name__)
@@ -88,6 +99,24 @@ async def _read_body(receive: Receive) -> bytes | None:
             return b"".join(chunks)
 
 
+def _with_effect(door: Door, peer: ShownPeer, tab_id: str,
+                 answer: PeerAnswer) -> tuple[list[tuple[bytes, bytes]], bytes]:
+    """Do what a successful answer of `door` means for this screen's list. → the headers and body the screen gets."""
+    headers = carried_answer_headers(answer.headers)
+    if door.effect == TAB_CLOSED:
+        board.forget(peer.name, tab_id)
+    elif door.effect == TAB_SETTINGS:
+        return [(b"content-type", b"application/json")], settings_of_tab(answer.body, tab_id)
+    elif door.effect == TAB_ROW:
+        try:
+            row = json.loads(answer.body)
+        except ValueError:
+            row = None
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and (listed := board.adopt(peer.name, row)):
+            return headers, json.dumps(listed, ensure_ascii=False).encode("utf-8")
+    return headers, answer.body
+
+
 class PeerGate:
     """Pure ASGI middleware: the requests for a tab of another machine stop here."""
 
@@ -103,6 +132,9 @@ class PeerGate:
         _name_route(scope)
         is_program_here = from_this_machine_scope(scope)
         if scope["type"] == "websocket":
+            if not is_program_here and open_door("WS", get_route_path(scope), tab_id):
+                await self._join(scope, receive, send, peer)
+                return
             code = refusals.SCREEN_ONLY if is_program_here else refusals.NOT_HERE
             await send({"type": "websocket.close", "code": WEBSOCKET_POLICY_VIOLATION, "reason": code})
             return
@@ -116,12 +148,20 @@ class PeerGate:
         else:
             await self._pass_on(scope, receive, send, door, peer, tab_id)
 
+    async def _join(self, scope: Scope, receive: Receive, send: Send, peer: ShownPeer) -> None:
+        query = scope.get("query_string", b"").decode("latin-1")
+        target = quote(get_route_path(scope)) + (f"?{query}" if query else "")
+        _, detail = refusals.refusal(refusals.UNREACHABLE, peer.name)
+        if not await relay(peer.url, target, receive, send, lost_reason=refusals.UNREACHABLE,
+                           lost_message=detail["message"]):
+            board.note_unreachable(peer.name)
+
     async def _pass_on(self, scope: Scope, receive: Receive, send: Send, door: Door, peer: ShownPeer,
                        tab_id: str) -> None:
         body = await _read_body(receive)
         if body is None:
             return
-        headers = carried_request_headers(scope.get("headers") or ())
+        headers = carried_request_headers(scope.get("headers") or (), door.carried)
         if door.body == JSON_BODY:
             body = json_without_local_fields(body)
         elif door.body == FORM_BODY:
@@ -143,10 +183,18 @@ class PeerGate:
             await _refuse(send, refusals.UNREACHABLE, peer)
         except PeerUnconfirmed as error:
             logger.warning("peer tabs: %s gave no answer to %s %s: %s", peer.name, door.method, door.template, error)
+            if door.changes_list:  # it may have been done
+                board.read_again(peer.name)
             # a read that got no answer delivered nothing
             await _refuse(send, refusals.UNREACHABLE if is_read else refusals.UNCONFIRMED, peer)
         else:
-            await _send(send, answer.status, carried_answer_headers(answer.headers), answer.body)
+            if answer.status // 100 == 2:
+                answered_headers, answered = _with_effect(door, peer, tab_id, answer)
+            else:
+                answered_headers, answered = carried_answer_headers(answer.headers), answer.body
+            if door.changes_list:
+                board.read_again(peer.name)
+            await _send(send, answer.status, answered_headers, answered)
 
 
 def install(app: Any) -> None:

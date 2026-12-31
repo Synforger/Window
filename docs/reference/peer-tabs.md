@@ -1,6 +1,6 @@
 # 別の機械のタブをこの画面に出す
 
-別の機械の決まった階層のタブを、この機械の画面の一覧に並べ、開いて読み書きできます。画面はこの機械の backend にだけつなぎ、backend が相手の backend へ取り次ぎます。相手の機械の設定と code は変えません。
+別の機械の決まった階層のタブと、その子のタブ・フォークを、この機械の画面の一覧に並べ、この機械のタブと同じ操作で使えます。画面はこの機械の backend にだけつなぎ、backend が相手の backend へ取り次ぎます。相手の機械の設定と code は変えません。
 
 ## 設定
 
@@ -20,15 +20,17 @@
 |---|---|
 | `agent` | 相手の機械の agent の key。この agent のタブから選びます |
 | `as_agent` | この機械の agent の key。画面の一覧はこの agent のタブとして並べ、声もこの agent の設定を使います |
-| `tiers` | 出す階層 (`normal` か `tiers/<名前>`)。階層 1 つにつきタブは多くても 1 つです |
+| `tiers` | 出す階層 (`normal` か `tiers/<名前>`)。階層 1 つにつき、その階層のタブは多くても 1 つです |
 
 形の違う `show_tabs` はそれだけを捨てて、起動の時に警告を 1 行出します。相手との連絡は止まりません。
 
-選ぶのは、その階層の印 (`tier_tab`) を持つタブです。子のタブとフォークは出ません。`normal` は印を持つタブが無い時に限り、`normal` で動くタブのうち一番古い物を出します。この機械に同じ id のタブが在る時は、この機械のタブが勝ちます。
+選ぶのは、その階層の印 (`tier_tab`) を持つタブです。`normal` は印を持つタブが無い時に限り、`normal` で動くタブのうち一番古い物を出します。選んだタブの子のタブとフォークは、その下の物も全部出し、`parent_id`・`child`・`tier`・`title` は相手の値のままです。選んでいないタブの子は出ません。この機械に同じ id のタブが在る時は、この機械のタブが勝ちます。
 
 ## 画面に届く形
 
 - `GET /sessions?peers=1` が、この機械の行の後ろに相手のタブの行を足します。行には `peer` (相手の名前) が付きます。印の無い `GET /sessions` は変わりません
+- 相手の行の `agent_id` は `as_agent` です。`list_in_other` (「その他」に入れたか) は相手の値で、一覧の上の固定 (`pin`・`pin_folder`) は出しません
+- フォーク・`PATCH`・口座の移しの答えは、一覧の行と同じ形 (`peer` 付き) に直して返します。フォーク・閉じる・変更の後は、答えを返す前に手元の行を直し、相手の一覧をすぐ読み直します
 - 流れ (`GET /stream/unified`) の overview の行には `peer` と `unreachable` が付きます。status の行は相手の値のままです
 - 相手の一覧を 1 回も読めた事が無い間は、行は出ません。読めた後に相手が答えなくなった時は、最後の行を残して `unreachable: true` にし、作業中の印を消します。相手の流れから何か届けば (心拍も)、印は戻ります
 - 選んだ行は state の folder の `peer_tabs.json` に残します。backend を再起動した直後も、一覧・overview・送り先は残した行で答えます。設定から外した相手と階層の行は使いません
@@ -37,22 +39,39 @@
 
 ## 通る口
 
-相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。
+画面は、相手のタブにも自分のタブと同じ URL と本文で打ちます。相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。タブの id を持たない口は、`?session_id=<相手のタブ>` を足すと相手へ行き、`path` と `session_id` だけが渡ります。
 
 | 口 | 扱い |
 |---|---|
-| `GET /jsonl/history/{id}` | 相手へ |
+| `GET /jsonl/history/{id}` (「チャットを再取得」もこの口) | 相手へ。相手の答えを 35 秒まで待ちます |
+| `WS /ws/pty/{id}` (端末の画面) | 相手の同じ口へつなぎます (下の「端末の画面」) |
 | `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とします |
 | `POST /pty/{id}/send-raw-key`、`/pty/{id}/permission/answer` | 相手へ |
 | `POST /sessions/{id}/wake`、`/sessions/{id}/seen` | 相手へ |
-| `GET /file`、`/file/raw`、`/file/resolve` の `session_id={id}` | 相手へ (`path` と `session_id` だけ) |
+| `PATCH /sessions/{id}` (名前・通知・口座の固定・子の口座・「その他」)、`DELETE /sessions/{id}` | 相手へ |
+| `POST /sessions/{id}/fork`、`/sessions/{id}/restart`、`/sessions/{id}/account` | 相手へ |
+| `GET`・`PUT /sessions/{id}/note` | 相手へ。保存の `If-Match` も運びます |
+| `GET /sessions/{id}/subagents`、`/sessions/{id}/workflows/{run_id}/agents`、`/sessions/{id}/subagents/{agent_id}/transcript` | 相手へ |
+| `GET /accounts?session_id={id}` | 相手へ (相手の口座の一覧) |
+| `GET /settings?session_id={id}` | 相手へ。返すのは `tier_accounts.tab_accounts` のそのタブの欄だけで、ほかの設定と階層の名前は運びません |
+| `POST /tiers/close?session_id={id}` | 相手へ (本文はそのまま) |
+| `GET /task-output?session_id={id}` | 相手へ |
+| `GET /file`、`/file/raw`、`/file/resolve` の `session_id={id}` | 相手へ |
 | 流れの会話の購読、control の `jsonl` / `view` / `stop` / `subagents` | 相手の流れへ |
 | `GET /sessions/{id}/voice`、`/sessions/{id}/voice/engine`、`POST /sessions/{id}/voice/transcription`、`POST`・`DELETE /sessions/{id}/voice/input` | この機械で答えます |
-| 上に無い口の全部 (WebSocket も) | 断ります。相手へは何も送りません |
+| 上に無い口の全部 (ほかの WebSocket も) | 断ります。相手へは何も送りません |
 
-相手へ運ぶ header は `Content-Type`・`Accept`・`Idempotency-Key` と、条件付きの読み (`If-None-Match`・`If-Modified-Since`・`Range`) だけです。`Origin`・`Referer`・`Cookie`・`Authorization`・`Sec-*`・`X-Forwarded-*` は運びません。
+相手へ運ぶ header は `Content-Type`・`Accept`・`Idempotency-Key` と、条件付きの読み (`If-None-Match`・`If-Modified-Since`・`Range`) と、メモの保存の `If-Match` だけです。`Origin`・`Referer`・`Cookie`・`Authorization`・`Sec-*`・`X-Forwarded-*` は運びません。答えは gzip で受け取り、ほどいて画面へ返します。
 
 声は聞き取りだけです。文字起こしはこの機械が `as_agent` の設定で行い、返事の読み上げ・電話の会話・言い終えを判定する model は使いません。
+
+## 端末の画面
+
+この機械の backend が相手の `/ws/pty/{id}` へ WebSocket をつなぎ、文字と binary の frame を両向きに渡します。大きさの変更も同じ道です。片方が閉じると、もう片方も閉じます。
+
+- 相手が自分で閉じた時 (通常の close か 4000 番台) は、相手の理由の frame と番号をそのまま返します
+- 相手に繋がらない・途中で失った時は、`{"type": "error"}` の frame で知らせてから、番号 1013・理由 `peer_tab_unreachable` で閉じます。画面はいつも通り繋ぎ直します
+- 相手から先読みするのは 4MB 以下の frame を 16 個までです
 
 ## 呼び手
 

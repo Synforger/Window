@@ -8,7 +8,7 @@ import { loadActiveId, saveActiveId } from './activeTab.js'
 import { lsGet, lsSet } from '../../_common/storage.js'
 import { tRaw } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
-import { peerOf } from '../../_common/peerTab.js'
+import { peerOf, peerRefusal } from '../../_common/peerTab.js'
 import {
   subscribe,
   getSnapshot,
@@ -232,6 +232,12 @@ export async function moveToAccount(sessionId, accountId) {
 export async function removeSession(id) {
   try {
     const r = await apiFetch(`/sessions/${id}`, { method: 'DELETE' })
+    // A peer tab whose machine did not take the close is still there: say why and keep its row
+    const refusal = await peerRefusal(id, r)
+    if (refusal !== null) {
+      globalThis.alert?.(refusal)
+      return
+    }
     if (!r || !r.ok) {
       // backend に届かなかった or 拒否された場合は UI 上は消えても backend 側に session が
       // 残る (= 次回 /sessions GET で復活する「ゴーストタブ」)。 silent でなく console に
@@ -259,9 +265,19 @@ export async function removeSession(id) {
   }
 }
 
+// A change shown at once that the machine of a peer tab did not take is taken back and said (= that machine may be out of
+// reach, which this screen's own backend is not)
+async function takeBackIfPeerRefused(id, response, before) {
+  const refusal = await peerRefusal(id, response)
+  if (refusal === null) return
+  storePatchSession(id, before)
+  globalThis.alert?.(refusal)
+}
+
 export async function renameSession(id, title) {
   const trimmed = (title || '').trim()
   if (!trimmed) return
+  const before = { title: getSnapshot().sessions.find((s) => s.id === id)?.title }
   // 楽観更新 (= Phase J-1 で store の patchSession(id, patch) 直呼出に置換)
   storePatchSession(id, { title: trimmed })
   try {
@@ -273,6 +289,7 @@ export async function renameSession(id, title) {
     if (!r || !r.ok) {
 
       console.warn('[sessions] rename failed:', id, r?.status)
+      await takeBackIfPeerRefused(id, r, before)
     }
   } catch (e) {
 
@@ -281,6 +298,7 @@ export async function renameSession(id, title) {
 }
 
 export async function setNotifyMode(id, mode) {
+  const before = { notify_mode: getSnapshot().sessions.find((s) => s.id === id)?.notify_mode }
   // 楽観更新 (= ⋯ メニューの選択を即反映、 Phase J-1 で patchSession 直呼出に置換)
   storePatchSession(id, { notify_mode: mode })
   try {
@@ -292,6 +310,7 @@ export async function setNotifyMode(id, mode) {
     if (!r || !r.ok) {
 
       console.warn('[sessions] notify_mode set failed:', id, mode, r?.status)
+      await takeBackIfPeerRefused(id, r, before)
     }
   } catch (e) {
 

@@ -8,7 +8,9 @@ function that is only handed over is not a call, and a call inside a lambda or a
 from __future__ import annotations
 
 import ast
+import gc
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -53,14 +55,47 @@ def _own_nodes(function: _Function) -> Iterator[ast.AST]:
         waiting.extend(ast.iter_child_nodes(node))
 
 
+@contextmanager
+def _garbage_left_alone() -> Iterator[None]:
+    """No garbage collection meanwhile. The trees of the whole source are half a million objects that all stay, and each
+    collection walks them and everything the other tests of the process hold: it took most of this test's time."""
+    was_on = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_on:
+            gc.enable()
+
+
+def _statements_in(node: ast.AST) -> Iterator[ast.AST]:
+    """The statements right inside `node`. Functions, classes and imports are statements, so the search for them never goes
+    down into expressions, which are most of the source."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.stmt, ast.excepthandler, ast.match_case)):
+            yield child
+
+
+def _names_of_import(node: ast.Import | ast.ImportFrom) -> dict[str, str]:
+    """What each name that an import brings in stands for. A relative import brings none."""
+    if isinstance(node, ast.Import):
+        return {alias.asname or alias.name.split(".")[0]: alias.name if alias.asname else alias.name.split(".")[0]
+                for alias in node.names}
+    if not node.module or node.level:
+        return {}
+    return {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+
+
 def _read_source() -> tuple[dict[str, tuple[str, _Function]], dict[str, dict[str, str]]]:
     functions: dict[str, tuple[str, _Function]] = {}
     imported: dict[str, dict[str, str]] = {}
 
     def visit(node: ast.AST, module: str, prefix: str) -> None:
-        for child in ast.iter_child_nodes(node):
+        for child in _statements_in(node):
             inner = prefix
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                imported[module].update(_names_of_import(child))
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 inner = f"{prefix}.{child.name}"
                 if not isinstance(child, ast.ClassDef):
                     functions[inner] = (module, child)
@@ -71,17 +106,8 @@ def _read_source() -> tuple[dict[str, tuple[str, _Function]], dict[str, dict[str
         if "tests" in parts:
             continue
         module = ".".join(parts).removesuffix(".__init__")
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        names = imported.setdefault(module, {})
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    head = alias.name.split(".")[0]
-                    names[alias.asname or head] = alias.name if alias.asname else head
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                for alias in node.names:
-                    names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
-        visit(tree, module, module)
+        imported.setdefault(module, {})
+        visit(ast.parse(path.read_text(encoding="utf-8")), module, module)
     return functions, imported
 
 
@@ -113,9 +139,10 @@ def _calls_of(name: str, functions: dict[str, tuple[str, _Function]],
 
 
 def test_no_coroutine_waits_on_a_command_or_the_process_table():
-    functions, imported = _read_source()
+    with _garbage_left_alone():
+        functions, imported = _read_source()
+        called = {name: _calls_of(name, functions, imported) for name in functions}
     assert WAITS - functions.keys() <= {wait for wait in WAITS if not wait.startswith("backend.")}, "a name moved"
-    called = {name: _calls_of(name, functions, imported) for name in functions}
     is_plain = {name: isinstance(node, ast.FunctionDef) for name, (_, node) in functions.items()}
     waiting = set(WAITS)
     grew = True

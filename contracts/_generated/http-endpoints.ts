@@ -42,7 +42,7 @@ export interface GetSessionsResponseItem {
   context_tokens?: number | null
   /** API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none */
   context_window?: number | null
-  /** a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, and parent_id, pin and pin_folder are null and list_in_other is false. A row of this machine has no peer */
+  /** a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer */
   peer?: string
 }
 

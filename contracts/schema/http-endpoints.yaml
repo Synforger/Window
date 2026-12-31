@@ -77,7 +77,7 @@ endpoints:
           kind:        { type: string, enum: [api], description: "api = a tab with no Claude Code whose conversation a program outside the client writes to a record file and the client only shows (id api_<name>, account_id = its wallet, tier null, never asleep). A Claude tab's row has no kind" }
           context_tokens: { type: integer, nullable: true, description: "API tabs only: how much of the context the conversation holds. A tab of api_tabs counts it from its record (= input_tokens + cache_read_input_tokens + cache_creation_input_tokens of the last answer that carries a usage); a tab an api_tab_sources file lists has the amount its program wrote (0 right after the program rolled the conversation over). null when there is none, never 0 for none" }
           context_window: { type: integer, nullable: true, description: "API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none" }
-          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, and parent_id, pin and pin_folder are null and list_in_other is false. A row of this machine has no peer" }
+          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer" }
         required: [sid, title, agent_id]
     response_kind: json
     auth: tailnet

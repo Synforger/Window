@@ -13,6 +13,7 @@ dependencies = [
     "cryptography>=50",  # GHSA-537c-gmf6-5ccf / PYSEC-2026-3552 (= 49.0.0 が対象、 50.0.0 で修正)
     "watchdog>=4",
     "watchfiles>=1.2",
+    "websockets>=15",  # 別の機械のタブの端末を相手の backend へつなぐ (= backend/peer_tabs/peer_socket.py)
     "psutil>=5.9",  # pty_discover の pgrep/ps/lsof fork 連打を 1 ループ化
 ]
 
