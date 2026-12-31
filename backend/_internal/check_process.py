@@ -4,7 +4,8 @@ A command run in a worker thread cannot be cancelled: the wait would end at a st
 go on, and the exit of the backend waits for that thread. Here a wait that is cancelled or times out kills the command
 and what it started.
 
-Used by `routes/agent_messages.py`, `tickets/guard_command.py` and `remote_run/guard_check.py`.
+Used by `routes/agent_messages.py`, `tickets/guard_command.py`, `remote_run/guard_check.py` and
+`tab_stop/expiry_patrol.py`.
 """
 from __future__ import annotations
 
