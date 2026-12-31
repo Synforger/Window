@@ -71,7 +71,12 @@ def test_a_refused_decision_keeps_no_sentence(deck_env):
     made_unreadable(deck_env, "Bare")
     refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{put.json()['proposal']}/decide", json={"note": NOTE})
     assert refused.status_code in (400, 409) and refused.json()["detail"]["code"] == "deck_refused"
-    assert _noted(deck_env, put.json()["item"]["id"]) == [] and deck_env.typed == []
+    assert _noted(deck_env, put.json()["item"]["id"]) == []
+    # The tab is told of the refusal alone: the sentence is neither in that notice nor anywhere in the record of the row.
+    assert wait_for(lambda: len(deck_env.typed) == 1)
+    tab, text = deck_env.typed[0]
+    assert tab == "ses_deck" and 'kind="refused"' in text and NOTE not in text
+    assert NOTE not in deck_env.screen.get(f"/deck/operator/items/personal/{put.json()['item']['id']}/record").text
 
 
 def test_the_operator_takes_a_proposal_of_a_live_tab_back_with_a_sentence_and_the_tab_is_told(deck_env):
