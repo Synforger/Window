@@ -340,6 +340,18 @@ async def post_talk_resend(request: Request, book: str, item: int, talk: int) ->
     return await talk_sending.send_again(declaration, database, item, talk, _screen_of(request))
 
 
+@router.post("/deck/operator/items/{book}/{item}/talks/{talk}/discard")
+async def post_talk_discard(request: Request, book: str, item: int, talk: int) -> dict:
+    """Delete the words of a talk that did not get through, when the operator asks (`talk_sending.discard`)."""
+    _from_the_operators_screen(request)
+    if (remote := read_declarations().find_remote(book)) is not None:
+        raise RelayRequired(remote)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    answer = await talk_sending.discard(declaration, database, item, talk)
+    deck_wake.changed(declaration.name)
+    return answer
+
+
 @router.post("/deck/operator/items/{book}/{item}/talks/seen")
 async def post_talks_seen(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemTalksSeenRequest) -> dict:
     """The screen showed these answers of a row to the operator: the mark of a reply leaves the row."""

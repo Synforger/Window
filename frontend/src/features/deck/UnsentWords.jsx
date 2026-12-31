@@ -1,5 +1,5 @@
 // The words the operator sent about a row that are not known to have reached a tab, at the top of "your turn" whatever group is shown: the row (its title opens its sheet), the
-// words whole, and why with "send again" (`TalkUnsent.jsx`). Used by `YourTurn.jsx`.
+// words whole, and why with "send again" and "delete" (`TalkUnsent.jsx`). Used by `YourTurn.jsx`.
 
 import { clockOfTime, dayOfTime } from './doneDay.js'
 import { openRowSheet } from './sheetState.js'

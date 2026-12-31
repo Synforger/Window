@@ -2189,6 +2189,12 @@ class PostDeckOperatorItemsBookItemTalksTalkResendResponse(BaseModel):
     tab_name: str
 
 
+class PostDeckOperatorItemsBookItemTalksTalkDiscardResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/{talk}/discard response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+
+
 class PostDeckOperatorItemsBookItemTalksSeenRequest(BaseModel):
     """POST /deck/operator/items/{book}/{item}/talks/seen request body"""
     model_config = ConfigDict(extra="forbid")
@@ -2953,6 +2959,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/resend"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/discard"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/seen"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/deliver"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/reply"): "operator",
