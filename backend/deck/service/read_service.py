@@ -19,6 +19,7 @@ from backend.deck.rules.due_slips import due_slips
 from backend.deck.rules.health_advice import advised_health, late_tasks
 from backend.deck.rules.priority_order import RANKED_LEVELS, priority_order
 from backend.deck.rules.milestone_progress import MilestoneProgress, milestone_progress_all
+from backend.deck.rules.row_tree import children_of
 from backend.deck.rules.rows_under import rows_under
 from backend.deck.rules.situation import Situation, situation_all
 from backend.deck.rules.spent_part import SpentPart
@@ -144,10 +145,10 @@ def estimate_stamps_of_all(database: DeckDatabase) -> dict[int, dict[str, Stamp]
         return estimate_stamp_rows.by_item(connection)
 
 
-def events_of_rows_carried(database: DeckDatabase) -> list[Event]:
-    """The lines of the rows a tab of another machine ever wrote."""
+def last_events_of_rows_carried(database: DeckDatabase, decides: Callable[[Event], bool]) -> list[Event]:
+    """Of each row a tab of another machine ever wrote, the last line a tab wrote that `decides` takes."""
     with database.reading() as connection:
-        return event_log.read_of_rows_carried(connection)
+        return event_log.read_last_of_rows_carried(connection, decides)
 
 
 def rows_past_split(database: DeckDatabase) -> set[int]:
@@ -207,9 +208,10 @@ def health_advice(database: DeckDatabase, *, today: date | None = None) -> dict[
     """The health Deck advises for each goal and project where it differs from what the owner set."""
     everything = list_items(database)
     day = today or database.today()
+    children = children_of(everything)
     found: dict[int, Health] = {}
     for item in everything:
-        advice = advised_health(item, everything, day)
+        advice = advised_health(item, everything, day, children)
         if advice is not None and advice is not item.health:
             found[item.id or 0] = advice
     return found
@@ -219,7 +221,8 @@ def late_task_titles(database: DeckDatabase, *, today: date | None = None) -> di
     """For each goal and project that has late tasks under it, their titles (the obstacle it shows)."""
     everything = list_items(database)
     day = today or database.today()
-    found = {item.id or 0: [row.title for row in late_tasks(item, everything, day)] for item in everything}
+    children = children_of(everything)
+    found = {item.id or 0: [row.title for row in late_tasks(item, everything, day, children)] for item in everything}
     return {item_id: titles for item_id, titles in found.items() if titles}
 
 

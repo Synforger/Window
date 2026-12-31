@@ -25,7 +25,7 @@ from backend.deck.rules.done_news import seen_lines
 from backend.deck.rules.ended_waits import Answer
 from backend.deck.rules.notices import is_release
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
-from backend.deck.store.deck_database import DeckDatabase, book_name_of
+from backend.deck.store.deck_database import DeckDatabase, book_name_of, kept_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
 
@@ -121,11 +121,12 @@ class _Looks:
 
 
 class _Board:
-    """The rows and lines of a book as one transaction or read sees them."""
+    """The rows and lines of a book as one transaction or read sees them. `records` holds the records of rows already read of the
+    book as it is, by row, and takes the ones read here; left out, each board reads its own."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: sqlite3.Connection, records: dict[int, list[Event]] | None = None) -> None:
         self.connection = connection
-        self._records: dict[int, list[Event]] = {}
+        self._records: dict[int, list[Event]] = {} if records is None else records
         self.items: dict[int, Item] = {item.id or 0: item for item in item_rows.list_all(connection)}
         #: The numbers of the rows a list shows (a hidden row is read only as something another row needs).
         self.shown = frozenset(self.items)
@@ -754,8 +755,14 @@ def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWo
     if not item_ids or moment is None:
         return {}
     with database.reading() as connection:
-        board = _Board(connection)
-        seen = seen_lines(event_log.read_review_lines(connection))
+        # the records and what was seen are the book's alone to say: read again only once it has changed
+        kept = kept_of(connection)
+        board = _Board(connection, None if kept is None else kept.setdefault("run_records", {}))
+        seen = None if kept is None else kept.get("seen_lines")
+        if seen is None:
+            seen = seen_lines(event_log.read_review_lines(connection))
+            if kept is not None:
+                kept["seen_lines"] = seen
         fields: dict[int, dict[str, Any]] = {}
         for item_id in item_ids:
             item = board.items.get(item_id)

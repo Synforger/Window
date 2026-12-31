@@ -217,8 +217,9 @@ def make_tree(env) -> dict[str, int]:
     return {"goal": goal_id, "project": project, "task": task}
 
 
-def wait_for(condition, seconds: float = 3.0) -> bool:
-    """Wait for a background send to finish: True when `condition()` held within `seconds`."""
+def wait_for(condition, seconds: float = 20.0) -> bool:
+    """Wait for a background send to finish: True as soon as `condition()` holds, False when it did not within `seconds` (long, since
+    a busy machine takes seconds over a send; a test that nothing comes gives its own short time)."""
     import time
     end = time.monotonic() + seconds
     while time.monotonic() < end:

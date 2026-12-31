@@ -5,22 +5,21 @@ Used by `service/read_service.py`.
 from __future__ import annotations
 
 from datetime import date
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_date
+from backend.deck.rules.row_tree import children_of
 from backend.deck.vocabulary import CLOSED_STATES, Health, Level
 
 
-def late_tasks(item: Item, items: Sequence[Item], today: date) -> list[Item]:
+def late_tasks(item: Item, items: Sequence[Item], today: date, children: Mapping[int, list[Item]] | None = None) -> list[Item]:
     """The tasks under a goal or a project that are open and past their due, in the order of their ids. A row of another level
-    has none: a task's own hold-ups are what holds it back, not the late rows under it."""
+    has none: a task's own hold-ups are what holds it back, not the late rows under it. `children` is the rows just under each row of `items`
+    (`rules/row_tree.py:children_of`), for a caller that asks of many rows; laid out here when left out."""
     if item.level not in (Level.GOAL, Level.PROJECT):
         return []
-    children: dict[int, list[Item]] = {}
-    for row in items:
-        if row.parent_id is not None:
-            children.setdefault(row.parent_id, []).append(row)
+    children = children_of(items) if children is None else children
     late: list[Item] = []
     pending = list(children.get(item.id or 0, []))
     while pending:
@@ -31,6 +30,6 @@ def late_tasks(item: Item, items: Sequence[Item], today: date) -> list[Item]:
     return sorted(late, key=lambda row: row.id or 0)
 
 
-def advised_health(item: Item, items: Sequence[Item], today: date) -> Health | None:
+def advised_health(item: Item, items: Sequence[Item], today: date, children: Mapping[int, list[Item]] | None = None) -> Health | None:
     """`AT_RISK` for a goal or a project with an open task past its due under it, else None (nothing to advise)."""
-    return Health.AT_RISK if late_tasks(item, items, today) else None
+    return Health.AT_RISK if late_tasks(item, items, today, children) else None
