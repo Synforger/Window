@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from backend.deck.event import Event
-from backend.deck.rules.actual_span import WorkSpan, child_share, is_head_time, work_spans, worked_hours
+from backend.deck.rules.actual_span import WorkSpan, child_share, in_time_order, is_head_time, work_spans, worked_hours, worked_stretches
 from backend.deck.rules.tab_hands import InHand, done_moments, in_hand
 from backend.deck.vocabulary import EventKind, WriterKind
 
@@ -151,18 +151,24 @@ def test_the_time_a_tab_works_the_row_as_its_head_is_known_from_the_stretches_of
 def test_the_time_before_the_first_answer_of_a_stretch_is_counted_from_the_answer_before_since_the_take_up() -> None:
     whole = WorkSpan("tab-a", at(0), at(30), at(30), since=at(0))
     cut = [WorkSpan("tab-a", at(0), at(10), at(30), since=at(0)), WorkSpan("tab-a", at(10), at(30), at(30), since=at(0))]
-    times = [at(4), at(8), at(14), at(18)]
+    times = in_time_order([at(4), at(8), at(14), at(18)])
     assert sum(worked_hours(times, span) for span in cut) == worked_hours(times, whole) == 18 / 60
 
 
 def test_the_hours_are_the_time_between_the_answers_with_a_long_gap_counted_for_ten_minutes() -> None:
     span = WorkSpan("tab-a", at(0), at(120), at(120))
-    assert worked_hours([at(3), at(6), at(9)], span) == 9 / 60
-    assert worked_hours([at(3), at(60)], span) == (3 + 10) / 60
-    assert worked_hours([at(100)], span) == 10 / 60
-    assert worked_hours([], span) == 0.0
+    assert worked_hours(in_time_order([at(3), at(6), at(9)]), span) == 9 / 60
+    assert worked_hours(in_time_order([at(3), at(60)]), span) == (3 + 10) / 60
+    assert worked_hours(in_time_order([at(100)]), span) == 10 / 60
+    assert worked_hours(in_time_order([]), span) == 0.0
 
 
 def test_only_the_answers_inside_the_stretch_are_counted_and_their_order_does_not_matter() -> None:
     span = WorkSpan("tab-a", at(10), at(30), at(30))
-    assert worked_hours([at(-5), at(15), at(12), at(30), at(31)], span) == (2 + 3) / 60
+    assert worked_hours(in_time_order([at(-5), at(15), at(12), at(30), at(31)]), span) == (2 + 3) / 60
+
+
+def test_a_stretch_takes_the_answer_at_its_start_and_leaves_the_one_at_its_end() -> None:
+    span = WorkSpan("a", at(10), at(20), at(20))
+    times = in_time_order([at(20), at(19), at(10), at(9)])
+    assert worked_stretches(times, span) == [(2, 0.0), (1, 9 * 60.0)]

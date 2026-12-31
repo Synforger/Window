@@ -9,8 +9,8 @@ was given none for are filled, so a value that was given wins, and each is a lin
 itself; what each filled value is made of by account and day goes with it (`spent_count.py`). A stretch of a tab of the other machine (`<machine>:<tab id>`) is counted by that machine (`actual_peer.py`), and the % of the machines
 add up. When a value cannot be counted (no record, no price table, no yardstick for the account, an answer with no price, a record in the stretch whose parent is
 not known, a machine that does not answer) nothing is written for it and the reason is a code (`actuals_not_filled:<reason>`) that is added to the refusal that
-follows; a tab whose own record is not found has its children left uncounted too. A count reads a record and the notes of the tabs once (`Reads`), and a
-caller that counts many rows hands the same reads, and the same lines of the book (`BookLines`), to each. Reads the conversation records and the price table; called by
+follows; a tab whose own record is not found has its children left uncounted too. A count reads a record, the notes of the tabs and the yardstick once
+(`Reads`), and a caller that counts many rows hands the same reads, and the same lines of the book (`BookLines`), to each. Reads the conversation records and the price table; called by
 `routes/deck.py` and `routes/deck_operator.py`, `count_here` by `routes/deck_peer.py`, and the count by machine by
 `doors/running_count.py` and `doors/past_split.py`.
 """
@@ -104,13 +104,20 @@ class _Record(NamedTuple):
     """What a count takes from one record: the answers with their cost, and of every answer that has a time its message id,
     the session that made it and the time."""
 
-    costed: tuple[record_cost.Answer, ...]
+    costed: record_cost.Answers
     timed: tuple[tuple[object, str, datetime], ...]
 
 
+class _Timeline(NamedTuple):
+    """The answers of the records of a tab (`_answers`) and their times in order."""
+
+    answers: list[_Answered]
+    times: actual_span.TimeOrder
+
+
 class Reads(NamedTuple):
-    """The reads a count makes of the records and of the notes of the tabs (`reads_once`), each made when first asked for and
-    kept for as long as this value is."""
+    """The reads a count makes of the records, of the notes of the tabs and of the yardstick (`reads_once`), each made when
+    first asked for and kept for as long as this value is."""
 
     prices: Callable[[], dict | None]
     tabs: Callable[[], list[tab_records.Held]]
@@ -118,6 +125,8 @@ class Reads(NamedTuple):
     head: Callable[[str], list[Path]]
     record: Callable[[Path], _Record]
     first_time: Callable[[Path], datetime | None]
+    timeline: Callable[[tuple[Path, ...]], _Timeline]
+    yardstick: Callable[[], Yardstick]
 
 
 def reads_once() -> Reads:
@@ -125,8 +134,10 @@ def reads_once() -> Reads:
     prices = functools.cache(lambda: record_cost.load_prices(_config.MODEL_PRICES_PATH))
     tabs = functools.cache(tab_records.held_records)
     noted = functools.cache(lambda tab: [held.path for held in tabs() if held.tab == tab])
-    return Reads(prices, tabs, noted, functools.cache(lambda tab: head_records(tab, noted(tab))),
-                 functools.cache(lambda record: _read_record(record, prices())), functools.cache(_first_time))
+    record = functools.cache(lambda path: _read_record(path, prices()))
+    return Reads(prices, tabs, noted, functools.cache(lambda tab: head_records(tab, noted(tab))), record,
+                 functools.cache(_first_time), functools.cache(lambda paths: _timeline(paths, record)),
+                 functools.cache(Yardstick.read))
 
 
 def done_with_fill(database: DeckDatabase, writer: Writer, item_id: int, *, evidence: str | None = None, at: str | None = None) -> ChangeResult:
@@ -205,6 +216,7 @@ def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] |
     machines that did not answer are added to `away` and are not asked again, so that one that sleeps is waited for once, and
     what `reads` has read is not read again."""
     away = set() if away is None else away
+    reads = reads_once() if reads is None else reads
     here: list[WorkSpan] = []
     there: dict[str, list[WorkSpan]] = {}
     for span in spans:
@@ -213,17 +225,18 @@ def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] |
             there.setdefault(machine, []).append(span._replace(tab=tab))
         else:
             here.append(span)
-    found = [(None, _with_stand_ins(count_here(here, holder, reads=reads), here, holder, None))] if here else []
+    found = [(None, _with_stand_ins(count_here(here, holder, reads=reads), here, holder, None, reads))] if here else []
     for machine, theirs in there.items():
         unreachable = actual_peer.unreachable(machine)
         answered = unreachable if machine in away else actual_peer.ask(machine, theirs, holder)
         if answered.blocked == unreachable.blocked:
             away.add(machine)
-        found.append((machine, _with_stand_ins(answered, theirs, holder, machine)))
+        found.append((machine, _with_stand_ins(answered, theirs, holder, machine, reads)))
     return found
 
 
-def _with_stand_ins(counted: ActualCounted, spans: list[WorkSpan], holder: str | None, machine: str | None) -> ActualCounted:
+def _with_stand_ins(counted: ActualCounted, spans: list[WorkSpan], holder: str | None, machine: str | None,
+                    reads: Reads) -> ActualCounted:
     """`counted` with an assumed part for each value that came without parts (a machine whose version tells none, or a side
     whose accounts cannot all be weighed), and the parts of another machine under its name."""
     if counted.blocked:
@@ -233,7 +246,7 @@ def _with_stand_ins(counted: ActualCounted, spans: list[WorkSpan], holder: str |
                for name, value in counted.values.items() for side, measure in (ACTUAL_PARTS[name],)}
     if any(value is not None for value in lacking.values()):
         writer = () if machine is None else (f"{machine}{TAB_SEPARATOR}{spans[0].tab}",)
-        scales = Yardstick.read().scales_of(holder, *writer)
+        scales = reads.yardstick().scales_of(holder, *writer)
         parts += spent_count.stand_in_parts(lacking, scales, machine or scales.machine,
                                             japan_day(max(span.end for span in spans)))
     counted.parts = parts
@@ -252,7 +265,7 @@ def count_here(spans: list[WorkSpan], holder: str | None, *, of_row: list[WorkSp
         return ActualCounted(blocked="no_price_table")
     of_row = spans if of_row is None else of_row
     costs = _count(spans, of_row, prices, given, reads)
-    yardstick = Yardstick.read()
+    yardstick = reads.yardstick()
     scales = yardstick.scales_of(holder)
     head_pct = _pct_of(costs, "actual_head_pct", costs.head_cost, scales.head)
     children_pct = _pct_of(costs, "actual_children_pct", costs.children_cost, scales.children)
@@ -321,8 +334,7 @@ def _count_tab(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[Wor
     weighed = [(found, next(span.share for span in mine if span.start <= found.answer.at < span.end)) for found in read]
     _add_head(counted, weighed)
     if counted.hours is not None:
-        answered = _answers(head, reads)
-        times = [answer.at for answer in answered]
+        answered, times = reads.timeline(tuple(head))
         for span in mine:
             counted.hours += actual_span.worked_hours(times, span) * span.share
             counted.work_uses += [spent_count.Use(answered[place].record, answered[place].message_id, answered[place].at,
@@ -446,19 +458,24 @@ def _read_record(record: Path, prices: dict) -> _Record:
         moment = parse_time(row.get("timestamp") if isinstance(row.get("timestamp"), str) else None)
         if moment is not None:
             timed.append((message.get("id"), str(row.get("session_id") or ""), moment))
-    return _Record(tuple(costed), tuple(timed))
+    return _Record(record_cost.by_time(costed), tuple(timed))
 
 
 def _answers_within(records: list[Path], spans: list[tuple[datetime, datetime]], prices: dict, reads: Reads) -> list[record_cost.Read]:
     return record_cost.answers_within(records, spans, prices, read=lambda record: reads.record(record).costed)
 
 
-def _answers(records: Iterable[Path], reads: Reads) -> list[_Answered]:
+def _timeline(records: tuple[Path, ...], read: Callable[[Path], _Record]) -> _Timeline:
+    answered = _answers(records, read)
+    return _Timeline(answered, actual_span.in_time_order([answer.at for answer in answered]))
+
+
+def _answers(records: Iterable[Path], read: Callable[[Path], _Record]) -> list[_Answered]:
     """The answers the records hold that have a time, each once (a resumed conversation copies lines)."""
     seen: set[object] = set()
     found: list[_Answered] = []
     for record in records:
-        for message_id, producer, moment in reads.record(record).timed:
+        for message_id, producer, moment in read(record).timed:
             if message_id in seen:
                 continue
             seen.add(message_id)

@@ -11,6 +11,7 @@ Pure. Used by `doors/actual_fill.py` and `doors/actual_peer.py`.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 from datetime import datetime
 from typing import Mapping, NamedTuple, Sequence
 
@@ -77,18 +78,33 @@ def is_head_time(tab: str, moment: datetime, spans: Sequence[WorkSpan]) -> bool:
     return any(span.tab == tab and span.start <= moment < span.end for span in spans)
 
 
-def worked_stretches(answer_times: Sequence[datetime], span: WorkSpan) -> list[tuple[int, float]]:
+class TimeOrder(NamedTuple):
+    """The times of some answers from the earliest (`moments`), and the place each had where they were given (`places`)."""
+
+    moments: tuple[datetime, ...]
+    places: tuple[int, ...]
+
+
+def in_time_order(answer_times: Sequence[datetime]) -> TimeOrder:
+    """`answer_times` ready to be looked up by time, so that one sort serves every stretch asked about."""
+    places = tuple(sorted(range(len(answer_times)), key=answer_times.__getitem__))
+    return TimeOrder(tuple(answer_times[place] for place in places), places)
+
+
+def worked_stretches(answer_times: TimeOrder, span: WorkSpan) -> list[tuple[int, float]]:
     """The work in `span`, answer by answer: for each answer in it, its place in `answer_times` and the seconds of work that
     end at it, the time between two answers counted at most `ACTIVE_GAP_MAX_MINUTES`. The first is counted from the answer
     before it since the row was taken up, or from then."""
-    inside = sorted((moment, place) for place, moment in enumerate(answer_times) if span.start <= moment < span.end)
+    moments, places = answer_times
+    begin, stop = bisect_left(moments, span.start), bisect_left(moments, span.end)
     longest = ACTIVE_GAP_MAX_MINUTES * SECONDS_PER_MINUTE
     since = span.since or span.start
-    first = max((moment for moment in answer_times if since <= moment < span.start), default=since)
-    befores = [first, *(moment for moment, _ in inside)]
-    return [(place, min((moment - earlier).total_seconds(), longest)) for earlier, (moment, place) in zip(befores, inside)]
+    first = moments[begin - 1] if begin and since <= moments[begin - 1] else since
+    befores = [first, *moments[begin:stop]]
+    return [(place, min((moment - earlier).total_seconds(), longest))
+            for earlier, moment, place in zip(befores, moments[begin:stop], places[begin:stop])]
 
 
-def worked_hours(answer_times: Sequence[datetime], span: WorkSpan) -> float:
+def worked_hours(answer_times: TimeOrder, span: WorkSpan) -> float:
     """The hours of work in `span` (`worked_stretches`), the whole of them whatever share of the span is the row's."""
     return sum(seconds for _, seconds in worked_stretches(answer_times, span)) / SECONDS_PER_HOUR
