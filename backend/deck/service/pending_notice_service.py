@@ -58,6 +58,19 @@ def count_failed_try(database: DeckDatabase, notice_id: int) -> None:
         pending_notice_rows.count_attempt(connection, notice_id, now)
 
 
+def give_up(database: DeckDatabase, notice_id: int) -> None:
+    """Give up one owed notice (the line stays, marked)."""
+    now = database.now()
+    with database.transaction() as connection:
+        pending_notice_rows.give_up(connection, notice_id, now)
+
+
+def readdress(database: DeckDatabase, notice_id: int, to: str) -> None:
+    """Owe the notice `notice_id` to `to` from now on (the machine that takes it asks back whom it is owed to)."""
+    with database.transaction() as connection:
+        pending_notice_rows.readdress(connection, notice_id, to)
+
+
 def give_up_old(database: DeckDatabase) -> list[PendingNotice]:
     """Give up the notices kept for longer than `MAX_AGE`. → the ones given up."""
     now = database.now()

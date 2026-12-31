@@ -150,7 +150,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   happened to it first, then answer: `tabs deck show <id>` for the task (the question in `wait_condition`, the conclusion, recommendation, candidates, why,
   the words it was asked in) and `tabs deck record <id>` for its history. Do not rely on what you remember of the conversation. When the answer is decided,
   write it with `tabs deck answer <id> ...`. When the tab that asked a question is closed and the operator comes to talk about it, the tab of your tier takes the row and is sent no message:
-  the sentence in the operator's input field (`問い『<title>』について: ` or `提案『<summary>』について: `) names it, so find the row by that title (`tabs deck mine`, `tabs deck list`) and read it the same way. Words the operator types straight into a tab's chat always go to that tab.
+  the sentence in the operator's input field (`問い『<title>』について: ` or `提案『<summary>』について: `) names it, so find the row by that title (`tabs deck mine`, `tabs deck list`) and read it the same way. Words the operator types straight into a tab's chat always go to that tab. What the operator settles is different: an answer, a "did it", or the decision or
+  taking back of a proposal is sent to the tab of the asker's tier when the tab that asked is closed (one is opened when the tier has none), and the row then
+  names that tab. You get it as a `<deck-notice>` for a row you may not remember: read it with `tabs deck show <id>` and carry the work on.
 - **What the operator does with their own hands, or checks, is a task assigned to them, not a question.** A step at the PC, a login, making a key again, telling a
   person, looking at what you made: `tabs deck add task <title> --parent <project> --assignee operator --done-condition C --due D --no-depends [--check "<kind> ..."]`
   (or `--needed-by <your task>` when your task waits for it, which gives its parent, due day and start) and **no** `--recommendation` or `--candidates` (refused
@@ -178,7 +180,8 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   operator, a person or an outside event is not asked. A row that waits behind one the operator has to answer is marked so (`waits_on_operator`),
   with the numbers.
 - **What stands still comes once a day** (`<deck-notice kind="digest">`): the rows past their due day that your tier holds, the rows you asked for
-  that are two days late or done, your projects with everything under them done, and rows you gave whose notice never arrived. Do the step
+  that are two days late or done, your projects with everything under them done, and notices about rows you asked for that have not arrived since the day before (pass
+  the content on with `tabs send`, or give the row again). Do the step
   it names for each kind.
 - **Every text you write is judged by the guard** as a message to the place of the book: a refusal names the
   reason and the lines that hit, and nothing is written. Say it in words that fit the boundary the book belongs to.

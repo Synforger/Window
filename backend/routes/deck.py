@@ -18,7 +18,7 @@ from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_sender, request_check, run_door,
+from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_heir, notice_sender, request_check, run_door,
                                 work_door)
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
@@ -136,7 +136,8 @@ async def _write(book: BookDeclaration, text: str, work: Callable[[], Result]) -
 
 def _tell(caller: Caller, book: BookDeclaration, database: DeckDatabase, result: ChangeResult | proposal_service.Decision | proposal_service.Withdrawal) -> list[str]:
     """Tell the tabs a write names, except the writing tab itself (it knows). → whom (`to` of each notice)."""
-    others = tuple(notice for notice in result.notices if notice_sender.tab_for(notice.to) != caller.tab_id)
+    others = tuple(notice for notice in result.notices
+                   if (notice_sender.tab_for(notice.to) or notice_heir.tab_in_hand(database, notice)) != caller.tab_id)
     return notice_sender.tell(book.name, database, others)
 
 

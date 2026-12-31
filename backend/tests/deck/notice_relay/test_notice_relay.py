@@ -20,6 +20,7 @@ from backend.peers import peer_call, peer_health
 from backend.routes import deck_peer_notices
 from backend.tests.deck.builders import asked_form
 from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.holder_env import agent_tree, record_placing
 
 PEER_ADDRESS = "203.0.113.9"
 PEER_URL = "http://company.test:8766"
@@ -230,13 +231,42 @@ def test_a_call_that_is_not_from_a_configured_machine_or_is_not_a_notice_is_refu
     assert machines.other.get(f"{notice_carry.PEER_NOTICE_SENT_PATH}/company/1").status_code == 404
 
 
-def test_a_tab_the_company_machine_does_not_have_leaves_the_notice_owed_and_counted(machines):
+def _counterpart(env, task: int) -> str:
+    return next(row["counterpart_tab"] for book in env.screen.get("/deck/operator/items").json()["books"] if book["name"] == "personal"
+                for row in book["items"] if row["id"] == task)
+
+
+def test_the_answer_for_a_closed_company_tab_is_typed_once_into_the_company_tab_of_its_tier(machines):
     task, remote = _question_of_the_company_tab(machines)
+    tier = machines.tabs["ses_deck"].tier
+    del machines.tabs["ses_deck"]
+    machines.tabs["ses_next"] = SessionDef(id="ses_next", agent_id=AGENT, title="next", created_at=0, tier=tier)
+    assert _answer(machines, task).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks)
+    assert [tab for tab, _ in machines.typed] == ["ses_next"] and _owed(machines) == []
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and len(machines.typed) == 1
+    assert _counterpart(machines, task) == "company:ses_next"
+
+
+def test_a_company_tier_with_no_tab_gets_one_placed_there_for_an_answer(machines, monkeypatch):
+    task, remote = _question_of_the_company_tab(machines)
+    agent_tree(machines, monkeypatch)
+    placed = record_placing(machines, monkeypatch)
     del machines.tabs["ses_deck"]
     assert _answer(machines, task).status_code == 200
-    assert wait_for(lambda: not notice_sender._tasks) and machines.typed == []
-    (owed,) = _owed(machines)
-    assert owed.attempts == 1
+    assert wait_for(lambda: not notice_sender._tasks)
+    assert len(placed) == 1 and [tab for tab, _ in machines.typed] == ["ses_placed"] and _owed(machines) == []
+    assert _counterpart(machines, task) == "company:ses_placed"
+
+
+def test_a_notice_the_company_machine_refuses_is_logged_with_the_status_and_the_code_and_not_its_words(machines, caplog):
+    task, remote = _question_of_the_company_tab(machines)
+    machines.state["answer"] = (403, {"detail": {"code": "agent_message_peer_not_allowed", "message": "tiers/Company may not"}})
+    with caplog.at_level("WARNING", logger="backend.deck.doors.notice_sender"):
+        assert _answer(machines, task).status_code == 200
+        assert wait_for(lambda: not notice_sender._tasks)
+    assert "403 agent_message_peer_not_allowed" in caplog.text and "may not" not in caplog.text
+    assert [owed.attempts for owed in _owed(machines)] == [1]
 
 
 def test_a_machine_with_no_such_door_or_a_tab_that_does_not_take_the_notice_leaves_it_owed_and_one_typed_but_not_confirmed_is_not_sent_again(machines):

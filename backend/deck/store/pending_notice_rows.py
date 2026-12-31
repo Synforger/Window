@@ -54,11 +54,18 @@ def lines_of(connection: sqlite3.Connection, kind: NoticeKind) -> list[PendingNo
     return [PendingNotice(row["id"], Notice(kind, row["to_party"], row["item_id"], row["detail"]), row["created_at"], row["attempts"]) for row in rows]
 
 
-def given_up_since(connection: sqlite3.Connection, kind: NoticeKind, since: str) -> list[PendingNotice]:
-    """The lines of `kind` given up at `since` or later, oldest first."""
+def given_up_since(connection: sqlite3.Connection, since: str, days: int) -> list[PendingNotice]:
+    """The lines given up at `since` or later after being kept for more than `days` days (not the ones taken back sooner), oldest first."""
+    kinds = [kind.value for kind in NoticeKind]
     rows = connection.execute(
-        "SELECT id, to_party, item_id, detail, created_at, attempts FROM pending_notices WHERE kind = ? AND gave_up_at >= ? ORDER BY id", (kind.value, since))
-    return [PendingNotice(row["id"], Notice(kind, row["to_party"], row["item_id"], row["detail"]), row["created_at"], row["attempts"]) for row in rows]
+        "SELECT id, kind, to_party, item_id, detail, created_at, attempts FROM pending_notices "
+        f"WHERE gave_up_at >= ? AND julianday(gave_up_at) - julianday(created_at) > ? AND kind IN ({', '.join('?' * len(kinds))}) ORDER BY id", (since, days, *kinds))
+    return [PendingNotice(row["id"], Notice(NoticeKind(row["kind"]), row["to_party"], row["item_id"], row["detail"]), row["created_at"], row["attempts"])
+            for row in rows]
+
+
+def readdress(connection: sqlite3.Connection, notice_id: int, to: str) -> None:
+    connection.execute("UPDATE pending_notices SET to_party = ? WHERE id = ?", (to, notice_id))
 
 
 def mark_delivered(connection: sqlite3.Connection, notice_id: int, at: str) -> None:
