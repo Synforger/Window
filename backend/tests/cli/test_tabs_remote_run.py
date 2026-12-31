@@ -2,9 +2,11 @@
 output. The backend's answers are scripted; the wait is run on a clock that the test moves."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from backend.cli import remote_run, tabs
+from backend.cli import guard_questions, remote_run, tabs
 
 ARGV = ["home", "--repo", "proj", "--ref", "abcdef1", "--label", "unit:one", "--", "task", "test"]
 REQUEST = {"repo": "proj", "ref": "abcdef1", "label": "unit:one", "command": ["task", "test"]}
@@ -34,6 +36,65 @@ class _Backend:
 
     def run(self, argv=ARGV) -> int:
         return remote_run.run(argv, self, sleep=self.sleep, monotonic=lambda: self.now)
+
+
+#: A made-up guard: `read-conv` has read what stays here, a folder named `inside` is not shown, and `mute-conv` is answered
+#: with nothing that can be read
+FAKE_PEERS = """import sys
+words = sys.argv[1:]
+if "--covers" in words:
+    conversation = words[words.index("--covers") + 1]
+    sys.exit(2 if conversation == "mute-conv" else 1 if conversation == "read-conv" else 0)
+for folder in sys.stdin.read().splitlines():
+    if not folder.endswith("/inside"):
+        print(folder)
+"""
+
+
+@pytest.fixture(autouse=True)
+def guard(monkeypatch, tmp_path: Path) -> Path:
+    """No test asks this machine's own guard, and none carries the conversation of the one who runs the tests."""
+    peers = tmp_path / "peers.py"
+    peers.write_text(FAKE_PEERS)
+    monkeypatch.setattr(guard_questions, "PEERS", peers)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    return peers
+
+
+def _stand(monkeypatch, tmp_path: Path, conversation: str | None, folder: str) -> None:
+    (tmp_path / folder).mkdir()
+    monkeypatch.chdir(tmp_path / folder)
+    if conversation:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", conversation)
+
+
+@pytest.mark.parametrize("conversation, folder", [
+    ("read-conv", "outside"),      # it has read what stays on this machine
+    ("plain-conv", "inside"),      # it stands in a folder that is not shown
+    ("mute-conv", "outside"),      # the guard gives no answer
+], ids=["read", "folder", "no-answer"])
+def test_a_conversation_the_guard_does_not_clear_is_77_and_nothing_is_sent(conversation, folder, monkeypatch, tmp_path,
+                                                                           capsys):
+    _stand(monkeypatch, tmp_path, conversation, folder)
+    backend = _Backend(reads=[_done(0)])
+    assert backend.run() == 77 and backend.made == []
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("remote-run: 77: ") and err.count("\n") == 1
+    assert "on this machine" in err and str(tmp_path) not in err
+
+
+@pytest.mark.parametrize("conversation, folder, has_guard", [
+    ("plain-conv", "outside", True),
+    (None, "inside", True),           # typed by a person at a terminal
+    ("read-conv", "inside", False),   # a machine with no guard
+], ids=["clear", "no-conversation", "no-guard"])
+def test_a_run_the_guard_has_nothing_against_goes_to_the_other_machine(conversation, folder, has_guard, guard,
+                                                                       monkeypatch, tmp_path, capsys):
+    _stand(monkeypatch, tmp_path, conversation, folder)
+    if not has_guard:
+        guard.unlink()
+    backend = _Backend(reads=[_done(0)])
+    assert backend.run() == 0 and backend.made[0] == ("/remote-runs/home", "POST", REQUEST)
 
 
 def test_it_sends_the_request_to_its_own_backend_and_reads_the_run_every_10_seconds(capsys):
