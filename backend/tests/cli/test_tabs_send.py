@@ -48,6 +48,7 @@ def test_send_says_the_receiver_is_stopped(family):
     body.write_text("please check", encoding="utf-8")
     assert family.run("send", "ses_a", str(body)) == 0
     assert "届きました" in family.out and "宛先は止まっています (ログインが切れている)" in family.out
+    assert "原因が直っていなければ、 この連絡は処理されません。 返事が無ければ、 直った後に送り直してください" in family.out
 
 
 def test_send_says_the_words_go_with_a_message_kept_for_another_machine(family):

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from backend._common.state import SessionDef, sessions_meta
 from backend.error_resume.error_sensors import facts_of_tab
 from backend.tab_stop.alert_judgement import login_key
-from backend.tab_stop.alert_store import load_told
+from backend.tab_stop.alert_store import load_memory
 from backend.tab_stop.stop_kinds import HOLD_LINE, USAGE_LIMIT, kind_of_error
 from backend.tab_stop.tab_login import account_of_tab, read_logins
 
@@ -50,4 +50,4 @@ def standing_login_stop(tab: str) -> StopReason | None:
     if stop is None:
         return None
     login = read_logins().get(account_of_tab(meta), account_of_tab(meta))
-    return stop if login_key(login, stop.kind) in load_told() else None
+    return stop if login_key(login, stop.kind) in load_memory().told else None

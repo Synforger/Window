@@ -97,7 +97,7 @@ def test_a_row_claude_code_wrote_itself_does_not_say_the_login_works(env):
     _look(env, env.now - 900)
     synthetic = answer_row(env.now - 800, "No response requested.")
     synthetic["message"]["model"] = "<synthetic>"
-    _append(env, first, synthetic)
+    _append(env, first, prompt("go on", env.now - 850), synthetic)
     _stopped(env, "second", env.now - 100)
     _look(env, env.now)
     assert len(env.pushed) == 1
@@ -116,6 +116,60 @@ def test_each_login_is_told_on_its_own(env, monkeypatch):
     _stopped(env, "theirs", env.now - 90).account_id = "work"
     _look(env, env.now)
     assert len(env.pushed) == 2
+
+
+def _two_logins(monkeypatch) -> None:
+    monkeypatch.setattr(patrol, "read_logins", lambda: {"personal": "one", "work": "two"})
+
+
+def test_a_stopped_tab_moved_to_another_login_is_not_told_again(env, monkeypatch):
+    _two_logins(monkeypatch)
+    _stopped(env, "first", env.now - 200)
+    second = _stopped(env, "second", env.now - 190)
+    _look(env, env.now - 100)
+    second.account_id = "work"
+    _look(env, env.now)
+    assert len(env.pushed) == 1
+
+
+def test_a_missing_model_is_told_though_other_tabs_of_the_login_answer(env):
+    row = {**login_row("e1", env.now - 100), "error": "model_not_found"}
+    _tab(env, "notes", prompt("go", env.now - 110), row)
+    _tab(env, "other", prompt("go", env.now - 90), answer_row(env.now - 80))
+    _look(env, env.now)
+    assert len(env.pushed) == 1
+
+
+def test_an_answer_of_a_turn_begun_before_the_error_does_not_say_the_login_works(env):
+    _tab(env, "long", prompt("go", env.now - 200), answer_row(env.now - 95))
+    _stopped(env, "notes", env.now - 100)
+    _look(env, env.now)
+    assert len(env.pushed) == 1
+
+
+def test_a_late_answer_of_an_older_turn_does_not_end_what_was_told(env):
+    long = _tab(env, "long", prompt("go", env.now - 500))
+    _stopped(env, "first", env.now - 400)
+    _look(env, env.now - 300)
+    _append(env, long, answer_row(env.now - 200))
+    _stopped(env, "second", env.now - 100)
+    _look(env, env.now)
+    assert len(env.pushed) == 1
+
+
+def test_a_tab_moved_to_the_stopped_login_does_not_bring_its_answers_along(env, monkeypatch):
+    _two_logins(monkeypatch)
+    _stopped(env, "first", env.now - 400)
+    moved = _tab(env, "moved")
+    moved.account_id = "work"
+    _look(env, env.now - 300)
+    _append(env, moved, prompt("go", env.now - 260), answer_row(env.now - 250))
+    _look(env, env.now - 200)
+    moved.account_id = "personal"
+    _look(env, env.now - 150)
+    _stopped(env, "second", env.now - 100)
+    _look(env, env.now)
+    assert len(env.pushed) == 1
 
 
 @pytest.mark.parametrize("age", [5, 2 * 60 * 60])

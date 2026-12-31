@@ -8,7 +8,6 @@ import asyncio
 import logging
 import time
 import uuid
-from dataclasses import dataclass
 
 from fastapi import HTTPException
 
@@ -16,19 +15,13 @@ from backend._common.state import sessions_meta
 from backend.error_resume.error_sensors import facts_of_tab
 from backend.push.push import broadcast_push, notification_title_for
 from backend.rollover.rollover import TICK_SEC
-from backend.tab_stop.alert_judgement import BlockedTab, Verdict, judge
-from backend.tab_stop.alert_store import load_told, save_told
+from backend.tab_stop.alert_judgement import AnsweredTab, BlockedTab, Verdict, judge
+from backend.tab_stop.alert_store import load_memory, save_memory
 from backend.tab_stop.alert_words import push_body, push_title, stop_notice
-from backend.tab_stop.stop_kinds import is_login_wide, kind_of_error
+from backend.tab_stop.stop_kinds import kind_of_error
 from backend.tab_stop.tab_login import account_name, account_of_tab, read_logins
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class _Look:
-    blocked: list[BlockedTab]
-    last_ok: dict[str, float]
 
 
 async def tell_operator(title: str, body: str, *, url: str | None = None) -> None:
@@ -37,39 +30,36 @@ async def tell_operator(title: str, body: str, *, url: str | None = None) -> Non
     await broadcast_push(body, title, None, url=url)
 
 
-def _look_over_tabs() -> _Look:
+def _look_over_tabs() -> tuple[list[BlockedTab], list[AnsweredTab]]:
     logins = read_logins()
     blocked: list[BlockedTab] = []
-    last_ok: dict[str, float] = {}
+    answered: list[AnsweredTab] = []
     for tab, meta in list(sessions_meta.items()):
         facts = facts_of_tab(meta)
         if facts is None:
             continue
         account = account_of_tab(meta)
         login = logins.get(account, account)
-        if facts.last_ok_answer_at is not None:
-            last_ok[login] = max(last_ok.get(login, 0.0), facts.last_ok_answer_at)
+        if facts.last_ok_turn_at is not None:
+            answered.append(AnsweredTab(tab, login, facts.last_ok_turn_at))
         stop = facts.blocked_stop
         if stop is None:
             continue
-        kind = kind_of_error(stop.error)
-        sender = facts.turn_sender
-        # A sender of this machine on the same stopped login meets the stop itself: a message would only wake it to fail.
-        other = sessions_meta.get(sender)
-        if other is not None and is_login_wide(kind) and logins.get(account_of_tab(other)) == login:
-            sender = ""
-        blocked.append(BlockedTab(tab=tab, login=login, kind=kind, stop=stop.uuid, at=stop.at, sender=sender))
-    return _Look(blocked, last_ok)
+        other = sessions_meta.get(facts.turn_sender)
+        sender_login = "" if other is None else logins.get(account_of_tab(other), account_of_tab(other))
+        blocked.append(BlockedTab(tab=tab, account=account, login=login, kind=kind_of_error(stop.error), stop=stop.uuid,
+                                  at=stop.at, sender=facts.turn_sender, sender_login=sender_login))
+    return blocked, answered
 
 
 def _decide(now: float) -> Verdict:
     """Look, judge and remember. What is told is saved before it is told (write-ahead), so that a backend stopped while
     telling does not tell it twice."""
-    look = _look_over_tabs()
-    told = load_told()
-    verdict = judge(look.blocked, told, look.last_ok, now)
-    if verdict.told != told:
-        save_told(verdict.told)
+    blocked, answered = _look_over_tabs()
+    memory = load_memory()
+    verdict = judge(blocked, answered, memory, now)
+    if verdict.memory != memory:
+        save_memory(verdict.memory)
     return verdict
 
 
@@ -95,14 +85,11 @@ async def tick(now: float | None = None) -> list[str]:
     """Look over every tab once. → the tabs the operator was told about."""
     verdict = await asyncio.to_thread(_decide, time.time() if now is None else now)
     for blocked in verdict.operator:
-        meta = sessions_meta.get(blocked.tab)
-        if meta is None:        # closed since it was looked at
+        if blocked.tab not in sessions_meta:       # closed since it was looked at
             continue
-        account = account_of_tab(meta)
-        await tell_operator(push_title(blocked.kind),
-                            push_body(blocked.kind, account_name(account), notification_title_for(blocked.tab)),
-                            url=f"/?ses={blocked.tab}")
-        logger.info("tab stop: told the operator session=%s account=%s kind=%s stop=%s", blocked.tab, account,
+        body = push_body(blocked.kind, account_name(blocked.account), notification_title_for(blocked.tab))
+        await tell_operator(push_title(blocked.kind), body, url=f"/?ses={blocked.tab}")
+        logger.info("tab stop: told the operator session=%s account=%s kind=%s stop=%s", blocked.tab, blocked.account,
                     blocked.kind, blocked.stop)
     for blocked in verdict.senders:
         await _tell_sender(blocked)

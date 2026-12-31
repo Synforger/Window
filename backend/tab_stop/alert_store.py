@@ -11,7 +11,7 @@ from dataclasses import asdict
 
 from backend._common import paths
 from backend._common.state import atomic_write_text
-from backend.tab_stop.alert_judgement import Told
+from backend.tab_stop.alert_judgement import Memory, Sighting, Told
 
 logger = logging.getLogger(__name__)
 
@@ -20,14 +20,16 @@ _STOPS_NAME = "tab_stop_alerts.json"
 _EXPIRY_NAME = "login_expiry_alerts.json"
 
 
-def load_told() -> dict[str, Told]:
-    """The tellings about stops that were still holding when last saved."""
-    return {key: Told(at=float(value["at"]), login=str(value.get("login", "")))
-            for key, value in _load(_STOPS_NAME).items() if isinstance(value, dict) and "at" in value}
+def load_memory() -> Memory:
+    """What the patrol of the stops remembered when it last saved."""
+    data = _load(_STOPS_NAME)
+    return Memory(told={key: Told(**value) for key, value in data.get("told", {}).items()},
+                  stops={key: Sighting(**value) for key, value in data.get("stops", {}).items()},
+                  answers={key: Sighting(**value) for key, value in data.get("answers", {}).items()})
 
 
-def save_told(told: dict[str, Told]) -> None:
-    _save(_STOPS_NAME, {key: asdict(telling) for key, telling in told.items()})
+def save_memory(memory: Memory) -> None:
+    _save(_STOPS_NAME, asdict(memory))
 
 
 def load_told_expiry() -> dict[str, str]:

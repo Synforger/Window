@@ -30,8 +30,9 @@ _KINDS_BY_ERROR = {
     "max_output_tokens": OUTPUT_LIMIT,
     "invalid_request": BAD_REQUEST,
 }
-# The kinds that every tab of one login meets. The others belong to the conversation that met them.
-_LOGIN_WIDE = frozenset({LOGIN, BILLING, ORGANIZATION, ACCOUNT_ON_HOLD, CLOUD_CREDENTIAL, MODEL, NETWORK_SETUP})
+# The kinds that every tab of one login meets. The others belong to the conversation that met them: a model the account
+# lacks stops only the tabs set to that model, while the other tabs of the login go on answering.
+_LOGIN_WIDE = frozenset({LOGIN, BILLING, ORGANIZATION, ACCOUNT_ON_HOLD, CLOUD_CREDENTIAL, NETWORK_SETUP})
 
 
 def kind_of_error(error: str) -> str:

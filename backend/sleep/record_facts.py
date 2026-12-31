@@ -94,8 +94,10 @@ class RecordFacts:
                           the billing, the model, ...), None when it does not; forgotten like `error_stop`
     turn_sender:          the address of the tab whose message started the turn going on (`agent_message_sender`), ""
                           when something else did
-    last_ok_answer_at:    the time (unix seconds) of the newest answer the API gave (not an error, not a row Claude
-                          Code wrote itself): the login worked then. None when none
+    turn_started_at:      the time (unix seconds) of the prompt that started the turn going on, whoever gave it; a
+                          prompt queued while claude worked starts none. None when none
+    last_ok_turn_at:      `turn_started_at` of the newest answer the API gave (not an error, not a row Claude Code
+                          wrote itself): the login worked for a turn begun then. None when none
     last_row_at:          the time (unix seconds) of the newest row that carries one, None when no row does. This is
                           when the conversation last did anything, a warm's rows included: a running claude also
                           rewrites its record without adding a row, so the file's modification time says nothing
@@ -129,7 +131,8 @@ class RecordFacts:
     error_turn_open: bool = False
     blocked_stop: ErrorStop | None = None
     turn_sender: str = ""
-    last_ok_answer_at: float | None = None
+    turn_started_at: float | None = None
+    last_ok_turn_at: float | None = None
     last_answer_at: float | None = None
     last_turn_clean: bool = False
     warm_count: int = 0
@@ -249,8 +252,9 @@ def _note_answer(facts: RecordFacts, row: dict, stamp: float | None, names: list
         facts.last_turn_clean = True
     elif stop_reason is not None:
         facts.last_turn_clean = False
-    if stamp is not None and row.get("isApiErrorMessage") is not True and message.get("model") != SYNTHETIC_MODEL:
-        facts.last_ok_answer_at = stamp
+    is_api_answer = row.get("isApiErrorMessage") is not True and message.get("model") != SYNTHETIC_MODEL
+    if is_api_answer and facts.turn_started_at is not None:
+        facts.last_ok_turn_at = facts.turn_started_at
     words = blocks_text(message.get("content"))
     if facts.warm_turn_open and (names or not is_warm_reply(words)):
         if not facts.warm_broken:
@@ -337,6 +341,9 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
             _forget_error_stops(facts)
         else:
             _start_turn(facts, prompt)
+        # The summary a compaction writes is a user row in the middle of a turn, not the start of one.
+        if stamp is not None and is_user_prompt(row) and not row.get("isCompactSummary"):
+            facts.turn_started_at = stamp
         facts.awaiting_tool_result = False
         facts.limit_stop = None
         if settles_a_limit_stop(row):
