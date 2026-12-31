@@ -96,15 +96,17 @@ def _look(session_id: str) -> PaneLook:
     from backend.terminal.pty_discover import scan_panes  # noqa: PLC0415
     from backend.terminal.runner import _run_tmux, _tmux_session_name, capture_pane_ansi_tail  # noqa: PLC0415
     state = scan_panes([session_id])[session_id]
+    if state.has_session and state.runs_claude is None:
+        raise RuntimeError("the claude of the pane cannot be read")
     if not state.has_session:
         # `scan_panes` also answers "no session" when tmux did not answer in its short time.
         asked = _run_tmux("has-session", "-t", _tmux_session_name(session_id), timeout=_TMUX_TIMEOUT_SEC)
         if asked is None or asked.returncode == 0:
             raise RuntimeError("tmux does not tell whether the tab has a session")
-        return PaneLook(has_terminal=False, runs_claude=state.runs_claude)
+        return PaneLook(has_terminal=False, runs_claude=bool(state.runs_claude))
     shell_pid, front = _pane_process(session_id)
     screen = capture_pane_ansi_tail(session_id)
-    return PaneLook(has_terminal=True, runs_claude=state.runs_claude,
+    return PaneLook(has_terminal=True, runs_claude=bool(state.runs_claude),
                     shell_in_front=None if shell_pid is None else _holds_the_terminal(shell_pid),
                     front=front, screen=None if screen is None else strip_ansi(screen))
 

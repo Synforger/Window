@@ -107,7 +107,8 @@ from backend.routes import e2e_wake
 from backend.terminal import first_task, input_ready, launch_give_up, launch_stall, tab_waking
 from backend.terminal.first_message import LAUNCH_DISCOVER_SEC
 from backend.terminal.pane_order import deciding_launch, in_typing_order
-from backend.terminal.pty_discover import PaneState, claude_in_pane, register_claude_when_ready, scan_panes
+from backend.terminal.pty_discover import (
+    PaneState, claude_in_pane, look_until_known, register_claude_when_ready, scan_panes)
 from backend.terminal.receipt import (
     NOTHING_TYPED_REASONS, SCREEN_WAIT_SEC, Stage, StoppedBeforeTyping, deliver_to_woken, type_and_confirm,
     wait_for_claude_screen,
@@ -597,12 +598,13 @@ async def _words_session(receiver_id: str) -> str | None:
 
 
 def tab_needs_wake(tab_id: str) -> bool:
-    """Whether `wake_tab` has something to start for the tab: its claude sleeps, or none runs in its pane. Blocks (it looks at the panes)."""
+    """Whether `wake_tab` has something to start for the tab: its claude sleeps, or none runs in its pane. False while
+    that is not known. Blocks (it looks at the panes)."""
     meta = sessions_meta.get(tab_id)
-    return meta is not None and (meta.sleep is not None or not _tab_running(tab_id))
+    return meta is not None and (meta.sleep is not None or _tab_running(tab_id) is False)
 
 
-def _tab_running(tab_id: str) -> bool:
+def _tab_running(tab_id: str) -> bool | None:
     # e2e (= CPC_E2E=1) には本物の claude が居ない。 送信口と同じく、 端末の代わりに記録へ行を足す。
     return os.environ.get("CPC_E2E") == "1" or claude_in_pane(tab_id)
 
@@ -618,9 +620,10 @@ async def _message_starts_claude(tab_id: str) -> bool:
       a child keeps the task its parent gave it and an agent without a launcher cannot start from a first message
 
     Only an agent without a launcher and with no conversation to reopen is left with no way to start."""
-    if tab_id not in sessions_meta or await asyncio.to_thread(_tab_running, tab_id):
+    if tab_id not in sessions_meta or await asyncio.to_thread(_tab_running, tab_id) is not False:
         return False
-    return _can_start(tab_id, await asyncio.to_thread(has_tmux_session, tab_id))
+    has_session = await asyncio.to_thread(has_tmux_session, tab_id)
+    return has_session is not None and _can_start(tab_id, has_session)
 
 
 def _can_start(tab_id: str, has_session: bool) -> bool:
@@ -635,10 +638,12 @@ def _can_start(tab_id: str, has_session: bool) -> bool:
 
 
 async def tab_reachable(tab_id: str) -> bool:
-    """Whether a message reaches this tab (= its claude runs, or the message can start it)."""
-    if await asyncio.to_thread(_tab_running, tab_id):
+    """Whether a message reaches this tab (= its claude runs, or the message can start it). A tab whose pane is
+    not known is not called unreachable: its wake asks again, and refuses the message as one to send again."""
+    if await asyncio.to_thread(_tab_running, tab_id) is not False:
         return True
-    return _can_start(tab_id, await asyncio.to_thread(has_tmux_session, tab_id))
+    has_session = await asyncio.to_thread(has_tmux_session, tab_id)
+    return has_session is None or _can_start(tab_id, has_session)
 
 
 def _read_panes(tab_ids: list[str]) -> dict[str, PaneState]:
@@ -655,9 +660,11 @@ def _reachable_in(panes: dict[str, PaneState], tab_id: str) -> bool:
 
 def _reopens_in_its_shell(tab_id: str) -> bool:
     """Whether a shell left in the pane is given back the tab's last conversation, not a new one (= a child, an
-    agent without a launcher, or a tab put to sleep, whose conversation must come back)."""
+    agent without a launcher, a tab put to sleep, or one a move left without its claude: their conversation must come
+    back)."""
     meta = sessions_meta.get(tab_id)
-    return meta is not None and (meta.child or not uses_launcher(tab_id) or meta.sleeping_claude_sid() is not None)
+    return meta is not None and (meta.child or meta.launch_owed or not uses_launcher(tab_id)
+                                 or meta.sleeping_claude_sid() is not None)
 
 
 async def wake_tab(tab_id: str) -> bool:
@@ -723,7 +730,7 @@ async def _is_awake(tab_id: str) -> bool:
     if meta is None or meta.sleep is not None or is_falling_asleep(tab_id) or tab_waking.running(tab_id) is not None:
         return False
     # looked at again after the pane: a wake may have started during the look
-    return await asyncio.to_thread(_tab_running, tab_id) and tab_waking.running(tab_id) is None
+    return await asyncio.to_thread(_tab_running, tab_id) is True and tab_waking.running(tab_id) is None
 
 
 async def _wake(tab_id: str) -> bool:
@@ -734,15 +741,20 @@ async def _wake(tab_id: str) -> bool:
     await wait_until_asleep(tab_id)
     if await e2e_wake.simulate(tab_id):
         return True
-    if await asyncio.to_thread(_tab_running, tab_id):
+    runs = await look_until_known(_tab_running, tab_id)
+    if runs is None:
+        _refuse_unknown_pane(tab_id)
+    if runs:
         return False
     # A tab that is to be reopened (asleep, or with no claude and a conversation) is put on the account it may run on
     # first, outside the locks of the openers: the move reopens it itself. A tab that should have moved and did not is
     # not opened on the account that is at its line (the message kept for it stays kept).
     await _move_before_wake(tab_id)
     # A launch still starting is waited for, not typed a second time (= `input_ready.launching`).
-    shell_left = (await asyncio.to_thread(has_tmux_session, tab_id)
-                  and input_ready.is_ready(tab_id) and not input_ready.launching(tab_id))
+    has_session = await look_until_known(has_tmux_session, tab_id)
+    if has_session is None:
+        _refuse_unknown_pane(tab_id)        # read as "no terminal", the message would be typed into a shell that is left
+    shell_left = has_session and input_ready.is_ready(tab_id) and not input_ready.launching(tab_id)
     await ensure_pty_session_for(tab_id)
     reopened = shell_left and _reopens_in_its_shell(tab_id) and await _reopen_in_shell(tab_id)
     starting = reopened or input_ready.launching(tab_id)
@@ -751,7 +763,7 @@ async def _wake(tab_id: str) -> bool:
         input_ready.abandon_launch(tab_id)
         reason = launch_stall.words_for_sender(await launch_give_up.why_of(tab_id) or launch_stall.UNKNOWN)
         raise_error(409, "agent_message_receiver_not_ready",
-                    f"宛先の claude が {input_ready.LAUNCH_GIVE_UP_SEC:.0f} 秒以内に起動しませんでした。 "
+                    "宛先の claude が起動しませんでした。 "
                     f"{f'{reason}。 ' if reason else ''}もう一度送ってください")
     if not starting and not await asyncio.to_thread(claude_in_pane, tab_id):
         return True  # nothing started: the pane holds a shell, and the message's own typing starts the conversation
@@ -761,6 +773,12 @@ async def _wake(tab_id: str) -> bool:
         logger.warning("agent message: the screen of session=%s did not look like Claude's within %.0fs; typing anyway",
                        tab_id, SCREEN_WAIT_SEC)
     return True
+
+
+def _refuse_unknown_pane(tab_id: str) -> NoReturn:
+    logger.warning("agent message: what the pane runs is not known, nothing typed session=%s", tab_id)
+    raise_error(409, "agent_message_receiver_not_ready",
+                "宛先の端末が何を動かしているかを読めません。 何も打っていません。 もう一度送ってください")
 
 
 async def _move_before_wake(tab_id: str) -> None:
@@ -782,7 +800,12 @@ async def _reopen_in_shell(tab_id: str) -> bool:
         return not input_ready.is_ready(tab_id) or input_ready.launching(tab_id)
 
     async with deciding_launch(tab_id):
-        if is_launch_under_way() or await asyncio.to_thread(claude_in_pane, tab_id) or is_launch_under_way():
+        if is_launch_under_way():
+            return False
+        runs = await look_until_known(claude_in_pane, tab_id)
+        if runs is None:
+            _refuse_unknown_pane(tab_id)
+        if runs or is_launch_under_way():
             return False
         command = resume_command_for(tab_id)
         if command is None:

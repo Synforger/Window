@@ -16,6 +16,7 @@ import backend.rollover.rollover as watch
 from backend.rollover.tool_shells import (
     COMMAND_HEAD_CHARS, TOOL_SHELL_MARK, ForegroundCall, ProcessRow, command_of, elapsed_text, own_tool_shell,
     seconds_of_elapsed, tool_shells)
+from backend.terminal.pty_discover import ClaudeLook
 
 TABS = Path(__file__).resolve().parents[2] / "cli" / "tabs.py"
 SNAPSHOT = f"/home/agent/.claude{TOOL_SHELL_MARK}zsh-1-abc.sh"
@@ -156,7 +157,7 @@ def fake_claude():
 
 def test_the_watch_reads_the_tool_shells_of_a_real_claude(fake_claude, monkeypatch, tmp_path):
     claude, shell, _other = fake_claude
-    monkeypatch.setattr(watch, "claude_pid_in_pane", lambda sid: claude)
+    monkeypatch.setattr(watch, "look_for_claude", lambda sid: ClaudeLook(claude))
     record = tmp_path / "record.jsonl"
     record.write_text("")
     (found,) = watch.background_shells("ses_a", record).shells
@@ -170,7 +171,7 @@ def test_the_watch_reads_the_tool_shells_of_a_real_claude(fake_claude, monkeypat
     # A record that cannot be read leaves the shell counted, and says so
     held = watch.background_shells("ses_a", tmp_path / "gone.jsonl")
     assert [shell.pid for shell in held.shells] == [shell] and not held.is_complete
-    monkeypatch.setattr(watch, "claude_pid_in_pane", lambda sid: None)
+    monkeypatch.setattr(watch, "look_for_claude", lambda sid: ClaudeLook(None))
     assert watch.background_shells("ses_a", record).shells == []
 
 

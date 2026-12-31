@@ -72,7 +72,7 @@ def test_finding_the_claude_of_a_tab_records_its_tier_and_wakes_the_overview(tab
                               env={"PATH": os.environ["PATH"], "AGENT_TIER": "tiers/alpha"})
     try:
         monkeypatch.setattr(pty_discover, "tmux_pane_pids", lambda sid: [111])
-        monkeypatch.setattr(pty_discover, "_find_claude_descendant_info", lambda pid: (claude.pid, 1.0, "/work"))
+        monkeypatch.setattr(pty_discover, "_find_claude_descendant_info", lambda pid, **_looked: (claude.pid, 1.0, "/work"))
         monkeypatch.setattr(pty_discover.sessions_overview, "notify", lambda: woken.append(True))
         import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415
         monkeypatch.setattr(jsonl_watcher, "register_pending", lambda *args: None)

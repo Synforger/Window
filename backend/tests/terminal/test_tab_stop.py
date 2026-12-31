@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 from backend.terminal import tab_stop
+from backend.terminal.pty_discover import ClaudeLook
 
 
 def _start(script: str) -> subprocess.Popen:
@@ -18,7 +19,7 @@ def _start(script: str) -> subprocess.Popen:
 def _stand_in(monkeypatch, process: subprocess.Popen) -> list[tuple[str, bool]]:
     """Each removal of the tmux session, with whether the claude was gone by then."""
     calls: list[tuple[str, bool]] = []
-    monkeypatch.setattr(tab_stop, "claude_pid_in_pane", lambda sid: process.pid)
+    monkeypatch.setattr(tab_stop, "look_for_claude", lambda sid: ClaudeLook(process.pid))
     monkeypatch.setattr(tab_stop, "kill_tmux_session", lambda sid: calls.append((sid, process.poll() is not None)) or True)
     return calls
 
@@ -73,7 +74,7 @@ def test_a_claude_that_may_not_be_signalled_keeps_its_tmux_session(monkeypatch):
 
 def test_a_tab_without_a_claude_only_loses_its_tmux_session(monkeypatch):
     calls: list[str] = []
-    monkeypatch.setattr(tab_stop, "claude_pid_in_pane", lambda sid: None)
+    monkeypatch.setattr(tab_stop, "look_for_claude", lambda sid: ClaudeLook(None))
     monkeypatch.setattr(tab_stop, "kill_tmux_session", lambda sid: calls.append(sid) or False)
     assert tab_stop.stop_claude("ses_a") is True
     assert calls == ["ses_a"]

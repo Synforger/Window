@@ -195,7 +195,7 @@ def test_the_fingerprint_ignores_script_lines_and_nothing_else():
 
 def test_finding_the_claude_of_a_tab_makes_its_page(tab, template, monkeypatch):
     monkeypatch.setattr(pty_discover, "tmux_pane_pids", lambda sid: [111])
-    monkeypatch.setattr(pty_discover, "_find_claude_descendant_info", lambda pid: (222, 1.0, "/work"))
+    monkeypatch.setattr(pty_discover, "_find_claude_descendant_info", lambda pid, **_looked: (222, 1.0, "/work"))
     monkeypatch.setattr(tab_tier, "read_tier", lambda pid: "normal")
     monkeypatch.setattr(pty_discover.sessions_overview, "notify", lambda: None)
     import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415

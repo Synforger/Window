@@ -315,7 +315,7 @@ async def _check_tmux_pty_sessions() -> dict[str, Any]:
     pty_count = len(pty_sessions)
     per_sid: list[dict[str, Any]] = []
     sids = list(sessions_meta)
-    alive = await asyncio.to_thread(lambda: [has_tmux_session(sid) for sid in sids])
+    alive = await asyncio.to_thread(lambda: [has_tmux_session(sid) is True for sid in sids])
     for sid, tmux_alive in zip(sids, alive):
         per_sid.append({
             "sid": sid,

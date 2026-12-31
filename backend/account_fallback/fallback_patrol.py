@@ -1,7 +1,9 @@
-"""The account fallback patrol: looks over the tabs on the rollover's interval, moves the tabs of an account whose
-usage is at its line to the account its fallback names (the tabs whose cache is cold already `ahead_pct` before the
-line), and brings them back when the usage is over (the tabs whose cache is cold, once the account is clear of that
-width; at once when the account they run on has reached its own line and theirs has not).
+"""The account fallback patrol: looks over the tabs on the rollover's interval and at once when one is asked for
+(`request_look`: the table of accounts by tier was written, a pin was taken off), a few tabs side by side
+(`tab_looks.py`), moves the tabs of an account whose usage is at its line to the account its fallback names (the tabs
+whose cache is cold already `ahead_pct` before the line), and brings them back when the usage is over (the tabs whose
+cache is cold, once the account is clear of that width; at once when the account they run on has reached its own line
+and theirs has not).
 
 What is configured is in `fallback_settings.py`, the judgement in `fallback_judgement.py`, what is read about a tab in
 `fallback_sensors.py`; the move itself is `accounts/account_move.py` (see `docs/reference/account-fallback.md`). A
@@ -12,9 +14,13 @@ account the table of accounts by tier changed (the mark is `moves_at_break`), or
 does not run on, goes there at its next break, warm or not.
 
 A tab that keeps answering is asked once to come to a break (the mark is `pause_asked_at`) when it wants to be
-elsewhere whatever its cache is: at once for a line, at the second look running that finds it answering for the
-setting. When it comes to a break, the same look moves it and tells it to carry on; when it ends its answer and still
-is at none at two looks running, it is told to carry on where it is and not asked again for that move.
+elsewhere whatever its cache is: at once for a line, for the setting at the second look running on the interval that
+finds it answering. A look that was asked for moves what can move now and asks no tab anything. When the tab comes to a
+break, the same look moves it and tells it to carry on; when it ends its answer and still is at none at two looks
+running, it is told to carry on where it is and not asked again for that move.
+
+A tab whose claude could not be read (`claude_unknown`: tmux gave no answer, say) is neither moved nor asked. While
+it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs.
 
 No line moves a tab onto an account at its hold line, and with both accounts at their lines the tab is not asked to
 pause either, and the account hold stops it where it is (`account_hold/`). The setting may send a tab to an account at
@@ -27,11 +33,13 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from fastapi import HTTPException
 
 from backend._common.config import default_account_id
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta
+from backend._common.within import within
 from backend.account_fallback.fallback_envelope import (
     LIMIT, PAUSE, carry_on_envelope, pause_envelope, return_pause_envelope, setting_pause_envelope)
 from backend.account_fallback.fallback_judgement import (
@@ -39,6 +47,7 @@ from backend.account_fallback.fallback_judgement import (
     move_reason, pause_overdue, returns_over_target_line, should_ask_to_pause, urgent_move)
 from backend.account_fallback.fallback_sensors import TabBreak, read_tab_break, sleeping_stop
 from backend.account_fallback.fallback_settings import FallbackRule, display_name_of, read_rules
+from backend.account_fallback.tab_looks import TabLooks
 from backend.accounts.account_move import move_tab_account
 from backend.accounts.account_kept import keeps_home
 from backend.accounts.client_message import send_to_tab
@@ -46,10 +55,15 @@ from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_accounts import apply_again_if_a_tab_was_busy
 from backend.fork.lineage import LineageCut
 from backend.rollover.rollover import TICK_SEC
-from backend.sleep.sleep_judgement import TURN_OPEN
+from backend.sleep.sleep_judgement import CLAUDE_UNKNOWN, TURN_OPEN
 from backend.usage.usage import read_all_rate_limits_tail
 
 logger = logging.getLogger(__name__)
+
+# How many tabs are looked at side by side.
+LOOKS_AT_ONCE = 3
+# How long after a look that could not read a tab's claude the next one is asked for.
+UNKNOWN_LOOK_AGAIN_SEC = 5.0
 
 # The reasons a tab that is wanted elsewhere was last held for, so that the same reasons are logged once.
 _last_blocked: dict[str, tuple[str, ...]] = {}
@@ -64,6 +78,12 @@ _seen_answering: set[str] = set()
 _seen_held: set[str] = set()
 # The account each tab was asked to move to when that request was taken back, so that it is not asked for that move again.
 _asked_in_vain: dict[str, str] = {}
+# The looks under way.
+_looks = TabLooks(LOOKS_AT_ONCE)
+# The loop of the running patrol and the mark that a look is asked for, None while no patrol runs.
+_asked: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None
+# The look that is to be asked for later, with the loop its timer waits on. None while none waits.
+_later: tuple[asyncio.AbstractEventLoop, asyncio.TimerHandle] | None = None
 
 
 def _accounts_of(session_id: str) -> tuple[str, str] | None:
@@ -221,6 +241,8 @@ async def _move(session_id: str, current: str, home: str, rule: FallbackRule | N
               by_setting=by_setting and not moving)
     _last_note.pop(session_id, None)
     _asked_in_vain.pop(session_id, None)
+    _seen_answering.discard(session_id)     # also after a look that was asked for: the next move starts to count anew
+    _seen_held.discard(session_id)
     meta = sessions_meta.get(session_id)
     if meta is None:
         return True
@@ -272,11 +294,14 @@ def _standing_of(session_id: str) -> tuple[tuple[str, str] | None, bool, bool]:
     return _accounts_of(session_id), keeps_home(meta), meta.moves_at_break
 
 
-async def _look(session_id: str, rows: list[dict], now: float) -> bool:
-    """Look at one tab and move it if it must. True when it moved."""
-    answered_before, held_before = session_id in _seen_answering, session_id in _seen_held
-    _seen_answering.discard(session_id)
-    _seen_held.discard(session_id)
+async def _look(session_id: str, rows: list[dict], now: float, counts: bool = True) -> bool:
+    """Look at one tab and move it if it must. True when it moved. Only a look on the interval (`counts`) counts for
+    what takes two looks running; one that was asked for moves the tab or leaves everything as it is."""
+    answered_before = held_before = False
+    if counts:
+        answered_before, held_before = session_id in _seen_answering, session_id in _seen_held
+        _seen_answering.discard(session_id)
+        _seen_held.discard(session_id)
     accounts = _accounts_of(session_id)
     meta = sessions_meta.get(session_id)
     if accounts is None or meta is None:
@@ -328,9 +353,20 @@ async def _look(session_id: str, rows: list[dict], now: float) -> bool:
             if tab_break.blocked_by:
                 logger.info("account fallback: waits session=%s account=%s reasons=%s", session_id, current,
                             ",".join(tab_break.blocked_by))
+        if CLAUDE_UNKNOWN in tab_break.blocked_by:
+            # nothing was learned about the tab, so what the last look on the interval saw stands
+            if answered_before:
+                _seen_answering.add(session_id)
+            if held_before:
+                _seen_held.add(session_id)
+            if reason is not None:
+                _look_later()
+            return False
         if action is not Move.STAY:
             return await _move(session_id, current, home, rule, action, tab_break, lines, cold, rows, now,
                                by_setting=keep or meta.moves_at_break)
+        if not counts:
+            return False
         if is_held_after_its_answer(blocked_by=tab_break.blocked_by, stopped_by_limit=tab_break.stop is not None,
                                     asked_at=meta.pause_asked_at):
             held = True
@@ -348,15 +384,23 @@ async def _look(session_id: str, rows: list[dict], now: float) -> bool:
     return False
 
 
-async def tick() -> list[str]:
-    """Look over every tab once. → the tabs that were moved or brought back."""
+async def tick(counts: bool = True, *, wait: bool = True) -> list[str]:
+    """Look over every tab once, `LOOKS_AT_ONCE` side by side (see `_look` for `counts`). A tab whose look of an earlier
+    round is still under way is left to that one, which reads this round's usage rows and time when it has not begun.
+    → the tabs that were moved or brought back; with `wait` False the looks are only started, and the answer is
+    empty."""
     apply_again_if_a_tab_was_busy()
     if not read_rules() and not any(meta.fallback_from or meta.pause_asked_at is not None
                                     for meta in sessions_meta.values()):
         return []
     rows = await asyncio.to_thread(read_all_rate_limits_tail)
     now = time.time()
-    return [session_id for session_id in list(sessions_meta) if await _look(session_id, rows, now)]
+    started = {session_id: look for session_id in list(sessions_meta)
+               if (look := _looks.start(session_id, partial(_look, session_id, rows, now), counts=counts)) is not None}
+    if not wait:
+        return []
+    moved = await asyncio.gather(*started.values())
+    return [session_id for session_id, did_move in zip(started, moved) if did_move]
 
 
 @dataclass(frozen=True)
@@ -467,18 +511,69 @@ async def move_before_wake(session_id: str) -> bool:
         return True
 
 
+def request_look() -> None:
+    """Have the running patrol look over the tabs now, not at the end of its interval. May be called from any thread;
+    nothing happens while no patrol runs."""
+    asked = _asked                       # read once: the patrol may end while another thread is here
+    if asked is None:
+        return
+    loop, mark = asked
+    try:
+        loop.call_soon_threadsafe(mark.set)
+    except RuntimeError:
+        pass                             # benign: the patrol's loop has closed, there is nothing left to wake
+
+
+def _look_later() -> None:
+    """Ask for a look in `UNKNOWN_LOOK_AGAIN_SEC`. One that waits already stands for every tab. Call it on the event
+    loop."""
+    global _later
+    loop = asyncio.get_running_loop()
+    if _later is None or _later[0] is not loop:
+        _later = (loop, loop.call_later(UNKNOWN_LOOK_AGAIN_SEC, _ask_for_the_later_look))
+
+
+def _ask_for_the_later_look() -> None:
+    global _later
+    _later = None
+    request_look()
+
+
+def _drop_the_later_look() -> None:
+    global _later
+    if _later is not None:
+        _later[1].cancel()
+        _later = None
+
+
 async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
-    """Look over the tabs every `interval_sec` (= the rollover's interval)."""
+    """Look over the tabs every `interval_sec` (= the rollover's interval), and at once when `request_look` asks. A look
+    asked for does not put off the next one on the interval. No round waits for the looks at the tabs to end."""
+    global _asked
     logger.info("fallback_loop started (interval=%ds)", interval_sec)
+    loop, asked = asyncio.get_running_loop(), asyncio.Event()
+    _asked = (loop, asked)
+    due = loop.time() + interval_sec
     try:
         while True:
-            await asyncio.sleep(interval_sec)
             try:
-                await tick()
+                await within(asked.wait(), max(0.0, due - loop.time()))
+            except TimeoutError:
+                pass                                        # benign: the interval passed with no look asked for
+            counts = loop.time() >= due or not asked.is_set()
+            asked.clear()                                   # before the look: what is written during it asks again
+            try:
+                await tick(counts, wait=False)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.exception("fallback_loop iteration failed")
+            if counts:
+                due = loop.time() + interval_sec
     except asyncio.CancelledError:
         logger.info("fallback_loop cancelled")
+        await _looks.cancel()
         raise
+    finally:
+        _asked = None
+        _drop_the_later_look()

@@ -87,6 +87,7 @@ prompt のキャッシュは口座ごとに持たれ、寿命は 60 分です。
 | 当たる条件 | 理由 (log) |
 |---|---|
 | そのタブで Claude が動いていない | `claude_not_running` |
+| Claude が動いているかを読めない (tmux が時間内に答えない・Claude の process が読めない) | `claude_unknown` |
 | Claude が起動の途中 | `starting` |
 | Claude が返事を作っている、または積まれた発話がある | `turn_open` |
 | 会話の記録が見つからない | `no_record` |
@@ -154,7 +155,9 @@ context が入れ替えの線に届いたタブは、冷えたとは数えませ
    書いた会話を消して、次の回にもう一度試します
 4. タブの Claude を止め、同じタブを、書いた会話の `--resume` で立て直します。
    止められなかった時は、書いた会話を消して、口座も会話も変えずに次の回にもう一度試します (画面から移した時は
-   `409` `tab_not_stopped`)
+   `409` `tab_not_stopped`)。止めは、前の端末 (tmux の session) が消えたと確かめて初めて済みにします。残った端末に
+   次の起動を打つと、前の口座の環境で立つためです。claude は終わったのに端末だけが残った時は誰も開き直さないので、移しを止めた時にも
+   [移した後の起動](#移した後の起動) の印を付けます
 5. タブの定義 (`session_meta.json`) に、本来の口座 (`fallback_from`) と、書いた会話の path (`fallback_copy`) を保存します
 6. **止まっていたタブには、続けての連絡を 1 通送ります。** 会話の最後は止まった所でなくても、Claude Code が上限で予約した続きがまだ果たされていないタブ (上限の後に裏の仕事の知らせへ答えて区切りに来たタブなど) も同じです。Claude を立て直すとその予約は消えるので、代わりに送ります ([上限が戻った時の続き](limit-resume.md#止まったタブ))。区切りを頼んだタブにも、理由の欄を変えた同じ連絡を 1 通送ります ([答え続けているタブ](#答え続けているタブ))。それ以外のタブには何も送りません。段の口座の表が、止める線か逃げ先の線に届いている口座へタブを移した時は、連絡を送らずに借りを残し、そのタブが動いてよくなってから [止める線](account-hold.md#続けての連絡を送るタブ) の見回りが送ります
 
@@ -165,6 +168,25 @@ Sent by the client (the operator did not type this):
 <account-move from="work" to="personal" reason="limit">
 A usage limit stopped this session, so the client moved it to another account. Carry on with the work you were doing before it stopped.
 </account-move>
+```
+
+### 移した後の起動
+
+起動の命令は、**何も打てていないと言える間だけ、60 秒まで打ち直します** (負荷の高い機械では、tmux が時間内に答えず、
+何も打たずに終わる回があります)。`send-keys` の後の失敗は、届いているかもしれないので打ち直さず、起動を待つ側に任せます。
+待つ間に端末が作り直された時 (⟳・手で移した時) は、古い命令を打ちません。端末の接続だけが繋ぎ直された時 (tmux の session はそのまま) は、
+元の起動がそのまま打ち、打ち終わるまで待っている本文は打ちません。60 秒打てなければ起動を諦めて、次の発話がすぐ
+開き直せる形に戻します。
+
+移しは、立てた claude が名乗るまで、タブに印 `launch_owed` を残します。印のあるタブに claude が居らず、起動の途中でも
+なく、shell で命令も走っていなければ、[止める線](account-hold.md) の見回り (60 秒ごと) が開き直します。1 回の見回りで
+1 本です。続けての連絡を借りているタブはその連絡で起こし、ほかのタブは開くだけで何も打ちません。3 回開けなければ印を外し、
+次の発話で開き直します。claude が名乗った後に操作者が終えたタブには印が無いので、開き直しません。印は ⟳ と眠りでも、
+見回りが起動を済ませた claude を見た時にも外れます。
+
+```
+owed launch: opened session=ses_0123456789ab
+owed launch: gave up session=ses_0123456789ab tries=3; the next message to it opens it
 ```
 
 ### 画面から手で移す時
@@ -305,7 +327,7 @@ account hold: kept a message for a tab with no claude session=ses_0123456789ab a
 | 理由 | 当てはまる時 | 頼む時 |
 |---|---|---|
 | 線 | 元の口座が線に届き、逃げ先は止める線に届いておらず、タブが元の口座で動いている。または、逃げ先で動いているタブで、逃げ先が自分の線に届き、元の口座は届いていない ([逃げ先が線に届いた時](#逃げ先が線に届いた時))。先回りの線だけに届いている間と、冷えるのを待つ戻りでは頼まない | 答えの途中と分かった回 |
-| 設定 | [段の口座の表](#accounts-by-tier) がタブの行き先を変えた (印 `moves_at_break`)、または「のみ」の口座と違う口座で動いている ([設定を変えた時](#設定を変えた時)) | 見回り 2 回続けて答えの途中だった回 (短い答えは次の回までに終わる) |
+| 設定 | [段の口座の表](#accounts-by-tier) がタブの行き先を変えた (印 `moves_at_break`)、または「のみ」の口座と違う口座で動いている ([設定を変えた時](#設定を変えた時)) | 60 秒ごとの見回りが 2 回続けて答えの途中と見た回 (短い答えは次の回までに終わる。[すぐの回](#設定を変えた時) は数えない) |
 
 頼む条件は、理由があることに加えて次の**全部**です。固定したタブには頼みません。
 
@@ -418,6 +440,18 @@ account fallback: returns when cold session=ses_0123456789ab account=personal ho
 印は、タブの口座を書いた時 (移し・手で移した・新しい会話の口座)、本来の口座と今の口座が同じになった時、固定した時、
 「のみ」でないタブの本来の口座が先回りの線以上の時に外れます。同じ設定をもう一度保存しても、付き直しません。
 表を書いた時に client がタブを扱っている最中 (`busy`) だった分は、次の見回りが表をもう一度当てます。
+
+**見回りは 60 秒を待たずに、すぐ 1 回見ます** (= すぐの回)。すぐの回が入るのは、表を書いてタブの口座が変わった時か
+`busy` が在った時と、固定を外したタブに印が付いた時です。すぐの回は、区切りに在るタブを移すだけで、区切りは頼まず、
+「2 回続けて」の数えにも入れません。60 秒ごとの回の時刻はずれません。
+
+どの回も、タブは同時に 3 本まで並べて見ます。回はタブを見終わるのを待たず、前の回がまだ見ているタブは次の回で飛ばします。
+そのため、続けての連絡の受け取りを待つタブが在っても、ほかのタブは移ります (3 本が同時に待っている間は、残りは順番を
+待ちます)。
+
+claude が居るかを読めなかった (tmux が時間内に答えないなど) タブは、移さず、区切りも頼みません。移したい訳があるタブなら、5 秒後に
+すぐの回をもう 1 つ入れます (待っている起こしは全体で 1 つで、読めるまで繰り返します)。読めなかった回は、「2 回続けて」の数えを
+進めも切りもしません。
 
 ### 両方が線に届いた時
 
@@ -597,7 +631,8 @@ goes back to an account with a fallback, without `only`, waits while that accoun
 The answer counts the tabs it changed (`rewritten`), the tabs that already belonged there (`unchanged`), the pinned tabs
 it left (`pinned`: the operator's pins and the pins a child got from `--account` naming an account with a fallback or from
 its pinned parent), the tabs it left as they are (`kept`) and the tabs another part of the client was moving at that
-moment (`busy`; the fallback's patrol writes the table onto the tabs again at its next look). Left as they are are the children opened with `--account` (unless
+moment (`busy`; the fallback's patrol writes the table onto the tabs again at its next look). A write that changed a
+tab's account, or left one busy, has the patrol look at once instead of at the end of its interval. Left as they are are the children opened with `--account` (unless
 `only.child` names another account, which takes the place of the name), the children whose parent is gone (unless
 `only.child` names an account), and the children opened before these were kept.
 

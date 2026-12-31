@@ -26,6 +26,7 @@ from backend.account_fallback.fallback_sensors import TabBreak
 from backend.error_resume.error_envelope import LOGIN_RESUME_WORDS, login_resume_envelope, resume_envelope
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
 from backend.sleep.record_facts import ErrorStop
+from backend.terminal.pty_discover import ClaudeLook
 from backend.terminal.receipt import Stage
 from backend.tests.async_run import run
 from backend.tests.error_resume.samples import error_row, prompt, said
@@ -47,7 +48,7 @@ def env(tmp_path, monkeypatch, isolated_state):
                           ends={str(folder): now + 86400 for folder in folders.values()},
                           behaviour="answers", stage=Stage.DELIVERED)
     monkeypatch.setattr(error_sensors.jsonl_watcher, "get_jsonl_for", lambda sid: env.records.get(sid))
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", lambda _sid: 99 if env.claude else None)
+    monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(99 if env.claude else None))
     monkeypatch.setattr(sensors, "read_tab_break", lambda _sid: TabBreak(None, env.blocked_by))
     monkeypatch.setattr(sensors, "read_input_box", lambda _sid: env.words)
     monkeypatch.setattr(sensors, "takes_asks", lambda _sid: False)

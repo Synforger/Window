@@ -124,8 +124,12 @@ def stops_at_once(session_id: str) -> dict | None:
 
 def _shell_runs_command(session_id: str) -> bool:
     """Whether a command runs in the shell of the tab's terminal (= a process under the shell: a launch on its way, a
-    command someone typed). A process that cannot be read counts as a command. Blocking."""
-    for shell_pid in tmux_pane_pids(session_id):
+    command someone typed). A process that cannot be read, and a terminal tmux does not tell of, count as a command.
+    Blocking."""
+    pane_pids = tmux_pane_pids(session_id)
+    if pane_pids is None:
+        return True
+    for shell_pid in pane_pids:
         try:
             if psutil.Process(shell_pid).children():
                 return True

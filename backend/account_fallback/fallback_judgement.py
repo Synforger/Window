@@ -30,7 +30,7 @@ from typing import Iterable
 
 from backend.account_fallback.fallback_settings import AT_PCT_MIN, WEEKDAYS, FallbackRule
 from backend.sleep.sleep_judgement import (
-    CRON_SCHEDULED, PERMISSION_OPEN, ROLLING_OVER, STARTING, TURN_OPEN, VOICE_CALL, WAKEUP_SCHEDULED)
+    CLAUDE_UNKNOWN, CRON_SCHEDULED, PERMISSION_OPEN, ROLLING_OVER, STARTING, TURN_OPEN, VOICE_CALL, WAKEUP_SCHEDULED)
 from backend.usage.limit_state import limit_state
 
 
@@ -47,7 +47,7 @@ QUIET = "quiet"
 # the window the ask would be typed at, or the close it would break into.
 _NOT_ASKED_WHILE = frozenset({PERMISSION_OPEN, WAKEUP_SCHEDULED, CRON_SCHEDULED, VOICE_CALL, ROLLING_OVER})
 # What says the answer is not over, or that nothing may be typed into the tab now.
-_NOT_ENDED = frozenset({TURN_OPEN, PERMISSION_OPEN, ROLLING_OVER, STARTING})
+_NOT_ENDED = frozenset({TURN_OPEN, PERMISSION_OPEN, ROLLING_OVER, STARTING, CLAUDE_UNKNOWN})
 
 
 class Move(str, Enum):
