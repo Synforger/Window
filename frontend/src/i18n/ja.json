@@ -222,6 +222,7 @@
   "extensions.exit_fullscreen": "フルスクリーン解除",
   "extensions.resize": "拡張の高さを変える",
   "extensions.unopenable": "Mac の直では開けない拡張です",
+  "extensions.unopenable_peer": "この画面からは開けない拡張です",
   "plan_approval.accept": "承認 (auto-accept edits)",
   "plan_approval.reject": "却下 (keep planning)",
   "plan_approval.no_content": "(plan 内容なし)",

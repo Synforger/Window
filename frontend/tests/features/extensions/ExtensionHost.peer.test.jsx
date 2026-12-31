@@ -93,6 +93,18 @@ describe('features/extensions — a tab of another machine', () => {
     expect(isOpen).toBe(false)
   })
 
+  it('words an extension that cannot be opened by whose it is', async () => {
+    ;(await import('../../../src/state/locale.js')).setLang('ja')
+    backend.lists['/extensions'] = [item('board', { https_port: 8443 })]
+    backend.lists[of('peer_a')] = [theirs('board', null)]
+    const view = render(<ExtensionHost />)
+    const words = () => view.getByTestId('extension-unopenable').textContent
+    await open('board')
+    expect(words()).toBe('Mac の直では開けない拡張です')
+    await go('peer_a')
+    expect(words()).toBe('この画面からは開けない拡張です')
+  })
+
   it('shows 🧩 for a list that could not be had, and nothing for a machine with no extension', async () => {
     const view = render(<ExtensionMenu />)
     await go('peer_gone')

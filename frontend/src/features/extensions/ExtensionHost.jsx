@@ -84,7 +84,7 @@ export default function ExtensionHost() {
         />
       ))}
       {unopenable && (
-        <p className="extension-unopenable" data-testid="extension-unopenable">{t('extensions.unopenable')}</p>
+        <p className="extension-unopenable" data-testid="extension-unopenable">{t(open.peer ? 'extensions.unopenable_peer' : 'extensions.unopenable')}</p>
       )}
       {openUrl && !page && (
         <button
