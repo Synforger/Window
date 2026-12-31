@@ -77,6 +77,7 @@ backend/jsonl/jsonl_predicates.py | backend/tests/error_resume/test_error_rows.p
 backend/tab_stop/alert_patrol.py | backend/tests/tab_stop/test_alert_patrol.py | A login that ended, or another error no message gets past, is told to the operator once for each login until it works again, and once to the sender of the message that met it.
 backend/routes/agent_messages.py | backend/tests/tab_stop/test_send_to_stopped.py | The answer of a send says that the receiver stands at a stop of its whole login.
 backend/tab_stop/expiry_alert.py | backend/tests/tab_stop/test_expiry_alert.py | A stored login about to end is warned about once for each login and end, from every form of the line Claude Code prints.
+backend/tab_stop/expiry_patrol.py | backend/tests/tab_stop/test_expiry_patrol.py | The status command of Claude Code is run once a day for each login with the account's folder and no API key; a failure warns nobody, and nothing it printed is logged or kept.
 backend/limit_resume/resume_judgement.py | backend/tests/limit_resume/test_resume_judgement.py | A tab stopped by a usage limit is continued only when the usage shows that the limit has ended.
 backend/limit_resume/resume_patrol.py | backend/tests/limit_resume/test_resume_patrol.py | A stopped tab is told once to carry on when its limit is over, also across a restart of the backend.
 backend/usage/account_usage.py | backend/tests/usage/test_account_usage.py | The usage shown for an account comes from the newest row that says something new, and a window the plan lost is not filled from an older row.

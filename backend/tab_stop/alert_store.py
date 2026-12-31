@@ -1,7 +1,7 @@
-"""Reads and writes what was told about stopped tabs and ending logins, so that a restart of the backend does not tell it
-again. Blocking (files).
+"""Reads and writes what was told about stopped tabs and ending logins, and when the logins were asked about, so that a
+restart of the backend does not tell or ask again. Blocking (files).
 
-Used by `alert_patrol.py`, `expiry_alert.py` and `stop_reason.py`.
+Used by `alert_patrol.py`, `expiry_alert.py`, `expiry_patrol.py` and `stop_reason.py`.
 """
 from __future__ import annotations
 
@@ -15,9 +15,10 @@ from backend.tab_stop.alert_judgement import Memory, Sighting, Told
 
 logger = logging.getLogger(__name__)
 
-# Both live in the data folder, looked up when used so that a test's own data folder is the one written.
+# All live in the data folder, looked up when used so that a test's own data folder is the one written.
 _STOPS_NAME = "tab_stop_alerts.json"
 _EXPIRY_NAME = "login_expiry_alerts.json"
+_LOOKED_NAME = "login_expiry_looks.json"
 
 
 def load_memory() -> Memory:
@@ -39,6 +40,15 @@ def load_told_expiry() -> dict[str, str]:
 
 def save_told_expiry(told: dict[str, str]) -> None:
     _save(_EXPIRY_NAME, told)
+
+
+def load_looked() -> dict[str, str]:
+    """Each login → the day its end was last asked about."""
+    return {key: str(value) for key, value in _load(_LOOKED_NAME).items()}
+
+
+def save_looked(looked: dict[str, str]) -> None:
+    _save(_LOOKED_NAME, looked)
 
 
 def _load(name: str) -> dict:

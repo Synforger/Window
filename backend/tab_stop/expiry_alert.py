@@ -1,7 +1,6 @@
 """Warns the operator, once for each login, that a stored login is about to end. It is handed what the status command of
-Claude Code printed for each account and runs no command itself.
-
-Nothing in the backend calls it yet: whether the backend may start that command is not decided.
+Claude Code printed for each account (`expiry_patrol.py` runs it) and runs no command itself. That text names the
+account's mail address: only the state and the day are logged or kept.
 """
 from __future__ import annotations
 
@@ -27,6 +26,8 @@ def _decide(outputs: Mapping[str, str], today: date) -> dict[str, tuple[str, Sig
     for account, output in outputs.items():
         login = logins.get(account, account)
         end = sign_in_end(output)
+        logger.info("tab stop: login end account=%s state=%s latest=%s", account, end.state if end else "none",
+                    end.latest if end else None)
         if end is not None or login not in ends:
             ends[login], accounts[login] = end, account
     told = load_told_expiry()
