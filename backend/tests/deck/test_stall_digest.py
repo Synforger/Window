@@ -8,14 +8,20 @@ from pathlib import Path
 from typing import Iterator
 
 import pytest
+from fastapi import HTTPException
 
 from backend.cli import deck_digest_preview
 from backend.deck import loops
+from backend.deck.doors import notice_sender, open_books
+from backend.deck.notice import Notice
 from backend.deck.service import item_service, pending_notice_service, stall_digest_service
+from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind, State
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, estimated, goal, project, tab, task
-from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
+from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, age_last_tries, deck_env, make_tree  # noqa: F401
+from backend.tests.deck.held_env import hold  # noqa: F401
+from backend.tests.deck.notice_relay.test_notice_relay import machines  # noqa: F401
 
 ASKER = "a:tiers/Asker"
 DOER = "a:tiers/Doer"
@@ -311,3 +317,106 @@ def test_the_patrol_makes_the_digests_of_the_declared_books_and_sends_them(deck_
     deck_env.typed.clear()
     asyncio.run(loops.resend_owed_notices())
     assert deck_env.typed == []
+
+
+def _declared_database() -> DeckDatabase:
+    return open_books.database_of(next(book for book in read_declarations().books if book.name == "personal"))
+
+
+def _owed_since_two_days(env, to: str) -> int:
+    """An answer on the task of the Deck tier owed to `to` since two days ago, with the digests made at any hour. -> the task."""
+    task_id = make_tree(env)["task"]
+    database = _declared_database()
+    at = (database.today() - timedelta(days=2)).isoformat() + "T00:00:00+00:00"
+    pending_notice_service.keep_notices(database, [Notice(NoticeKind.ANSWERED, to, task_id)], at=at)
+    env.typed.clear()
+    return task_id
+
+
+def _digests(env) -> list[tuple[str, str]]:
+    return [(tab_id, text) for tab_id, text in env.typed if 'kind="digest"' in text]
+
+
+def _patrol() -> None:
+    asyncio.run(loops.resend_owed_notices())
+
+
+@pytest.fixture
+def any_hour(monkeypatch) -> None:
+    monkeypatch.setattr(stall_digest_service, "DIGEST_HOUR", 0)
+
+
+def test_what_waits_for_a_held_tab_is_not_told_as_undelivered(deck_env, hold, any_hour):
+    _owed_since_two_days(deck_env, "ses_client")
+    hold.stop("ses_client")
+    _patrol()
+    assert deck_env.typed == []
+    assert [pending.notice.kind for pending in pending_notice_service.owed_notices(_declared_database())] == [NoticeKind.ANSWERED]
+
+
+def test_a_refused_notice_still_waiting_is_not_told_as_undelivered_once_its_tab_is_held(deck_env, hold, any_hour):
+    _owed_since_two_days(deck_env, "ses_client")
+    database = _declared_database()
+    age_last_tries(timedelta(minutes=1))
+    pending_notice_service.count_failed_try(database, pending_notice_service.owed_notices(database)[0].id)
+    hold.stop("ses_client")
+    _patrol()
+    assert deck_env.typed == []
+
+
+def test_the_pass_after_the_hold_delivers_the_notice_and_tells_nobody_it_did_not_arrive(deck_env, hold, any_hour):
+    _owed_since_two_days(deck_env, "ses_client")
+    hold.stop("ses_client")
+    hold.lift()
+    _patrol()
+    assert [tab_id for tab_id, _ in deck_env.typed] == ["ses_client"] and _digests(deck_env) == []
+
+
+def test_what_does_not_arrive_at_a_tab_that_is_not_held_is_told_in_the_same_pass(deck_env, hold, any_hour):
+    task_id = _owed_since_two_days(deck_env, "ses_client")
+    deck_env.fail["ses_client"] = HTTPException(409, detail={"code": "agent_message_receiver_not_ready", "message": "nothing typed"})
+    _patrol()
+    (tab_id, text), = _digests(deck_env)
+    assert tab_id == "ses_deck" and _numbers(text, GIVEN_UP) == [task_id]
+
+
+def test_a_recipient_still_owed_a_digest_when_the_pass_begins_gets_no_second_one_in_it(deck_env, any_hour):
+    task_id = make_tree(deck_env)["task"]
+    with sqlite3.connect(deck_env.root / "state" / "personal.sqlite") as connection:
+        connection.execute("UPDATE items SET due = '2000-01-02' WHERE id = ?", (task_id,))
+    pending_notice_service.keep_notices(_declared_database(), [Notice(NoticeKind.DIGEST, DECK_TIER_ID, task_id, "an earlier digest")])
+    deck_env.typed.clear()
+    _patrol()
+    (_, text), = _digests(deck_env)
+    assert "an earlier digest" in text
+
+
+def test_a_notice_left_uncounted_is_told_by_a_later_digest_once_it_is_not_waiting_any_more(database, clock) -> None:
+    row = _task(database, _tree(database), due="2026-12-30")
+    item_service.move_state(database, DOING, row, State.DOING, session_id="conv")
+    (kept,) = pending_notice_service.keep_notices(database, [_answered(row)])
+    clock.set(2, 10)
+    assert stall_digest_service.make_digests(database, "personal", machine_of={}.get, held={kept.id}) == []
+    clock.set(3, 10)
+    assert _numbers(_look(database)[ASKER], GIVEN_UP) == [row]
+
+
+def test_what_the_other_machine_holds_is_not_told_as_undelivered(machines, hold, any_hour):
+    _owed_since_two_days(machines, "company:ses_client")
+    hold.stop("ses_client")
+    _patrol()
+    assert machines.typed == [] and [method for method, _ in machines.state["calls"]].count("POST") == 1
+    assert [pending.notice.kind for pending in pending_notice_service.owed_notices(_declared_database())] == [NoticeKind.ANSWERED]
+
+
+def test_a_machine_that_did_not_answer_is_not_called_again_for_what_is_made_after_the_sends(machines):
+    task_id = _owed_since_two_days(machines, "company:ses_client")
+    machines.state["down"] = OSError("no route")
+
+    async def make(held: set, waiting: set) -> list:
+        database = _declared_database()
+        kept = pending_notice_service.keep_notices(database, [Notice(NoticeKind.DIGEST, f"company:{CLIENT_TIER_ID}", task_id, "late words")])
+        return [("personal", database, pending) for pending in kept]
+
+    assert asyncio.run(notice_sender.resend_owed(make)) == 0
+    assert [method for method, _ in machines.state["calls"]] == ["POST"]

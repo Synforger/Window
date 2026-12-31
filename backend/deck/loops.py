@@ -78,13 +78,12 @@ async def backup_loop(book_files: BookFiles = declared_book_files, interval_sec:
 
 
 async def resend_owed_notices() -> int:
-    """Make the day's digests of what stands still where they are due (`doors/stall_digest_door.py`), send again the notices owed in every declared book, and tell the tab that put a row or an entry forward of one that has stopped fitting the rules since the last look
+    """Send again the notices owed in every declared book, then make the day's digests of what stands still where they are due (`doors/stall_digest_door.py`) and send them in the same pass, and tell the tab that put a row or an entry forward of one that has stopped fitting the rules since the last look
     (a parent that closed: `doors/follow_notice.py`, which says each fault once). The mouths are loaded here, when first needed. → how many notices were delivered."""
     from backend.deck.doors.follow_notice import follow_books  # noqa: PLC0415
     from backend.deck.doors.notice_sender import resend_owed  # noqa: PLC0415
     from backend.deck.doors.stall_digest_door import make_in_books  # noqa: PLC0415
-    await make_in_books()
-    delivered = await resend_owed()
+    delivered = await resend_owed(make_in_books)
     await follow_books()
     return delivered
 
