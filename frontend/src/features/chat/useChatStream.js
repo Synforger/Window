@@ -751,18 +751,18 @@ export function useChatStream({
     // the number and the words are one answer: a reload between the two would lose the second
     const endPending = holdPendingSend()
     try {
-    if (isFree) {
-      // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
-      // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
-      // (= 自由記述が届かない原因)。 先に "Type something"(= 選択肢数+1 番) を選んで
-      // 自由入力モードに入れてから、 テキスト + Enter を送る。
-      const typeNum = String((optionCount || 0) + 1)
-      if (!await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })) return notTaken()
-      await new Promise(r => setTimeout(r, 150))
-      if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
-    } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
-      return notTaken()
-    }
+      if (isFree) {
+        // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
+        // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
+        // (= 自由記述が届かない原因)。 先に "Type something"(= 選択肢数+1 番) を選んで
+        // 自由入力モードに入れてから、 テキスト + Enter を送る。
+        const typeNum = String((optionCount || 0) + 1)
+        if (!await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })) return notTaken()
+        await new Promise(r => setTimeout(r, 150))
+        if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
+      } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
+        return notTaken()
+      }
     } finally {
       endPending()
     }
