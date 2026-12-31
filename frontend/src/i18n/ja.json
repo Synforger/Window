@@ -785,6 +785,7 @@
   "deck.run_card_stop_hold": "! 線で止まっている",
   "deck.run_card_stop_login": "! ログインが切れて止まっている",
   "deck.run_card_stop_permission": "! 許可待ちで止まっている",
+  "deck.run_card_stop_peer": "! 届きません。向こうのタブに「始めて」と伝えて",
   "deck.run_card_stop_other": "! タブがエラーで止まっている",
   "deck.run_card_doing": "▶︎ {who}",
   "deck.run_card_hold": "理由: {text}",

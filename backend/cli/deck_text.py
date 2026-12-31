@@ -76,7 +76,7 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
         lines.append(f"仮 {count} 件 (操作者の確定待ち。 着手しない)")
     lines += [f"{_note_heading(note)} [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
     if unreached := body.get("unreached") or []:
-        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (もう 1 台へは運ばず、 打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
+        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
         lines += [f"  {one['book']}#{one['id']} ({one['about']}): {one['why']}" for one in unreached]
     off = body.get("off_rule") or []
     if off:

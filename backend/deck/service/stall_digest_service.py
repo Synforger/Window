@@ -77,7 +77,7 @@ def _undelivered(connection: sqlite3.Connection, since: str, today: date, held: 
     """The notices still owed that were kept before `today` (but for the `held` ones), the ones given up for their age since `since`, and the ones kept
     before `today` that had no place on this machine."""
     owed = [line for line in pending_notice_rows.list_open(connection) if local_day(line.created_at) < today.isoformat() and line.id not in held]
-    unreached = [line for line, _ in unreached_notices(connection) if local_day(line.created_at) < today.isoformat()]
+    unreached = [line for line, *_ in unreached_notices(connection) if local_day(line.created_at) < today.isoformat()]
     # one that waited out its week and then had no place is in two of these, and is told once
     found = [*pending_notice_rows.given_up_since(connection, since, MAX_AGE.days), *unreached, *owed]
     return list({line.id: line for line in found}.values())

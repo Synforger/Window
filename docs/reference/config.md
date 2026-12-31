@@ -279,7 +279,13 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
   (= `/file/view` は sandbox でページの origin を毎回作り直すので、 何も残らない)。 folder の中のページは 1 つの origin を
   共有する。 backend の口にもほかの host にも通信できない所は `/file/view` と同じ。 ページが fetch できるのは、 その port の
   保存箱 (= 下) と、 ページの folder とその下の file と、 `pages/<タブ>/` の枝の folder に在るページではそのタブの
-  `index.html` だけ (= 横の目次が、 タブのトップページを読んで全部のページを並べられる。 隣の folder のページは読めない)。 ページが上の画面 (= 枠に嵌めて開いた時の、
+  `index.html` だけ (= 横の目次が、 タブのトップページを読んで全部のページを並べられる。 隣の folder のページは読めない)。
+  枠 (`iframe`) に出せるのは、 ページの folder とその下の page だけ (= 保存箱とタブの `index.html` は出せない)。 同じ
+  origin の枠の中の page は、 枠を置いたページと互いに読み書きできる。 ページでない応答 (= 404・403・保存箱など) は
+  `default-src 'none'; sandbox` を付けて返し、 `.`・`..` を `%2F` で隠した path は 403。 ページの port の応答には
+  `Cross-Origin-Embedder-Policy: require-corp` も付ける (= 長すぎる URL への返事のように、 手前の server や proxy が
+  勝手に返す CSP の無い応答を、 ブラウザが枠に読み込まないようにする。 効くのは `https://` と localhost)。 これは書き間違いと偶然を止める
+  絞りで、 悪意のあるページを閉じ込める壁ではない (= 利用者の操作で開く新しい窓には効かない)。 ページが上の画面 (= 枠に嵌めて開いた時の、
   枠の外の画面) を別の頁へ移すこと (= `target="_top"`・`top.location`) は封じる (= 閉じる ✕ で必ず元の画面へ戻れるように)。
   それ以外 (= スクリプト・フォーム・ポップアップ・ダイアログ・ダウンロード) は使える。 backend は `127.0.0.1:<port>` で待ち受けるので、
   Tailscale 越しに使う時は同じ番号を tailnet に出す (= `tailscale serve --bg --https=<port> http://127.0.0.1:<port>`)。
@@ -300,7 +306,9 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
   - **段の folder の名前を変えた後の URL**: その port に path の file が無い時 (= 404 になる時) は、 今の場所を探して 302 で送る
     (問い合わせの文字は残す)。 送るのは頁を開く要求 (= ブラウザの印 `Sec-Fetch-Dest` が `document`・`iframe`・`frame`)
     だけで、 ページが自分で `fetch` する要求と、 印の無い要求 (= `http://` で localhost でない口・古いブラウザ・curl) は
-    404 のまま (= 転送の先には CSP の path の絞りが効かないので、 送ると隣の folder のページが読める)。 探すのは段の folder (`tiers/<名前>`。 前の並びの `projects`・`subprojects` も) の下だけで、
+    404 のまま (= 転送の先には CSP の path の絞りが効かないので、 送ると隣の folder のページが読める)。 同じ理由で、
+    枠の要求は client の画面 (= backend の port。 `Sec-Fetch-Site` が `same-site`) の物だけを送り、 ページの中の枠は
+    404 のまま (= client の画面の枠の中で、 ページのリンクから古い URL へ移る時も同じ)。 探すのは段の folder (`tiers/<名前>`。 前の並びの `projects`・`subprojects` も) の下だけで、
     当たるのは次の 2 つの形。 配る file がただ 1 つの時だけ送り、 0 か 2 つ以上なら 404 のまま
     - `…/pages/<タブの id>/<残り>`: id と残りが同じ file (= どの folder の下でもよい)
     - それ以外の段のページ: 段の folder の並びだけが違う file (= 段の folder より上と、 下が同じ)

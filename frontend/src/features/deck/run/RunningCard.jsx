@@ -43,6 +43,7 @@ const STOP_WORDS = {
   hold_line: 'deck.run_card_stop_hold',
   login: 'deck.run_card_stop_login',
   permission: 'deck.run_card_stop_permission',
+  peer_account: 'deck.run_card_stop_peer',
 }
 
 function stuckText(card, t) {
