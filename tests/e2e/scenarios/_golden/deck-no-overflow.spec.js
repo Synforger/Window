@@ -92,7 +92,7 @@ test.describe('golden: Deck screens keep their content in their frames', () => {
         const scroller = document.querySelector(sel)
         const heads = [...scroller.querySelectorAll('[data-testid=deck-kanban-column]')]
         const at = (head) => head.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft
-        return [['column2', at(heads[1])], ['column5', at(heads[4])]]
+        return [['column2', at(heads[1])], ['last-column', at(heads.at(-1))]]
       }, region),
       gantt: (region) => page.evaluate((sel) => {
         const scroller = document.querySelector(sel)
