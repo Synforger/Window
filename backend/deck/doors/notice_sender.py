@@ -8,13 +8,16 @@ patrol of `loops.py` sends it again, at the start of the backend and every few m
 that only tell one tab of this machine something go as one message (`rules/resend_rules.py`). A notice whose row moved on before it could be sent is
 given up unsent (`rules/notice_rules.py`). The message carries
 the book and the row's id only, no title or answer: the tab reads those with `tabs deck show`, which judges what it may
-read (a notice that the operator saw or put back a change, or did a thing, names the card or the thing in its detail). Used by `routes/deck.py`, `routes/deck_operator.py` and `loops.py`.
+read (a notice that the operator saw or put back a change, or did a thing, names the card or the thing in its detail). A
+notice of an ended wait also says, to a reader of the book alone (`closed_words_door.py`), the head of the proof or reason
+each row it waited for was closed with, read as it is sent. Used by `routes/deck.py`, `routes/deck_operator.py` and `loops.py`.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 from dataclasses import replace
+from functools import reduce
 from pathlib import Path
 from typing import Awaitable, Callable, Mapping, Sequence
 
@@ -23,6 +26,7 @@ from fastapi import HTTPException
 from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend._internal.stop_signal import BackendStopping
+from backend.deck.doors import closed_words_door
 from backend.deck.doors.notice_relay import notice_route
 from backend.deck.doors.notice_relay.notice_carry import Carried, carry
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
@@ -31,7 +35,8 @@ from backend.deck.event import Event
 from backend.deck.doors.tier_id import make_tier_id, party_in_log, split_tier_id
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.pending_notice import PendingNotice
-from backend.deck.rules import resend_rules, run_reason, run_state
+from backend.deck.rules import closed_words, resend_rules, run_reason, run_state
+from backend.deck.rules.closed_words import ClosedWords
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.notice_rules import RESULT_KINDS, rows_of, stale_reason
 from backend.deck.rules.notices import freed_together, is_release, release_of, together_of
@@ -194,14 +199,24 @@ def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
-def _together_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
+def _followed(text: str, more: str) -> str:
+    """`more` said after `text`: straight away after lines that end in a line break, else as the next sentence."""
+    return f"{text}{more}" if text.endswith("\n") else f"{text}。 {more}"
+
+
+def _with_closed(sentence: str, closed: Sequence[ClosedWords], book: str) -> str:
+    """`sentence` followed by what the rows it waited for were closed with."""
+    return f"{sentence}。\n{closed_words.section(closed, book)}" if closed else sentence
+
+
+def _together_text(notice: Notice, book: str, forms: Mapping[int, str], closed: Sequence[ClosedWords]) -> str:
     """The message of the rows of one tier that one close freed: the ones to start, by the way each came into the run, then the ones only told."""
     together = together_of(notice)
     assert together is not None
     started, back, released, answered = together
-    lines = [f"Deck の行が待っていた行は、 全部済か取りやめになりました (帳面 {book})"]
+    lines = [_with_closed(f"Deck の行が待っていた行は、 全部済か取りやめになりました (帳面 {book})", closed, book)]
     if started:
-        lines += [f"実行中の行です。 始めてください: {_numbers(started)}", *_rows_by_form(started, book, forms),
+        lines += [*filter(None, (closed_words.read_first(closed),)), f"実行中の行です。 始めてください: {_numbers(started)}", *_rows_by_form(started, book, forms),
                   *(READ_ANSWER.format(answered=number, book=book) for number in answered),
                   f"着手してください (`tabs deck start <番号> --book {book}`)"]
         if len(started) > 1:
@@ -212,8 +227,7 @@ def _together_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     if released:
         then = " ".join(filter(None, (WAIT_AGAIN if back else "", IN_RUN_NO_WAIT if started else "")))
         lines.append(RELEASED_TOGETHER.format(book=book, then=then))
-    body = "。 ".join(lines)
-    return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
+    return _block(notice, book, _followed(reduce(_followed, lines), f"中身は `tabs deck show <番号> --book {book}` で読めます"))
 
 
 def _blocked_text(notice: Notice, book: str) -> str:
@@ -228,17 +242,17 @@ def _blocked_text(notice: Notice, book: str) -> str:
             f"中身は `tabs deck show <番号> --book {book}` で読めます"))
 
 
-def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = None) -> str:
+def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = None, closed: Sequence[ClosedWords] = ()) -> str:
     """The message a notice is sent as: the client's opening line, then a block that names the kind, the book and the row. A decision of a proposal
     that carries the operator's sentence (after `NOTE_BREAK` in the detail) says the proposal and the sentence. `forms` says how each row of the run
-    it names came in (`run_forms`)."""
+    it names came in (`run_forms`); `closed` what the rows an ended wait waited for were closed with, for a reader who may be told."""
     forms = forms or {}
     if notice.kind is NoticeKind.OFF_RULE:
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
     if together_of(notice) is not None:
-        return _together_text(notice, book, forms)
+        return _together_text(notice, book, forms, closed)
     if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
         return _run_text(notice, book, forms)
     if notice.kind is NoticeKind.RUN_BLOCKED:
@@ -257,13 +271,16 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         sentence = RELEASED_SENTENCE.format(item=notice.item_id, book=book, then=IN_RUN_NO_WAIT if starts else WAIT_AGAIN)
     elif starts and notice.kind is NoticeKind.UNBLOCKED:
         sentence = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book)
+    sentence = _with_closed(sentence, closed, book)
     if answered is not None:
-        sentence += f"。 {READ_ANSWER.format(answered=answered, book=book)}"
+        sentence = _followed(sentence, READ_ANSWER.format(answered=answered, book=book))
     if starts:
-        sentence = f"{sentence}。 {RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)])}"
+        if (first := closed_words.read_first(closed)) is not None:
+            sentence = _followed(sentence, first)
+        sentence = _followed(sentence, RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)]))
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
         return _block(notice, book, f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます")
-    return _block(notice, book, f"{sentence}。 中身は `tabs deck show {notice.item_id} --book {book}` で読めます")
+    return _block(notice, book, _followed(sentence, f"中身は `tabs deck show {notice.item_id} --book {book}` で読めます"))
 
 
 async def run_forms(database: DeckDatabase, notice: Notice) -> dict[int, str]:
@@ -473,7 +490,8 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice, 
             held.add((str(database.path), pending.id))
         return False
     try:
-        await deliver_or_keep(tab_id, notice_text(pending.notice, book, await run_forms(database, pending.notice)))
+        forms = await run_forms(database, pending.notice)
+        await deliver_or_keep(tab_id, notice_text(pending.notice, book, forms, await closed_words_door.for_tab(book, database, pending.notice, tab_id)))
     except BackendStopping:
         return False
     except Exception as error:  # noqa: BLE001 (a failed send is counted and tried again by the patrol, whatever it was)
@@ -501,7 +519,10 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
     if unreachable is not None and machine in unreachable:
         return False
     try:
-        carried = await carry(book, pending, route, notice_text(pending.notice, book, await run_forms(database, pending.notice)))
+        forms = await run_forms(database, pending.notice)
+        closed = await closed_words_door.for_machine(book, database, pending.notice, machine)
+        carried = await carry(book, pending, route, notice_text(pending.notice, book, forms),
+                              closed=closed, text_with_closed=notice_text(pending.notice, book, forms, closed))
     except BackendStopping:
         return False
     if carried.outcome is Carried.UNREACHABLE:
@@ -575,6 +596,17 @@ async def _joined_tab(database: DeckDatabase, pending: PendingNotice) -> str | N
     return tab_for(pending.notice.to)
 
 
+async def _joined_text(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, PendingNotice]]) -> str:
+    """The one message of the notices `lines` for the tab `tab_id`: the block of each, the words of a closed row in the first that waited for it."""
+    said: set[tuple[str, int]] = set()
+    blocks = []
+    for book, database, pending in lines:
+        closed = [one for one in await closed_words_door.for_tab(book, database, pending.notice, tab_id) if (book, one.item_id) not in said]
+        said.update((book, one.item_id) for one in closed)
+        blocks.append(notice_text(pending.notice, book, closed=closed))
+    return "\n".join(blocks)
+
+
 async def _send_together(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, PendingNotice]], held: set[tuple[str, int]]) -> int:
     """Send the owed notices `lines` (`(book, database, notice)`) of the tab `tab_id` as one message: each block as it would go alone, oldest first. All are
     marked delivered when the tab took it (or took it maybe), all stay owed and are counted when it did not; a held tab leaves them owed, not counted, and in `held`.
@@ -594,7 +626,7 @@ async def _send_together(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, P
             return 0
         named = ", ".join(f"{book}:{pending.id}" for book, _, pending in claimed)
         try:
-            await deliver_or_keep(tab_id, "\n".join(notice_text(pending.notice, book) for book, _, pending in claimed))
+            await deliver_or_keep(tab_id, await _joined_text(tab_id, claimed))
         except BackendStopping:
             return 0
         except Exception as error:  # noqa: BLE001 (as for one notice: counted and tried again by the patrol)

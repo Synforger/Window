@@ -4,18 +4,22 @@ The notice is kept in the book first (`pending_notices`, `doors/notice_sender.py
 detail and the tab (or the tier, for which that machine picks its own tab), and the other machine delivers it as the same envelope a tab of this machine gets. The call has no
 id of its own: the other machine makes it from this machine's name, the book and the kept line's id, so a call sent again (the answer was lost, or the machine was down for a while) is
 delivered once. Before it delivers, that machine asks back `GET <PEER_NOTICE_SENT_PATH>/<book>/<line id>`, answered here from the kept line (`answer_for`), so that a notice nobody here kept is not typed into
-a tab under the client's own opening line. A machine that does not answer leaves the notice owed, and the patrol sends it again. Used by `doors/notice_sender.py` and `routes/deck_peer_notices.py`.
+a tab under the client's own opening line. A machine that does not answer leaves the notice owed, and the patrol sends it again. What a notice says of the rows
+it waited for is read as it is sent, so it is no part of the kept detail: it goes beside it (`closed`) and is given to the ask-back while the call is on its way.
+When a message check of either machine does not pass the notice with it, the notice is carried once more without it. Used by `doors/notice_sender.py` and `routes/deck_peer_notices.py`.
 """
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Sequence
 
 from backend._common import config as _config
 from backend.deck.doors import peer_given
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
 from backend.deck.pending_notice import PendingNotice
+from backend.deck.rules.closed_words import ClosedWords
 from backend.deck.service import pending_notice_service
 from backend.peers import peer_health
 from backend.peers.peer_call import PeerReply, call_peer
@@ -34,6 +38,10 @@ NO_TAB_CODE = "deck_notice_no_tab"
 HELD_CODE = "deck_notice_held"
 #: The statuses of the proxy in front of a backend that is not there (with no code of the backend's own).
 _PROXY_STATUSES = (502, 503, 504)
+#: What the other machine answers when its message check refuses the text or could not run, or when it does not take the notice with these words (too many).
+_CHECK_CODES = ("agent_message_refused", "agent_message_check_failed", "deck_notice_bad")
+#: The `closed` of the calls on their way, by `(book, line id)`, for the ask-back of the other machine.
+_on_the_way: dict[tuple[str, int], list[dict[str, object]]] = {}
 
 
 class Carried(StrEnum):
@@ -50,17 +58,19 @@ class Carried(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Carry:
     """What a try to carry a notice came to: `why` says why it was not delivered, as the status and the code of the reply and never its words (they may
-    name a tier); `tab` is the tab of the other machine that took it, when that machine says."""
+    name a tier); `tab` is the tab of the other machine that took it, when that machine says; `by_check` says that a message check of either machine did not
+    pass the text."""
 
     outcome: Carried
     why: str = ""
     tab: str | None = None
+    by_check: bool = False
 
 
-def _payload(book: str, pending: PendingNotice, route: NoticeRoute) -> dict:
+def _payload(book: str, pending: PendingNotice, route: NoticeRoute, closed: list[dict[str, object]]) -> dict:
     notice = pending.notice
     return {"book": book, "notice": pending.id, "kind": notice.kind.value, "item": notice.item_id, "detail": notice.detail,
-            "tab": route.tab, "tier": route.tier}
+            "tab": route.tab, "tier": route.tier, **({"closed": closed} if closed else {})}
 
 
 def _code_of(reply: PeerReply) -> str | None:
@@ -68,8 +78,20 @@ def _code_of(reply: PeerReply) -> str | None:
     return detail.get("code") if isinstance(detail, dict) and isinstance(detail.get("code"), str) else None
 
 
-async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str) -> Carry:
-    """Carry the owed notice `pending` of `book` to `route.machine`; `text` is what the other machine will type, judged by this machine's message check as a message to that machine is."""
+async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str, *, closed: Sequence[ClosedWords] = (),
+                text_with_closed: str = "") -> Carry:
+    """Carry the owed notice `pending` of `book` to `route.machine`; `text` is what the other machine will type, judged by this machine's message check as a
+    message to that machine is. With `closed`, what it says of the rows it waited for, `text_with_closed` is what will be typed; when a check does not pass
+    that, `text` is carried instead. Either way it is one try."""
+    if closed:
+        carried = await _carry_once(book, pending, route, text_with_closed, [one.as_json() for one in closed])
+        if not carried.by_check:
+            return carried
+        logger.info("deck notice carried again without the words of the rows it waited for book=%s notice=%s", book, pending.id)
+    return await _carry_once(book, pending, route, text, [])
+
+
+async def _carry_once(book: str, pending: PendingNotice, route: NoticeRoute, text: str, closed: list[dict[str, object]]) -> Carry:
     machine = route.machine or ""
     peer = _config.AGENT_MESSAGE_PEERS[machine]
     try:
@@ -78,8 +100,12 @@ async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str
             await judge(name, text, name)
     except Exception as error:  # noqa: BLE001 (a refused or failed check keeps the notice owed, as a failed send does)
         logger.warning("deck notice to %s not carried, the message check stopped it: %s", machine, error)
-        return Carry(Carried.FAILED, "message_check")
-    reply = await call_peer(machine, peer, PEER_NOTICE_PATH, _payload(book, pending, route), timeout=PEER_NOTICE_TIMEOUT_SEC)
+        return Carry(Carried.FAILED, "message_check", by_check=True)
+    _on_the_way[book, pending.id] = closed
+    try:
+        reply = await call_peer(machine, peer, PEER_NOTICE_PATH, _payload(book, pending, route, closed), timeout=PEER_NOTICE_TIMEOUT_SEC)
+    finally:
+        _on_the_way.pop((book, pending.id), None)
     if reply.status is None or (reply.status in _PROXY_STATUSES and _code_of(reply) is None):
         await peer_health.record_reply(machine, peer, reply)
         return Carry(Carried.UNREACHABLE, "no_answer")
@@ -92,7 +118,7 @@ async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str
     if code == UNCONFIRMED_CODE:
         return Carry(Carried.DELIVERED)
     outcome = {NO_TAB_CODE: Carried.NO_TAB, HELD_CODE: Carried.HELD}.get(code or "", Carried.FAILED)
-    return Carry(outcome, f"{reply.status} {code or 'no_code'}")
+    return Carry(outcome, f"{reply.status} {code or 'no_code'}", by_check=code in _CHECK_CODES)
 
 
 def answer_for(book: str, notice_id: int) -> dict[str, object] | None:
@@ -103,4 +129,6 @@ def answer_for(book: str, notice_id: int) -> dict[str, object] | None:
     pending = pending_notice_service.get_notice(given[1], notice_id)
     if pending is None:
         return None
-    return {"kind": pending.notice.kind.value, "item": pending.notice.item_id, "detail": pending.notice.detail, "to": pending.notice.to}
+    closed = _on_the_way.get((book, notice_id))
+    return {"kind": pending.notice.kind.value, "item": pending.notice.item_id, "detail": pending.notice.detail, "to": pending.notice.to,
+            **({"closed": closed} if closed else {})}
