@@ -93,10 +93,11 @@ describe('the words that did not reach a tab', () => {
     const books = Promise.withResolvers()
     api.fetchYourTurn.mockReturnValue(books.promise)
     act(() => restoreDeck({ turn: { open: [], answered: [], proposals: [], news: [] }, peers: { machines: [], down: {} }, kinds: {}, changes: [] }))
-    await show()
+    render(<YourTurn />)
+    await screen.findByTestId('deck-empty')
     expect(screen.queryByTestId('deck-unsent')).toBeNull()
     await act(async () => books.resolve({ ...SAMPLE_RESPONSE, unsent: [unsent] }))
-    expect(screen.getByTestId('deck-unsent-title').textContent).toBe('Sign the app')
+    expect((await screen.findByTestId('deck-unsent-title')).textContent).toBe('Sign the app')
   })
 
   it('take no room when there are none', async () => {
