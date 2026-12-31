@@ -4,8 +4,10 @@ Nothing here touches a file, git or a process, so a test calls `choose` directly
 the repository and prints the report this module writes) and by run_bats.py (which reads that report and the
 declaration of the tests that run alone or unsplit).
 
-An area is one line of `.tooling/repo/test-areas.txt`; its name is the path of its table. The declaration of what
-else decides a selection is `.tooling/repo/test-select.txt`, one line each:
+An area is one line of `.tooling/repo/test-areas.txt`; its name is the path of its table. A change of a table runs the
+test files that its added, removed and rewritten rows name (`read_table_change`); comments, blank lines, the padding
+and the order of the rows change nothing, and a change of the rows that cannot be judged runs every test. The
+declaration of what else decides a selection is `.tooling/repo/test-select.txt`, one line each:
 
   <what> | <globs, separated by spaces>
 
@@ -22,6 +24,8 @@ from __future__ import annotations
 
 import posixpath
 import re
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
@@ -42,6 +46,9 @@ OUTCOME_EVERYTHING = "everything"
 OUTCOME_AREAS = "areas"
 OUTCOME_DOCS = "docs"
 OUTCOME_UNDECLARED = "undeclared"
+OUTCOME_TABLE = "table"
+# The start of a row's test field when no test can try the promise.
+NO_TEST_MARK = "-"
 SUMMARY_LINE = re.compile(
     rf"^{re.escape(SUMMARY_PREFIX)}kind=(?P<kind>none|part|all) areas=(?P<areas>\S+) files=(?P<files>\d+)$")
 
@@ -65,12 +72,37 @@ class AreaTests(NamedTuple):
     files: tuple[str, ...]
 
 
+class TableRow(NamedTuple):
+    """One row of a contract table: its line number and its fields (guarded thing, test file, promise)."""
+
+    number: int
+    fields: tuple[str, ...]
+
+
+class TableText(NamedTuple):
+    """A contract table as read: its rows, and what is wrong with the lines that are no row."""
+
+    rows: tuple[TableRow, ...] = ()
+    findings: tuple[str, ...] = ()
+
+
+class TableChange(NamedTuple):
+    """What a change of one table runs: the test files its changed rows name and those rows in words, or every test
+    for the reason in `problem`."""
+
+    files: tuple[str, ...] = ()
+    rows: tuple[str, ...] = ()
+    problem: str | None = None
+
+
 class PathDecision(NamedTuple):
-    """What a change of one path runs: every test, the tests of some areas, or no test (`outcome` says which)."""
+    """What a change of one path runs: every test, the tests of some areas, the tests the changed rows of a table
+    name, or no test (`outcome` says which)."""
 
     path: str
     outcome: str
     areas: tuple[AreaTests, ...] = ()
+    table: TableChange = TableChange()
 
 
 @dataclass(frozen=True)
@@ -171,11 +203,54 @@ def areas_of_path(path: str, areas: tuple[AreaTests, ...], declaration: Declarat
             or matches_any(path, inputs.get(area.name, ()))]
 
 
+def _rows_missing_from(rows: tuple[TableRow, ...], others: tuple[TableRow, ...]) -> list[TableRow]:
+    """The rows of `rows` that `others` does not hold, a row written twice counting twice."""
+    held = Counter(row.fields for row in others)
+    missing = []
+    for row in rows:
+        if held[row.fields]:
+            held[row.fields] -= 1
+        else:
+            missing.append(row)
+    return missing
+
+
+def read_table_change(area: AreaTests, before: TableText, after: TableText,
+                      test_files: frozenset[str]) -> TableChange:
+    """What the change of `area`'s table from `before` to `after` runs. `test_files` are the test files that are there.
+
+    A file that an added or rewritten row names has to be one of them; a file that only a removed row named runs when
+    it is still one of them.
+    """
+    findings = (*after.findings, *before.findings)
+    if findings:
+        return TableChange(problem=findings[0])
+    files: set[str] = set()
+    rows: list[str] = []
+    changed = ((_rows_missing_from(after.rows, before.rows), "added line {}", True),
+               (_rows_missing_from(before.rows, after.rows), "removed line {} of the base", False))
+    for found, words, has_to_be_there in changed:
+        for row in found:
+            guarded, test, _ = row.fields
+            rows.append(f"{words.format(row.number)}: {guarded}")
+            if test.startswith(NO_TEST_MARK):
+                continue
+            path = posixpath.normpath(posixpath.join(area.base, test))
+            if path in test_files:
+                files.add(path)
+            elif has_to_be_there:
+                return TableChange(problem=f"{area.name}:{row.number} names {path}, which is not there or is in "
+                                           "no area's test globs")
+    return TableChange(tuple(sorted(files)), tuple(rows))
+
+
 def decide_path(path: str, areas: tuple[AreaTests, ...], declaration: Declaration,
-                everything: tuple[str, ...] = ()) -> PathDecision:
+                everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None) -> PathDecision:
     """What a change of this path runs, in the order `choose` documents."""
     if matches_any(path, declaration.everything) or path in everything:
         return PathDecision(path, OUTCOME_EVERYTHING)
+    if tables and path in tables:
+        return PathDecision(path, OUTCOME_TABLE, table=tables[path])
     found = tuple(areas_of_path(path, areas, declaration))
     if found:
         return PathDecision(path, OUTCOME_AREAS, found)
@@ -185,62 +260,97 @@ def decide_path(path: str, areas: tuple[AreaTests, ...], declaration: Declaratio
 
 
 def choose(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: Declaration, *,
-           everything: tuple[str, ...] = (), all_because: str | None = None) -> Selection:
+           everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None,
+           all_because: str | None = None) -> Selection:
     """The selection for the changed paths.
 
     Each path is decided by `decide_path`: a path declared `all` (or in `everything`, the paths the machine knows
-    run every test) runs everything; then the areas whose test globs, base folder or inputs it falls in; then a
-    path declared `docs` needs nothing; any other path runs everything and is named. `all_because` runs everything
-    for a reason found before the paths are read. When every area is chosen, the kind is `all`.
+    run every test) runs everything; then a changed table (a key of `tables`) runs what its changed rows name; then
+    the areas whose test globs, base folder or inputs it falls in; then a path declared `docs` needs nothing; any
+    other path runs everything and is named. `all_because` runs everything for a reason found before the paths are
+    read. When every area is chosen whole, the kind is `all`.
     """
     all_files = tuple(sorted({path for area in areas for path in area.files}))
     everything_selection = Selection(KIND_ALL, tuple(area.name for area in areas), all_files)
     if all_because is not None:
         return replace(everything_selection, notes=(all_because,))
     chosen: dict[str, AreaTests] = {}
+    names: dict[str, None] = {}
+    row_files: set[str] = set()
+    row_notes: list[str] = []
+    problems: list[str] = []
     declared_all: list[str] = []
     undeclared: list[str] = []
-    for decision in (decide_path(path, areas, declaration, everything) for path in changes):
+    for decision in (decide_path(path, areas, declaration, everything, tables) for path in changes):
         if decision.outcome == OUTCOME_EVERYTHING:
             declared_all.append(decision.path)
         elif decision.outcome == OUTCOME_UNDECLARED:
             undeclared.append(decision.path)
+        elif decision.outcome == OUTCOME_TABLE:
+            if decision.table.problem:
+                problems.append(decision.table.problem)
+                continue
+            if decision.table.rows:
+                row_notes.append(f"{decision.path}: {_first_of(decision.table.rows, '; ')}")
+            if decision.table.files:
+                row_files.update(decision.table.files)
+                names[decision.path] = None
         else:
             chosen.update({area.name: area for area in decision.areas})
-    notes: tuple[str, ...] = ()
+            names.update(dict.fromkeys(area.name for area in decision.areas))
+    notes = tuple(problems)
     if declared_all:
-        shown = ", ".join(declared_all[:NOTE_PATH_COUNT])
-        more = f" and {len(declared_all) - NOTE_PATH_COUNT} more" if len(declared_all) > NOTE_PATH_COUNT else ""
-        notes = (f"declared to run every test: {shown}{more}",)
-    if declared_all or undeclared or len(chosen) == len(areas):
+        notes = (f"declared to run every test: {_first_of(declared_all, ', ')}", *notes)
+    if declared_all or undeclared or problems or len(chosen) == len(areas):
         return replace(everything_selection, undeclared=tuple(undeclared), notes=notes)
-    files = tuple(sorted({path for area in chosen.values() for path in area.files}))
-    return Selection(KIND_PART if chosen else KIND_NONE, tuple(chosen), files, len(all_files) - len(files))
+    files = tuple(sorted(row_files.union(*(area.files for area in chosen.values()))))
+    return Selection(KIND_PART if names else KIND_NONE, tuple(names), files, len(all_files) - len(files),
+                     notes=tuple(row_notes))
 
 
 def reason_lines(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: Declaration, *,
-                 everything: tuple[str, ...] = (), all_because: str | None = None) -> list[str]:
+                 everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None,
+                 all_because: str | None = None) -> list[str]:
     """Why the selection is what it is: one line `<path> -> <what it runs>` for each changed path, decided as `choose`
     decides it; with `all_because` the one line of that reason. A change of no path has no line."""
     if all_because is not None:
         return [f"every test: {all_because}"]
     return [f"{decision.path} -> {_describe(decision)}"
-            for decision in (decide_path(path, areas, declaration, everything) for path in changes)]
+            for decision in (decide_path(path, areas, declaration, everything, tables) for path in changes)]
+
+
+def _first_of(items: list[str] | tuple[str, ...], separator: str) -> str:
+    """The first few items joined, and a count of the rest."""
+    more = f" and {len(items) - NOTE_PATH_COUNT} more" if len(items) > NOTE_PATH_COUNT else ""
+    return separator.join(items[:NOTE_PATH_COUNT]) + more
 
 
 def _describe(decision: PathDecision) -> str:
-    """What a decision runs, in words: the test files of its areas (the first few), or why every test or none."""
+    """What a decision runs, in words: the test files (the first few), or why every test or none."""
     if decision.outcome == OUTCOME_EVERYTHING:
         return "every test (declared to run every test)"
     if decision.outcome == OUTCOME_UNDECLARED:
         return "every test (no area and no declaration holds this path)"
     if decision.outcome == OUTCOME_DOCS:
         return "no test (a document)"
+    if decision.outcome == OUTCOME_TABLE:
+        return _describe_table(decision.table)
     files = sorted({path for area in decision.areas for path in area.files})
     if not files:
         return f"no test file (area {', '.join(area.name for area in decision.areas)} holds none)"
-    more = f" and {len(files) - NOTE_PATH_COUNT} more" if len(files) > NOTE_PATH_COUNT else ""
-    return " ".join(files[:NOTE_PATH_COUNT]) + more
+    return _first_of(files, " ")
+
+
+def _describe_table(table: TableChange) -> str:
+    """What the change of a table runs, with the rows it was read from."""
+    if table.problem:
+        return f"every test ({table.problem})"
+    if not table.rows:
+        return "no test (no row of the table changed)"
+    rows = _first_of(table.rows, "; ")
+    if not table.files:
+        return f"no test (the changed rows name no test file to run: {rows})"
+    return f"{_first_of(table.files, ' ')} (rows: {rows})"
 
 
 def parse_report(text: str) -> Selection | None:
