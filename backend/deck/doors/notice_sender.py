@@ -201,20 +201,19 @@ def _together_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     if released:
         lines.append(RELEASED_TOGETHER.format(book=book))
     body = "。 ".join(lines)
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
-            f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+    return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
 def _blocked_text(notice: Notice, book: str) -> str:
     """The message of rows of the run held back by a row that nobody moves: the rows by number alone."""
     blocker, held = f"#{notice.item_id}", _numbers(run_state.blocked_numbers(notice.detail))
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
+    return _block(notice, book, (
             f"Deck の行 {blocker} (帳面 {book}) が止まっていて、 それを先に要る次の行が進めません: {held}。 "
             f"{blocker} を持っているなら: 残りが見るだけ・待つだけなら、 その分を別の行に分けて、 この行を済にしてください。 "
             f"止められた行を持っているなら: 先の行が無くても始められるなら、 線を外して着手してください (`tabs deck unlink <線の番号> --book {book}`。 "
             f"線の番号は `tabs deck show <番号> --book {book}` で読めます)。 "
             "どちらも無理なら、 止められた行に待つ理由を書いてください (`tabs deck wait <番号> --next-check <日> --hold-reason \"<理由>\"`)。 "
-            f"中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+            f"中身は `tabs deck show <番号> --book {book}` で読めます"))
 
 
 def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = None) -> str:
