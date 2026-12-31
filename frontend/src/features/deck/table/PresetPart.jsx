@@ -1,4 +1,4 @@
-// The part of the face that keeps the views of this machine: the presets of the screen (a press puts one back, "default" makes the screen open with it, ✕ takes it away) and a field to keep the view in force now
+// The part of the face that keeps the views of this machine: the presets of the screen (a press puts one back, "overwrite" keeps the view in force now in its place, "default" makes the screen open with it, ✕ takes it away) and a field to keep the view in force now
 // under a name. The presets live in the backend of this machine, so another machine has its own; a machine that keeps none says so.
 
 import { useState } from 'react'
@@ -28,6 +28,7 @@ export default function PresetPart({ screen, t, apply = applyPreset, save: keep 
         return (
           <div key={preset.name} className="deck-preset" data-testid="deck-view-preset" data-name={preset.name}>
             <button type="button" className="deck-choice deck-preset-name" onClick={() => apply(preset)} data-testid="deck-view-preset-apply">{preset.name}</button>
+            <button type="button" className="deck-choice" disabled={unread} onClick={() => run(() => keep(screen, preset.name), 'saved')} data-testid="deck-view-preset-overwrite">{t('deck.view_preset_overwrite')}</button>
             <button type="button" className="deck-choice" aria-pressed={isDefault} disabled={unread} onClick={() => run(() => setDefaultPreset(screen, isDefault ? null : preset.name), 'default')} data-testid="deck-view-preset-default">
               {t(isDefault ? 'deck.view_preset_default_on' : 'deck.view_preset_default')}
             </button>
