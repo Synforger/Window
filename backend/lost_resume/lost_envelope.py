@@ -9,6 +9,7 @@ from backend._common.lost_mark import LostMark
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
 from backend.jsonl.jsonl_predicates import LOST_RESUME_TAG as TAG
 from backend.jsonl.jsonl_predicates import client_envelope, plain_text
+from backend.lost_resume.lost_judgement import GIVE_UP_SEC
 from backend.sleep.background_tasks import AGENT, BASH, MONITOR
 
 _KINDS = {BASH: "Bash", MONITOR: "Monitor", AGENT: "sub-agent"}
@@ -34,6 +35,7 @@ def lost_resume_envelope(mark: LostMark) -> str:
 
 
 def gave_up_words(mark: LostMark) -> str:
-    """The body of the push that tells the operator the client could not carry the tab on."""
-    lost = f", {len(mark.tasks)} background task(s) lost" if mark.tasks else ""
-    return f"Cut off in the middle of its work and could not be started again after {mark.sent_count} try(ies){lost}"
+    """The body of the push that tells the operator the client could not carry the tab on: one short line."""
+    if mark.sent_count:
+        return f"途中で切れて、{mark.sent_count} 回起こしても続きませんでした"
+    return f"途中で切れて、{GIVE_UP_SEC // 3600} 時間たっても起こせませんでした"

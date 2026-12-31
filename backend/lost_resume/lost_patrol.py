@@ -5,7 +5,8 @@ that could not be told is reported once, to its parent (a child) or to the opera
 
 The first look is made as soon as the backend starts and only finds: the marks are written before anything else types
 into those tabs. After it the looks come on the rollover's interval and also deliver. Starting a claude takes minutes,
-so up to `WAKE_SLOTS` are started at once and a look does not wait for them.
+so up to `WAKE_SLOTS` are started at once, the next as soon as one ends (`wake_line.py`), and a look does not wait for
+them, nor for a message to a running tab. A tab that could not be told stays marked until someone was told of it.
 
 A tab is claimed while it is told, and read and judged again inside the claim. The account move a start may need is made
 before the claim, since it claims the tab itself. The message is counted in the mark before it is typed (write-ahead).
@@ -38,6 +39,7 @@ from backend.lost_resume.lost_judgement import (
     DELIVERED,
     DROP,
     GIVE_UP,
+    GIVE_UP_SEC,
     MARK,
     ABSENT,
     PRESENT,
@@ -51,8 +53,8 @@ from backend.lost_resume.lost_judgement import (
     deliver,
     find,
     mark_of,
-    wake_order,
 )
+from backend.lost_resume.wake_line import WakeLine
 from backend.push.push import broadcast_push, notification_title_for
 from backend.rollover.rollover import TICK_SEC
 from backend.sleep.sleep_patrol import machine_is_short_of_memory
@@ -64,8 +66,15 @@ from backend.usage.usage import read_all_rate_limits_tail
 
 logger = logging.getLogger(__name__)
 
-# The tabs whose claude is being started and told.
-_waking: dict[str, asyncio.Task] = {}
+
+def new_wake_line() -> WakeLine:
+    """The line of tabs to start, with nothing under way."""
+    return WakeLine(short_of_memory=lambda: machine_is_short_of_memory())
+
+
+_wakes = new_wake_line()
+# The running tabs being told.
+_sending: dict[str, asyncio.Task] = {}
 # The tabs the last look found with no claude and a first message still owed.
 _owed_absent: set[str] = set()
 
@@ -97,6 +106,7 @@ async def _read(meta: SessionDef, mark: LostMark, pane: PaneState | None, *, fir
     now = time.time()
     tab = await asyncio.to_thread(lost_sensors.delivery_of, meta, mark, pane, found_this_look=first, rows=rows,
                                   hold_rules=hold_rules, now=now)
+    tab = lost_sensors.with_sleep(tab, meta)
     return tab, deliver(tab, mark, now)
 
 
@@ -120,34 +130,58 @@ def _drop(meta: SessionDef, mark: LostMark) -> None:
     logger.info("lost resume: the stop no longer stands session=%s stop=%s", meta.id, mark.stop)
 
 
-async def _give_up(meta: SessionDef, mark: LostMark, last_row_at: float | None) -> None:
-    """Stop trying, and tell the parent of a child or the operator once."""
+async def _give_up(meta: SessionDef, last_row_at: float | None) -> None:
+    """Stop trying, once the parent of a child or the operator was told; a parent that cannot be told now is told at a
+    later look. The mark stays until then."""
     with claimed(meta.id) as mine:
-        if not mine:
+        if not mine or meta.lost is None:
             return
-        meta.lost_given_up = mark.stop          # before telling: a restart must not tell it twice
+        mark = meta.lost
+        told = await _report_unstarted(meta, mark, last_row_at)
+        if told is None:
+            return
+        meta.lost_given_up = mark.stop
         meta.lost = None
         save_sessions_meta()
-    if meta.child and meta.parent_id in sessions_meta:
-        told = "parent" if await tell_parent(meta, last_row_at or mark.stopped_at, LOST) else "nobody"
-    else:
-        await broadcast_push(gave_up_words(mark), notification_title_for(meta.id), meta.id)
-        told = "operator"
     logger.info("lost resume: gave up session=%s stop=%s sent_count=%d told=%s", meta.id, mark.stop, mark.sent_count,
                 told)
 
 
-async def _send(meta: SessionDef) -> None:
+async def _report_unstarted(meta: SessionDef, mark: LostMark, last_row_at: float | None) -> str | None:
+    """Say that the tab could not be carried on. → who was told, or None when nothing reached anyone yet. The operator is
+    told for a child whose parent could not be for `GIVE_UP_SEC`. A backend stopped half way does not say it twice: what
+    was about to be sent is written before it is."""
+    if meta.child and meta.parent_id in sessions_meta:
+        row_at = last_row_at or mark.stopped_at
+        # False also when this stop was told already: `stop_told_at` then holds it
+        if await tell_parent(meta, row_at, LOST) or meta.stop_told_at == row_at:
+            return "parent"
+        if time.time() - mark.found_at < GIVE_UP_SEC:
+            return None
+    if mark.operator_told_at is None:
+        meta.lost = replace(mark, operator_told_at=time.time())
+        save_sessions_meta()
+        try:
+            await broadcast_push(gave_up_words(mark), notification_title_for(meta.id), meta.id)
+        except Exception:
+            meta.lost = mark
+            save_sessions_meta()
+            raise
+    return "operator"
+
+
+async def _send(meta: SessionDef) -> Stage | None:
     """Type the message that tells the tab. It is counted in the mark before the typing (write-ahead), so that a backend
-    stopped in the middle does not type it again at once; a message the client's gate refused is not counted."""
+    stopped in the middle does not type it again at once; a message the client's gate refused is not counted.
+    → how the typing went, None when the mark was gone."""
     before = meta.lost
     if before is None:
-        return
+        return None
     meta.lost = replace(before, sent_at=time.time(), sent_count=before.sent_count + 1)
     save_sessions_meta()
     stage = await send_to_tab(meta.id, lost_resume_envelope(before))
     if meta.lost is None:
-        return
+        return stage
     if stage is Stage.GATED:
         meta.lost = replace(meta.lost, sent_at=before.sent_at, sent_count=before.sent_count)
     else:
@@ -155,6 +189,7 @@ async def _send(meta: SessionDef) -> None:
     save_sessions_meta()
     logger.info("lost resume: session=%s stop=%s sent=%s sent_count=%d", meta.id, before.stop, stage.value,
                 meta.lost.sent_count)
+    return stage
 
 
 async def _send_now(meta: SessionDef, rows: list[dict], hold_rules: dict[str, HoldRule]) -> None:
@@ -168,53 +203,57 @@ async def _send_now(meta: SessionDef, rows: list[dict], hold_rules: dict[str, Ho
             await _send(meta)
 
 
-async def _wake_and_send(meta: SessionDef, rows: list[dict], hold_rules: dict[str, HoldRule]) -> None:
-    """Start the claude of a marked tab and tell it."""
+async def _wake_and_send(meta: SessionDef, rows: list[dict], hold_rules: dict[str, HoldRule]) -> bool:
+    """Start the claude of a marked tab and tell it. → whether its claude is up (= its children may start)."""
     if not await move_before_reopening(meta.id, with_shell=True):       # before the claim: the move claims the tab
         logger.info("lost resume: the tab is not on the account to reopen it on; next look session=%s", meta.id)
-        return
+        return False
     with claimed(meta.id) as mine:
         if not mine or meta.lost is None:
-            return
+            return False
         tab, answer = await _read(meta, meta.lost, await _pane_of(meta.id), first=False, rows=rows,
                                   hold_rules=hold_rules)
         # a move opens the tab itself: the message waits for that launch
         if answer in (WAKE, SEND) or answer == WAIT and tab.claude == STARTING and not tab.gated:
-            await _send(meta)
+            return await _send(meta) not in (None, Stage.GATED, Stage.NOT_TYPED)
+    return tab.claude == PRESENT
 
 
-def _start(session_id: str, work: Coroutine) -> None:
-    """Start the work of starting a tab without waiting for it."""
+def _send_aside(session_id: str, work: Coroutine[object, object, None]) -> None:
+    """Tell a running tab without holding the look: a tab may take long to take a message."""
     task = asyncio.create_task(work)
-    _waking[session_id] = task
+    _sending[session_id] = task
 
     def _done(finished: asyncio.Task) -> None:
-        _waking.pop(session_id, None)
+        _sending.pop(session_id, None)
         if not finished.cancelled() and finished.exception() is not None:
-            logger.error("lost resume: starting session=%s failed", session_id, exc_info=finished.exception())
+            logger.error("lost resume: telling session=%s failed", session_id, exc_info=finished.exception())
 
     task.add_done_callback(_done)
 
 
 async def tick(*, first: bool = False) -> dict[str, str]:
-    """Look over every tab once; `first` only finds. → what was answered for the tabs acted on."""
+    """Look over every tab once; `first` only finds. It does not wait for the starts and the messages it begins.
+    → what was answered for the tabs acted on."""
+    _wakes.stop_filling()
     rows = await asyncio.to_thread(read_all_rate_limits_tail)
     hold_rules = read_hold_rules()
     session_ids = list(sessions_meta)
     panes = await asyncio.to_thread(lost_sensors.panes_of, session_ids)
     acted: dict[str, str] = {}
     waiting: list[Waking] = []
-    parents_to_come = set(_waking)
+    parents_to_come: set[str] = set()
     for session_id in session_ids:
         meta = sessions_meta.get(session_id)
-        if meta is None or session_id in _waking:
+        if meta is None or _wakes.holds(session_id) or session_id in _sending:
             continue
         try:
             mark = meta.lost
             if mark is None:
+                _wakes.forget(session_id)
                 found = await _find(meta, panes.get(session_id), time.time())
                 if found == START_NEW:
-                    _start(session_id, start_owed_conversation(session_id))
+                    _wakes.start(session_id, start_owed_conversation(session_id))
                 if found is not None:
                     acted[session_id] = found
                 continue
@@ -228,9 +267,9 @@ async def tick(*, first: bool = False) -> dict[str, str]:
             elif answer == DROP:
                 _drop(meta, mark)
             elif answer == GIVE_UP:
-                await _give_up(meta, mark, tab.facts.last_row_at)
+                await _give_up(meta, tab.facts.last_row_at)
             elif answer == SEND:
-                await _send_now(meta, rows, hold_rules)
+                _send_aside(session_id, _send_now(meta, rows, hold_rules))
             elif answer == WAKE:
                 waiting.append(Waking(session_id, meta.parent_id if meta.child else None, mark.stopped_at))
             if answer != WAIT:
@@ -239,11 +278,15 @@ async def tick(*, first: bool = False) -> dict[str, str]:
             raise
         except Exception:
             logger.exception("lost resume: look at %s failed", session_id)
-    for session_id in wake_order(tuple(waiting), being_woken=len(_waking), parents_to_come=frozenset(parents_to_come),
-                                 short_of_memory=machine_is_short_of_memory()):
+
+    def _start_of(session_id: str) -> Coroutine[object, object, bool] | None:
         meta = sessions_meta.get(session_id)
-        if meta is not None:
-            _start(session_id, _wake_and_send(meta, rows, hold_rules))
+        # read again: a tab may have been put to sleep while it stood in the line
+        if meta is None or meta.lost is None or meta.sleep is not None:
+            return None
+        return _wake_and_send(meta, rows, hold_rules)
+
+    _wakes.offer(tuple(waiting), parents_to_come, _start_of)
     return acted
 
 
@@ -264,7 +307,8 @@ async def resume_loop(interval_sec: float = TICK_SEC) -> None:
                 logger.exception("lost resume loop iteration failed")
             await asyncio.sleep(interval_sec)
     except asyncio.CancelledError:
-        for task in list(_waking.values()):
+        _wakes.cancel()
+        for task in list(_sending.values()):
             task.cancel()
         logger.info("lost resume loop cancelled")
         raise

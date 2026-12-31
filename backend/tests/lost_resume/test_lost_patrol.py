@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from dataclasses import replace
 from types import SimpleNamespace
@@ -15,10 +16,11 @@ import backend.lost_resume.lost_patrol as patrol
 import backend.lost_resume.lost_sensors as sensors
 from backend._common import state as state_mod
 from backend._common.new_conversation_mark import NewConversationMark
-from backend._common.state import register_session
+from backend._common.state import SessionDef, SleepMark, register_session
 from backend.accounts.tab_claim import claimed
 from backend.jsonl.jsonl_predicates import lost_stop_told
 from backend.lost_resume import lost_judgement as judgement
+from backend.sleep.sleep_judgement import SleepFacts
 from backend.terminal.pty_discover import ClaudeLook, PaneState
 from backend.terminal.receipt import Stage
 from backend.tests.async_run import run
@@ -45,7 +47,8 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
     now = time.time()
     tab = register_session("agent_a", title="Tab")
     env = SimpleNamespace(tab=tab, now=now, records={}, panes={}, sent=[], pushed=[], told=[], moves=[], at_break=True,
-                          stage=Stage.DELIVERED, gated=set(), tmp=tmp_path, agent_folder=agent_folder)
+                          stage=Stage.DELIVERED, gated=set(), tmp=tmp_path, agent_folder=agent_folder, answering=False,
+                          unmovable=set(), shell_asked=[])
 
     def _record(session_id: str):
         path = tmp_path / f"{session_id}.jsonl"
@@ -58,16 +61,18 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
     monkeypatch.setattr(sensors, "scan_panes", lambda ids: {sid: env.panes[sid] for sid in ids if sid in env.panes})
     monkeypatch.setattr(sensors.jsonl_watcher, "get_jsonl_for", lambda sid: env.records.get(sid))
     monkeypatch.setattr(sensors, "reopen_claude_sid", lambda sid: sid)
-    monkeypatch.setattr(sensors, "shell_runs_command", lambda _sid: False)
+    monkeypatch.setattr(sensors, "shell_runs_command", lambda sid: env.shell_asked.append(sid) or False)
     monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(pid=4242))
     monkeypatch.setattr(sensors, "claude_started_at", lambda _pid: time.time())
-    monkeypatch.setattr(sensors, "_at_break", lambda _sid, _facts: env.at_break)
+    monkeypatch.setattr(sensors, "gather", lambda *_, **__: SleepFacts(
+        claude_running=True, turn_open=env.answering, foreign_processes=() if env.at_break else ("zsh",)))
     monkeypatch.setattr(sensors, "account_to_run_on", lambda meta, *_: None if meta.id in env.gated else "personal")
     monkeypatch.setattr(sensors, "account_of", lambda _meta: "personal")
     monkeypatch.setattr(patrol, "read_all_rate_limits_tail", lambda: [])
     monkeypatch.setattr(patrol, "read_hold_rules", lambda: {})
     monkeypatch.setattr(patrol, "machine_is_short_of_memory", lambda: False)
-    monkeypatch.setattr(patrol, "_waking", {})
+    monkeypatch.setattr(patrol, "_wakes", patrol.new_wake_line())
+    monkeypatch.setattr(patrol, "_sending", {})
     monkeypatch.setattr(patrol, "_owed_absent", set())
     monkeypatch.setattr(sensors, "no_account_clear", lambda sid: sid in env.gated)
     env.started_anew = []
@@ -81,7 +86,7 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
     async def _move(session_id, *, with_shell):
         with claimed(session_id) as free:           # the real move claims the tab: it must not be held here
             env.moves.append((session_id, free))
-        return True
+        return session_id not in env.unmovable
     monkeypatch.setattr(patrol, "move_before_reopening", _move)
 
     async def _send(session_id, text):
@@ -101,12 +106,18 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
 
 
 def _look(*, first: bool = False) -> dict[str, str]:
-    """One look, and the starts it began carried to their end."""
+    """One look, and everything it began carried to its end."""
     async def _once():
         acted = await patrol.tick(first=first)
-        await asyncio.gather(*patrol._waking.values())
+        await _to_the_end()
         return acted
     return run(_once())
+
+
+async def _to_the_end() -> None:
+    """Wait for every task but this one, those the ending ones start too."""
+    while others := asyncio.all_tasks() - {asyncio.current_task()}:
+        await asyncio.wait(others)
 
 
 def _told_tabs(env) -> list[str]:
@@ -211,23 +222,225 @@ def test_a_child_waits_for_its_parent_to_be_up_unless_the_parent_waits_for_its_a
     assert _told_tabs(env) == [child]
 
 
-def test_a_parent_is_started_before_its_child(env):
+def test_a_child_is_started_as_soon_as_its_parent_is_up_and_not_before(env, monkeypatch):
     child = _child(env)
+    order = []
+
+    async def _send(session_id, text):
+        order.append(f"start {session_id}")
+        await asyncio.sleep(0.01)
+        order.append(f"up {session_id}")
+        return Stage.DELIVERED
+    monkeypatch.setattr(patrol, "send_to_tab", _send)
     _look(first=True)
     _look()
-    assert _told_tabs(env) == [env.tab.id]                  # the child waits while its parent is not up
-    env.panes[env.tab.id] = RUNS
-    env.at_break = False
+    assert order == [f"start {env.tab.id}", f"up {env.tab.id}", f"start {child}", f"up {child}"]
+
+
+def test_a_child_waits_while_its_parent_could_not_be_started(env):
+    child = _child(env)
+    env.stage = Stage.NOT_TYPED
+    _look(first=True)
     _look()
-    assert _told_tabs(env) == [env.tab.id, child]
+    _look()
+    assert child not in _told_tabs(env)
 
 
-def test_no_more_than_four_tabs_are_started_in_one_look(env):
+def test_the_next_tab_is_started_as_soon_as_a_start_ends(env, monkeypatch):
     for n in range(5):
         env.add(register_session("agent_a", title=f"T{n}").id)
     _look(first=True)
+
+    async def _once():
+        let_go = asyncio.Event()
+
+        async def _send(session_id, text):
+            env.sent.append((session_id, text))
+            await let_go.wait()
+            return Stage.DELIVERED
+        monkeypatch.setattr(patrol, "send_to_tab", _send)
+        await patrol.tick()
+        await asyncio.sleep(0.05)
+        held = len(env.sent)
+        let_go.set()
+        await _to_the_end()
+        return held
+    assert run(_once()) == judgement.WAKE_SLOTS             # no more than four at once
+    assert len(env.sent) == 6                               # the rest without waiting for the next look
+
+
+def _more_tabs(env, count: int) -> list[str]:
+    """`count` more tabs cut off, each stopped later than the first."""
+    ids = []
+    for n in range(count):
+        session_id = register_session("agent_a", title=f"T{n}").id
+        env.add(session_id)
+        ids.append(session_id)
+    return ids
+
+
+def test_tabs_that_cannot_be_moved_do_not_keep_the_others_from_starting(env):
+    newer = _more_tabs(env, judgement.WAKE_SLOTS)
+    for n, session_id in enumerate(newer):
+        _cut_off(env.records[session_id], env.now + 10 + n)
+    env.unmovable.update(newer)
+    _look(first=True)
     _look()
-    assert len(env.sent) == judgement.WAKE_SLOTS
+    assert _told_tabs(env) == [env.tab.id]
+    env.tab.lost = replace(env.tab.lost, sent_at=None, sent_count=0)
+    env.moves.clear()
+    _look()
+    assert env.moves[0][0] == env.tab.id                    # those that could not be started go behind
+
+
+def test_a_tab_put_to_sleep_while_it_stood_in_the_line_is_not_moved_or_started(env, monkeypatch):
+    others = _more_tabs(env, judgement.WAKE_SLOTS)
+    for n, session_id in enumerate(others):
+        _cut_off(env.records[session_id], env.now + 10 + n)          # they stand ahead of the first tab
+    _look(first=True)
+
+    async def _send(session_id, text):
+        env.sent.append((session_id, text))
+        env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
+        return Stage.DELIVERED
+    monkeypatch.setattr(patrol, "send_to_tab", _send)
+    _look()
+    assert env.tab.id not in _told_tabs(env) and env.tab.id not in [sid for sid, _ in env.moves]
+
+
+def test_a_send_that_takes_long_does_not_hold_the_look(env, monkeypatch):
+    other = _more_tabs(env, 1)[0]
+    _look(first=True)
+    env.panes[env.tab.id] = env.panes[other] = RUNS
+
+    async def _once():
+        let_go = asyncio.Event()
+
+        async def _send(session_id, text):
+            env.sent.append((session_id, text))
+            await let_go.wait()
+            return Stage.DELIVERED
+        monkeypatch.setattr(patrol, "send_to_tab", _send)
+        await asyncio.wait_for(patrol.tick(), 5)
+        await asyncio.sleep(0.05)
+        told = sorted(_told_tabs(env))
+        await asyncio.wait_for(patrol.tick(), 5)            # the ones being told are left to their sends
+        await asyncio.sleep(0.05)
+        let_go.set()
+        await _to_the_end()
+        return told
+    assert run(_once()) == sorted([env.tab.id, other])
+    assert len(env.sent) == 2
+
+
+def test_a_tab_put_to_sleep_by_hand_is_not_woken(env):
+    _look(first=True)
+    env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
+    assert _look() == {env.tab.id: judgement.DROP}
+    assert env.tab.lost is None and env.sent == []
+
+
+def test_a_tab_the_account_hold_stopped_is_left_stopped(env):
+    _look(first=True)
+    env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
+    env.tab.held_at = env.now
+    _look()
+    assert env.sent == [] and env.tab.lost is not None
+
+
+def test_tmux_is_not_asked_about_a_tab_that_is_left_alone_anyway(env, monkeypatch):
+    env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
+    held, owed_launch, old, asks = _more_tabs(env, 4)
+    state_mod.sessions_meta[held].held_at = env.now
+    state_mod.sessions_meta[owed_launch].launch_owed = True
+    past = env.now - judgement.MAX_AGE_SEC - 600
+    os.utime(env.records[old], (past, past))
+    monkeypatch.setattr(sensors, "takes_asks", lambda sid: sid == asks)
+    child = _child(env)
+    memo_of_child = env.agent_folder / "pages" / child / "memo.md"
+    memo_of_child.write_text("- 状態: 完了\n", encoding="utf-8")
+    _look(first=True)
+    assert env.shell_asked == []
+
+
+def test_a_tab_answering_the_message_is_waited_for_after_the_last_try(env):
+    _look(first=True)
+    _look()
+    _append(env, message_row("c8", "r1", "user", env.sent[0][1], iso(time.time())))
+    env.panes[env.tab.id], env.at_break, env.answering = RUNS, False, True
+    env.tab.lost = replace(env.tab.lost, sent_count=judgement.SEND_LIMIT, sent_at=time.time() - judgement.UNTAKEN_SEC)
+    _look()
+    assert env.tab.lost is not None and env.pushed == [] and env.tab.lost_given_up is None
+
+
+def _spent(env, session_id: str, *, found_ago: float = 0) -> SessionDef:
+    """The tab `session_id` marked and told as often as it may be."""
+    meta = state_mod.sessions_meta[session_id]
+    meta.lost = replace(meta.lost, sent_count=judgement.SEND_LIMIT, sent_at=time.time() - judgement.UNTAKEN_SEC,
+                        found_at=time.time() - found_ago)
+    return meta
+
+
+def test_a_parent_that_cannot_be_told_now_is_told_at_a_later_look(env, monkeypatch):
+    child = _child(env)
+    env.records[env.tab.id].write_text("")
+    _look(first=True)
+    meta = _spent(env, child)
+    answers = [False, True]
+
+    async def _tell(told, mark, reason):
+        env.told.append((told.id, reason))
+        return answers.pop(0)
+    monkeypatch.setattr(patrol, "tell_parent", _tell)
+    _look()
+    assert meta.lost is not None and meta.lost_given_up is None and env.pushed == []
+    _look()
+    assert meta.lost is None and meta.lost_given_up == "r1" and len(env.told) == 2 and env.pushed == []
+
+
+def test_the_operator_is_told_when_the_parent_could_not_be_for_a_day(env, monkeypatch):
+    child = _child(env)
+    env.records[env.tab.id].write_text("")
+    _look(first=True)
+    meta = _spent(env, child, found_ago=judgement.GIVE_UP_SEC)
+
+    async def _tell(told, mark, reason):
+        return False
+    monkeypatch.setattr(patrol, "tell_parent", _tell)
+    _look()
+    _look()
+    assert [sid for sid, _ in env.pushed] == [child] and meta.lost is None and meta.lost_given_up == "r1"
+
+
+def test_a_parent_told_of_this_stop_already_counts_as_told(env, monkeypatch):
+    child = _child(env)
+    env.records[env.tab.id].write_text("")
+    _look(first=True)
+    meta = _spent(env, child)
+
+    async def _tell(told, row_at, reason):
+        told.stop_told_at = row_at                          # as `tell_parent` leaves it when the stop was told
+        return False
+    monkeypatch.setattr(patrol, "tell_parent", _tell)
+    _look()
+    assert meta.lost is None and meta.lost_given_up == "r1" and env.pushed == []
+
+
+def test_the_operator_is_not_told_twice_when_the_backend_stops_half_way(env, monkeypatch):
+    _look(first=True)
+    _spent(env, env.tab.id)
+
+    async def _stopped(body, _title, session_id):
+        env.pushed.append((session_id, body))
+        raise asyncio.CancelledError
+    monkeypatch.setattr(patrol, "broadcast_push", _stopped)
+    with pytest.raises(asyncio.CancelledError):
+        _look()
+    state_mod.sessions_meta.clear()
+    state_mod.sessions_meta.update(state_mod._load_sessions_meta())
+    _look()
+    meta = state_mod.sessions_meta[env.tab.id]
+    assert len(env.pushed) == 1 and meta.lost is None and meta.lost_given_up == "r1"
 
 
 def test_a_machine_short_of_memory_starts_none(env, monkeypatch):

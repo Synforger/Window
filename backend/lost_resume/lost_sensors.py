@@ -9,7 +9,7 @@ Used by `lost_patrol.py`; the judgements are `lost_judgement.py`.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import backend.jsonl.jsonl_watcher as jsonl_watcher
@@ -27,6 +27,7 @@ from backend.permission_window import window_state
 from backend.sleep import sleep_judgement
 from backend.sleep.record_facts import RecordFacts
 from backend.sleep.sleep_sensors import claude_started_at, gather, record_facts_of
+from backend.sleep.sleeper import is_falling_asleep
 from backend.terminal import input_ready, pane_order, tab_waking
 from backend.terminal.new_conversation import owed_first_message
 from backend.terminal.pty_discover import PaneState, look_for_claude, scan_panes
@@ -89,7 +90,8 @@ def _child_memo(meta: SessionDef) -> str:
 
 def see(meta: SessionDef, pane: PaneState | None, now: float) -> Seen:
     """Read a tab with no mark. The record is read only for a tab with no claude that nothing else holds back, and only
-    when it was written within `MAX_AGE_SEC` (an older one is not looked for)."""
+    when it was written within `MAX_AGE_SEC` (an older one is not looked for). tmux is asked about the shell only for a
+    tab that what is kept in memory and in files does not leave alone anyway."""
     claude = claude_of(meta.id, pane)
     if claude != ABSENT:
         return Seen(Sighting(claude=claude, facts=None))
@@ -98,21 +100,44 @@ def see(meta: SessionDef, pane: PaneState | None, now: float) -> Seen:
         owes_new_message=owed, new_conversation=meta.new_conversation is not None,
         gated=owed and no_account_clear(meta.id),       # starting a new conversation does not look at the line itself
 
-        shell_busy=shell_runs_command(meta.id), asleep=meta.sleep is not None, held=meta.held_at is not None,
+        asleep=meta.sleep is not None, held=meta.held_at is not None,
         launch_owed=meta.launch_owed, takes_asks=takes_asks(meta.id), child=meta.child,
         parent_known=meta.parent_id in sessions_meta, memo_state=_child_memo(meta),
         owes_carry_on=meta.owes_carry_on,
         asked_to_stop=meta.pause_asked_at is not None or meta.hold_asked_at is not None)
-    record = None if meta.sleep is not None else _record_of(meta.id, claude)
-    try:
-        fresh = record is not None and now - record.stat().st_mtime <= MAX_AGE_SEC
-    except OSError:
-        fresh = False
-    facts = _facts(record) if fresh else None
+    record = None
+    if not owed:                                        # what is owed a first message is started whatever it said
+        if (meta.new_conversation is not None or meta.sleep is not None or meta.held_at is not None
+                or meta.launch_owed or held_back["takes_asks"]
+                or meta.child and (held_back["memo_state"] in (DONE, STUCK) or not held_back["parent_known"])):
+            return Seen(Sighting(claude=claude, facts=None, **held_back))
+        record = _fresh_record(meta.id, claude, now)
+        if record is None:
+            return Seen(Sighting(claude=claude, facts=None, **held_back))
+    held_back["shell_busy"] = shell_runs_command(meta.id)
+    facts = _facts(record) if record is not None and not held_back["shell_busy"] else None
     if facts is None:
         return Seen(Sighting(claude=claude, facts=None, **held_back))
     told = meta.child and meta.stop_told_at is not None and meta.stop_told_at == facts.last_row_at
     return Seen(Sighting(claude=claude, facts=facts, parent_told=told, **held_back), record.stem)
+
+
+def _fresh_record(session_id: str, claude: str, now: float) -> Path | None:
+    """`_record_of`, when it was written within `MAX_AGE_SEC`."""
+    record = _record_of(session_id, claude)
+    try:
+        return record if record is not None and now - record.stat().st_mtime <= MAX_AGE_SEC else None
+    except OSError:
+        return None
+
+
+def with_sleep(tab: Delivery, meta: SessionDef) -> Delivery:
+    """`tab` with what the tab's record says of its sleep. Read on the event loop, where the account hold marks a tab it
+    put to sleep in the same step as the sleep ends; a tab falling asleep reads as one that is not known."""
+    if is_falling_asleep(meta.id):
+        return replace(tab, claude=UNKNOWN)
+    held = meta.held_at is not None
+    return replace(tab, asleep=meta.sleep is not None and not held, held=held)
 
 
 def delivery_of(meta: SessionDef, mark: LostMark, pane: PaneState | None, *, found_this_look: bool, rows: list[dict],
@@ -127,22 +152,25 @@ def delivery_of(meta: SessionDef, mark: LostMark, pane: PaneState | None, *, fou
     if record is None or facts is None:
         return Delivery(claude=UNKNOWN, claude_sid=mark.claude_sid, facts=RecordFacts(),
                         found_this_look=found_this_look)
-    started, at_break = 0.0, False
+    started, answering, at_break = 0.0, False, False
     if claude == PRESENT:
         pid = look_for_claude(meta.id).pid
         started = claude_started_at(pid) if pid is not None else 0.0
-        at_break = pid is not None and _at_break(meta.id, facts)
+        if pid is not None:
+            answering, at_break = _turn_of(meta.id, facts)
     return Delivery(
         claude=claude, claude_sid=record.stem, facts=facts, claude_started_at=started,
         found_this_look=found_this_look, reported=meta.child and _child_memo(meta) in (DONE, STUCK),
         window_open=window_state.is_open(meta.id), shell_busy=claude == ABSENT and shell_runs_command(meta.id),
         # with no account named there is no line to be at (= the gate the message goes through says the same)
         gated=account_of(meta) is not None and account_to_run_on(meta, rows, hold_rules, now) is None,
-        at_break=at_break)
+        answering=answering, at_break=at_break)
 
 
-def _at_break(session_id: str, facts: RecordFacts) -> bool:
-    """Whether the claude that runs is between turns: the sleep's judgement asked by hand, without the bookings."""
+def _turn_of(session_id: str, facts: RecordFacts) -> tuple[bool, bool]:
+    """Whether the claude that runs is answering, and whether it is between turns: the sleep's judgement asked by hand,
+    without the bookings."""
     limited = facts.limit_stop is not None
     read = gather(session_id, 0, by_hand=True, stopped_by_limit=limited, ignoring=_BOOKINGS)
-    return not sleep_judgement.judge(read, 0, by_hand=True, stopped_by_limit=limited, ignoring=_BOOKINGS)
+    at_break = not sleep_judgement.judge(read, 0, by_hand=True, stopped_by_limit=limited, ignoring=_BOOKINGS)
+    return bool(read.turn_open), at_break

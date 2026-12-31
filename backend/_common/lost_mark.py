@@ -30,6 +30,7 @@ class LostMark:
     bookings:   the wake-up and cron jobs not delivered when it was found, in words
     sent_at:    when the tab was last told (None = never)
     sent_count: how many times it was told
+    operator_told_at: when the push that says the client gave up was started (None = not yet), written before it
     """
     claude_sid: str
     stop: str
@@ -39,12 +40,14 @@ class LostMark:
     bookings: tuple[str, ...] = ()
     sent_at: float | None = None
     sent_count: int = 0
+    operator_told_at: float | None = None
 
     def to_dict(self) -> dict:
         return {"claude_sid": self.claude_sid, "stop": self.stop, "stopped_at": self.stopped_at,
                 "found_at": self.found_at,
                 "tasks": [{"id": task.id, "kind": task.kind, "what": task.what} for task in self.tasks],
-                "bookings": list(self.bookings), "sent_at": self.sent_at, "sent_count": self.sent_count}
+                "bookings": list(self.bookings), "sent_at": self.sent_at, "sent_count": self.sent_count,
+                "operator_told_at": self.operator_told_at}
 
     @classmethod
     def from_dict(cls, raw: object) -> "LostMark | None":
@@ -56,14 +59,15 @@ class LostMark:
         if not (isinstance(sid, str) and sid and isinstance(stop, str) and stop and _is_number(stopped_at)
                 and _is_number(found_at)):
             return None
-        tasks, bookings = raw.get("tasks"), raw.get("bookings")
+        tasks, bookings, told_at = raw.get("tasks"), raw.get("bookings"), raw.get("operator_told_at")
         return cls(
             claude_sid=sid, stop=stop, stopped_at=float(stopped_at), found_at=float(found_at),
             tasks=tuple(LostTask(str(task.get("id", "")), str(task.get("kind", "")), str(task.get("what", "")))
                         for task in (tasks if isinstance(tasks, list) else []) if isinstance(task, dict)),
             bookings=tuple(word for word in (bookings if isinstance(bookings, list) else []) if isinstance(word, str)),
             sent_at=float(sent_at) if _is_number(sent_at) else None,
-            sent_count=count if isinstance(count, int) and count > 0 else 0)
+            sent_count=count if isinstance(count, int) and count > 0 else 0,
+            operator_told_at=float(told_at) if _is_number(told_at) else None)
 
 
 def _is_number(value: object) -> bool:

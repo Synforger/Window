@@ -68,9 +68,12 @@ def test_words_after_an_interruption_end_the_stop_by_hand():
     assert _fold(_user("[Request interrupted by user]"), answer).stopped_by_hand is False
 
 
-def test_the_push_counts_the_tries_and_the_tasks_lost():
-    mark = LostMark("sid", "u", 1.0, 2.0, tasks=(LostTask("b1", "bash", "x"),), sent_count=3)
-    assert "3 try" in gave_up_words(mark) and "1 background task" in gave_up_words(mark)
+@pytest.mark.parametrize("sent_count, words", [
+    (3, "途中で切れて、3 回起こしても続きませんでした"),
+    (0, "途中で切れて、24 時間たっても起こせませんでした"),
+])
+def test_the_push_says_in_one_line_how_the_tries_went(sent_count, words):
+    assert gave_up_words(LostMark("sid", "u", 1.0, 2.0, sent_count=sent_count)) == words
 
 
 @pytest.mark.parametrize("row", [

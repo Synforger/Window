@@ -160,5 +160,18 @@ def test_a_child_comes_after_its_parent_that_is_not_up_yet():
     assert _order(_waking("child", 9.0, "p"), parents_to_come=frozenset({"p"})) == []
 
 
+def test_a_tab_that_could_not_be_started_goes_behind_the_others_the_longest_ago_first():
+    order = _order(replace(_waking("failed-last", 9.0), missed_at=20.0), _waking("child", 1.0, "p"),
+                   replace(_waking("failed-first", 5.0), missed_at=10.0), _waking("tab", 2.0))
+    assert order == ["tab", "child", "failed-first", "failed-last"]
+
+
+def test_a_tab_answering_the_message_is_not_given_up():
+    facts = replace(OPEN, told_of_stop="a1")
+    mark = replace(MARK, sent_at=NOW - j.UNTAKEN_SEC, sent_count=j.SEND_LIMIT)
+    assert j.deliver(_delivery(claude=j.PRESENT, facts=facts, answering=True), mark, NOW) == j.WAIT
+    assert j.deliver(_delivery(claude=j.PRESENT, facts=facts), mark, NOW) == j.GIVE_UP
+
+
 def test_a_machine_short_of_memory_starts_none():
     assert _order(_waking("a", 1.0), short_of_memory=True) == []

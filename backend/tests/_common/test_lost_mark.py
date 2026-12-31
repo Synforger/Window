@@ -7,7 +7,7 @@ import backend._common.state as state_mod
 from backend._common.lost_mark import LostMark, LostTask
 
 MARK = LostMark(claude_sid="sid", stop="u1", stopped_at=10.0, found_at=20.0, tasks=(LostTask("b1", "bash", "x"),),
-                bookings=("cron 0 3 * * *",), sent_at=30.0, sent_count=2)
+                bookings=("cron 0 3 * * *",), sent_at=30.0, sent_count=2, operator_told_at=40.0)
 
 
 def test_the_mark_and_the_stop_given_up_on_survive_a_restart_of_the_backend(isolated_state):
