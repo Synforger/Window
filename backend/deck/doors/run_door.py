@@ -69,8 +69,7 @@ def patrol_look() -> run_service.TabLook:
     read = functools.cache(read_tab_work)
 
     def look(tab_id: str) -> run_state.TabWork:
-        found = [read(one) for one in _with_children(tab_id)]
-        return run_state.TabWork(working=any(one.working for one in found), recent=any(one.recent for one in found))
+        return run_state.together(read(one) for one in _with_children(tab_id))
 
     return look
 

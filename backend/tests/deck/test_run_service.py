@@ -2,6 +2,7 @@
 what was still owed, and the patrol tells again once and then finds a row stuck. A tab cannot mark a row."""
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
@@ -442,3 +443,31 @@ def test_a_tab_that_started_to_work_after_being_told_again_does_not_leave_the_ro
     assert patrol_seeing(database, working=True, recent=True) == run_service.Patrolled()
     assert not run_of(database, item)["stuck"]
 
+
+def test_the_tabs_are_read_with_the_book_free_and_only_for_rows_a_look_could_write_on(book, clock) -> None:
+    database, project = book
+    left = begun(database, project)
+    fresh = made(database, project, BETA_TIER)
+    press(database, [fresh])
+    item_service.start_item(database, tab(BETA_TIER, "ses_beta").with_operator_said("go"), fresh, "another-conversation")
+    clock.ahead = run_state.NUDGE_AFTER
+    item_service.add_log_line(database, tab(BETA_TIER, "ses_beta"), fresh, what="half done")
+    read: list[str] = []
+    meanwhile = [made(database, project)]
+
+    def look(tab_id: str) -> run_state.TabWork:
+        read.append(tab_id)
+        # a write from another thread gets through only while the patrol holds neither a read nor a transaction
+        writer = threading.Thread(target=item_service.add_log_line, args=(database, ALPHA, meanwhile[0]), kwargs={"what": "x"}, daemon=True)
+        writer.start()
+        writer.join(timeout=5)
+        assert not writer.is_alive()
+        return run_state.TabWork()
+
+    assert run_service.patrol(database, look).to_nudge == (run_service.Call(left, ALPHA_TIER),)
+    assert "ses_alpha" in read and "ses_beta" not in read
+
+    # a row written on while its tabs were read is left to the next look
+    clock.ahead = run_state.NUDGE_AFTER * 2 + timedelta(minutes=1)
+    meanwhile[0] = left
+    assert run_service.patrol(database, look).stuck == ()

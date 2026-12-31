@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Collection, Mapping, Sequence
+from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
@@ -59,6 +59,12 @@ class TabWork:
 
     working: bool = False
     recent: bool = False
+
+
+def together(works: Iterable[TabWork]) -> TabWork:
+    """What several tabs do, taken as one: working or recent when any of them is."""
+    read = list(works)
+    return TabWork(working=any(one.working for one in read), recent=any(one.recent for one in read))
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +240,12 @@ def is_moving(found: Trace, now: datetime, *, at_work: bool) -> bool:
     """Whether a row being worked on is moving: a conversation that took it up, or a child of one, is at work (`at_work`), or its last sign is not yet
     `NUDGE_AFTER` old."""
     return at_work or (found.sign is not None and not is_due(found.sign, now))
+
+
+def may_be_told_again(found: Trace, now: datetime) -> bool:
+    """Whether a look at the tabs of a row being worked on could lead to a line: it was told again (it may be found stuck, or moving again), or its
+    last sign is `NUDGE_AFTER` old."""
+    return found.nudged is not None or (found.sign is not None and is_due(found.sign, now))
 
 
 def is_stuck(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], found: Trace, *, at_work: bool) -> bool:

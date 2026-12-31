@@ -63,6 +63,14 @@ class Stopped:
 
 
 @dataclass(frozen=True, slots=True)
+class _ToRead:
+    """A row being worked on whose tabs the patrol reads: the last line of its record when they were chosen, and those tabs."""
+
+    last_line: int
+    tabs: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class Patrolled:
     to_start: tuple[Call, ...] = ()
     to_nudge: tuple[Call, ...] = ()
@@ -98,10 +106,18 @@ class _Board:
         """Whether a conversation that took the row up, or a child of one, is at work now."""
         return any(at_work(tab) for tab in run_state.taken_up_by(self.record(item_id)))
 
-    def work_of(self, item_id: int, look: TabLook) -> run_state.TabWork:
-        """What the tabs that took the row up, and their children, do."""
-        looks = [look(tab) for tab in run_state.taken_up_by(self.record(item_id))]
-        return run_state.TabWork(working=any(one.working for one in looks), recent=any(one.recent for one in looks))
+    def last_line(self, item_id: int) -> int:
+        return max((line.id for line in self.record(item_id)), default=0)
+
+    def to_read(self, now: datetime) -> dict[int, _ToRead]:
+        """The rows of the run being worked on whose tabs a look could lead to a line for, by number."""
+        found: dict[int, _ToRead] = {}
+        for item_id in sorted(self.shown):
+            item = self.items[item_id]
+            if (item.state is State.DOING and run_state.ready(item, self.links, self.items, run_state.TAB_RUNNABLE_STATES)
+                    and run_state.may_be_told_again(self.trace(item), now)):
+                found[item_id] = _ToRead(self.last_line(item_id), frozenset(run_state.taken_up_by(self.record(item_id))))
+        return found
 
     def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool]:
         """`run_state.is_stuck` and `run_state.in_hand` of the row."""
@@ -330,10 +346,16 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
     """Look at the run rows that nothing in the book holds back: tell the ones to be started that nobody told, tell again the ones left for `NUDGE_AFTER`,
     and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only `NUDGE_AFTER` after its tabs stopped,
     and once told, only a tab that answers or has work of its own still to come counts as moving again (a tab that just replied does not). Nor is one its
-    holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself."""
+    holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself.
+
+    The tabs of the rows being worked on are read with the book free, since that reads processes and conversation records; what was read then decides
+    inside one transaction, and a row written on in between is left to the next look."""
     with database.reading() as connection:
         if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
+        moment = parse_time(database.now())
+        to_read = _Board(connection).to_read(moment) if moment is not None else {}
+    looks = {tab: look(tab) for tab in sorted({tab for row in to_read.values() for tab in row.tabs})}
     now = database.now()
     moment = parse_time(now)
     to_start: list[Call] = []
@@ -345,10 +367,15 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
             item = board.items[item_id]
             if moment is None or not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES):
                 continue
+            read = to_read.get(item_id)
+            if read is not None and read.last_line != board.last_line(item_id):
+                continue
             found = board.trace(item)
             call = Call(item_id, run_state.holder_of(item) or "")
             if item.state is State.DOING:
-                work = board.work_of(item_id, look)
+                if read is None:
+                    continue
+                work = run_state.together(looks[tab] for tab in read.tabs)
                 if work.working or (found.nudged is None and work.recent):
                     if found.nudged is not None:
                         board.note(item_id, now, run_state.MOVED)
