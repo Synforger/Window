@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import logging
 import tomllib
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -64,6 +66,15 @@ class Answer(NamedTuple):
     model: str
     substitute: str | None
     producer: str = ""
+
+
+class Answers(NamedTuple):
+    """The answers of a record ready to be looked up by time (`by_time`): `lines` in the order of the record's lines,
+    `times` their times from the earliest, and `places` the place in `lines` of the answer at each of `times`."""
+
+    lines: tuple[Answer, ...]
+    times: tuple[datetime, ...]
+    places: tuple[int, ...]
 
 
 class Read(NamedTuple):
@@ -127,22 +138,43 @@ def assistant_rows(record: Path) -> Iterator[dict]:
         logger.info("record not read for its answers: %s", record, exc_info=True)
 
 
+def by_time(answers: Iterable[Answer]) -> Answers:
+    """`answers`, given in the order of their record's lines, ready to be looked up by time."""
+    lines = tuple(answers)
+    places = tuple(sorted(range(len(lines)), key=lambda place: lines[place].at))
+    return Answers(lines, tuple(lines[place].at for place in places), places)
+
+
 def answers_within(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict,
-                   *, read: Callable[[Path], Iterable[Answer]] | None = None) -> list[Read]:
-    """The answers the records hold within any of `spans`, each
-    once even when two records hold it (= a resumed or forked conversation copies lines). `read` gives the answers of a
-    record, in the order of its lines, for a caller that keeps what it has read; None reads the file."""
+                   *, read: Callable[[Path], Answers] | None = None) -> list[Read]:
+    """The answers the records hold within any of `spans` (the start of a span is within it, its end is not), each
+    once even when two records hold it (= a resumed or forked conversation copies lines): the one of the first record
+    given, and of its first line, is taken. They come in the order of the records and of their lines. `read` gives the
+    answers of a record for a caller that keeps what it has read; None reads the file."""
+    read = partial(_read_answers, prices=prices) if read is None else read
     seen: set[object] = set()
     found: list[Read] = []
     for record in records:
-        answers = (answer for row in assistant_rows(record) if (answer := answer_of_row(row, prices)) is not None) \
-            if read is None else read(record)
-        for answer in answers:
-            if answer.id in seen or not any(start <= answer.at < end for start, end in spans):
+        answers = read(record)
+        for place in _places_within(answers, spans):
+            answer = answers.lines[place]
+            if answer.id in seen:
                 continue
             seen.add(answer.id)
             found.append(Read(record, answer))
     return found
+
+
+def _read_answers(record: Path, prices: dict) -> Answers:
+    return by_time(answer for row in assistant_rows(record) if (answer := answer_of_row(row, prices)) is not None)
+
+
+def _places_within(answers: Answers, spans: list[tuple[datetime, datetime]]) -> list[int]:
+    """The places in `answers.lines` of those within any of `spans`, in the order of the lines."""
+    found: set[int] = set()
+    for start, end in spans:
+        found.update(answers.places[bisect_left(answers.times, start):bisect_left(answers.times, end)])
+    return sorted(found)
 
 
 def add_up(read: Iterable[Read]) -> Spent:

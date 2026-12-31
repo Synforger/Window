@@ -185,6 +185,18 @@ def test_one_look_opens_a_record_and_the_notes_of_the_tabs_once(machine, book, m
     assert running_count.count_book(book, at=iso(50)) == (2, 2)  # nothing read in one look is kept for the next
 
 
+def test_one_look_reads_the_table_of_accounts_once(machine, book, monkeypatch) -> None:  # noqa: F811
+    """Both the count of this machine and the stand-in parts of the other one weigh by it."""
+    for row in (started(book), started(book)):
+        item_service.start_item(book, tab("alpha", "home:tab-far"), row, "sess-far", at=iso(20))
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    told_without_parts = ActualCounted({"actual_head_pct": 3.0, "actual_children_pct": 0.0, "actual_hours": 1.0})
+    monkeypatch.setattr(actual_peer, "ask", lambda name, spans, holder: replace(told_without_parts))
+    reads = calls_of(monkeypatch, Yardstick, "read")
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)
+    assert len(reads) == 1
+
+
 def test_a_row_done_or_given_a_value_while_the_look_counts_is_not_written_over(machine, book, monkeypatch) -> None:  # noqa: F811
     first, second = started(book), started(book)
     machine.record("personal", "sess-a", [(5, DOLLAR), (65, DOLLAR)])
