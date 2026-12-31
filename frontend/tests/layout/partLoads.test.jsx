@@ -82,9 +82,12 @@ describe('a part first opened while the backend restarts', () => {
     await act(async () => { setOverlay('deck', true) })
     await pass(3_000)
     expect(deck.asked).toBe(0)
+    // its place is held meanwhile, so that the input field under it does not jump to the top
+    expect(screen.getByTestId('deck-screen-place').style.flexGrow).toBe('1')
     await comeBack()
     await pass(1_000)
     expect(screen.queryByTestId('deck-part')).not.toBeNull()
+    expect(screen.queryByTestId('deck-screen-place')).toBeNull()
   })
 
   it('says it failed when the backend stays away, and is asked anew at the next opening', async () => {

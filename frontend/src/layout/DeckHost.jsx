@@ -5,16 +5,22 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { loadPart } from '../_common/latePart.js'
+import { useT } from '../i18n/t.js'
 import { getSnapshot, setOverlay, subscribe } from '../state/ui.js'
 import LazyBoundary from './LazyBoundary.jsx'
 
 const getDeckOpen = () => !!getSnapshot().overlays.deck
 const loadScreen = () => import('../features/deck/DeckScreen.jsx')
 
+// Holds the place of the screen until its chunk is in, a restart of the backend included: the chat is hidden while Deck is open,
+// so with nothing here the input field would jump to the top. The styles are the screen's own, which come with the chunk.
+const PLACE_STYLE = { flexGrow: 1, flexBasis: 0, minHeight: 0, minWidth: 0, padding: 12, background: 'var(--bg2)' }
+
 let loadedScreen = null   // kept once the chunk is in, so that a screen opened again stands at once
 
 // A chunk that does not come, also after `loadPart` waited out a restart, is thrown to the boundary, as React.lazy would.
 function LoadedDeckScreen() {
+  const t = useT()
   const [chunk, setChunk] = useState(() => ({ Screen: loadedScreen, failure: null }))
   useEffect(() => {
     if (chunk.Screen) return undefined
@@ -29,7 +35,8 @@ function LoadedDeckScreen() {
     return () => { wanted = false }
   }, [chunk.Screen])
   if (chunk.failure) throw chunk.failure
-  return chunk.Screen ? <chunk.Screen /> : null
+  if (chunk.Screen) return <chunk.Screen />
+  return <div style={PLACE_STYLE} className="dim" data-testid="deck-screen-place">{t('common.loading')}</div>
 }
 
 export default function DeckHost() {
