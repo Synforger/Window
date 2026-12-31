@@ -11,6 +11,7 @@ answered whole, since its screen shows both. Used by `routes/deck_operator.py`.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 from collections.abc import Callable, Collection, Coroutine
 from typing import Any
@@ -58,19 +59,20 @@ class ScreenRoute(RelayRoute):
 
 
 def _shown(raw: bytes, status_code: int, headers: dict[str, str]) -> JSONResponse:
-    shown = without_other_accounts(json.loads(raw), set(HolderAccounts.read().names()))
+    shown = without_other_accounts(raw, set(HolderAccounts.read().names()))
     if isinstance(shown, dict) and "work_log" in shown:      # the record of a row
         shown = without_other_machines(shown, tuple(_config.AGENT_MESSAGE_PEERS))
     return JSONResponse(shown, status_code, headers)
 
 
-def without_other_accounts(answer: Any, own: Collection[str]) -> Any:
-    """`answer` of a door with what it says of an account that is not in `own` taken out, wherever it stands in it."""
-    if isinstance(answer, list):
-        return [without_other_accounts(entry, own) for entry in answer]
-    if not isinstance(answer, dict):
-        return answer
-    shown = {name: without_other_accounts(value, own) for name, value in answer.items()}
+def without_other_accounts(raw: bytes | str, own: Collection[str]) -> Any:
+    """The answer of a door, read from its JSON `raw`, with what it says of an account that is not in `own` taken out, wherever it
+    stands in it. Each object is changed as the parser closes it, so that an answer of the whole book is not walked a second time."""
+    return json.loads(raw, object_hook=functools.partial(_without_others, own=own))
+
+
+def _without_others(shown: dict[str, Any], own: Collection[str]) -> dict[str, Any]:
+    """One object of an answer, what it holds already done, without what it says of an account that is not in `own`."""
     if "accounts_read_at" in shown:
         shown["accounts_read_at"] = None
     use = shown.get("account_use")
