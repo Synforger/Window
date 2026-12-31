@@ -47,8 +47,8 @@ pick up, a decision that affects it. Do not wait for the operator to carry it.
 
 3. Write the body so it stands alone: the request, the facts from the sender's side, and what the receiver is free
    to decide. Give a reproduction in terms of a sample, not of material the receiver is not allowed to see.
-   A request that outlasts the turn is a Deck request with the receiver as its assignee (`tabs deck add`, skill `tabs-deck`), and
-   this message is the one line that names its number: the row does not tell its assignee.
+   A request that outlasts the turn is not a message but a Deck task with the receiver as its assignee (`tabs deck add`, skill `tabs-deck`):
+   the row tells its assignee by itself.
 
 `tabs send <to> <file> --operator-said` also attaches the operator's last utterance in the sender's tab. Use it
 only when that utterance is what caused this message ("tell them to fix it"). Never for a message the sender
