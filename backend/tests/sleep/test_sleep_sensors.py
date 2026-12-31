@@ -13,7 +13,10 @@ from datetime import datetime, timezone
 
 import pytest
 
+from backend._common.busy_mark import raise_busy_at_prompt
+from backend._common.state import StreamState
 from backend.cache_warm.warm_envelope import warm_envelope
+from backend.jsonl.session_status import busy_after_idle, compute_busy_from_tail
 from backend.sleep import sleep_judgement as j
 from backend.sleep import sleep_sensors as sensors
 from backend.sleep.record_facts import RecordFacts
@@ -342,7 +345,8 @@ def test_a_tab_that_is_answering_is_not_read_further(monkeypatch, tmp_path):
     calls = _stand_in(monkeypatch, tmp_path, busy=True)
     facts = sensors.gather("ses_x", 60)
     assert j.judge(facts, 60) == (j.TURN_OPEN,)
-    assert "record" not in calls and "tree" not in calls
+    # the record is read only to tell its mark from one an ended claude left
+    assert "pct" not in calls and "tree" not in calls
 
 
 def test_a_tab_with_a_message_queued_behind_its_turn_is_open(monkeypatch, tmp_path):
@@ -628,3 +632,69 @@ def test_a_wakeup_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, row):
 def test_a_cron_job_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, tool_input):
     row = _booking("CronCreate", time.time() - 400 * _DAY, **tool_input)
     assert _booked_reasons(monkeypatch, tmp_path, row) == (j.CRON_SCHEDULED,)
+
+
+# --- what an ended claude left behind ---
+
+
+def _left_reasons(monkeypatch, tmp_path, *rows: dict, started: float, **over) -> tuple[str, ...]:
+    """The reasons of a sleep by hand for a tab whose record ends with `rows` and whose claude started at `started`."""
+    _stand_in(monkeypatch, tmp_path, started=started, **over)
+    with (tmp_path / "c.jsonl").open("ab") as fh:
+        fh.write(b"".join(_line(row) for row in rows))
+    sensors._scans.clear()
+    return j.judge(sensors.gather("ses_x", 0, by_hand=True, read_all=True), 0, by_hand=True)
+
+
+def test_a_tool_call_made_before_the_claude_now_running_started_is_not_waited_for(monkeypatch, tmp_path):
+    now = time.time()
+    call = _booking("Bash", now - 600)
+    assert _left_reasons(monkeypatch, tmp_path, call, started=now - 300) == ()
+
+
+@pytest.mark.parametrize("started_ago", [900, None], ids=["the claude that made it", "a start that cannot be read"])
+def test_a_tool_call_of_the_claude_now_running_is_waited_for(monkeypatch, tmp_path, started_ago):
+    now = time.time()
+    started = now - started_ago if started_ago else 0.0
+    assert _left_reasons(monkeypatch, tmp_path, _booking("Bash", now - 600), started=started) == (j.AWAITING_TOOL_RESULT,)
+
+
+def test_a_tool_call_with_no_time_is_waited_for(monkeypatch, tmp_path):
+    call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash"}]}}
+    assert _left_reasons(monkeypatch, tmp_path, call, started=time.time() - 300) == (j.AWAITING_TOOL_RESULT,)
+
+
+@pytest.mark.parametrize("name", ["Bash", "AskUserQuestion", "ExitPlanMode"])
+def test_a_tab_waiting_at_a_window_of_its_claude_is_left_waiting(monkeypatch, tmp_path, name):
+    now = time.time()
+    monkeypatch.setattr(sensors.window_state, "is_open", lambda _sid: True)
+    reasons = _left_reasons(monkeypatch, tmp_path, _booking(name, now - 600), started=now - 900, busy=True)
+    assert set(reasons) == {j.TURN_OPEN, j.PERMISSION_OPEN, j.AWAITING_TOOL_RESULT}
+
+
+def test_the_working_mark_an_ended_claude_left_is_not_an_open_turn(monkeypatch, tmp_path):
+    """The mark is worked out from the record, so a record that ends in a tool call keeps it up after its claude ended."""
+    now = time.time()
+    call = _booking("Bash", now - 600)
+    call["message"]["stop_reason"] = "tool_use"
+    record = tmp_path / "tail.jsonl"
+    record.write_bytes(_line(PROMPT) + _line(call))
+    assert compute_busy_from_tail(record) and busy_after_idle(record)
+    assert _left_reasons(monkeypatch, tmp_path, call, started=now - 300, busy=True) == ()
+
+
+@pytest.mark.parametrize("sign", ["spinner", "queued message", "prompt given to this claude"])
+def test_a_turn_of_the_claude_now_running_is_open_whatever_the_record_ends_in(monkeypatch, tmp_path, sign):
+    now = time.time()
+    state = StreamState(pane_working=sign == "spinner", queued_sends=int(sign == "queued message"))
+    _stand_in(monkeypatch, tmp_path, started=now - 300, busy=True)
+    sensors.stream_states["ses_x"] = state
+    if sign == "prompt given to this claude":
+        raise_busy_at_prompt("ses_x")
+    try:
+        with (tmp_path / "c.jsonl").open("ab") as fh:
+            fh.write(_line(_booking("Bash", now - 600)))
+        sensors._scans.clear()
+        assert j.judge(sensors.gather("ses_x", 0, by_hand=True, read_all=True), 0, by_hand=True) == (j.TURN_OPEN,)
+    finally:
+        sensors.stream_states.pop("ses_x", None)

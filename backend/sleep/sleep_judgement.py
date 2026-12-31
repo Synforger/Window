@@ -149,7 +149,7 @@ class SleepFacts:
                        answer, and the tab must not be slept, moved, stopped or closed over it
     rollover_asks:     how many times the rollover asked the conversation to close since the operator last typed (0..2)
     ends_in_limit_stop: the conversation ends in a usage-limit stop
-    record:             the facts of the conversation record, without the wake-up and the cron jobs that are over
+    record:             the facts of the conversation record, without what has ended (`RecordFacts.without_ended`)
     processes:          the processes under the claude, which `foreign_processes` names the work of; the sleep does not
                         judge it, `tab_work/` looks at how long each has run
     """
