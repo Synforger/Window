@@ -14,7 +14,7 @@ from backend.deck.rules.judged_text import ASK_DONE_CONDITION
 from backend.deck.service import calendar_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.tests.deck.builders import ESTIMATES
-from backend.tests.deck.deck_env import (CHILD_AGENT, CLIENT_TIER_ID, DECK_TIER_ID, add_child_tab, ask_decision, deck_env,  # noqa: F401
+from backend.tests.deck.deck_env import (CHILD_AGENT, CLIENT_TIER_ID, DECK_TIER_ID, add_child_tab, age_last_tries, ask_decision, deck_env,  # noqa: F401
                                          files_holding, make_do, make_tree, record_commands, wait_for)
 
 
@@ -553,6 +553,7 @@ def test_a_notice_that_could_not_be_sent_stays_owed_and_is_sent_again_once(deck_
     assert wait_for(lambda: not notice_sender._tasks) and deck_env.typed == []
     assert asyncio.run(notice_sender.resend_owed()) == 0
     del deck_env.fail["ses_client"]
+    age_last_tries()
     assert asyncio.run(notice_sender.resend_owed()) == 1
     assert [tab for tab, _ in deck_env.typed] == ["ses_client"]
     assert asyncio.run(notice_sender.resend_owed()) == 0 and len(deck_env.typed) == 1
@@ -574,6 +575,7 @@ def test_a_notice_refused_with_another_code_stays_owed(deck_env):
     deck_env.client.post(f"/deck/items/personal/{first}/state", json={"tab": "ses_deck", "to": "done", "evidence": "x https://example.test/proof"})
     assert wait_for(lambda: not notice_sender._tasks)
     del deck_env.fail["ses_client"]
+    age_last_tries()
     assert asyncio.run(notice_sender.resend_owed()) == 1 and [tab for tab, _ in deck_env.typed] == ["ses_client"]
 
 

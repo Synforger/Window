@@ -19,7 +19,7 @@ from backend.deck.store.book_declarations import read_declarations
 from backend.peers import peer_call, peer_health
 from backend.routes import deck_peer_notices
 from backend.tests.deck.builders import ESTIMATES, asked_form
-from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, age_last_tries, deck_env, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
 
 PEER_ADDRESS = "203.0.113.9"
@@ -171,8 +171,9 @@ def test_a_machine_that_does_not_answer_leaves_the_notice_owed_and_the_next_pass
     assert _answer(machines, task).status_code == 200
     assert wait_for(lambda: not notice_sender._tasks) and machines.typed == []
     (owed,) = _owed(machines)
-    assert owed.notice.to == remote and owed.attempts == 1
-    assert asyncio.run(notice_sender.resend_owed()) == 0 and machines.typed == [] and [owed.attempts for owed in _owed(machines)] == [2]
+    # no answer is no refusal: it is not counted, and the next pass carries it as soon as the machine is back
+    assert owed.notice.to == remote and owed.attempts == 0
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and machines.typed == [] and [owed.attempts for owed in _owed(machines)] == [0]
     machines.state["down"] = None
     assert asyncio.run(notice_sender.resend_owed()) == 1
     assert [tab for tab, _ in machines.typed] == ["ses_deck"] and _owed(machines) == []
@@ -277,7 +278,9 @@ def test_a_machine_with_no_such_door_or_a_tab_that_does_not_take_the_notice_leav
     assert [owed.attempts for owed in _owed(machines)] == [1]
     machines.state["status"] = None
     machines.fail["ses_deck"] = HTTPException(409, detail={"code": "agent_message_receiver_not_ready", "message": "nothing typed"})
+    age_last_tries()
     assert asyncio.run(notice_sender.resend_owed()) == 0 and [owed.attempts for owed in _owed(machines)] == [2]
+    age_last_tries()
     machines.fail["ses_deck"] = HTTPException(500, detail={"code": "agent_message_unconfirmed", "message": "may have arrived"})
     assert asyncio.run(notice_sender.resend_owed()) == 1 and _owed(machines) == []
     del machines.fail["ses_deck"]
