@@ -140,6 +140,7 @@ def test_a_reopened_tab_types_its_message_only_after_its_claude_announces_itself
     keys, delivered = pane
 
     class _Sleeping:
+        new_conversation = None
         child = False
         tier_tab = None
         tier = None

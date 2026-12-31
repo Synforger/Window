@@ -407,7 +407,7 @@ def test_the_operator_s_words_typed_after_the_202_go_into_the_envelope(tab, monk
     """The words are read from the record right before the old claude is ended, not when the door answered."""
     order: list = []
 
-    async def fake_restart(session_id, _=None):
+    async def fake_restart(session_id, **_):
         order.append("restart")
         return {"ok": True}
 
@@ -416,7 +416,7 @@ def test_the_operator_s_words_typed_after_the_202_go_into_the_envelope(tab, monk
         return {"ok": True, "launched": True}
 
     import backend.routes.sessions as sessions      # read under the test's settings
-    monkeypatch.setattr(sessions, "restart_session", fake_restart)
+    monkeypatch.setattr(sessions, "restart_tab", fake_restart)
     monkeypatch.setattr(ro, "pty_send", fake_send)
     monkeypatch.setattr(ro, "ROLL_DELAY_SEC", 0)
     monkeypatch.setattr(ro, "jsonl_path_for_session", lambda sid: tab.record)

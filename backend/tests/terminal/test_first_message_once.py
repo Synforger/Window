@@ -34,6 +34,7 @@ class _Meta:
     tier = None
     child = False
     parent_id = None
+    new_conversation = None
 
     def sleeping_claude_sid(self):
         return None

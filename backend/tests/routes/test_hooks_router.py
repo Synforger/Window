@@ -409,7 +409,8 @@ def test_session_start_reads_the_tier_again_from_the_claude_that_started(fake_bi
     from fastapi.testclient import TestClient
 
     monkeypatch.setattr(jsonl_watcher, "_PERSIST_PATH", tmp_path / "bindings.json")
-    monkeypatch.setattr(hooks_router, "sessions_meta", {"ses_tab": SimpleNamespace(id="ses_tab", sleep=None)})
+    monkeypatch.setattr(hooks_router, "sessions_meta",
+                        {"ses_tab": SimpleNamespace(id="ses_tab", sleep=None, launch_owed=False)})
     refreshed = []
 
     async def refresh(sid):
@@ -434,7 +435,8 @@ def test_session_start_starts_the_tab_s_quiet_time_over(fake_bindings, captured_
     import backend.sleep.sleep_sensors as sensors
 
     monkeypatch.setattr(jsonl_watcher, "_PERSIST_PATH", tmp_path / "bindings.json")
-    monkeypatch.setattr(hooks_router, "sessions_meta", {"ses_tab": SimpleNamespace(id="ses_tab", sleep=None)})
+    monkeypatch.setattr(hooks_router, "sessions_meta",
+                        {"ses_tab": SimpleNamespace(id="ses_tab", sleep=None, launch_owed=False)})
 
     async def refresh(_sid):
         return None

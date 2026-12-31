@@ -662,7 +662,7 @@ def test_the_text_cannot_close_the_envelope_or_pose_as_another(rolled):
 def test_the_tab_is_ended_first_and_the_new_session_opens_with_the_text(monkeypatch):
     order: list[tuple] = []
 
-    async def fake_restart(session_id, _=None):
+    async def fake_restart(session_id, **_):
         order.append(("restart", session_id))
         return {"ok": True}
 
@@ -671,7 +671,7 @@ def test_the_tab_is_ended_first_and_the_new_session_opens_with_the_text(monkeypa
         return {"ok": True, "launched": True}
 
     import backend.routes.sessions as sessions      # テストの設定の下で読む (= 冒頭で読むと本物の設定を掴む)
-    monkeypatch.setattr(sessions, "restart_session", fake_restart)
+    monkeypatch.setattr(sessions, "restart_tab", fake_restart)
     monkeypatch.setattr(ro, "pty_send", fake_send)
     monkeypatch.setattr(ro, "ROLL_DELAY_SEC", 0)
     _run(ro._roll("ses_a", lambda said: START))
@@ -681,7 +681,7 @@ def test_the_tab_is_ended_first_and_the_new_session_opens_with_the_text(monkeypa
 def test_a_tab_that_could_not_be_started_again_gets_nothing_typed(monkeypatch):
     sent: list = []
 
-    async def failing_restart(session_id, _=None):
+    async def failing_restart(session_id, **_):
         return {"ok": False, "reason": "spawn_failed"}
 
     async def fake_send(session_id, payload, idempotency_key=None, **_):
@@ -689,7 +689,7 @@ def test_a_tab_that_could_not_be_started_again_gets_nothing_typed(monkeypatch):
         return {"ok": True}
 
     import backend.routes.sessions as sessions
-    monkeypatch.setattr(sessions, "restart_session", failing_restart)
+    monkeypatch.setattr(sessions, "restart_tab", failing_restart)
     monkeypatch.setattr(ro, "pty_send", fake_send)
     monkeypatch.setattr(ro, "ROLL_DELAY_SEC", 0)
     _run(ro._roll("ses_a", lambda said: START))

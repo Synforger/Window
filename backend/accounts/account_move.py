@@ -31,10 +31,15 @@ logger = logging.getLogger(__name__)
 
 def holds_no_conversation(session_id: str, meta: SessionDef) -> bool:
     """Whether the tab has no conversation to carry over or reopen: no record of its claude to be read, no conversation
-    it was put to sleep in or forked from, and none the bindings name for a reopening (`last_resumable_claude_sid`).
+    it was put to sleep in or forked from, and none the bindings name for a reopening (`last_resumable_claude_sid`). A
+    tab asked for a new conversation holds none either, whatever is still named, unless a claude runs in it.
     Blocking (files)."""
-    return (jsonl_resolver.resolve_jsonl(session_id, prefer="live") is None and not meta.resume_session_id
-            and meta.sleeping_claude_sid() is None and last_resumable_claude_sid(session_id) is None)
+    if jsonl_resolver.resolve_jsonl(session_id, prefer="live") is not None:
+        return False
+    if meta.new_conversation is not None:
+        return True
+    return (not meta.resume_session_id and meta.sleeping_claude_sid() is None
+            and last_resumable_claude_sid(session_id) is None)
 
 
 def write_account_only(meta: SessionDef, account_id: str, *, fallback_from: str | None, pin: bool = False) -> None:

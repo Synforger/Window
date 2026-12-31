@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import backend._common.config as config_mod
+from backend._common.new_conversation_mark import NewConversationMark
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING
 
 import backend.terminal.first_message as fm
@@ -126,6 +127,8 @@ def test_a_sleeping_tab_with_a_shell_left_reopens_its_conversation_instead_of_st
     sent: list[str] = []
 
     class _Meta:
+        new_conversation = None
+
         def sleeping_claude_sid(self):
             return "claude-a"
     monkeypatch.setitem(fm.sessions_meta, "ses_x", _Meta())
@@ -283,6 +286,7 @@ class _AwakeMeta:
         self.tier = None
         self.parent_id = None
         self.task_owed = False
+        self.new_conversation = None
 
     def sleeping_claude_sid(self):
         return None
@@ -295,7 +299,6 @@ def _awake_tab(monkeypatch, *, child: bool = False, last: str | None = "agent_a 
     monkeypatch.setattr(fm, "resume_command_for", lambda _sid: last)
 
     monkeypatch.setattr(fm, "_hold", lambda _sid, item: sent.append(item.text))
-    fm._fresh_requested.discard("ses_x")
     return sent
 
 
@@ -339,10 +342,11 @@ def test_a_rollover_and_a_child_s_first_task_start_a_new_conversation(pane, monk
 def test_after_a_restart_the_next_message_starts_a_new_conversation_once(pane, monkeypatch):
     keys, state = pane
     _awake_tab(monkeypatch)
-    fm.request_fresh("ses_x")
+    fm.sessions_meta["ses_x"].new_conversation = NewConversationMark()
     assert _launch("最初から") == {"ok": True, "launched": True}
     assert "--first-message-file" in keys[-1]["text"]
     input_ready.forget("ses_x")
+    fm.sessions_meta["ses_x"].new_conversation = None     # its claude was heard from
     assert _launch("つづき") == {"ok": True, "launched": True}
     assert keys[-1]["text"] == "agent_a --resume claude-a"
 
