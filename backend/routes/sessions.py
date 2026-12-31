@@ -23,6 +23,7 @@ import logging
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from backend import api_tabs, peer_tabs
+from backend.account_fallback import request_look
 from backend._common import state
 from backend._common import config as _config
 from backend._common.config import get_config
@@ -155,7 +156,10 @@ def patch_session(session_id: str, payload: dict = Body(...), _: str = Depends(r
             raise_error(400, "invalid_account_pinned", "account_pinned は true / false")
         if account_pinned or not sessions_meta[session_id].account_pinned:
             set_account_pinned(session_id, account_pinned)
-        elif not return_to_tier(session_id):
+        elif return_to_tier(session_id):
+            if sessions_meta[session_id].moves_at_break:
+                request_look()                           # it runs elsewhere than its tier says: move it now
+        else:
             # the tab goes back to the account its tier names, which cannot be written while the tab is being moved
             raise_error(409, "account_busy", "このタブは今、 口座の見回りが手を掛けています。 少し待ってからもう一度")
         touched = True

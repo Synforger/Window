@@ -61,7 +61,8 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     (`fallback_from` is cleared) and is pinned too: the pin brings a pinned tab back to the account it belongs to, so
     a stale `fallback_from` would send it back off the account that was chosen. Raises the HTTP error of
     `write_lineage` when there is no point to carry the conversation from (then the tab is not pinned), and
-    `tab_not_stopped` when its claude could not be stopped (nothing of the tab is then changed), and
+    `tab_not_stopped` when its claude could not be stopped (nothing of the tab is then changed but the mark
+    `launch_owed`), and
     `spawn_failed` when the tab cannot be opened under the new account (it is pinned: it runs there). `at_break` says
     the caller has found the tab at a break (a running tab is then reopened as it is when the accounts share their
     records; the operator's own move leaves it false, and writes the conversation out)."""
@@ -88,6 +89,10 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
         if written is not None:
             # the new record is the client's own and no claude opened it: it goes by its own path, whichever folder it is in
             written.path.unlink(missing_ok=True)
+        # The claude may have ended all the same (its terminal was not seen to be gone), and nothing else would open
+        # such a tab: the hold's patrol does, and takes the mark off a tab whose claude still runs.
+        meta.launch_owed = True
+        save_sessions_meta()
         raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません")
     previous_copy = meta.fallback_copy
     meta.account_id = account_id

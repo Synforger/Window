@@ -6,6 +6,7 @@ import logging
 import time
 
 import pytest
+from fastapi import HTTPException
 
 import backend.account_hold.hold_continue as hold_continue
 import backend.account_hold.hold_patrol as patrol
@@ -29,7 +30,7 @@ def owed(env, monkeypatch):
     import backend.account_hold.owed_launches as owed_launches  # noqa: PLC0415
 
     env.rows = [usage_row("personal"), usage_row("work")]
-    env.opened, env.asked_to_move, env.claude_starts = [], [], True
+    env.opened, env.asked_to_move, env.claude_starts, env.running = [], [], True, set()
 
     def announce(session_id):
         if env.claude_starts:
@@ -60,6 +61,7 @@ def owed(env, monkeypatch):
     # Only the look at the processes is replaced: that a tab asleep or starting is not without a claude stays the real rule.
     monkeypatch.setattr(new_conversation, "_runs_no_claude_and_no_command", lambda sid: sid in env.unstarted)
     monkeypatch.setattr(owed_launches, "move_before_reopen", move)
+    monkeypatch.setattr(owed_launches, "claude_pid_in_pane", lambda sid: 4242 if sid in env.running else None)
     monkeypatch.setattr(owed_launches, "save_sessions_meta", lambda: None)
     monkeypatch.setattr(owed_launches, "_order", [])
     monkeypatch.setattr(owed_launches, "_failed", {})
@@ -117,6 +119,18 @@ def test_a_marked_tab_is_left_while_something_else_has_it(owed, condition):
     assert owed.opened == [] and owed.asked_to_move == []
 
 
+def test_the_mark_comes_off_a_tab_whose_claude_runs_so_that_its_exit_is_not_taken_back(owed):
+    owed.leave(owed.other)
+    owed.unstarted.discard(owed.other.id)
+    owed.running.add(owed.other.id)                             # a move whose stop failed: its claude is still there
+    _look()
+    assert owed.other.launch_owed is False and owed.opened == []
+    owed.running.clear()
+    owed.unstarted.add(owed.other.id)                           # then `/exit`
+    _look()
+    assert owed.opened == []
+
+
 def test_one_tab_a_look_and_a_tab_that_does_not_start_goes_behind_and_is_given_up(owed, caplog):
     owed.claude_starts = False
     owed.leave(owed.tab)
@@ -144,6 +158,19 @@ def test_a_move_marks_the_tab_until_its_claude_announces_itself(tmp_path, monkey
     assert tab.launch_owed is True
     hooks._clear_owed_launch(tab.id)
     assert tab.launch_owed is False
+
+
+def test_a_move_whose_stop_failed_marks_the_tab_and_leaves_its_account(tmp_path, monkeypatch, isolated_state):
+    import backend.accounts.account_move as account_move  # noqa: PLC0415
+    sessions_mod, tab, _src, _work_dir, _events = _setup_account_move(tmp_path, monkeypatch, isolated_state)
+    before = tab.account_id
+
+    async def not_stopped(_sid):
+        return False
+    monkeypatch.setattr(account_move, "stop_tab_claude", not_stopped)
+    with pytest.raises(HTTPException):
+        run(sessions_mod.move_session_account(tab.id, {"account_id": "work"}))
+    assert tab.launch_owed is True and tab.account_id == before
 
 
 def test_a_restart_owes_no_launch_of_a_move(tmp_path, monkeypatch, isolated_state):

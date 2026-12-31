@@ -22,6 +22,7 @@ from backend.account_hold.hold_mail import account_to_run_on
 from backend.account_hold.hold_settings import HoldRule
 from backend.account_hold.new_conversation_account import has_no_claude, move_before_reopen
 from backend.terminal import input_ready
+from backend.terminal.pty_discover import claude_pid_in_pane
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,12 @@ _looking: asyncio.Task | None = None
 def _is_left_to_open(meta: SessionDef) -> bool:
     return (meta.launch_owed and meta.held_at is None and meta.pause_asked_at is None
             and meta.hold_asked_at is None)
+
+
+def _has_claude(session_id: str) -> bool:
+    """Whether a claude runs in the tab and is past its start, so that no launch is owed to it. Blocking."""
+    return (input_ready.is_ready(session_id) and not input_ready.launching(session_id)
+            and claude_pid_in_pane(session_id) is not None)
 
 
 async def _open(session_id: str, rows: list[dict], hold_rules: dict[str, HoldRule], now: float) -> bool | None:
@@ -77,6 +84,9 @@ async def open_owed_launch(rows: list[dict], hold_rules: dict[str, HoldRule], no
             continue
         input_ready.drop_expired_launch(session_id)
         if not await asyncio.to_thread(has_no_claude, session_id):
+            if await asyncio.to_thread(_has_claude, session_id):
+                meta.launch_owed = False                 # or an `/exit` of that claude would be taken back later
+                save_sessions_meta()
             continue
         opened = await _open(session_id, rows, hold_rules, now)
         if opened is None:

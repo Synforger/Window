@@ -20,6 +20,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Form, Request
 
 from backend import api_tabs
+from backend.account_fallback import request_look
 from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend._common.state import sessions_meta
@@ -40,7 +41,8 @@ def get_settings() -> dict:
 
 def _write(update: dict) -> Applied | None:
     """Write the update. One that names the table of accounts by tier is then put onto the tabs, also when no value
-    differs, so that writing the table again takes the tabs the last write left. The rows it writes, and the ones the table
+    differs, so that writing the table again takes the tabs the last write left, and the account fallback is asked to
+    look at once when a tab's account changed or is still to be written. The rows it writes, and the ones the table
     holds without one, get their `above` as far as the tabs tell it. → what that did, None otherwise."""
     if "tier_accounts" in update:
         update = with_above(update, read_table(), tabs_known_above())
@@ -50,7 +52,12 @@ def _write(update: dict) -> Applied | None:
         raise_error(400, "settings_rejected", "設定を変えられませんでした", reasons=error.reasons)
     except (OSError, ValueError) as error:
         raise_error(500, "settings_not_written", "設定の file を読めない、 または書けません", reason=str(error))
-    return apply_to_tabs() if "tier_accounts" in update else None
+    if "tier_accounts" not in update:
+        return None
+    applied = apply_to_tabs()
+    if applied.rewritten or applied.busy:
+        request_look()
+    return applied
 
 
 @router.put("/settings")
