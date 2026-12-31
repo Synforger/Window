@@ -4,6 +4,7 @@ import {
   getSnapshot as getUiSnapshot,
   setOverlay,
   setViewMode,
+  openFileOverlay,
 } from '../../state/ui.js'
 import { subscribe as subscribeSessions, getSnapshot as getSessionsSnapshot } from '../../state/sessions.js'
 import { bumpAttachmentPicker } from '../../state/ephemeral.js'
@@ -12,7 +13,7 @@ import { subscribe as subscribeVoice, getSnapshot as getVoiceSnapshot } from '..
 import { hasAppCall, showCallPicture } from '../voice/voice.js'
 import { useOutsideClick } from '../../_common/useOutsideClick.js'
 import { isApiTab } from '../../_common/apiTab.js'
-import { peerOf } from '../../_common/peerTab.js'
+import { peerOf, peerTabId } from '../../_common/peerTab.js'
 import { useT } from '../../i18n/t.js'
 
 // ⋯ メニュー: ファイル添付 / ファイルツリー / ⌨↔💬 表示切替 / チャット再取得 / 通話の小窓 / セッション終了 の集約。
@@ -84,7 +85,7 @@ function MoreMenuBody({ activeSid, activeViewMode, setActiveViewMode, isPeer }) 
           </button>
           <button
             className="more-menu-item"
-            onClick={() => { setOverlay('treeOpen', '~'); close() }}
+            onClick={() => { openFileOverlay('treeOpen', '~', peerTabId(activeSid)); close() }}
             data-testid="more-menu-file-tree"
           >
             {t('topbar.menu.file_tree')}

@@ -1501,7 +1501,6 @@
   "peer.name.home": "自宅",
   "peer.name.company": "会社",
   "peer.unreachable": "つながりません",
-  "peer.open_on_peer": "この file は、{peer}の画面で開いてください",
   "backend.peer_tab_not_here": "この操作は、{peer}の画面でしてください",
   "backend.peer_tab_screen_only": "この画面のつなぎ先では、別の機械のタブは使えません",
   "backend.peer_tab_unreachable": "{peer}につながりません。届いていません",

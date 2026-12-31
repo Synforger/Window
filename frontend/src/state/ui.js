@@ -14,6 +14,7 @@ const INITIAL = {
     previewPath: null,
     previewTab: null,     // the peer tab whose machine `previewPath` is read on (null = this machine)
     treeOpen: null,
+    treeTab: null,        // the same for the folder `treeOpen` lists
     confirmEnd: false,
     confirmStop: false,
     confirmDelete: null,
@@ -49,13 +50,17 @@ export const subscribe = (listener) => store.subscribe(listener)
 // (= 縦に積み重なるとチャットが押し出される)。 閉じた値は各 key の初期値 (= false / null)。
 const BAND_OVERLAYS = ['extensionOpen', 'deck']
 
+// The overlays that show a file, each with the key that holds the peer tab whose machine the file is on
+const TAB_KEY = { previewPath: 'previewTab', treeOpen: 'treeTab' }
+
 export function setOverlay(key, value) {
   store.setState(prev => {
-    // A preview opened by its path alone is of this machine, also when it takes over from one of a peer tab
-    const leavesPeer = key === 'previewPath' && prev.overlays.previewTab !== null
+    // A file opened by its path alone is of this machine, also when it takes over from one of a peer tab
+    const tabKey = TAB_KEY[key]
+    const leavesPeer = tabKey !== undefined && prev.overlays[tabKey] !== null
     if (prev.overlays[key] === value && !leavesPeer) return prev
     const overlays = { ...prev.overlays, [key]: value }
-    if (leavesPeer) overlays.previewTab = null
+    if (leavesPeer) overlays[tabKey] = null
     if (value && BAND_OVERLAYS.includes(key)) {
       for (const other of BAND_OVERLAYS) {
         if (other !== key) overlays[other] = INITIAL.overlays[other]
@@ -65,9 +70,16 @@ export function setOverlay(key, value) {
   })
 }
 
-/** Opens the preview of a file of a peer tab's machine: the path and the tab are set together. */
-export function openPeerPreview(path, tabId) {
-  store.setState(prev => ({ ...prev, overlays: { ...prev.overlays, previewPath: path, previewTab: tabId } }))
+/**
+ * Opens the preview (`previewPath`) or the tree (`treeOpen`) at `path`: of this machine, or with `tabId` of the machine
+ * that peer tab runs on, the path and the tab set together.
+ */
+export function openFileOverlay(key, path, tabId = null) {
+  if (tabId === null) {
+    setOverlay(key, path)
+    return
+  }
+  store.setState(prev => ({ ...prev, overlays: { ...prev.overlays, [key]: path, [TAB_KEY[key]]: tabId } }))
 }
 
 export function setScroll(patch) {

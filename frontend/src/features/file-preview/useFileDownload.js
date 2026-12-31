@@ -7,20 +7,21 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiUrl } from '../../_common/api.js'
 import { downloadInBrowser } from '../../_common/externalBrowser.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
+import { withPeerTab } from '../../_common/peerTab.js'
 import { isInHandoverFolder } from './handoverFolder.js'
 
 const NOTHING = { path: null, savable: false, refusal: null }
 
-// `refusal` is the reason in words for a file the backend would hand out but for its size.
-export function useFileDownload(path) {
+// `refusal` is the reason in words for a file the backend would hand out but for its size. `tabId` = a peer tab whose
+// machine the file is on, null for this machine.
+export function useFileDownload(path, tabId = null) {
   const [answer, setAnswer] = useState(NOTHING)
 
   useEffect(() => {
-    // null = nothing this screen can save (= a file of a peer tab's machine)
-    if (path === null || !isInHandoverFolder(path)) return undefined
+    if (!isInHandoverFolder(path)) return undefined
     const controller = new AbortController()
     const ask = async () => {
-      const response = await apiFetch(`/file/download/check?path=${encodeURIComponent(path)}`, { signal: controller.signal })
+      const response = await apiFetch(withPeerTab(`/file/download/check?path=${encodeURIComponent(path)}`, tabId), { signal: controller.signal })
       const body = await response.json()
       if (response.ok) setAnswer({ path, savable: body.savable === true, refusal: null })
       else if (response.status === 413) setAnswer({ path, savable: false, refusal: translateHttpErrorDetail(body.detail, `HTTP ${response.status}`) })
@@ -28,9 +29,12 @@ export function useFileDownload(path) {
     // Without an answer there is no button, and the preview itself goes on.
     ask().catch(() => {})
     return () => controller.abort()
-  }, [path])
+  }, [path, tabId])
 
-  const download = useCallback(() => downloadInBrowser(apiUrl(`/file/download?path=${encodeURIComponent(path)}`)), [path])
+  const download = useCallback(
+    () => downloadInBrowser(apiUrl(withPeerTab(`/file/download?path=${encodeURIComponent(path)}`, tabId))),
+    [path, tabId],
+  )
   // The answer to the path shown before says nothing about this one.
   const { savable, refusal } = answer.path === path ? answer : NOTHING
   return { savable, refusal, download }

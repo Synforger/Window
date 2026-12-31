@@ -1,105 +1,193 @@
 // @vitest-environment jsdom
 //
-// A file named in the reply of a peer tab (a tab of another machine) is a file of that machine: a press never opens it
-// with this machine's OS, the preview reads it with the tab's id and offers no change to it, and a folder, a page or a
-// document is left to that machine's screen. A file of this machine opens as before.
+// A file of the machine of a peer tab (a tab of another machine) is opened, read, saved and written as a file of this
+// machine is, on the same doors with the tab's id added: the preview, the file tree and the save button. Only two things
+// differ: no OS is asked to open it, and the favorites (a list of this machine's paths) are not offered for it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 
 const apiFetch = vi.fn()
 vi.mock('../../../src/_common/api.js', () => ({ apiFetch: (...args) => apiFetch(...args), apiUrl: (path) => path }))
+const browser = vi.hoisted(() => ({ openInBrowser: vi.fn(), downloadInBrowser: vi.fn() }))
+vi.mock('../../../src/_common/externalBrowser.js', () => browser)
 
 import { openLinkedPath, openPath } from '../../../src/features/file-preview/openPath.js'
 import FilePreviewModal from '../../../src/features/file-preview/FilePreviewModal.jsx'
+import FileTreePanel from '../../../src/features/file-tree/FileTreePanel.jsx'
+import { _resetFavsForTest } from '../../../src/features/file-tree/favorites.js'
 import MessageRenderer from '../../../src/features/chat/MessageRenderer.jsx'
 import { fetchEditBaseLine } from '../../../src/features/chat/MessageItem.jsx'
 import { ReplyTabContext } from '../../../src/features/chat/writtenPath.js'
-import { getSnapshot, setOverlay } from '../../../src/state/ui.js'
+import { getSnapshot, openFileOverlay, setOverlay } from '../../../src/state/ui.js'
 import { setSessions } from '../../../src/state/sessions.js'
 import { setLang } from '../../../src/state/locale.js'
 
-const reading = (content) => ({ ok: true, status: 200, json: async () => ({ content }) })
-// what was asked of the file doors (= the preview also asks for the favorites)
+const answer = (body, status = 200) => {
+  const response = { ok: status < 400, status, json: async () => body }
+  return { ...response, clone: () => response }
+}
+const reading = (content) => answer({ content })
+const UNREACHABLE = [503, { detail: { code: 'peer_tab_unreachable' } }]
+const SAID = 'Cannot reach the home machine. Nothing was delivered'
+const FOLDER = {
+  path: '/home/me',
+  entries: [{ name: 'plans', path: '/home/me/plans', is_dir: true }, { name: 'main.py', path: '/home/me/main.py', is_dir: false }],
+}
+// what was asked of the file doors, and what of the favorites
 const asked = () => apiFetch.mock.calls.map(([path]) => path).filter(path => path.startsWith('/file'))
 const preview = () => [getSnapshot().overlays.previewPath, getSnapshot().overlays.previewTab]
+const tree = () => [getSnapshot().overlays.treeOpen, getSnapshot().overlays.treeTab]
+// A door answers by its path: the favorites are a list of this machine, the folders and the texts are of either
+const doors = async (path) => {
+  if (path.startsWith('/favorites')) return answer({ favorites: [{ path: '/home/me/plans', name: 'plans', is_dir: true }] })
+  if (path.startsWith('/files/tree')) return answer(FOLDER)
+  if (path.startsWith('/file/download/check')) return answer({ savable: true })
+  return reading('text of the file')
+}
 
 beforeEach(() => {
+  _resetFavsForTest()
   apiFetch.mockReset()
-  apiFetch.mockResolvedValue(reading('text of the file'))
-  vi.stubGlobal('alert', vi.fn())
+  apiFetch.mockImplementation(doors)
+  browser.openInBrowser.mockReset()
+  browser.downloadInBrowser.mockReset()
   setSessions([{ id: 'ses_far', peer: 'home' }, { id: 'ses_here' }])
   setLang('en')
 })
 afterEach(() => {
   cleanup()
   setOverlay('previewPath', null)
+  setOverlay('treeOpen', null)
   setSessions([])
-  vi.unstubAllGlobals()
 })
 
 describe('a path in the reply of a peer tab', () => {
-  it.each(['/home/me/notes.md', '/home/me/main.py', '/home/me/shot.png'])(
-    'opens %s in the preview and asks no OS to open it', async (path) => {
+  it.each(['/home/me/notes.md', '/home/me/main.py', '/home/me/shot.png', '/home/me/spec.pdf', '/home/me/deck.pptx'])(
+    'opens %s in the preview of that machine and asks no OS to open it', async (path) => {
       await openLinkedPath(path, { tabId: 'ses_far' })
       expect(preview()).toEqual([path, 'ses_far'])
       expect(asked()).not.toContain('/file/os-open')
     })
 
-  it.each(['/home/me/folder/', '/home/me/page.html', '/home/me/spec.pdf', '/home/me/deck.pptx'])(
-    'does not open %s and says to open it on that machine', async (path) => {
-      await openLinkedPath(path, { tabId: 'ses_far' })
-      expect(globalThis.alert).toHaveBeenCalledWith('Open this file on the screen of the home machine')
-      expect(preview()[0]).toBeNull()
-      expect(getSnapshot().overlays.treeOpen).toBeNull()
-      expect(apiFetch).not.toHaveBeenCalled()
-    })
+  it('opens a folder in the tree of that machine', async () => {
+    await openLinkedPath('/home/me/plans/', { tabId: 'ses_far' })
+    expect(tree()).toEqual(['/home/me/plans/', 'ses_far'])
+  })
+
+  it('opens an HTML page in the browser, read from that machine', async () => {
+    await openLinkedPath('/home/me/page.html', { tabId: 'ses_far' })
+    expect(browser.openInBrowser).toHaveBeenCalledWith('/file/open?path=%2Fhome%2Fme%2Fpage.html&session_id=ses_far')
+    expect(preview()[0]).toBeNull()
+  })
 
   it('asks the OS as before for a tab of this machine', async () => {
-    apiFetch.mockResolvedValue({ ok: true, json: async () => ({ opened: true }) })
+    apiFetch.mockResolvedValue(answer({ opened: true }))
     await openLinkedPath('/home/me/main.py', { tabId: 'ses_here' })
     expect(asked()).toEqual(['/file/os-open'])
   })
 
   it('is forgotten as a peer\'s once a path of this machine is opened', async () => {
     await openLinkedPath('/home/me/main.py', { tabId: 'ses_far' })
+    await openLinkedPath('/home/me/plans/', { tabId: 'ses_far' })
     openPath('/home/me/main.py')
+    openPath('/home/me/plans/')
     expect(preview()).toEqual(['/home/me/main.py', null])
+    expect(tree()).toEqual(['/home/me/plans/', null])
   })
 })
 
+const buttons = (container) => [...container.querySelectorAll('.modal-actions button')].map(b => b.textContent)
+
+async function previewOf(path, tabId) {
+  act(() => openFileOverlay('previewPath', path, tabId))
+  const view = render(<FilePreviewModal />)
+  await waitFor(() => expect(view.container.querySelector('.modal-body').textContent).toContain('text of the file'))
+  return view
+}
+
 describe('the preview of a file of a peer tab', () => {
-  it('reads it with the tab\'s id and offers no edit, no save and no favorite', async () => {
+  it('has the buttons of a file of this machine but the favorite', async () => {
+    const here = await previewOf('/home/me/渡す物/main.py', null)
+    await waitFor(() => expect(buttons(here.container)).toEqual(['☆', 'Save', 'Edit', '✕']))
+    cleanup()
+    const far = await previewOf('/home/me/渡す物/main.py', 'ses_far')
+    await waitFor(() => expect(buttons(far.container)).toEqual(['Save', 'Edit', '✕']))
+  })
+
+  it('reads, saves and writes it with the tab\'s id', async () => {
+    const view = await previewOf('/home/me/渡す物/main.py', 'ses_far')
+    fireEvent.click(await view.findByTestId('file-preview-download'))
+    fireEvent.click(view.getByText('Edit'))
+    fireEvent.change(view.container.querySelector('.file-editor'), { target: { value: 'new text' } })
+    fireEvent.click(view.container.querySelector('.modal-save-btn'))
+    fireEvent.click(view.container.querySelector('.confirm-btn.yes'))
+    await waitFor(() => expect(view.container.querySelector('.file-editor')).toBeNull())
+    const name = 'path=%2Fhome%2Fme%2F%E6%B8%A1%E3%81%99%E7%89%A9%2Fmain.py'
+    expect(asked()).toEqual(expect.arrayContaining([
+      `/file?${name}&session_id=ses_far`, `/file/download/check?${name}&session_id=ses_far`, '/file?session_id=ses_far',
+    ]))
+    expect(browser.downloadInBrowser).toHaveBeenCalledWith(`/file/download?${name}&session_id=ses_far`)
+    const written = apiFetch.mock.calls.find(([path]) => path === '/file?session_id=ses_far')[1]
+    expect(written.method).toBe('PUT')
+    expect(JSON.parse(written.body)).toEqual({ path: '/home/me/渡す物/main.py', content: 'new text' })
+  })
+
+  it('shows a page or a document in the frame, read from that machine', () => {
+    act(() => openFileOverlay('previewPath', '/home/me/spec.pdf', 'ses_far'))
+    const { getByTestId } = render(<FilePreviewModal />)
+    expect(getByTestId('file-preview-page').getAttribute('src')).toBe('/file/open?path=%2Fhome%2Fme%2Fspec.pdf&session_id=ses_far')
+  })
+
+  it('shows a folder written without its last slash in the tree', async () => {
+    apiFetch.mockImplementation(async (path) => (path.startsWith('/file?') ? answer({}, 400) : doors(path)))
+    await openLinkedPath('/home/me/plans', { tabId: 'ses_far' })
+    render(<FilePreviewModal />)
+    await waitFor(() => expect(tree()).toEqual(['/home/me/plans', 'ses_far']))
+    expect(preview()).toEqual([null, null])
+  })
+
+  it('says so when that machine does not answer', async () => {
+    apiFetch.mockImplementation(async (path) => (path.startsWith('/file?') ? answer(UNREACHABLE[1], UNREACHABLE[0]) : doors(path)))
     await openLinkedPath('/home/me/main.py', { tabId: 'ses_far' })
     const { container } = render(<FilePreviewModal />)
-    await waitFor(() => expect(container.querySelector('.modal-body').textContent).toContain('text of the file'))
-    expect(asked()).toEqual(['/file?path=%2Fhome%2Fme%2Fmain.py&session_id=ses_far'])
-    expect([...container.querySelectorAll('.modal-actions button')].map(b => b.className)).toEqual(['modal-close'])
+    await waitFor(() => expect(container.querySelector('.modal-body .error')?.textContent).toBe(SAID))
+  })
+})
+
+async function treeOf(tabId) {
+  act(() => openFileOverlay('treeOpen', '~', tabId))
+  const view = render(<FileTreePanel />)
+  await waitFor(() => expect(view.queryAllByTestId('tree-entry')).toHaveLength(2))
+  return view
+}
+
+describe('the file tree of a peer tab', () => {
+  it('is drawn as the tree of this machine but for the favorites', async () => {
+    const here = await treeOf(null)
+    await waitFor(() => expect(here.container.querySelector('.tree-favs')).not.toBeNull())
+    const marks = here.container.querySelectorAll('.tree-favs, .tree-fav-toggle, .tree-fav-row')
+    expect(marks).toHaveLength(4)
+    marks.forEach(mark => mark.remove())
+    const drawn = here.container.innerHTML
+    cleanup()
+    const far = await treeOf('ses_far')
+    expect(far.container.innerHTML).toBe(drawn)
   })
 
-  it('asks nothing of the save door for a file in a handover folder', async () => {
-    await openLinkedPath('/home/me/handover/main.py', { tabId: 'ses_far' })
-    render(<FilePreviewModal />)
-    await waitFor(() => expect(asked()).toHaveLength(1))
-    expect(asked().filter(path => path.startsWith('/file/download'))).toEqual([])
+  it('lists that machine\'s folders and opens a file in its preview', async () => {
+    const view = await treeOf('ses_far')
+    fireEvent.click(view.getByText('main.py'))
+    expect(preview()).toEqual(['/home/me/main.py', 'ses_far'])
+    fireEvent.click(view.getByText('plans'))
+    await waitFor(() => expect(asked()).toContain('/files/tree?path=%2Fhome%2Fme%2Fplans&session_id=ses_far'))
+    expect(asked()).toContain('/files/tree?path=~&session_id=ses_far')
   })
 
-  it('offers the edit of a file of this machine as before', async () => {
-    act(() => setOverlay('previewPath', '/home/me/main.py'))
-    const { container } = render(<FilePreviewModal />)
-    await waitFor(() => expect(container.querySelector('.modal-edit-btn')).not.toBeNull())
-    expect(asked()).toEqual(['/file?path=%2Fhome%2Fme%2Fmain.py'])
-  })
-
-  it.each([
-    ['a folder written without its last slash', 400, {}, 'Open this file on the screen of the home machine'],
-    ['a machine that does not answer', 503, { detail: { code: 'peer_tab_unreachable' } },
-      'Cannot reach the home machine. Nothing was delivered'],
-  ])('says so for %s', async (_, status, body, sentence) => {
-    const answer = { ok: false, status, json: async () => body }
-    apiFetch.mockResolvedValue({ ...answer, clone: () => answer })
-    await openLinkedPath('/home/me/plans', { tabId: 'ses_far' })
-    const { container } = render(<FilePreviewModal />)
-    await waitFor(() => expect(container.querySelector('.modal-body .error')?.textContent).toBe(sentence))
+  it('says so when that machine does not answer', async () => {
+    apiFetch.mockImplementation(async (path) => (path.startsWith('/files/tree') ? answer(UNREACHABLE[1], UNREACHABLE[0]) : doors(path)))
+    act(() => openFileOverlay('treeOpen', '~', 'ses_far'))
+    const { container } = render(<FileTreePanel />)
+    await waitFor(() => expect(container.querySelector('.tree-body .error')?.textContent).toBe(SAID))
   })
 })
 

@@ -1,13 +1,17 @@
 // /task-output の raw text を fetch して表示する共有 body (= 2026-07-05)。
 // TaskNotification の inline 展開が使う (= 旧 TaskOutputModal の中身を抽出して modal 退役)。
 // UI は最小: ローディング / エラー / <pre> raw text。
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useContext } from 'react'
 import { apiFetch } from '../../_common/api.js'
 import { useT } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
+import { peerTabId, withPeerTab } from '../../_common/peerTab.js'
+import { ReplyTabContext } from '../chat/writtenPath.js'
 
 export default function TaskOutputBody({ path }) {
   const t = useT()
+  // The output is a file of the machine the tab runs on
+  const tabId = peerTabId(useContext(ReplyTabContext))
   const [content, setContent] = useState(null)
   const [error, setError] = useState(null)
 
@@ -15,7 +19,7 @@ export default function TaskOutputBody({ path }) {
     const controller = new AbortController()
     setContent(null)
     setError(null)
-    apiFetch(`/task-output?path=${encodeURIComponent(path)}`, { signal: controller.signal })
+    apiFetch(withPeerTab(`/task-output?path=${encodeURIComponent(path)}`, tabId), { signal: controller.signal })
       .then(async r => {
         if (r.ok) {
           const data = await r.json()
