@@ -25,7 +25,11 @@ from backend._common.errors import raise_error
 from backend._common.local_door import from_this_machines_own_screen
 from backend._common.page_folders import is_served
 from backend._common.paths import PAGE_STORE_DIR
+from backend.page_url.moved_page import moved_page
+from backend.page_url.tier_folder_search import search_tier_folders
 from backend.routes.file_download import handover_file
+from backend.terminal.tab_memo import PAGES_FOLDER
+from backend.terminal.tier import TIERS_FOLDER
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -535,9 +539,54 @@ async def put_store(request: Request, page: str):
     return Response(status_code=204, headers={"ETag": _etag(body)})
 
 
+# A page whose tier folder was renamed: the URL handed out before is sent to the only served file that has the parts of
+# the path a rename leaves unchanged (= `moved_page`). The folders that hold tiers are today's name and the two of the
+# earlier layout.
+_TIER_GROUPS = (TIERS_FOLDER, "projects", "subprojects")
+# Measured on a real page origin (25 tier folders, 210 thousand entries below, load average 12): 0.4 ms a search. The
+# limit is about 1000 times that; past it the answer stays 404.
+MOVED_PAGE_LIMIT_SEC = 0.5
+
+
+def _served_file(path: str) -> Path | None:
+    """The file the page port serves at `path`, None when it serves none there."""
+    try:
+        resolved = _in_folder(path)
+    except HTTPException:
+        return None
+    return resolved if resolved.is_file() else None
+
+
+def _moved_page_url(request: Request, path: str) -> str | None:
+    """Where the page that was at `path` is now, with the query kept, None when there is no one place.
+
+    Only a request that opens a page is sent on. A browser ignores the paths of `connect-src` after a redirect, so a
+    `fetch` that was sent on would let a page read the folders its policy keeps from it.
+    """
+    if request.headers.get("sec-fetch-dest") not in _NAVIGATION_DESTS:
+        return None
+    page = moved_page(path, _TIER_GROUPS, PAGES_FOLDER)
+    if page is None:
+        return None
+    target = search_tier_folders(page_origin()[0], page, _TIER_GROUPS, _served_file, MOVED_PAGE_LIMIT_SEC)
+    if target is None:
+        return None
+    query = request.url.query
+    return "/" + quote(target) + (f"?{query}" if query else "")
+
+
 @page_app.get("/{path:path}")
 def get_page(request: Request, path: str):
-    return _view_response(_in_folder(path), _page_csp(request), request)
+    resolved = _in_folder(path)
+    try:
+        return _view_response(resolved, _page_csp(request), request)
+    except HTTPException as refused:
+        if refused.status_code != 404 or resolved.exists():
+            raise
+        moved = _moved_page_url(request, path)
+        if moved is None:
+            raise
+        return RedirectResponse(url=moved, status_code=302)
 
 
 @router.put("/file")
