@@ -363,6 +363,22 @@ describe('進行中かは表示位置から導出する', () => {
     expect(getByTestId('client-notice-label').textContent).toMatch(/personal/)
     expect(container.textContent).not.toContain('<limit-resume')
   })
+
+  it.each([
+    ['login-resume error="authentication_failed"', 'login-resume', 'ログインが戻りました'],
+    ['api-error-resume error="server_error" cause="" streak="0"', 'api-error-resume', 'API の誤りの後の続き'],
+  ])('the client\'s notice <%s> shows as a notice with its line, not as its envelope', (open, tag, line) => {
+    setLang('ja')
+    const text = `${CLIENT_NOTICE_OPENING}\n<${open}>\n続けてください\n</${tag}>`
+    const { container, getByTestId } = render(
+      <MessageItem {...baseProps} msg={{ id: tag, role: 'user', text }} />,
+    )
+    expect(getByTestId('client-notice-label').textContent).toBe(line)
+    expect(getByTestId('client-notice-body').textContent).toContain('続けてください')
+    expect(container.textContent).not.toContain(`<${tag}`)
+    expect(container.firstChild.className).toContain('relayed')
+    setLang('en')
+  })
 })
 
 describe('words written on the screen of a Deck row', () => {

@@ -58,23 +58,27 @@ def _environment_of(account: str) -> dict[str, str]:
     return tab_environment({**inherited, **own})
 
 
-async def _status_text(account: str) -> str | None:
-    """What the command printed about the account's login; None when it could not say."""
+async def status_output(account: str, arguments: tuple[str, ...]) -> tuple[str, str]:
+    """What `claude <arguments>` printed for the account's folder, and the kind of failure ("" for none). What it printed
+    names the account's mail address and organization."""
     claude = config.CLAUDE_PATH
     if not claude:
-        failure = "no claude_path"
-    else:
-        try:
-            done = await run_check_process([str(Path(claude).expanduser()), *STATUS_ARGUMENTS], LOOK_TIMEOUT_SEC,
-                                           env=_environment_of(account))
-        except subprocess.TimeoutExpired:
-            failure = "timed out"
-        except OSError as error:
-            failure = type(error).__name__
-        else:
-            if done.returncode == 0:
-                return done.stdout
-            failure = f"exit {done.returncode}"
+        return "", "no claude_path"
+    try:
+        done = await run_check_process([str(Path(claude).expanduser()), *arguments], LOOK_TIMEOUT_SEC,
+                                       env=_environment_of(account))
+    except subprocess.TimeoutExpired:
+        return "", "timed out"
+    except OSError as error:
+        return "", type(error).__name__
+    return done.stdout, "" if done.returncode == 0 else f"exit {done.returncode}"
+
+
+async def _status_text(account: str) -> str | None:
+    """What the command printed about the account's login; None when it could not say."""
+    output, failure = await status_output(account, STATUS_ARGUMENTS)
+    if not failure:
+        return output
     logger.warning("tab stop: the end of the login was not read account=%s reason=%s", account, failure)
     return None
 

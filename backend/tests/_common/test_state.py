@@ -392,3 +392,15 @@ def test_a_write_that_fails_leaves_no_temporary_file_and_the_old_content(tmp_pat
     else:
         raise AssertionError("the failure must reach the caller")
     assert target.read_text() == "kept" and [p.name for p in tmp_path.iterdir()] == ["data.json"]
+
+
+def test_the_mark_of_a_login_resume_is_read_back_and_a_row_without_it_loads(monkeypatch):
+    monkeypatch.setattr(state, "_agents", lambda: {"_test_agent": {}})
+    mark = state.LoginResumeMark(stop="e1", expires_at=2000.5, folder="", at=1000.0, failed=True)
+    tab = state.SessionDef(id="s1", agent_id="_test_agent", title="t", created_at=1, login_resumed=mark)
+    row = json.loads(json.dumps(tab.to_dict()))
+    assert state._session_from_entry(row).login_resumed == mark
+    del row["login_resumed"]                                        # a list saved before the field
+    assert state._session_from_entry(row).login_resumed is None
+    for broken in ("x", {"stop": "e1"}, {"stop": "e1", "folder": "", "expires_at": "later", "at": 1.0}):
+        assert state._session_from_entry({**row, "login_resumed": broken}).login_resumed is None

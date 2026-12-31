@@ -262,3 +262,20 @@ def test_a_child_still_working_is_told_to_carry_on(env, monkeypatch):
     run(patrol.tick())
     env.rows = [_recovered(env)]
     assert _look_twice(env) == [env.tab.id]
+
+
+@pytest.mark.parametrize("hours, told", [(23, False), (25, True)])
+def test_a_lapsed_login_keeps_the_limit_resume_off_only_while_the_login_resume_may_carry_the_tab_on(env, hours, told):
+    refused_at = env.now - hours * 3600
+    refused = {"type": "assistant", "uuid": "login1", "isApiErrorMessage": True, "error": "authentication_failed",
+               "timestamp": iso(refused_at), "message": {"role": "assistant", "model": "<synthetic>",
+                                                          "content": [{"type": "text", "text": "Please run /login"}]}}
+    limit_at = refused_at - 3600
+    env.record.write_text("".join(json.dumps(row) + "\n" for row in [*stopped_mid_turn(iso(limit_at)), refused]))
+    env.rows = [usage_row("personal", five=100, five_resets=limit_at + 120, ts=limit_at - 30)]     # reset since
+    assert patrol._stop_of(env.tab) is not None                        # the continuation is still owed
+    env.running = False
+    env.tab.sleep = SleepMark(claude_sid="c1", record=str(env.record), slept_at=int(env.now), account_id="personal")
+    looked = [run(patrol.tick()) for _ in range(3)]
+    assert looked == ([[env.tab.id], [], []] if told else [[], [], []])
+    assert len(env.sent) == int(told)

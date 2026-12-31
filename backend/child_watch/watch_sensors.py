@@ -7,7 +7,9 @@ a limit (`TabBreak.owed`). A child that answers, runs a command, waits for a too
 scheduled, is on a call or is rolling over is not at a break.
 
 A child whose turn a passing API error ended is the error resume's (`error_resume.error_sensors.holds`) while it carries
-the child on, and after it gave up, when it told the parent itself.
+the child on, and after it gave up, when it told the parent itself. A child that a lapsed login stopped is the login
+resume's (`error_resume.login_judgement.waits_for_login`) while it may still be carried on: the operator is told of the
+login itself (`backend/tab_stop/`), and a parent that started the work again would have it done twice.
 
 Used by `watch_patrol.py`.
 """
@@ -24,6 +26,7 @@ from backend.child_watch.child_memo import memo_state
 from backend.child_watch.child_work import memo_of
 from backend.child_watch.watch_judgement import is_watched, stop_reason
 from backend.error_resume.error_sensors import holds, look_at_tab
+from backend.error_resume.login_judgement import waits_for_login
 from backend.sleep.sleep_sensors import record_facts_of
 
 logger = logging.getLogger(__name__)
@@ -61,5 +64,7 @@ def look_at_child(meta: SessionDef) -> ChildLook | None:
         return None
     if facts.error_stop is not None and holds(meta, look_at_tab(meta, time.time())):
         return None             # the error resume carries it on, or told the parent itself
+    if facts.blocked_stop is not None and waits_for_login(facts.blocked_stop, meta.login_resumed, time.time()):
+        return None             # carried on once the login is back
     return ChildLook(mark=facts.last_row_at, reason=stop_reason(limit_stop=taken.stop is not None,
                                                                   continuation_owed=taken.owed is not None))

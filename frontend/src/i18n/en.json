@@ -302,6 +302,8 @@
   "chat.tab_open": "Tier tab opened by the client",
   "chat.notice_account_move": "Account moved: {from} → {to}",
   "chat.notice_limit_resume": "Usage limit ended: {account}",
+  "chat.notice_login_resume": "Login is back",
+  "chat.notice_api_error_resume": "Carrying on after an API error",
   "chat.notice_account_hold_stop": "Stopping at the account line: {account}",
   "chat.notice_account_hold_continue": "Continuing the stopped tab: {account}",
   "chat.notice_rollover_held": "Automatic rollover: waiting",
