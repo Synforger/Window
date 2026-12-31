@@ -80,7 +80,9 @@
 ### この機械
 
 - アプリの更新と backend の再起動は、今までの ⚙ のメニューの項目です。ここへ移りました
-- 動いている版は、backend が起動した時の `pyproject.toml` の版です。backend の起動時刻と、止まりの見張り
+- 動いている版は、今の画面の build の元の commit の日時です (git の checkout でない所で build した画面では `—`)。
+  新しい build が出て画面が移り待ちの間は、その下に「新しい版あり」が出て、押すと移ります
+  ([画面の移り方](../troubleshooting/troubleshoot.md))。backend の起動時刻と、止まりの見張り
   (event loop が止まった時に stack を書く仕組み) の最後の記録 (いつ戻ったか・何秒止まったか) も出ます。記録が無い時は「無し」です
 
 ## 口
@@ -95,7 +97,7 @@
 
 `accounts` (口座ごとの `usage`・`mode` (`fallback` / `hold` / `none`)・`fallback` (`ahead_pct` を含む)・`hold` (`five_hour_at_pct` を含む)・`held_count`・`tabs` (その口座で動くタブの数の内訳)・`can_continue`・`pinned_tabs`)、
 `agents` (エージェントごとの `sleep_minutes`・`sleep_pressure_minutes` と `rollover`)、`child_sessions_max`、`child_usage_line_pct`、`notification_title`、`machine`
-(`version`・`backend_started_at`・`loop_stall`)、`limits` (入力の上限と下限) を返します。
+(`backend_started_at`・`loop_stall`)、`limits` (入力の上限と下限) を返します。
 
 ### `PUT /settings`
 

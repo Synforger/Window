@@ -2,8 +2,10 @@
 //
 // 設定の画面全体: 開くと backend から読み、 section が並び、 眠りの分数を変えて保存できる。 backend には繋がずに fetch を差し替える。
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react'
 import SettingsScreen from '../../../src/features/settings/SettingsScreen.jsx'
+import { formatMoment } from '../../../src/features/settings/settingsDraft.js'
+import { _resetForTest, installUpdateChecks } from '../../../src/_common/appUpdate.js'
 import { setOverlay, getSnapshot as uiSnapshot } from '../../../src/state/ui.js'
 import { setLang } from '../../../src/state/locale.js'
 import { VIEW } from './fixtures.js'
@@ -34,6 +36,7 @@ afterEach(() => {
   setOverlay('settings', false)
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('the same login', () => {
@@ -86,11 +89,36 @@ describe('the screen', () => {
   })
 
   it('shows, in the machine section, the running version and the start time, and the stall record as none', async () => {
+    const committedAt = 1_900_000_000
+    vi.stubGlobal('__SOURCE_COMMIT_AT__', committedAt)
     render(<SettingsScreen />)
     await screen.findByTestId('settings-machine')
-    expect(screen.getByTestId('settings-version').textContent).toBe('1.11.1')
+    // The version is the date of the commit the screen is built from.
+    expect(screen.getByTestId('settings-version').textContent).toBe(formatMoment(committedAt))
+    expect(screen.queryByTestId('new-build')).toBeNull()
     expect(screen.getByTestId('settings-started-at').textContent).not.toBe('—')
     expect(screen.getByTestId('settings-stall').textContent).toBe('無し')
+  })
+
+  it('says a new version is there while the screen waits to move to it, and moves on a press', async () => {
+    const win = Object.assign(new EventTarget(), {
+      location: { reload: vi.fn() }, sessionStorage: { getItem: () => null, setItem: () => {} }, setInterval: () => 0,
+    })
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible', querySelector: () => null })
+    const serviceWorker = Object.assign(new EventTarget(), {
+      controller: {}, getRegistration: () => Promise.resolve(null),
+    })
+    render(<SettingsScreen />)
+    await screen.findByTestId('settings-machine')
+    installUpdateChecks({ win, doc, nav: { serviceWorker }, send: () => {} })
+    act(() => { serviceWorker.dispatchEvent(new Event('controllerchange')) })
+    // The section may be drawn a moment before it listens for the news, so the button is waited for.
+    expect((await screen.findByTestId('new-build')).textContent).toBe('新しい版あり')
+    expect(win.location.reload).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('new-build'))
+    expect(win.location.reload).toHaveBeenCalledTimes(1)
+    act(() => { _resetForTest() })
+    expect(screen.queryByTestId('new-build')).toBeNull()
   })
 
   it('shows the last stall when there is one', async () => {

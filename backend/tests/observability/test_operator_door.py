@@ -84,8 +84,9 @@ def test_the_apps_keep_the_middleware_and_the_order_the_backend_serves_them_with
     assert [one.cls.__name__ for one in app.user_middleware] == [
         "RequestOriginMiddleware", "OperatorDoorMiddleware", "JsonGzipMiddleware", "ServerTimingMiddleware",
         "CorrelationMiddleware", "PeerGate"]
+    # The pages' requests are written to the same request log, so they are timed too.
     assert [one.cls.__name__ for one in assembled_page_app().user_middleware] == [
-        "RequestOriginMiddleware", "OperatorDoorMiddleware"]
+        "RequestOriginMiddleware", "OperatorDoorMiddleware", "ServerTimingMiddleware"]
 
 
 def test_the_served_app_logs_the_template_of_its_route(caplog):

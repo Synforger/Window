@@ -56,6 +56,11 @@ def render(timings: OrderedDict[str, float]) -> str:
     return ", ".join(parts)
 
 
+def head_ms() -> float | None:
+    """The time the request of this context took to the head of its reply, or None outside one or before the head."""
+    return _timings_var.get().get(ServerTimingMiddleware.TOTAL_KEY)
+
+
 class ServerTimingMiddleware:
     """ASGI middleware: request 全体の elapsed と context に積まれた phase timings を
     response header `Server-Timing` に inject する。
@@ -106,4 +111,4 @@ def install(app) -> None:
     app.add_middleware(ServerTimingMiddleware)
 
 
-__all__ = ["timing_phase", "add", "render", "ServerTimingMiddleware", "install"]
+__all__ = ["timing_phase", "add", "render", "head_ms", "ServerTimingMiddleware", "install"]

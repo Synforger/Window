@@ -11,6 +11,9 @@ import {
   SELF_UPDATING_MESSAGE,
   installUpdateChecks,
   _resetForTest,
+  isNewBuildWaiting,
+  moveToNewBuild,
+  subscribeNewBuildWaiting,
 } from '../../src/_common/appUpdate.js'
 
 // service worker の入れ物の代わり: 登録の update() を数え、 controllerchange を手で起こせる
@@ -685,5 +688,41 @@ describe('telling the service worker that this screen moves itself', () => {
     expect(() => announceSelfUpdating('b', {})).not.toThrow()
     const broken = { serviceWorker: { controller: { postMessage: () => { throw new Error('gone') } } } }
     expect(() => announceSelfUpdating('b', broken)).not.toThrow()
+  })
+})
+
+describe('a screen that waits to move', () => {
+  function waiting({ unsent = null, win = fakeWindow(), send = vi.fn() } = {}) {
+    const nav = fakeNavigator({ controlled: true })
+    const changes = vi.fn()
+    subscribeNewBuildWaiting(changes)
+    installUpdateChecks({ win, doc: fakeDocument('visible'), nav, unsent, send })
+    expect(isNewBuildWaiting()).toBe(false)
+    nav.fire('controllerchange')
+    return { win, send, changes }
+  }
+
+  it('says it waits, and moves once when the operator asks, however often it is pressed', () => {
+    const { win, send, changes } = waiting()
+    expect(isNewBuildWaiting()).toBe(true)
+    expect(changes).toHaveBeenCalled()
+    expect(win.location.reload).not.toHaveBeenCalled()
+    moveToNewBuild()
+    moveToNewBuild()
+    expect(win.location.reload).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ stage: 'update:reload', when: 'pressed' }))
+  })
+
+  it('moves on a press with something unsent on the screen', () => {
+    const { win } = waiting({ unsent: { hasAny: () => true, subscribe: () => () => {} } })
+    moveToNewBuild()
+    expect(win.location.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing when asked while no new build is there', () => {
+    const win = fakeWindow()
+    installUpdateChecks({ win, doc: fakeDocument('visible'), nav: fakeNavigator({ controlled: true }) })
+    moveToNewBuild()
+    expect(win.location.reload).not.toHaveBeenCalled()
   })
 })

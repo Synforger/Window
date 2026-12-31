@@ -54,6 +54,43 @@ find backend -name __pycache__ -type d -exec rm -rf {} +
 リネーム / 移動を伴う backend の構造変更後に「直したはずなのに ImportError が出続ける」
 場合はまず purge を疑う。
 
+## 「重くなった」と言われた時: いつ・何が・何秒
+
+要求の記録 (log の folder の `backend.access.log`) の行の末尾には、 その要求が返事の頭を返すまでの時間が付く。
+
+```
+2026-12-31 15:30:12,718 INFO uvicorn.access 127.0.0.1:58861 - "GET /sessions HTTP/1.1" 200 head=12.3ms
+```
+
+log の folder で、 時刻の幅 (`from` 以上 `to` 未満、 backend の機械の時刻) を書き換えて打つ。 出るのは、 一番遅い値が大きい口から
+20 本で、 列は左から「真ん中の値 (ms)・一番遅い値 (ms)・本数・口」。 口の中の id と番号は `*` にまとめる。
+
+```bash
+cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00' '$NF ~ /^head=/ { at = $1 " " $2; if (at >= from && at < to) { path = $8; sub(/\?.*/, "", path); gsub(/ses_[0-9a-f]+|[0-9a-f]{16,}|\/[0-9]+/, "/*", path); gsub(/\/\/+/, "/", path); print substr($7, 2) " " path, substr($NF, 6) + 0 } }' | sort -k1,2 -k3,3n | awk '{ door = $1 " " $2; value[door, ++count[door]] = $3 } END { for (door in count) printf "%.1f %.1f %d %s\n", value[door, int((count[door] + 1) / 2)], value[door, count[door]], count[door], door }' | sort -k2,2nr | head -20
+```
+
+値の読み方:
+
+- **返事の頭まで**の時間で、 本体を送る時間は入らない。 大きな file を配る口と、 つなぎっぱなしの口 (`/stream/…` などの SSE) は、
+  送り始めるまでの値であって、 つながっていた長さではない
+- WebSocket (`/ws/…`) の接続は要求の記録に出ない
+- `head=` の無い行は、 時間を測る所を通らずに返した要求 (外側の門が断った物・想定していない失敗の 500)。 上の命令は数えない
+- どの口の値も小さいのに画面が重い時は、 本体の転送か画面の側、 または下の節の event loop の停止を当たる
+
+## タブの claude が起きない
+
+起動した claude を待つのを backend が諦めるたびに、 `backend.error.log` に 1 行出る。 画面の中身は写さない。
+
+```
+gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume pane=yes claude=no
+```
+
+| 欄 | 値 |
+|---|---|
+| `wait` | 諦めた待ち。 `keys` = 打鍵の前の待ち (20 秒)、 `launch` = 起動の知らせの待ち (10 分)、 `process` = claude の process を探す待ち、 `wake` = 別のタブの伝言が宛先を起こす待ち |
+| `typed` | pane に打った起動の命令。 `new` = 新しい会話、 `resume` = 会話の開き直し、 `nothing` = 打てていない、 `before-restart` = backend を入れ直す前に打った (種類は分からない) |
+| `pane` / `claude` | 諦めた時に、 タブの tmux の pane が在ったか / その中で claude が動いていたか (`unknown` = 見られなかった) |
+
 ## backend: しばらく何も答えなくなる (機械が重い時など)
 
 画面が固まる・送信が返らない・タブへの連絡が遅れる時は、 backend の event loop が止まっていないかを見る。 loop が
@@ -205,16 +242,17 @@ Simulator の Safari で確かめている)。 画面は起動した時と前面
 (= `app` / `home-screen` / `browser`)、 `navigation` と `transferSize` が頁の読み込み方 (= `transferSize` が 0 なら
 手元の控え) を表す。 `update:pending` は新しい build に気づいて移り待ちにした時 (= `from` / `to` / `container`。 service worker の
 入れ替えで気づいた時は `to` が null)、 `update:reload` は新しい build へ移った時 (= `when` が移った時 =
-`hidden` 裏へ回った時 / `foreground` 前面へ戻った時 / `boot` 起動の直後)、 `update:held` は違う build が
+`hidden` 裏へ回った時 / `foreground` 前面へ戻った時 / `boot` 起動の直後 / `pressed` 「新しい版あり」 を押した時)、 `update:held` は違う build が
 配られているのに移らなかった時の行で、 移ったばかりの build へは 10 分空くまで移り直さない。
-見えている間に移っていないことは、 配備の後の `update:reload` に `when` が `hidden` / `foreground` / `boot` 以外が
-無いことと、 `update:sw-navigate` の `moved` に見えていた画面が入らないことで確かめる。
+見えている間に勝手に移っていないことは、 配備の後の `update:reload` に `when` が `hidden` / `foreground` / `boot` /
+`pressed` 以外が無いことと、 `update:sw-navigate` の `moved` に見えていた画面が入らないことで確かめる。
 
 iPhone の app の中でも同じに移る (= app を終了させて開き直さなくてよい)。
 
-今の画面がどの build かは、 ドロワー (= 左上 ☰) → ⚙ (= 設定) の「↺ アプリを更新」 の横に
-`build <名前>` で出る。 `task build` が最後に印字する入口の file 名 (= `index-<名前>.js`) と
-同じなら最新。
+今の画面がどの版かは、 ドロワー (= 左上 ☰) → ⚙ (= 設定) の「この機械」 の「動いている版」 に、 その build の元の
+commit の日時で出る。 画面の file を変えない更新は build し直さないので、 日時は動かない。 移り待ちの間は、 その下に
+「新しい版あり」 の button が出て、 押すとすぐ移る (= 送っていない添付や声の会話が在っても移る。 記録の `when` は
+`pressed`)。 build の名前 (= 入口の file 名 `index-<名前>.js`) は、 上の `update:boot` の行の `build` で分かる。
 
 `task build` は、 配っている folder を空にせずに載せ替える (= build の最中に開いた画面が
 欠けた file を掴まない)。 直近 24 時間に配った build の file は残すので、 見られたまま移らない
