@@ -176,6 +176,7 @@ events:
       status:      { type: string, description: "completed / failed / cancelled 等" }
       summary:     { type: string }
       exitCode:    { type: integer, nullable: true, description: "summary 末尾の (exit code N) から抽出" }
+      startsTurn:  { type: boolean, description: "true on the event of the user row Claude Code writes when the notice starts a turn; absent on the event of the queueing row. The screen stands the card right above that turn" }
       ts:          { type: integer, nullable: true, description: "epoch ms (= 時系列表示ソートキー)" }
     additionalProperties: false
     invariants:
@@ -270,8 +271,10 @@ events:
       corr_id:   { type: string }
       subtype:   { enum: [local_command, scheduled_task_fire] }
       content:   { type: string }
+      prompt:    { type: string, nullable: true, description: "scheduled_task_fire: the words the wake-up was set with, null when the row holds none" }
       level:     { enum: [info, warn, error] }
       timestamp: { type: string }
+      ts:        { type: integer, nullable: true, description: "epoch ms (= 時系列表示ソートキー)" }
     additionalProperties: false
     invariants:
       - "折りたたみ system カードで静かに記録 (= ブラックボックス回避だが目立たせない)"

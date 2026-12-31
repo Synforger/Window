@@ -333,6 +333,25 @@ def test_the_two_rows_of_one_notice_give_one_card():
     assert isinstance(from_queue["ts"], int)
 
 
+def test_only_the_row_that_starts_a_turn_says_so():
+    # 意図: 画面はカードを始まった返事の上へ移す。 返事を始めたかは行の種類で決まる (= user の行は始めた行、
+    # 積んだだけの queue-operation の行は違う)
+    queued = {"type": "queue-operation", "operation": "enqueue", "content": _TASK_NOTE_TEXT}
+    started = {"type": "user", "uuid": "u-task", "origin": {"kind": "task-notification"},
+               "message": {"role": "user", "content": _TASK_NOTE_TEXT}}
+    (from_queue,), (from_user,) = jsonl_line_to_events(queued), jsonl_line_to_events(started)
+    assert from_user["startsTurn"] is True
+    assert "startsTurn" not in from_queue
+
+
+def test_a_wake_up_carries_what_it_was_set_to_do_and_when():
+    line = {"type": "system", "subtype": "scheduled_task_fire", "uuid": "u-wake", "content": "Running scheduled task",
+            "prompt": "配備の結果を見る", "timestamp": "2026-11-19T01:00:00.000Z"}
+    (event,) = jsonl_line_to_events(line)
+    assert event["prompt"] == "配備の結果を見る"
+    assert isinstance(event["ts"], int)
+
+
 def test_two_notices_of_one_task_stay_two_cards():
     # 意図: 何度も知らせる task (= Monitor) は、 task id が同じでも文が違えば別のカード
     other = _TASK_NOTE_TEXT.replace("completed (exit code 0)", "line 2")
