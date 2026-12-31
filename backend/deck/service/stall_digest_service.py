@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime
+from typing import Collection
 
 from backend.deck.item import Item
 from backend.deck.notice import Notice
@@ -31,9 +32,11 @@ _STARTED = "started"
 _DAY = "day"
 
 
-def make_digests(database: DeckDatabase, book: str, *, machine_of: MachineOf, at: str | None = None) -> list[PendingNotice]:
+def make_digests(database: DeckDatabase, book: str, *, machine_of: MachineOf, at: str | None = None, held: Collection[int] = (),
+                 waiting: Collection[str] = ()) -> list[PendingNotice]:
     """Look once at the book `book`. → the digests kept now, to be sent (none before `DIGEST_HOUR`, or once the day's are made). A recipient still
-    owed an earlier digest gets no second one: what it holds waits for the next day."""
+    owed an earlier digest, now or when the pass began (`waiting`), gets no second one: what it holds waits for the next day. The owed notices `held` wait
+    for a held tab: they are not told as undelivered, and nothing is marked for them."""
     now = database.stamp(at)
     with database.transaction() as connection:
         items = item_rows.list_all(connection)
@@ -47,9 +50,9 @@ def make_digests(database: DeckDatabase, book: str, *, machine_of: MachineOf, at
         today = local_day(now)
         if parse_time(now).astimezone().hour < DIGEST_HOUR or any(line.notice.detail == _DAY and local_day(line.created_at) == today for line in looks):
             return []
-        owed = {line.notice.to for line in pending_notice_rows.list_open(connection) if line.notice.kind is NoticeKind.DIGEST}
+        owed = {line.notice.to for line in pending_notice_rows.list_open(connection) if line.notice.kind is NoticeKind.DIGEST} | set(waiting)
         day = date.fromisoformat(today)
-        state = read_state(connection, day, parse_time(looks[0].created_at), machine_of)
+        state = read_state(connection, day, parse_time(looks[0].created_at), machine_of, held)
         kept = [_keep_digest(connection, digest, book, day, now) for digest in digests_of(findings_of(state)) if digest.to not in owed]
         _keep_look(connection, items, _DAY, now)
         return kept
@@ -62,17 +65,17 @@ def digests_now(connection: sqlite3.Connection, today: date, started_at: datetim
     return digests_of(findings_of(read_state(connection, today, since, machine_of)))
 
 
-def read_state(connection: sqlite3.Connection, today: date, started_at: datetime, machine_of: MachineOf) -> BookState:
+def read_state(connection: sqlite3.Connection, today: date, started_at: datetime, machine_of: MachineOf, held: Collection[int] = ()) -> BookState:
     """What the judgement reads of the book of `connection`."""
     since = started_at.isoformat(timespec="seconds")
     return BookState(items=item_rows.list_all(connection), events=event_log.read(connection), done_times=event_log.done_times(connection),
-                     undelivered=_undelivered(connection, since, today), today=today,
+                     undelivered=_undelivered(connection, since, today, held), today=today,
                      started_at=started_at, machine_of=machine_of)
 
 
-def _undelivered(connection: sqlite3.Connection, since: str, today: date) -> list[PendingNotice]:
-    """The notices still owed that were kept before `today`, and the ones given up for their age since `since`."""
-    owed = [line for line in pending_notice_rows.list_open(connection) if local_day(line.created_at) < today.isoformat()]
+def _undelivered(connection: sqlite3.Connection, since: str, today: date, held: Collection[int]) -> list[PendingNotice]:
+    """The notices still owed that were kept before `today` (but for the `held` ones), and the ones given up for their age since `since`."""
+    owed = [line for line in pending_notice_rows.list_open(connection) if local_day(line.created_at) < today.isoformat() and line.id not in held]
     return [*pending_notice_rows.given_up_since(connection, since, MAX_AGE.days), *owed]
 
 

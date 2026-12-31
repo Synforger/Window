@@ -3,7 +3,7 @@
 The other machine keeps the book and the notice (`notice_carry.py`); this machine holds the tab. It takes the notice only when every one of these holds, in this order: the call comes from a
 configured machine (`routes/deck_peer_notices.py`), the body is well formed, that machine says it kept exactly this notice (asked back at `GET <PEER_NOTICE_SENT_PATH>/<book>/<line id>`, so a body
 that nobody there kept is not typed under the client's own opening line), the tab is one of this machine's (or, for a tier, the tab this machine has for that tier) and may talk to that machine
-(the `accounts` of its entry of `agent_message_peers`). What the operator settled for a tier with no tab here gets one placed for that tier. The notice is delivered once for each (machine, book, line): a call sent again answers `duplicate` and types nothing. The text is made
+(the `accounts` of its entry of `agent_message_peers`). What the operator settled for a tier with no tab here gets one placed for that tier. While the account hold keeps that tab asleep nothing is typed or remembered (409 `deck_notice_held`), and the other machine calls again later. The notice is delivered once for each (machine, book, line): a call sent again answers `duplicate` and types nothing. The text is made
 by `notice_sender.notice_text` and checked by this machine's message check, as a message from another machine is. Used by `routes/deck_peer_notices.py`.
 """
 from __future__ import annotations
@@ -106,6 +106,8 @@ async def take(machine: str, peer: dict, body: dict) -> dict[str, Any]:
     tab_id = await _tab_of(notice, peer)
     if not allowed_for_peer(peer, tab_id):
         raise_error(403, "agent_message_peer_not_allowed", f"宛先のタブは {machine} の機械と連絡できません", peer=machine)
+    if await notice_sender.is_held(tab_id):
+        raise_error(409, "deck_notice_held", "宛先のタブは口座の線で止まっています。 解けた後に送り直してください")
     text = notice_sender.notice_text(Notice(notice["kind"], tab_id, notice["item"], notice["detail"]), notice["book"])
     with delivering(_message_id(machine, notice)) as first:
         if not first:

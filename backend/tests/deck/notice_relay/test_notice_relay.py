@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import urllib.error
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +21,7 @@ from backend.peers import peer_call, peer_health
 from backend.routes import deck_peer_notices
 from backend.tests.deck.builders import ESTIMATES, asked_form
 from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, age_last_tries, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.held_env import hold  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
 
 PEER_ADDRESS = "203.0.113.9"
@@ -314,3 +316,30 @@ def test_a_digest_for_a_company_tier_with_no_tab_there_is_typed_into_this_machin
     machines.state["answer"] = NO_TAB_THERE
     assert asyncio.run(notice_sender.resend_owed()) == 1
     assert [tab for tab, _ in machines.typed] == ["ses_client"] and _owed(machines) == []
+
+
+def test_a_notice_for_a_company_tab_the_hold_keeps_asleep_stays_owed_uncounted_and_is_typed_once_it_may_run(machines, hold):
+    task, remote = _question_of_the_company_tab(machines)
+    hold.stop("ses_deck")
+    assert _answer(machines, task).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks) and machines.typed == []
+    assert [owed.attempts for owed in _owed(machines)] == [0]
+    pending_notice_service.keep_notices(_book(machines)[1], [notice_sender.Notice(notice_sender.NoticeKind.ANSWERED, remote, task, "again")])
+    machines.state["calls"].clear()
+    # it answered, so the pass goes on calling it
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and [method for method, _ in machines.state["calls"]].count("POST") == 2
+    assert machines.typed == [] and [owed.attempts for owed in _owed(machines)] == [0, 0]
+    hold.lift()
+    # the same ids as before: nothing was remembered as delivered while the tab was held
+    assert asyncio.run(notice_sender.resend_owed()) == 2 and [tab for tab, _ in machines.typed] == ["ses_deck", "ses_deck"] and _owed(machines) == []
+
+
+def test_a_notice_older_than_a_week_is_not_given_up_while_the_company_tab_is_held(machines, hold):
+    task, remote = _question_of_the_company_tab(machines)
+    database = _book(machines)[1]
+    at = (database.today() - timedelta(days=8)).isoformat() + "T00:00:00+00:00"
+    pending_notice_service.keep_notices(database, [notice_sender.Notice(notice_sender.NoticeKind.ANSWERED, remote, task)], at=at)
+    hold.stop("ses_deck")
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and len(_owed(machines)) == 1
+    hold.lift()
+    assert asyncio.run(notice_sender.resend_owed()) == 1 and [tab for tab, _ in machines.typed] == ["ses_deck"] and _owed(machines) == []
