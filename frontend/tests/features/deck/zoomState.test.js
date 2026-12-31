@@ -92,6 +92,13 @@ describe('the gantt', () => {
     expect(down).toBeCloseTo(300 / (24 + 11 * 28), 5)
   })
 
+  it('does not let a row round up to a height at which the rows stand past the room', () => {
+    // 515 px for 40 rows would be rows of 12.6 px, drawn 13 px high and 16 px past the room: the rows are brought down to 12 px
+    const [, down] = ganttFitRatios({ width: 500, height: 515, days: 91, dayPx: 8, titlePx: 268, rows: 40 })
+    expect(rowPxOf(down)).toBe(12)
+    expect(24 * down + 40 * rowPxOf(down)).toBeLessThanOrEqual(515)
+  })
+
   it('tells the room over the need along the days (the title column and the days) and down the rows (the axis and the rows)', () => {
     const [along, down] = ganttFitRatios({ width: 500, height: 300, days: 91, dayPx: 8, titlePx: 268, rows: 9 })
     expect(along).toBeCloseTo(500 / (268 + 91 * 8), 5)

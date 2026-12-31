@@ -1,4 +1,4 @@
-/* The table view (TableView.jsx): a grid with a line of headings, a row for each row the table lists, in the colour line of its kind; a narrow screen draws each row as a card with its cells named. The columns of the
+/* The table view (TableView.jsx): a grid with a line of headings, a row for each row the table lists, in the colour line of its kind; a narrow screen draws each row as a card (Cards.css). The columns of the
    grid are `--deck-table-template` (tableWidth.js). */
 .deck-table-pane { display: flex; flex-direction: column; gap: 10px; }
 .deck-table-title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 4px; }
@@ -114,13 +114,6 @@ button.deck-table-deadline { cursor: pointer; border-bottom: 1px dotted var(--di
 
 /* the small mark beside the title of a row that stands in more than one place; it is only read */
 .deck-places-mark { flex: none; align-self: flex-start; padding: 0 7px; font-size: 11px; line-height: 18px; white-space: nowrap; color: var(--dim, #8a8f98); background: #2c2c32; border: 1px solid var(--border, #333); border-radius: 10px; }
-
-.deck-table-narrow .deck-table-row { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; }
-.deck-table-narrow .deck-table-mark, .deck-table-narrow .deck-table-handle { order: -2; width: 18px; }
-.deck-table-narrow .deck-table-name { order: -1; flex: 1 1 calc(100% - 30px); }
-.deck-table-narrow .deck-table-cell[data-label]:not(:empty)::before { content: attr(data-label) " "; font-size: 10px; color: var(--dim, #8a8f98); }
-.deck-table-narrow .deck-table-places { flex: 1 1 100%; }
-.deck-table-narrow .deck-table-below-list { padding-left: 24px; }
 
 .deck-table-state { white-space: normal; }
 .deck-table-state-doing, .deck-table-state-done_ready { color: var(--text, #e6e6e6); }

@@ -84,6 +84,16 @@ def test_a_screen_that_shows_no_other_machine_is_told_of_no_account_but_this_mac
     assert written.status_code == 200 and _accounts_of(written.json()["item"]) == set(), "the answer of a write too"
 
 
+def test_the_rows_a_press_of_run_answers_with_name_no_other_account_either(two_accounts) -> None:
+    env = two_accounts
+    env.guard.configure(deck_show_other_machines=False)
+    rows = [{"book": "personal", "item": env.ids[name]} for name in ("far", "task")]
+    for path in ("/deck/operator/run", "/deck/operator/run/stop"):
+        answered = env.screen.post(path, json={"rows": rows}).json()["items"]
+        assert {row["id"] for row in answered} == {env.ids["far"], env.ids["task"]}, path
+        assert all(_accounts_of(row) <= {"personal"} for row in answered), path
+
+
 def test_a_screen_that_shows_the_other_machine_is_told_of_both_accounts(two_accounts) -> None:
     env = two_accounts
     listed = env.screen.get("/deck/operator/items").json()

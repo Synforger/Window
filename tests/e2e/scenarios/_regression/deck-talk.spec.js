@@ -172,16 +172,19 @@ test.describe('regression: Talk › reaches the tab that asked the question at o
     expect((await sessionRows(request)).length, 'no tab was made').toBe(tabsBefore)
   })
 
-  test('the drawer of a question opens with what it asks and why above its fields', async ({ page, request }) => {
+  // The drawer opens with the four things a question is asked with, then the sentences that say who asks what; the recommendation stands on the row, under its title.
+  test('the drawer of a question opens with what it is asked with and what it asks, above its fields', async ({ page, request }) => {
     await openYourTurn(page, request)
     const row = questionRow(page, 1)
     await row.locator('[data-testid=deck-row-toggle]').click()
     const summary = row.locator('[data-testid=deck-drawer-summary]')
     await expect(summary).toBeVisible()
     await expect(summary.locator('[data-testid=deck-drawer-summary-ask]')).toContainText('『問い 1』を訊いています')
-    await expect(summary.locator('[data-testid=deck-drawer-summary-offer]')).toContainText('推奨は『はい』')
+    await expect(row.locator('[data-testid=deck-row-recommend]')).toHaveText('推奨: はい')
+    await expect(row.locator('[data-testid=deck-form-recommendation]')).toContainText('はい')
+    await expect(summary.locator('[data-testid=deck-drawer-summary-offer]'), 'the recommendation is not said a second time').not.toContainText('推奨')
     const order = await row.locator('[data-testid=deck-row-drawer] > *').evaluateAll((nodes) => nodes.map((node) => node.dataset.testid || node.tagName))
-    expect(order[0], 'the explanation stands first').toBe('deck-drawer-summary')
+    expect(order.slice(0, 2), 'the four things first, then the explanation, both above the fields').toEqual(['deck-row-form', 'deck-drawer-summary'])
   })
 })
 

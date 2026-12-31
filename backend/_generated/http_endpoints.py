@@ -2439,6 +2439,7 @@ class PostDeckOperatorRunResponse(BaseModel):
     ok: bool
     started: list[dict[str, Any]]  # the rows now in the run
     refused: list[dict[str, Any]]  # the rows left as they were: `not_found`, `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `book_unreachable`
+    items: Optional[list[dict[str, Any]]] = None  # the started rows of the books this machine keeps as they now stand, in the shape the list gives a row, read after the write: the screen puts them in place without reading the list. Empty for a call the other machine carried; a row of a book the other machine keeps is not among them. A backend of an earlier version sends none
 
 
 class PostDeckOperatorRunStopRequest(BaseModel):
@@ -2452,6 +2453,7 @@ class PostDeckOperatorRunStopResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     stopped: list[dict[str, Any]]
+    items: Optional[list[dict[str, Any]]] = None  # the stopped rows as they now stand, as the run door gives its `items`
 
 
 class PostAgentMessagesRelayedRequest(BaseModel):

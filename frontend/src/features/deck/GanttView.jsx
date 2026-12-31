@@ -66,8 +66,8 @@ export default function GanttView({ scope: page = EVERY_BOOK, view }) {
     const room = ref.current?.closest('.deck-view')
     const scroll = scrollRef.current
     if (!scroll || !chart || (!stand && !room)) return
-    // Full screen: the chart's frame is the room itself (it takes what the bar leaves); otherwise the view's height less what stands over the chart.
-    const height = stand ? scroll.clientHeight : roomUnder(room, ref.current, ref.current.querySelector('.deck-gantt-head')) - BORDER_PX
+    // Full screen: the chart's frame is the room itself (it takes what the bar leaves); otherwise the view's height less what stands over the chart's frame.
+    const height = stand ? scroll.clientHeight : roomUnder(room, scroll) - BORDER_PX
     zoom.fitTo(ganttFitRatios({ width: scroll.clientWidth - BORDER_PX, height, days: chart.range.days.length, dayPx: chart.range.dayPx, titlePx: narrow ? TITLE_NARROW_PX : TITLE_PX, rows: chart.lines.length }))
   }
 

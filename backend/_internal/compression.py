@@ -21,11 +21,15 @@ event が滞留して**ライブ更新が遅延 / 詰まる**危険がある (= 
   - body が複数 chunk に分かれて届く streaming JSON も、 more_body を辿って全部
     集めてから 1 回で圧縮する (= 途中 flush しないので SSE と違い滞留の概念がない)
 
+OFFLOAD_SIZE 以上の body は別の thread で縮める。 event loop の上で縮めると、 その間は backend の
+ほかの返事が全部止まるため。 zlib は縮める間 GIL を手放す。
+
 BaseHTTPMiddleware でなく純 ASGI なのは既存 (correlation / server_timing) と同じ流儀で、
 contextvars 伝播を壊さないため。
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 from typing import Any
 
@@ -38,6 +42,10 @@ MIN_SIZE = 1024
 # 圧縮レベル。 6 = zlib 既定 (速度と圧縮率の均衡)。 9 にしても JSON では数 % しか
 # 縮まない一方 CPU は跳ねるので、 発熱を嫌う本アプリでは 6 のまま使う。
 COMPRESS_LEVEL = 6
+
+# これ以上は event loop の外で縮める。 level 6 の CPU 時間の実測は 64 KiB で約 3 ms、 128 KiB で
+# 約 6 ms。 loop の上に残すのは 5 ms に届かない大きさだけにする。
+OFFLOAD_SIZE = 64 * 1024
 
 _TARGET_TYPE = b"application/json"
 
@@ -102,7 +110,10 @@ class JsonGzipMiddleware:
                     if n.lower() != b"content-length"
                 ]
                 if len(body) >= MIN_SIZE:
-                    body = gzip.compress(body, COMPRESS_LEVEL)
+                    if len(body) >= OFFLOAD_SIZE:
+                        body = await asyncio.to_thread(gzip.compress, body, COMPRESS_LEVEL)
+                    else:
+                        body = gzip.compress(body, COMPRESS_LEVEL)
                     headers.append((b"content-encoding", b"gzip"))
                     # 同 URL で圧縮有無が分かれるので proxy / cache 向けに Vary を明示
                     vary = _header(headers, b"vary")

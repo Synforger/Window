@@ -7,6 +7,7 @@
 // (`talkPrefill.js`) is written before the screen moves. A failure (no tab holds the row, or it cannot be reached) keeps the screen where it is and gives the
 // sentence for the row. When the tab of a row runs on the other machine, the door opens no tab and answers `{machine, url}`: that page is opened instead, as "Talk ›" of a row of
 // that machine is, and the screen stays.
+// The news of a row done goes to the tab that closed the row while it is there, and by the row's door when it is gone (`NewsRow.jsx`).
 // Used by the rows of the screen.
 
 import { useCallback, useState } from 'react'
@@ -80,10 +81,11 @@ export async function openProposalTalk({ book, proposal, summary = '' }) {
  * @param {{ book: string, id: number } | null} [proposal] the proposal, for a card of one: its way to a conversation is the proposal's door
  * @param {string} [prefill] the sentence written in the input field of the conversation the screen moves to (`talkPrefill.js`), which the operator sends;
  *   `About the question '<title>': ` for a question, as for an answered row
- * @param {{ keptInTalk?: boolean }} [options] `keptInTalk` false for a sentence that names no one row (the changes of a card), so what is sent with it is not kept in a talk
+ * @param {{ keptInTalk?: boolean, talkRow?: { book: string, id: number } | null }} [options] `keptInTalk` false for a sentence that names no one row (the changes of a card), so what is sent with it
+ *   is not kept in a talk; `talkRow` the row the sentence is about when the screen goes to a tab without the row's door (the news of a row done), else `row`
  * @returns {{ go: (() => Promise<void>) | null, opening: boolean, error: Error | null }} `go` is null for a card with no tab to go to
  */
-export function useGoToConversation(counterpart, row = null, proposal = null, prefill = '', { keptInTalk = true } = {}) {
+export function useGoToConversation(counterpart, row = null, proposal = null, prefill = '', { keptInTalk = true, talkRow = row } = {}) {
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState(null)
   const id = counterpart?.id
@@ -91,6 +93,8 @@ export function useGoToConversation(counterpart, row = null, proposal = null, pr
   const book = row?.book
   const rowId = row?.id
   const viaRow = !!row
+  const talkBook = talkRow?.book
+  const talkId = talkRow?.id
   const proposalBook = proposal?.book
   const proposalId = proposal?.id
   const viaProposal = !!proposal
@@ -125,9 +129,9 @@ export function useGoToConversation(counterpart, row = null, proposal = null, pr
       setOpening(false)
     }
     // written before the screen moves, so that the field of the conversation has it when it appears
-    setPrefill(target, prefill, viaRow && keptInTalk ? { book, id: rowId } : null)
+    setPrefill(target, prefill, keptInTalk && talkId !== undefined ? { book: talkBook, id: talkId } : null)
     moveToConversation(target)
-  }, [id, opens, viaRow, book, rowId, viaProposal, proposalBook, proposalId, prefill, keptInTalk])
+  }, [id, opens, viaRow, book, rowId, viaProposal, proposalBook, proposalId, prefill, keptInTalk, talkBook, talkId])
 
   return { go: id || viaRow || viaProposal ? go : null, opening, error }
 }

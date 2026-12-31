@@ -7,6 +7,8 @@ memory: a restart begins them again, and a screen that connects reads the whole 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 _events: set[asyncio.Event] = set()
 _loop: asyncio.AbstractEventLoop | None = None
@@ -38,7 +40,27 @@ def forget_all() -> None:
 
 def changed(book: str) -> None:
     """A write went into `book`: its revision moves and every subscribed event is set. Safe from any thread."""
+    _move(book)
+    _wake()
+
+
+@contextmanager
+def changed_around(book: str) -> Iterator[None]:
+    """`changed` for a door that still puts its answer together once its write into `book` went through: the revision moves at once, so
+    that what the answer composes is used again (`kept_picture.py`), and the screens are woken when the answer is ready, also when it
+    fails. The screen that wrote drops a read it asked for before the answer came, so an earlier wake would cost it a second one."""
+    _move(book)
+    try:
+        yield
+    finally:
+        _wake()
+
+
+def _move(book: str) -> None:
     _revisions[book] = _revisions.get(book, 0) + 1
+
+
+def _wake() -> None:
     loop = _loop
     if loop is None or not _events:
         return

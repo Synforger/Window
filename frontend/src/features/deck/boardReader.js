@@ -2,8 +2,11 @@
 // `readBoard` again whenever a revision of the deck channel changes.
 
 import { fetchItems, fetchOutlook, postReorder } from './deckApi.js'
-import { applyBoardFailure, applyBoardHere, applyBoardRead, applyReordered, isNewBoardRead, startBoardRead } from './boardState.js'
+import { applyBoardFailure, applyBoardHere, applyBoardRead, applyReordered, askedBoardReads, isNewBoardRead, startBoardRead } from './boardState.js'
 import { elsewhereOf } from './yourTurnData.js'
+
+/** How long a write waits for the frame of the deck channel to have the board read, before it reads it itself. */
+export const READ_AFTER_WRITE_MS = 5000
 
 /**
  * Read every book's rows and the outlook. The rows are what the screens need: when they cannot be read the failure is kept and the
@@ -34,6 +37,16 @@ export async function readBoard({ signal, itemsFetcher = fetchItems, outlookFetc
   if (!isNewBoardRead(read)) return false
   applyBoardRead({ items, outlook: outlook.status === 'fulfilled' ? outlook.value : undefined }, read)
   return true
+}
+
+/**
+ * The read a write that was put on the screen still owes the board, held by nobody. The write moves a revision of the deck
+ * channel, whose frame has the screen read (`useBoard.js`), so a read of its own here would be a second one of the whole list; one
+ * is made only when none was asked for within `READ_AFTER_WRITE_MS`, as when the channel is down.
+ */
+export function readAfterWrite() {
+  const asked = askedBoardReads()
+  setTimeout(() => { if (askedBoardReads() === asked) readBoard() }, READ_AFTER_WRITE_MS)
 }
 
 /**

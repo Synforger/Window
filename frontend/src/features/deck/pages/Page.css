@@ -33,7 +33,8 @@
 .deck-page-situation-late { color: var(--red, #e5534b); border-color: var(--red, #e5534b); }
 .deck-page-situation-at_risk { color: #f0b060; border-color: #f0b060; }
 .deck-page-situation-on_track { color: #6fd6a6; border-color: #3a8f6a; }
-.deck-page-chip { background: none; cursor: default; }
+/* A tag stands inside what holds it: a name with no place to break (a PJ, a milestone, a holder) is broken anywhere. */
+.deck-page-chip { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; background: none; cursor: default; }
 button.deck-page-chip { cursor: pointer; align-self: start; }
 .deck-page-chip-milestone { color: var(--deck-level-milestone); background: #2a1a22; border-color: #4a2a3a; }
 .deck-page-chip-project { color: var(--deck-level-project); background: #16222e; border-color: #25425b; }
@@ -68,8 +69,8 @@ button.deck-page-chip { cursor: pointer; align-self: start; }
 
 /* The timeline and the questions. */
 .deck-page-tl { display: flex; flex-direction: column; margin: 0 0 0 6px; padding: 0; list-style: none; border-left: 2px solid var(--border, #333); }
-.deck-page-tl-day h3 { position: relative; margin: 10px 0 2px -7px; padding-left: 14px; font-size: 12px; font-weight: 600; color: var(--dim, #8a8f98); }
-.deck-page-tl-day h3::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; background: #55555d; border-radius: 50%; }
+.deck-page-tl-day h3 { position: relative; margin: 10px 0 2px; padding-left: 7px; font-size: 12px; font-weight: 600; color: var(--dim, #8a8f98); }
+.deck-page-tl-day h3::before { content: ''; position: absolute; left: -7px; top: 6px; width: 8px; height: 8px; background: #55555d; border-radius: 50%; }
 .deck-page-tl-day ul { margin: 0; padding: 0; list-style: none; }
 .deck-page-tl-entry { margin: 0 0 4px 14px; padding: 6px 10px; font-size: 13px; background: var(--surface, #202024); border-left: 3px solid var(--deck-level-task); border-radius: 0 6px 6px 0; }
 .deck-page-tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--deck-tag-gap); }

@@ -203,7 +203,7 @@ describe('the drawer', () => {
     expect(textOf(row, 'deck-row-title')).toBe('Build the seat')
     expect(textOf(row, 'deck-row-question')).toBe('Asks: Which seat to buy?')
     expect(textOf(row, 'deck-row-state')).toBe('Waiting')
-    expect(textOf(row, 'deck-row-due')).toBe('due 12/14')
+    expect(textOf(row, 'deck-row-due')).toBe('12/14')
     expect(part(row, 'deck-row-lock').getAttribute('aria-label')).toBe('Needs you at the PC')
     expect(part(rowOf('How should the week look on a phone?'), 'deck-row-lock')).toBeNull()
     expect(part(rowOf('How should the week look on a phone?'), 'deck-row-question')).toBeNull()

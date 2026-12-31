@@ -185,19 +185,21 @@ export function StateCell({ row }) {
 
 /** "PJ done 1 / 5" with a bar for a milestone (and "Tasks done 0 / 1" on a line of its own under it when tasks stand straight under it) and "Tasks …" for a PJ; nothing for a row with none under it. */
 export function ProgressCell({ row }) {
-  const { t } = useTableBook()
+  const { t, cards } = useTableBook()
   const { progress, kind } = row
+  // a card has room for the counts alone: a PJ counts its tasks, a milestone says which of its two counts is which
+  const words = cards ? 'deck.card_progress' : 'deck.table_progress'
   const label = t('deck.table_column_progress')
   const empty = <div className="deck-table-cell" data-column="progress" data-label={label} />
   if (!progress || kind === 'theme') return empty
   const tasks = kind === 'milestone' && progress.tasks?.total > 0 ? progress.tasks : null
-  if (progress.total === 0 && !tasks) return kind === 'milestone' || kind === 'project' ? <div className="deck-table-cell" data-column="progress" data-label={label}>—</div> : empty
+  if (progress.total === 0 && !tasks) return !cards && (kind === 'milestone' || kind === 'project') ? <div className="deck-table-cell" data-column="progress" data-label={label}>—</div> : empty
   const total = progress.total + (tasks?.total ?? 0)
   const done = progress.done + (tasks?.done ?? 0)
   return (
     <div className="deck-table-cell" data-column="progress" data-label={label}>
-      {progress.total > 0 && <span data-testid="deck-table-progress">{t(`deck.table_progress_${kind}`, { done: progress.done, total: progress.total })}</span>}
-      {tasks && <span data-testid="deck-table-progress-tasks">{t('deck.table_progress_milestone_tasks', { done: tasks.done, total: tasks.total })}</span>}
+      {progress.total > 0 && <span data-testid="deck-table-progress">{t(`${words}_${kind}`, { done: progress.done, total: progress.total })}</span>}
+      {tasks && <span data-testid="deck-table-progress-tasks">{t(`${words}_milestone_tasks`, { done: tasks.done, total: tasks.total })}</span>}
       <span className={`deck-table-meter deck-table-meter-${kind}`} aria-hidden="true"><i style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
     </div>
   )

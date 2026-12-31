@@ -1,4 +1,5 @@
-// Golden path: how the gantt draws a row that has only one end. A row with both days is a bar; a row with a due day only is a dot with its day beside it; a
+// Golden path: how the gantt draws a row that has only one end. A row with both days is a bar; a row with a due day only is a dot with its day beside it (on the other
+// side of the dot where the frame has no room: docs/reference/deck.md, the gantt on a narrow screen); a
 // row with a start day only is a bar that fades away to the right (its end is not decided) with its start day and "no due day" beside it; a row with no day is
 // no bar and carries a grey "no days" tag. A dot is a row of one day. The rows are of helpers/load_gantt_ends_deck_sample.py.
 
@@ -9,7 +10,8 @@ import { findOverflows } from '../../helpers/overflow.js'
 import { openClient, openDeck } from '../../helpers/pwa.js'
 
 const SID = 'ses_e2echatgld'
-const WIDTHS = [390, 1280]
+const PHONE = 390
+const WIDTHS = [PHONE, 1280]
 const HEIGHT = 844
 
 const byId = (page, testid) => page.locator(`[data-testid=${testid}]`)
@@ -63,12 +65,15 @@ test.describe('golden: the gantt draws a row of one end', () => {
       await expect(shapeOf('One day')).toHaveClass(/deck-gantt-bar-point/)
       await expect(tagOf('One day')).toHaveAttribute('data-tag', 'day')
 
-      // A due day only: a dot in the middle of its day's column, no bar from the day the row was made, and the due day written beside it, to its right.
+      // A due day only: a dot in the middle of its day's column, no bar from the day the row was made, and the due day written beside it: to its right, and to its
+      // left on the phone, where the dot twelve days ahead stands at the frame's right edge.
       await expect(shapeOf('Due only')).toHaveAttribute('data-shape', 'due')
       expect(Math.abs(centreOf(await boxOf(shapeOf('Due only'))) - centreOf(await dayBox(12)))).toBeLessThan(1.5)
       await expect(tagOf('Due only')).toHaveAttribute('data-tag', 'due')
       await expect(tagOf('Due only')).toContainText(new RegExp(`${Number(dayOffset(12).slice(5, 7))}/${Number(dayOffset(12).slice(8, 10))}`))
-      expect((await boxOf(tagOf('Due only'))).left).toBeGreaterThanOrEqual((await boxOf(shapeOf('Due only'))).right - 1)
+      const [dueTag, dueDot] = [await boxOf(tagOf('Due only')), await boxOf(shapeOf('Due only'))]
+      if (width === PHONE) expect(dueTag.right).toBeLessThanOrEqual(dueDot.left + 1)
+      else expect(dueTag.left).toBeGreaterThanOrEqual(dueDot.right - 1)
       await expect(shapeOf('Due only, late')).toHaveClass(/deck-gantt-bar-late/)
 
       // The shape in the right half of the days has its tag to its left, and the tag does not run into the dot.
@@ -85,16 +90,15 @@ test.describe('golden: the gantt draws a row of one end', () => {
       await expect(shapeOf('Start only, ahead')).toHaveAttribute('data-shape', 'open')
       expect((await boxOf(shapeOf('Start only, ahead'))).left).toBeGreaterThan((await dayBox(0)).right)
 
-      // No day at all: no bar, and a tag that stays in view at the head of the days while they are moved to their end.
+      // No day at all: no bar, and a tag at the head of the days. Nothing of the chart stays put while the days are moved sideways, so the tag goes with them.
       await expect(rowOf(page, 'No days').locator('[data-testid=deck-gantt-bar], [data-testid=deck-gantt-edge]')).toHaveCount(0)
       await expect(tagOf('No days')).toHaveAttribute('data-tag', 'none')
       const frame = await boxOf(byId(page, 'deck-gantt-scroll'))
-      for (const scroll of ['start', 'end']) {
-        await byId(page, 'deck-gantt-scroll').evaluate((region, to) => { region.scrollLeft = to === 'end' ? region.scrollWidth : 0 }, scroll)
-        const tag = await boxOf(tagOf('No days'))
-        expect(tag.left, `the tag of a row of no day, the days at their ${scroll}`).toBeGreaterThanOrEqual(frame.left)
-        expect(tag.right, `the tag of a row of no day, the days at their ${scroll}`).toBeLessThanOrEqual(frame.right + 1)
-      }
+      const noDays = await boxOf(tagOf('No days'))
+      expect(noDays.left, 'the tag of a row of no day, the days at their start').toBeGreaterThanOrEqual(frame.left)
+      expect(noDays.right, 'the tag of a row of no day, the days at their start').toBeLessThanOrEqual(frame.right + 1)
+      // at the end of the days too nothing leaves its frame
+      await byId(page, 'deck-gantt-scroll').evaluate((region) => { region.scrollLeft = region.scrollWidth })
 
       expect(await findOverflows(page), `what sticks out of its frame at ${width} px`).toEqual([])
     })

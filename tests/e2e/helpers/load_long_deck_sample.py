@@ -4,8 +4,8 @@ of Deck lets its content out of its frame (`scenarios/_golden/deck-no-overflow.s
     python load_long_deck_sample.py <notebook file>
 
 Every name here is made up. A title runs to 60 characters (once with no break a line could take), a tier is four names of 20 characters,
-a label, a reason, a condition and a candidate are as long. Rows of every kind a screen draws are in it: a goal over two projects, tasks in
-each state, tasks that ask the operator with their candidates, an answered one, two things for the operator to do, a row they asked for that is done, a proposal of a tab (a row put forward and a
+a label, a reason, a condition and a candidate are as long. Rows of every kind a screen draws are in it: a goal over two projects and a milestone with a third under it, tasks in
+each state, tasks that ask the operator with their candidates, an answered one, two things for the operator to do, a task in the run, a row they asked for that is done, a proposal of a tab (a row put forward and a
 change put forward), changes of a tab the operator has not seen, a task with a day and a deadline, and the events of a calendar around
 today. A notebook that already has rows is left as it is.
 """
@@ -59,6 +59,10 @@ def _day(offset: int) -> str:
     return (date.today() + timedelta(days=offset)).isoformat()
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat()
+
+
 def build_long_sample(database: DeckDatabase) -> None:
     """Fill an empty file with the long rows (see the module docstring)."""
     make = row_maker(database)
@@ -69,11 +73,11 @@ def build_long_sample(database: DeckDatabase) -> None:
     other = make(OPERATOR_WRITER, level=Level.PROJECT, origin="https://example.test/talk", parent_id=goal, title=LONG_TITLE, owner=TIER, deliverable=LONG_TEXT, done_condition=LONG_TEXT,
                  purpose=LONG_PURPOSE, due=_day(12))
     todo = make(TAB_WITH_DEADLINE, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(0),
-                deadline=_day(3), deadline_with=LONG_TEXT, estimate_hours=6.0, estimate_head_pct=3.0, estimate_children_pct=8.0)
+                deadline=_day(3), deadline_with=LONG_TEXT, hold_reason=LONG_TEXT, estimate_hours=6.0, estimate_head_pct=3.0, estimate_children_pct=8.0)
     unbroken = make(TAB, level=Level.TASK, parent_id=project, title=UNBROKEN_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(1))
     blocked = make(TAB_WITH_DEADLINE, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(2),
-                   deadline=_day(4), deadline_with="the operator")
-    link_service.add_link(database, TAB, blocked, LinkKind.DEPENDS, todo)
+                   deadline=_day(4), deadline_with="the operator", hold_reason=LONG_TEXT)
+    link_service.add_link(database, TAB, blocked, LinkKind.DEPENDS, todo, hold_reason=LONG_TEXT)
     waiting = make(TAB, level=Level.TASK, parent_id=project, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(3),
                    waiting_on=LONG_TEXT, next_check=_day(5))
     item_service.move_state(database, TAB, waiting, State.WAITING)
@@ -104,12 +108,22 @@ def build_long_sample(database: DeckDatabase) -> None:
     _ask(database, answered, LONG_TITLE, 0, (LONG_TEXT, "short"))
     question_service.answer_question(database, OPERATOR_WRITER, answered, LONG_TEXT)
     for title, due in ((LONG_TITLE, 1), (UNBROKEN_TITLE, 3)):
-        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=OPERATOR, counterpart_tab="tab-long", due=_day(due), done_condition=LONG_TEXT)
-    asked_for = make(TAB, level=Level.TASK, parent_id=other, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(-1), request_text=LONG_TEXT,
+        make(TAB, level=Level.TASK, parent_id=project, title=title, assignee=OPERATOR, counterpart_tab="tab-long", due=_day(due), done_condition=LONG_TEXT,
+             since_last=LONG_TEXT, now_state=LONG_TEXT)
+    asked_for = make(TAB.with_operator_said("do this"), level=Level.TASK, parent_id=other, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(-1), request_text=LONG_TEXT, hold_reason=LONG_TEXT,
                      estimate_hours=2.0, estimate_head_pct=1.0, estimate_children_pct=1.0)
     item_service.start_item(database, TAB, asked_for, "session-asked")
     item_service.record_actual(database, TAB, asked_for, head_pct=1.0, children_pct=1.0, hours=2.0)
-    item_service.move_state(database, TAB, asked_for, State.DONE, evidence=f"{LONG_TEXT} https://example.test/proof")
+    # closed at the time the notebook is filled: the news of a row done leaves the screen after 14 days, and the other lines are stamped by a clock that stands still in the past
+    item_service.move_state(database, TAB, asked_for, State.DONE, evidence=f"{LONG_TEXT} https://example.test/proof", at=_now())
+    # a task the operator made goes into the run when a tab takes it up
+    taken_up = make(OPERATOR_WRITER, level=Level.TASK, parent_id=project, title=UNBROKEN_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(2),
+                    estimate_hours=2.0, estimate_head_pct=1.0, estimate_children_pct=1.0)
+    item_service.start_item(database, TAB, taken_up, "session-run")
+    milestone = make(OPERATOR_WRITER, level=Level.MILESTONE, parent_id=goal, title=LONG_TITLE, owner=OPERATOR, due=_day(15), done_condition=LONG_TEXT)
+    under_it = make(OPERATOR_WRITER, level=Level.PROJECT, origin="https://example.test/talk", parent_id=milestone, title=UNBROKEN_TITLE, owner=TIER, deliverable=LONG_TEXT,
+                    done_condition=LONG_TEXT, purpose=LONG_PURPOSE, due=_day(14))
+    make(TAB, level=Level.TASK, parent_id=under_it, title=LONG_TITLE, assignee=TIER, done_condition=LONG_TEXT, due=_day(6))
     # A tab rewrites the words of tasks it made itself: the operator is told of each, as a change to look at.
     for item_id, changes in ((unbroken, {"title": RENAMED_TITLE, "done_condition": REWORDED_TEXT}), (waiting, {"done_condition": REWORDED_TEXT}),
                              (doing, {"title": RENAMED_TITLE})):

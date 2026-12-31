@@ -149,7 +149,9 @@ describe('a done row of the table', () => {
     const finished = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '5')
     expect(finished.className).toContain('deck-table-closed')
     expect(within(finished).getByTestId('deck-list-level').textContent).toBe('Task')
-    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('12/28')
+    // drawn as a card (no width to measure here): the state at the right says done and the day it was done stands under it
+    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('Done')
+    expect(within(finished).getByTestId('deck-table-due').textContent).toContain('12/28')
     const running = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '3')
     expect(running.className).not.toContain('deck-table-closed')
   })

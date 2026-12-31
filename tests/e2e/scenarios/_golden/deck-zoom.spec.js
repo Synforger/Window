@@ -160,7 +160,7 @@ test.describe('golden: zoom', () => {
     expect((await kept(page)).today).toBeLessThanOrEqual(1)
   })
 
-  test('the month: drawn larger from 100% up (it is the whole month already), the grid scrolls and its bar stays', async ({ page, request }, testInfo) => {
+  test('the month: drawn larger from 100% up (it is the whole month already), the grid scrolls and its bar goes with it', async ({ page, request }, testInfo) => {
     await openSeat(page, request, SIZES[1], 'calendar', 'deck-calendar-view-month')
     const grid = byId(page, 'deck-month-grid')
     await expect(grid.locator('.fc-daygrid-day').first()).toBeVisible()
@@ -173,12 +173,12 @@ test.describe('golden: zoom', () => {
     await expect.poll(async () => (await sizeAt()).width).toBeGreaterThan(at100.width * 1.5)
     expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50)
     await page.screenshot({ path: testInfo.outputPath('month-phone-156.png') })
-    // the bar of the grid (prev, next, today) stays inside the frame while the grid is moved sideways
+    // nothing of a screen stays put while it is moved: the bar of the grid (prev, next, today) goes sideways with the grid (docs/reference/deck.md, the zoom of the month)
+    const barFromGrid = async () => (await grid.locator('.fc-header-toolbar').boundingBox()).x - (await grid.boundingBox()).x
+    const before = await barFromGrid()
     await frame.evaluate((node) => { node.scrollLeft = node.scrollWidth })
-    const bar = await grid.locator('.fc-header-toolbar').boundingBox()
-    const inFrame = await frame.boundingBox()
-    expect(bar.x).toBeGreaterThanOrEqual(inFrame.x - TOLERANCE_PX)
-    expect(bar.x + bar.width).toBeLessThanOrEqual(inFrame.x + inFrame.width + TOLERANCE_PX)
+    expect((await grid.boundingBox()).x).toBeLessThan((await frame.boundingBox()).x - TOLERANCE_PX)
+    expect(Math.abs(await barFromGrid() - before)).toBeLessThanOrEqual(TOLERANCE_PX)
   })
 
   for (const size of SIZES) {

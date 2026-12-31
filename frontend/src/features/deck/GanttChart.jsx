@@ -8,13 +8,25 @@ import GanttRow from './GanttRow.jsx'
 import { isTick } from './ganttRange.js'
 import { rowPxOf } from './ganttZoom.js'
 
+// What a letter of a date over the axis takes and what stands before it, at zoom 1 (Gantt.css's `.deck-gantt-day-label`); the days and the letters are zoomed alike.
+const LETTER_PX = 6
+const LABEL_PAD_PX = 3
+
 /** The words over a day of the axis: the day (with the year's last two digits in front when it is not this year's) for a day or a week, the month for the first of a month. */
-function tickText(day, range, today, t) {
-  if (!isTick(day, range.tick)) return ''
+function dateText(day, range, today, t) {
   if (range.tick === 'month') return t('deck.gantt_month', { month: Number(day.slice(5, 7)) })
   const [year, month, date] = day.split('-')
   const monthDay = `${Number(month)}/${Number(date)}`
   return today.startsWith(year) ? monthDay : `'${year.slice(2)} ${monthDay}`
+}
+
+/** `dateText` over the days that carry one, '' over the others, and '' over the last one where the chart ends before its words do: a date is written whole or not at all. */
+function tickText(at, range, today, t) {
+  const day = range.days[at]
+  if (!isTick(day, range.tick)) return ''
+  const text = dateText(day, range, today, t)
+  const isLast = !range.days.some((later, index) => index > at && isTick(later, range.tick))
+  return isLast && (range.days.length - at) * range.dayPx < text.length * LETTER_PX + LABEL_PAD_PX ? '' : text
 }
 
 /** The column a day of the axis stands in; a day that carries a date takes the columns up to the next one. */
@@ -57,7 +69,7 @@ export default function GanttChart({ chart, contexts, onToggle, zoom = 1, today,
               data-day={day}
               data-today={day === today ? 'true' : undefined}
             >
-              <span className="deck-gantt-day-label">{tickText(day, range, today, t)}</span>
+              <span className="deck-gantt-day-label">{tickText(at, range, today, t)}</span>
             </span>
           ))}
         </div>

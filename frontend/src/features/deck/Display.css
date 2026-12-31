@@ -33,11 +33,11 @@
 
 /* The stacks of the face (table/StackEditor.jsx): the headings and the order, strongest first, each place with its move, take-out and turn buttons; a place is dragged over another to change their places. */
 .deck-stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
-.deck-stack-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 12px; background: var(--surface, #1e2127); border: 1px solid var(--border, #333); border-radius: 6px; cursor: grab; }
+.deck-stack-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 6px; font-size: 12px; background: var(--surface, #1e2127); border: 1px solid var(--border, #333); border-radius: 6px; cursor: grab; }
 .deck-stack-item-dragging { opacity: .5; }
 .deck-stack-item-muted { opacity: .45; }
 .deck-stack-rank { color: var(--dim, #8a8f98); }
-.deck-stack-label { flex: 1; min-width: 0; }
+.deck-stack-label { flex: 1; min-width: min-content; }
 .deck-stack-item .deck-choice, .deck-column-row .deck-choice { padding: 1px 6px; font-size: 11px; }
 /* The list of the columns (table/ColumnChoice.jsx): a column that is drawn is a line with its ▲▼. */
 .deck-column-row { display: flex; align-items: center; gap: 6px; }
