@@ -33,7 +33,7 @@ import { cardCount, cardsOf } from './changesTree.js'
 import PeerDownNote from './PeerDownNote.jsx'
 import SplitBar from './SplitBar.jsx'
 import { useMachineHeadings } from './MachineHeading.jsx'
-import { columnsSwitchPx } from './table/tableWidth.js'
+import { TURN_COLUMN_WIDTH, columnsSwitchPx, isWideLayout, widthsFor } from './table/tableWidth.js'
 import { useBoard } from './useBoard.js'
 import { useDisplay } from './displayState.js'
 import { useDisplayMenu } from './useDisplayMenu.js'
@@ -104,7 +104,9 @@ function TurnPane() {
     return [shownTurnColumns({ columns: display.turnColumns, groups: display.turnGroup }), line, line.filter((column) => column !== 'assignee')]
   }, [display.turnColumns, display.turnGroup])
   // the table is laid in columns when a row of the pane has 640 px after the zoom (drawn smaller the same pane holds a wider row), else each row is a card; the columns that do not fit go sideways
-  const tableWide = useIsWide(paneRef, columnsSwitchPx(zoom))
+  const byWidth = useIsWide(paneRef, columnsSwitchPx(zoom))
+  const tableWide = isWideLayout(display.tableLayout, byWidth)
+  const turnWidths = widthsFor(display.tableLayout, byWidth, TURN_COLUMN_WIDTH)
   const renderRow = useCallback((turnRow, places) => {
     const Row = ROW_OF[turnRow.turnKind]
     // only the rows answered have no line of actions, so only their table has the column of the way to the conversation
@@ -116,7 +118,7 @@ function TurnPane() {
   const table = (name, title, sources, columns, machineHeadings = headings) => (
     <TurnTable
       name={name} title={title} sources={sources} display={display} columns={columns} resolver={resolver} tabs={tabs} today={today}
-      wide={tableWide} headings={machineHeadings} renderRow={renderRow} t={t}
+      wide={tableWide} widths={turnWidths} headings={machineHeadings} renderRow={renderRow} t={t}
     />
   )
 

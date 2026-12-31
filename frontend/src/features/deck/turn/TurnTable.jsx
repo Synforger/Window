@@ -10,18 +10,19 @@ import { TableContext } from '../table/TableContext.js'
 import TableHead from '../table/TableHead.jsx'
 import { pressHeading } from '../table/tableSort.js'
 import { headingDepth, laneWidthPx } from '../table/laneRows.js'
-import { TURN_COLUMN_WIDTH, columnsFromPx, templateOf } from '../table/tableWidth.js'
+import { columnsFromPx, templateOf } from '../table/tableWidth.js'
+import { LAYOUT_GRID } from '../table/viewShape.js'
 import { useHeadingFolds } from '../table/useHeadingFolds.js'
 import '../table/Table.css'
 import { buildTurnNodes } from './turnRows.js'
 import { TURN_PRESSABLE } from './turnShape.js'
 
 /**
- * @param {{ name: string, title: string | null, sources: object[], display: { turnGroup: string[], turnSort: object[] }, columns: string[], resolver: object, tabs: Record<string, object>, today: string | null, wide: boolean,
+ * @param {{ name: string, title: string | null, sources: object[], display: { turnGroup: string[], turnSort: object[] }, columns: string[], resolver: object, tabs: Record<string, object>, today: string | null, wide: boolean, widths: object,
  *   headings: { show: boolean, order: (string | null)[] }, renderRow: (row: object) => import('react').ReactNode, t: Function }} props
  *   `columns` are the columns after the title (`go` last, but where the line of actions of a row holds the way to the conversation), `sources` what waits (`turnRowOf` makes a row of each), `title` the small heading with the count over the table (null where the switch above already names the group and counts it: the questions, the dos, the proposals)
  */
-export default function TurnTable({ name, title, sources, display, columns, resolver, tabs, today, wide, headings, renderRow, t }) {
+export default function TurnTable({ name, title, sources, display, columns, resolver, tabs, today, wide, widths, headings, renderRow, t }) {
   const folds = useHeadingFolds()
   const parts = useMemo(
     () => (headings.show ? groupByMachine(sources, (source) => source.entry.item.machine, headings.order) : [{ machine: null, items: sources }]),
@@ -41,7 +42,7 @@ export default function TurnTable({ name, title, sources, display, columns, reso
       {title && <div className="deck-group-title">{title} ({sources.length})</div>}
       <TableContext.Provider value={context}>
         <div className="deck-table-frame">
-        <div className={`deck-table deck-turn-table${wide ? '' : ' deck-table-narrow'}`} style={{ '--deck-table-template': templateOf(columns, TURN_COLUMN_WIDTH), '--deck-table-min': `${columnsFromPx(columns, TURN_COLUMN_WIDTH, laneCount)}px`, '--deck-lane-width': `${laneWidthPx(laneCount)}px` }} data-testid="deck-turn-table">
+        <div className={`deck-table deck-turn-table${wide ? '' : ' deck-table-narrow'}${display.tableLayout === LAYOUT_GRID ? ' deck-table-pinned' : ''}`} style={{ '--deck-table-template': templateOf(columns, widths), '--deck-table-min': `${columnsFromPx(columns, widths, laneCount)}px`, '--deck-lane-width': `${laneWidthPx(laneCount)}px` }} data-testid="deck-turn-table">
           {wide && <TableHead columns={columns} rowKind="turn" sort={display.turnSort} sortable={TURN_PRESSABLE} onPress={(column) => chooseDisplay({ turnSort: pressHeading(display.turnSort, column) })} t={t} />}
           {built.map(({ machine, nodes }) => [
             headings.show && <MachineHeading key={`heading-${machine ?? ''}`} machine={machine} t={t} />,

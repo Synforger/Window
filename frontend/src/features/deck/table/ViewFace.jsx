@@ -1,10 +1,11 @@
-// The face the "Display ▾" button of a page that shows rows opens in a window over them (DisplayWindow.jsx): the four filters, for the table and the gantt the kind of row, the headings and the order (and for the table the columns), how done rows show,
+// The face the "Display ▾" button of a page that shows rows opens in a window over them (DisplayWindow.jsx): for the table how its rows are laid out, the four filters, for the table and the gantt the kind of row, the headings and the order (and for the table the columns), how done rows show,
 // provisional and cancelled rows, whether a PJ's tasks are cut by label, which kinds of row are open at first, the presets of the screen, and at its foot "back to the first form". What is chosen is kept
 // on the device and reaches the views (displayState.js); the presets are kept by this machine's backend (presetState.js). `part` is the part of the face a tag of the band asked for: the face goes to it.
 
 import { useDisplay } from '../displayState.js'
 import DisplayWindow from '../DisplayWindow.jsx'
 import '../Display.css'
+import LayoutPart from './LayoutPart.jsx'
 import PresetPart from './PresetPart.jsx'
 import { usePartCall } from './usePartCall.js'
 import { ColumnsPart, GroupPart, RowKindPart } from './TableChoiceParts.jsx'
@@ -22,6 +23,7 @@ export default function ViewFace({ t, faceRef, anchorRef, onClose, kind, screen,
   return (
     <DisplayWindow t={t} anchorRef={anchorRef} onClose={onClose}>
       <section className="deck-display-face deck-view-face" ref={faceRef} aria-label={t('deck.display')} data-testid="deck-display-face">
+        {isTable && <LayoutPart layout={display.tableLayout} t={t} />}
         <SplitPart display={display} t={t} />
         {hasRows && <RowKindPart display={display} t={t} />}
         {hasRows && <GroupPart display={display} t={t} />}
