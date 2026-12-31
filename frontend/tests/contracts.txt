@@ -463,3 +463,4 @@ src/features/file-preview/openPath.js | tests/features/file-preview/peerFiles.te
 src/features/status-bar/MoreMenu.jsx | tests/features/status-bar/peerTabControls.test.jsx | The buttons around a tab of another machine are those of any tab, but for what cannot reach its machine, and a refused answer says why.
 src/layout/ChatPanel.jsx | tests/layout/ChatPanel.peer.test.jsx | The conversation of a tab of another machine takes input and files and is forked, and shows no VS Code place.
 src/layout/DeckHost.jsx | tests/layout/DeckHost.test.jsx | The Deck screen stands as soon as its chunk is in, so that nothing but the loading of it holds back the reads of its rows.
+src/_common/latePart.js | tests/layout/partLoads.test.jsx | A part of the screen first opened while the backend restarts shows once it is back, one loaded ahead opens at once, a failure past the limit is not remembered, and its close button closes it.

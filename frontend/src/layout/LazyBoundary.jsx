@@ -1,8 +1,10 @@
 // lazy で読む画面の chunk の取得が失敗した時の最小の ErrorBoundary。 失敗した画面だけ閉じて更新を促し、
 // 裏で動いている chat / streaming を生き残らせる。 OverlayHost の overlay と、 Layout が直に置く lazy の画面 (= DeckHost) が使う。
+// 「閉じる」 は `onClose` でその部品の開いている印を下ろす (= 下ろさないと同じ部品がまた失敗して同じ窓が出る)。
 
 import { Component } from 'react'
 import { tRaw } from '../i18n/t.js'
+import { forgetFailedParts } from '../_common/latePart.js'
 
 export default class LazyBoundary extends Component {
   constructor(props) {
@@ -10,7 +12,10 @@ export default class LazyBoundary extends Component {
     this.state = { hasError: false }
   }
   static getDerivedStateFromError() { return { hasError: true } }
-  componentDidCatch(error, info) { console.error('[LazyBoundary]', error, info) }
+  componentDidCatch(error, info) {
+    console.error('[LazyBoundary]', error, info)
+    forgetFailedParts()
+  }
   render() {
     if (this.state.hasError) {
       return (
@@ -38,7 +43,10 @@ export default class LazyBoundary extends Component {
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
               <button
                 type="button"
-                onClick={() => this.setState({ hasError: false })}
+                onClick={() => {
+                  this.props.onClose?.()
+                  this.setState({ hasError: false })
+                }}
                 style={{
                   padding: '6px 14px',
                   background: '#2a2a2a',

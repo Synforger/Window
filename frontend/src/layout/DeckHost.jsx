@@ -4,20 +4,22 @@
 // sooner than 300 ms after the fallback, and the screen asks for its rows only once it stands.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { getSnapshot, subscribe } from '../state/ui.js'
+import { loadPart } from '../_common/latePart.js'
+import { getSnapshot, setOverlay, subscribe } from '../state/ui.js'
 import LazyBoundary from './LazyBoundary.jsx'
 
 const getDeckOpen = () => !!getSnapshot().overlays.deck
+const loadScreen = () => import('../features/deck/DeckScreen.jsx')
 
 let loadedScreen = null   // kept once the chunk is in, so that a screen opened again stands at once
 
-// A chunk that does not come is thrown to the boundary, as React.lazy would.
+// A chunk that does not come, also after `loadPart` waited out a restart, is thrown to the boundary, as React.lazy would.
 function LoadedDeckScreen() {
   const [chunk, setChunk] = useState(() => ({ Screen: loadedScreen, failure: null }))
   useEffect(() => {
     if (chunk.Screen) return undefined
     let wanted = true
-    import('../features/deck/DeckScreen.jsx').then(
+    loadPart(loadScreen).then(
       (module) => {
         loadedScreen = module.default
         if (wanted) setChunk({ Screen: loadedScreen, failure: null })
@@ -34,7 +36,7 @@ export default function DeckHost() {
   const open = useSyncExternalStore(subscribe, getDeckOpen)
   if (!open) return null
   return (
-    <LazyBoundary>
+    <LazyBoundary onClose={() => setOverlay('deck', false)}>
       <LoadedDeckScreen />
     </LazyBoundary>
   )

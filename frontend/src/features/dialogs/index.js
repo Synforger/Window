@@ -15,7 +15,8 @@
 // INEFFECTIVE_DYNAMIC_IMPORT 警告 → chunk 分離崩壊するため、 Component spec の `() => import(...)`
 // 形式のみで参照する (= features/__contracts__/no-lazy-component-static-import.test.js が grep gate)。
 
-import { register as registerOverlay } from '../../core/overlayRegistry.js'
+import { describe as entryOf, register as registerOverlay } from '../../core/overlayRegistry.js'
+import { loadPart } from '../../_common/latePart.js'
 
 const noopDispatch = () => null
 registerOverlay('confirmDelete', {
@@ -31,7 +32,7 @@ registerOverlay('confirmStop', {
   dispatch: noopDispatch,
 })
 
-/** Loads the stop's confirm before its first press: a part asked for while the server is away does not arrive. */
+/** Loads the stop's confirm before its first press, so that it opens while the server is away. */
 export function preloadConfirmStop() {
-  import('./ConfirmStopDialog.jsx').catch(() => {})
+  loadPart(entryOf('confirmStop').Component).catch(() => {})
 }
