@@ -89,6 +89,7 @@ backend/usage/usage.py | backend/tests/usage/test_usage.py | Context share, mode
 backend/usage/limit_state.py | backend/tests/usage/test_window_judgements.py | Fallback, hold and limit resume judge an account by the windows it has, with both, one or neither.
 
 # --- tabs that a program asks, and API tabs ---
+POST /sessions/{id}/ask | backend/tests/ask/test_ask_checked.py | A question a tab asks passes the check of the settings before the asked tab is woken, cleared or typed into, as a message to the conversation it goes into; a refused or unrun check asks nothing, and a program outside every tab is not checked.
 POST /sessions/{id}/ask | backend/tests/ask/test_ask_context.py | An ask answers with the tokens its last answer read, the window size the hook gave and the share of the one in the other, and with null for what is not known.
 POST /sessions/{id}/ask | backend/tests/ask/test_ask_limit.py | An ask whose turn hits a usage limit answers `ask_held` at once and cancels the booked continuation.
 POST /sessions/{id}/ask | backend/tests/ask/test_ask_resume.py | An ask that resumes or forks a conversation opens it before asking, and asks nothing when it does not open.

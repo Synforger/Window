@@ -5,6 +5,10 @@ envelope, unlike a message from another tab), and the answer is what the `Stop` 
 input is what the operator's own words look like, so only an agent with `"ask": true` in the client's configuration
 takes asks: a tab set up for a program, not one an agent works in.
 
+A question a tab asks (= the door was told its id) passes the check the messages between tabs pass
+(`agent_message_check`), as a message to the conversation it goes into, before the asked tab is woken, cleared or typed
+into. A program outside every tab is not checked: each check starts a process, and such a program asks all the time.
+
 A turn that hits a usage limit ends without a `Stop`: the record is watched for it (`limit_watch.py`), and the ask
 answers `ask_held` at once instead of waiting out its time.
 
@@ -40,10 +44,11 @@ from typing import NamedTuple, NoReturn
 from fastapi import HTTPException
 
 from backend._common.errors import raise_error
+from backend._common.state import sessions_meta
 from backend.account_hold import hold_mail
 import backend.jsonl.jsonl_watcher as jsonl_watcher
 from backend.ask import limit_watch, screen_watch, turn_waiters
-from backend.routes.agent_messages import deliver_message, resolve_receiver, wake_tab
+from backend.routes.agent_messages import deliver_message, judge, resolve_receiver, wake_tab
 from backend.routes.overview import busy_reason
 from backend.terminal.pty_discover import claude_in_pane
 from backend.terminal.routes import VOICE_INTERRUPT_WAIT_SEC, pty_send, wait_stop_cleared
@@ -74,8 +79,8 @@ CALLER_LEFT_STATUS = 499
 #: Whether the caller's connection is closed (= `Request.is_disconnected` of the door)
 CallerGone = Callable[[], Awaitable[bool]]
 
-#: The failures of the delivery shared with the messages between tabs (`routes/agent_messages.py`), as the asker's
-#: codes. Any other code of that door (`agent_message_unconfirmed` included) means the text may have been typed:
+#: The failures of the check and the delivery shared with the messages between tabs (`routes/agent_messages.py`), as the
+#: asker's codes. Any other code of that door (`agent_message_unconfirmed` included) means the text may have been typed:
 #: `ask_unconfirmed`.
 _DELIVERY_CODES: dict[str, tuple[int, str]] = {
     "agent_message_receiver_not_running": (409, "ask_not_ready"),
@@ -84,6 +89,8 @@ _DELIVERY_CODES: dict[str, tuple[int, str]] = {
     "agent_message_unknown_receiver": (404, "ask_unknown_tab"),
     "agent_message_ambiguous_receiver": (409, "ask_ambiguous_tab"),
     "agent_message_api_tab": (403, "ask_not_allowed"),
+    "agent_message_refused": (403, "ask_refused"),
+    "agent_message_check_failed": (503, "ask_check_failed"),
 }
 
 
@@ -119,8 +126,11 @@ class AskStream(NamedTuple):
 
 
 async def ask(to: str, text: str, *, fresh: bool = False, resume: str | None = None, fork: bool = False,
-              timeout_sec: float = DEFAULT_TIMEOUT_SEC, gone: CallerGone | None = None) -> dict:
-    """Ask the tab `to` (= its id or name) `text` and wait for the turn's last answer.
+              timeout_sec: float = DEFAULT_TIMEOUT_SEC, gone: CallerGone | None = None,
+              sender: str | None = None) -> dict:
+    """Ask the tab `to` (= its id or name) `text` and wait for the turn's last answer. `sender` is the id of the tab that
+    asks (None = a program outside every tab): its question is checked first, and refused as `ask_refused`,
+    `ask_check_failed` or `ask_unknown_sender` with nothing done to the asked tab.
 
     `fresh` types `/clear` first, so the turn sees nothing of the asks before it. `resume` (a Claude Code conversation's
     id) opens that conversation first, and `fork` with it opens a branch of it, so the turn goes on in the branch. The
@@ -130,7 +140,7 @@ async def ask(to: str, text: str, *, fresh: bool = False, resume: str | None = N
     connection `gone` finds closed is answered `ask_caller_left` (= to nobody) after its turn was stopped.
     → `{"ok": True, "id": <tab id>, "answer": <text>, "session": <the id of the conversation the turn was in, or None>,
     "context": <`_context`>}`; failures are HTTP errors with an `ask_*` code."""
-    turn = await _start(to, text, fresh=fresh, resume=resume, fork=fork, gone=gone)
+    turn = await _start(to, text, fresh=fresh, resume=resume, fork=fork, gone=gone, sender=sender)
     try:
         answer = await _wait(turn, timeout_sec, gone)
     finally:
@@ -140,7 +150,8 @@ async def ask(to: str, text: str, *, fresh: bool = False, resume: str | None = N
 
 
 async def ask_stream(to: str, text: str, *, fresh: bool = False, resume: str | None = None, fork: bool = False,
-                     timeout_sec: float = DEFAULT_TIMEOUT_SEC, gone: CallerGone | None = None) -> AskStream:
+                     timeout_sec: float = DEFAULT_TIMEOUT_SEC, gone: CallerGone | None = None,
+                     sender: str | None = None) -> AskStream:
     """Ask as `ask` does, and give the events of the turn as it runs. Everything up to the typing is done when this
     returns (= `gone` is asked until then), and fails as an HTTP error as in `ask`; the iterator then yields
 
@@ -151,7 +162,8 @@ async def ask_stream(to: str, text: str, *, fresh: bool = False, resume: str | N
 
     The tab's wait ends with the turn (= its answer, its failure, its time, or the caller's leaving), whether the
     iterator is read or not: closing the iterator does not end it, the door's `caller_left` does."""
-    turn = await _start(to, text, fresh=fresh, resume=resume, fork=fork, read_screen=True, gone=gone)
+    turn = await _start(to, text, fresh=fresh, resume=resume, fork=fork, read_screen=True, gone=gone,
+                        sender=sender)
     partials: asyncio.Queue[str] = asyncio.Queue()
     watching = asyncio.ensure_future(screen_watch.watch(turn.session_id, turn.text, partials.put_nowait,
                                                         turn.pasted_before))
@@ -161,7 +173,7 @@ async def ask_stream(to: str, text: str, *, fresh: bool = False, resume: str | N
 
 
 async def _start(to: str, text: str, *, fresh: bool, resume: str | None, fork: bool, read_screen: bool = False,
-                 gone: CallerGone | None = None) -> _Turn:
+                 gone: CallerGone | None = None, sender: str | None = None) -> _Turn:
     """Everything an ask does up to the typing; `read_screen` notes the placeholders on the screen right before it (=
     for `ask_stream`). → the turn, whose wait the caller ends; a failure ends it here. The caller leaving during it
     ends it (`_type_text`)."""
@@ -170,6 +182,8 @@ async def _start(to: str, text: str, *, fresh: bool, resume: str | None, fork: b
     if not takes_asks(session_id):
         raise_error(403, "ask_not_allowed",
                     f"このタブのエージェントは聞かれる設定 (= \"ask\": true) を持っていません: {session_id}", id=session_id)
+    if sender is not None and sender not in sessions_meta:
+        raise_error(400, "ask_unknown_sender", f"送り主のタブが見つかりません: {sender}", sender=sender)
     if turn_waiters.is_stopping():
         _not_asked_by_stop(session_id)
     waiter = turn_waiters.start_waiting(session_id)
@@ -178,17 +192,17 @@ async def _start(to: str, text: str, *, fresh: bool, resume: str | None, fork: b
     try:
         async with _watching_caller(waiter, gone):
             return await _type_text(session_id, text, waiter, fresh=fresh, resume=resume, fork=fork,
-                                    read_screen=read_screen)
+                                    read_screen=read_screen, sender=sender)
     except BaseException:
         turn_waiters.stop_waiting(session_id, waiter)
         raise
 
 
 async def _type_text(session_id: str, text: str, waiter: turn_waiters.TurnWaiter, *, fresh: bool, resume: str | None,
-                     fork: bool, read_screen: bool = False) -> _Turn:
+                     fork: bool, read_screen: bool = False, sender: str | None = None) -> _Turn:
     try:
-        ready = await waiter.until_stop(waiter.until_left(_prepare(session_id, waiter, fresh=fresh, resume=resume,
-                                                                   fork=fork, read_screen=read_screen)))
+        ready = await waiter.until_stop(waiter.until_left(_prepare(
+            session_id, text, waiter, fresh=fresh, resume=resume, fork=fork, read_screen=read_screen, sender=sender)))
     except turn_waiters.BackendStopping:
         _not_asked_by_stop(session_id)
     except turn_waiters.CallerLeft:
@@ -211,12 +225,15 @@ async def _type_text(session_id: str, text: str, waiter: turn_waiters.TurnWaiter
     return _Turn(session_id, text, waiter, answer, ready.since, ready.pasted_before)
 
 
-async def _prepare(session_id: str, waiter: turn_waiters.TurnWaiter, *, fresh: bool, resume: str | None, fork: bool,
-                   read_screen: bool) -> _Ready:
-    """Make the tab ready for the question, which is not typed here: cancelling this leaves nothing asked."""
+async def _prepare(session_id: str, text: str, waiter: turn_waiters.TurnWaiter, *, fresh: bool, resume: str | None,
+                   fork: bool, read_screen: bool, sender: str | None) -> _Ready:
+    """Make the tab ready for the question, which is not typed here: cancelling this leaves nothing asked. The check of a
+    tab's question comes before anything is done to the asked tab."""
     if await asyncio.to_thread(hold_mail.no_account_clear, session_id):
         raise_error(409, "ask_held", "このタブは口座の止める線で止まっていて、 動ける口座がありません。 何も聞いていません",
                     id=session_id, reason="account_hold")
+    if sender is not None:
+        await _check_question(session_id, text, sender, fresh=fresh, resume=resume)
     with _as_ask_error(session_id):
         woke = await wake_tab(session_id)
     # A tab with no claude yet starts a new conversation with the text itself: there is nothing to clear.
@@ -232,6 +249,21 @@ async def _prepare(session_id: str, waiter: turn_waiters.TurnWaiter, *, fresh: b
     since = await asyncio.to_thread(limit_watch.mark, session_id)
     pasted_before = await asyncio.to_thread(screen_watch.read_pasted_counts, session_id) if read_screen else None
     return _Ready(woke, cleared, since, pasted_before)
+
+
+async def _check_question(session_id: str, text: str, sender: str, *, fresh: bool, resume: str | None) -> None:
+    """The check of the settings, when they name one, on a tab's question as a message to the conversation it goes into:
+    the one `resume` names, or the one the asked tab sleeps in or is in. With `fresh`, and in a tab with no conversation,
+    it is a name no conversation of this machine has (= a receiver that has read nothing)."""
+    from backend._common.config import AGENT_MESSAGE_CHECK  # noqa: PLC0415
+    if not AGENT_MESSAGE_CHECK:
+        return
+    conversation = resume
+    if conversation is None and not fresh:
+        meta = sessions_meta.get(session_id)
+        conversation = (meta.sleeping_claude_sid() if meta is not None else None) or _conversation_of(session_id)
+    with _as_ask_error(session_id):
+        await judge(conversation or f"ask:{session_id}", text, session_id, sender)
 
 
 async def _wait(turn: _Turn, timeout_sec: float, gone: CallerGone | None = None) -> _Answer:

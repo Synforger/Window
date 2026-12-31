@@ -64,6 +64,10 @@ the text arrives as plain input, the way the operator's own words do, so the tab
 (`ask_not_allowed`). Such an agent runs without tools in an empty folder. To talk to a colleague's tab, use
 `tabs send`, not this. Codes and setup: `docs/reference/ask.md`.
 
+A question asked from inside a tab passes the same check as that tab's messages before anything reaches the asked tab:
+`ask_refused` (the reason says which lines), `ask_check_failed`, or `ask_unknown_sender` for a `PWA_SID` that is no tab
+of this machine.
+
 `--stream` prints one JSON line at a time: `partial` (the answer so far, read off the screen while the turn runs; only a
 first look, not exactly the final text), then `final` (the real answer, the conversation's id and its context) or
 `error`. `--json` prints `{"answer": ..., "session": ..., "context": {"tokens": ..., "window": ..., "pct": ...}}`: the id
