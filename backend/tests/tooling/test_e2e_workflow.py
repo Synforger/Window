@@ -1,18 +1,18 @@
-"""When the end-to-end workflow (`.github/workflows/e2e.yml`) runs its scenarios: every night over develop's newest commit
+"""When the end-to-end workflow (`.github/workflows/e2e.yml`) runs its scenarios: every night (started by nightly.yml) over develop's newest commit
 unless a run already covered that commit, on the release pull request into main, and on no other pull request.
 
 The conditions are evaluated as the file writes them, with the values each case gives them."""
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 
 import pytest
 import yaml
 
+from backend.tests.tooling.workflow_expression import evaluate
+
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github/workflows/e2e.yml"
-NIGHT = {"github.event_name": "schedule", "github.event.repository.private": False}
+NIGHT = {"github.event_name": "workflow_dispatch", "github.event.repository.private": False}
 RELEASE = {"github.event_name": "pull_request", "github.head_ref": "release/v1.2.3", "github.event.repository.private": False}
 ORDINARY = {**RELEASE, "github.head_ref": "feature/something"}
 EARLIER = "steps.ended.outputs.conclusion"
@@ -22,30 +22,13 @@ def workflow() -> dict:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
 
-def evaluate(expression: str, values: dict, *, failed: bool = False):
-    """The value of a `${{ }}` expression of GitHub Actions, for the operators and functions this workflow uses.
-    A name `values` does not hold is empty, as in GitHub Actions."""
-    body = expression.strip().removeprefix("${{").removesuffix("}}")
-    body = re.sub(r"!(?!=)", " not ", body.replace("&&", " and ").replace("||", " or "))
-    body = re.sub(r"\b(?:github|needs|steps)\.[\w.]+", lambda name: f"value({name[0]!r})", body)
-    functions = {
-        "value": lambda name: values.get(name, ""),
-        "cancelled": lambda: False,
-        "failure": lambda: failed,
-        "startsWith": lambda text, prefix: text.startswith(prefix),
-        "contains": lambda items, item: item in items,
-        "fromJSON": json.loads,
-    }
-    return eval(body.strip(), {"__builtins__": {}}, functions)
-
-
 def step(name: str) -> dict:
     return next(each for each in workflow()["jobs"]["night"]["steps"] if each.get("name") == name)
 
 
-def test_it_starts_every_night_and_on_pull_requests_into_main_and_not_by_hand():
+def test_it_starts_when_dispatched_and_on_pull_requests_into_main_and_by_no_schedule():
     triggers = workflow()[True]  # YAML reads the key `on` as true
-    assert triggers == {"pull_request": {"branches": ["main"]}, "schedule": [{"cron": "17 19 * * *"}]}
+    assert triggers == {"pull_request": {"branches": ["main"]}, "workflow_dispatch": None}
 
 
 @pytest.mark.parametrize(
