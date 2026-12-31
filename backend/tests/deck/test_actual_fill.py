@@ -18,7 +18,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.scale import RowScales, Scale
 from backend.deck.vocabulary import EventKind, State
 from backend.jsonl import head_records, tab_records
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, step, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, estimated, operator_task, step, tab, task
 
 T0 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
 PRICES = '[cache_write]\nephemeral_1h = 2.0\n[models.model-x]\ninput = 2.0\noutput = 10.0\ncache_read = 0.1\n'
@@ -278,7 +278,7 @@ def test_rows_that_are_not_asked_for_actuals_are_not_filled(database: DeckDataba
     assert counted(database, question) == actual_fill.Fill({}, [])
     assert counted(database, 9999) == actual_fill.Fill({}, [])
     assert actuals(database, question) == (None, None, None)
-    assert counted(database, item_service.create_item(database, ALPHA, step(parent_id=ids["project"])).id) == actual_fill.Fill(
+    assert counted(database, item_service.create_item(database, ALPHA, estimated(step(parent_id=ids["project"]))).id) == actual_fill.Fill(
         {}, ["actuals_not_filled:no_stretch"])
 
 

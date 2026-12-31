@@ -9,10 +9,11 @@ from backend.deck.item import ESTIMATE_FIELDS
 from backend.deck.refused import Refused
 from backend.deck.rules.estimate_rollup import rolled_up
 from backend.deck.rules.totals import totals_of
+from backend.deck.sample.task_estimates import UNNAMED_ESTIMATES
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, Level
-from backend.tests.deck.builders import HUMAN, build_tree, goal, milestone, project, step, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, goal, milestone, project, step, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -76,7 +77,7 @@ def test_an_estimate_above_is_not_written_by_hand_while_a_row_below_holds_one(da
 def test_a_row_with_nothing_estimated_below_is_written_by_hand(database: DeckDatabase) -> None:
     ids = build_tree(database)
     bare = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], title="bare")).id
-    item_service.create_item(database, ALPHA, step(parent_id=bare, title="a step"))
+    item_service.create_item(database, HUMAN, step(parent_id=bare, title="a step"))
     item_service.update_item(database, ALPHA, bare, {"estimate_hours": 2.0})
     assert estimate(database, bare)[2] == 2.0
 
@@ -108,11 +109,12 @@ def test_the_sample_notebook_holds_the_sum_of_the_estimates_under_each_project_a
     database, rows = sample
     deck, client = rows.project_deck, rows.project_client
     under_deck = [read_service.get_item(database, item_id) for item_id in (rows.task_done, rows.task_blocking, rows.task_blocked,
-                                                                           rows.task_provisional, rows.task_cancelled)]
+                                                                           rows.task_provisional, rows.task_cancelled, rows.task_own_step,
+                                                                           rows.task_question, rows.task_answered)]
     wanted = tuple(round(sum(getattr(row, name) or 0.0 for row in under_deck), 6) for name in ESTIMATE_FIELDS)
     assert estimate(database, deck) == wanted and wanted != (0.0, 0.0, 0.0)
     total = read_service.totals_under(database, deck).estimate
     assert (total.head_pct, total.children_pct, total.hours) == wanted
-    assert estimate(database, client) == (0.0, 0.0, 2.0)
+    assert estimate(database, client) == (0.0, 0.0, 2.0 + 2 * UNNAMED_ESTIMATES["estimate_hours"])  # its waiting row and the one put away name none
     assert codes(lambda: item_service.update_item(database, ALPHA, deck, {"estimate_hours": 0.5})) == ["estimate_from_children"]
     assert codes(lambda: item_service.update_item(database, HUMAN, client, {"estimate_head_pct": 9.0})) == ["estimate_from_children"]

@@ -19,7 +19,7 @@ from backend.deck.notice import Notice
 from backend.deck.relay.relay_call import BOOK, RelayCall
 from backend.deck.relay.relay_send import carry
 from backend.deck.rules import run_state
-from backend.deck.service import run_service
+from backend.deck.service import press_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind
@@ -49,7 +49,7 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
     refused = [{"book": book, "item": item, "code": "not_found"} for book, item in unknown]
     for declaration, item_ids in local:
         database = await asyncio.to_thread(database_of, declaration)
-        pressed = await asyncio.to_thread(run_service.press, database, writer, item_ids)
+        pressed = await asyncio.to_thread(press_service.press, database, writer, item_ids)
         started += [{"book": declaration.name, "item": item_id} for item_id in pressed.started]
         refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
         await tell_put_in(declaration.name, database, pressed)
@@ -66,8 +66,8 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
 
 
 async def tell_put_in(book: str, database: DeckDatabase, put_in: run_service.PutIn) -> None:
-    """Send what rows put into the run owe: the stops written again without them, and the start of the ones to be told now."""
-    notice_sender.tell(book, database, put_in.replacements)
+    """Send what rows put into the run owe: what bringing them in decided, the stops written again without them, and the start of the ones to be told now."""
+    notice_sender.tell(book, database, (*put_in.notices, *put_in.replacements))
     await _tell(book, database, NoticeKind.RUN_START, put_in.calls)
 
 

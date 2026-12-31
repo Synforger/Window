@@ -78,6 +78,7 @@
     tabs deck start <id> [--session S] [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
                                              take a row up (this conversation is written in the record). A task is taken
                                              up only with its three estimates: written before with `set`, or given here
+                                             (a task you make holds them from `add`, a proposal too: `missing_field:estimate_*`)
     tabs deck run <id>... [--book B] [--operator-said | --operator-quote <text|@file>]
                                              put rows into 実行中, the list the operator's screen shows: what was asked for in a conversation, started at once
                                              and looked after by the same patrol (told again after 20 minutes untaken, shown stuck after 20 more). Only the tier

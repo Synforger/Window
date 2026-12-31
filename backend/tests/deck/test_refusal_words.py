@@ -9,7 +9,7 @@ from backend.deck.doors.refusal import raise_refused
 from backend.deck.refused import Refused
 from backend.deck.service import item_service
 from backend.deck.store.deck_database import DeckDatabase
-from backend.tests.deck.builders import tab, task
+from backend.tests.deck.builders import estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -66,6 +66,6 @@ def test_a_refusal_that_needs_no_words_stays_as_it_was() -> None:
 
 def test_a_row_under_a_parent_that_is_not_there_is_not_found_and_the_words_say_where_to_look(database: DeckDatabase) -> None:
     with pytest.raises(Refused) as refused:
-        item_service.create_item(database, ALPHA, task(parent_id=404))
+        item_service.create_item(database, ALPHA, estimated(task(parent_id=404)))
     assert refused.value.codes == ["not_found:parent"]
     assert said(*refused.value.codes)[0] == 404

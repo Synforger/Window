@@ -12,7 +12,8 @@ from starlette.testclient import TestClient
 
 from backend.deck.doors import peer_carry
 from backend.peers import decided_store, peer_call, peer_health
-from backend.tests.deck.deck_env import deck_env, made_before_the_rule, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import deck_env, made_unreadable, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.builders import ESTIMATES
 
 PEER_ADDRESS = "203.0.113.9"
 PEER_URL = "http://company.test:8766"
@@ -51,7 +52,7 @@ def _forward(env, tab: str = "ses_deck") -> tuple[int, list[int]]:
     ids = make_tree(env)
     rows = []
     for title in ("Map screen", "Legend"):
-        put = env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": "map", **TEXTS, "fields": {
+        put = env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": "map", **TEXTS, "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
         assert put.status_code == 200, put.text
         rows.append(put.json()["item"]["id"])
@@ -117,17 +118,17 @@ def test_a_refusal_of_the_other_machine_comes_back_as_it_gave_it_row_by_row_and_
     made = {}
     whole = {"assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}
     for title in ("Fine", "Bare"):
-        put = machines.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", **TEXTS, "fields": {
+        put = machines.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", **TEXTS, "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, **whole}})
         assert put.status_code == 200, put.text
         made[title] = put.json()
-    made_before_the_rule(machines, "Bare", "assignee")
+    made_unreadable(machines, "Bare")
     proposal = made["Bare"]["proposal"]
     (bundle,) = [one for one in machines.screen.get("/deck/operator/your-turn").json()["proposals"] if "machine" not in one]
     refused = _carry(machines, kind="decide", book="personal", proposal=proposal, note=NOTE)
     assert refused.status_code == 400, refused.text
     detail = refused.json()["detail"]
-    code = next(code for code in detail["params"]["codes"] if code.startswith("missing_field"))
+    code = next(code for code in detail["params"]["codes"] if code.startswith("invalid_date"))
     bare = next(entry for entry in bundle["entries"] if entry["item"]["title"] == "Bare")
     # the same refusal the proposal's own machine gives its screen: the codes and the rows (the book, the row and the entry) it names
     assert detail["code"] == "deck_refused" and detail["params"]["rows"][code] == [f"personal#{bare['item']['id']} 項目 {bare['id']}"]

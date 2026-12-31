@@ -11,7 +11,7 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.service.item_insert import insert_with_record
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, operator_task, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, estimated, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -78,7 +78,7 @@ def test_a_row_that_went_back_is_judged_as_the_row_it_was(database: DeckDatabase
 
 def test_a_row_made_provisional_is_still_not_taken_up_by_its_holder(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    made = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="a proposal", state=State.PROVISIONAL), proposal="map", words=WORDS).item.id or 0
+    made = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="a proposal", state=State.PROVISIONAL)), proposal="map", words=WORDS).item.id or 0
     assert codes(lambda: item_service.start_item(database, ALPHA, made, "session-1")) == ["operator_only:confirm_provisional"]
     assert read_service.count_provisional_mine(database, "alpha") >= 1 and made not in [item.id for item, _ in read_service.list_mine(database, "alpha")]
 

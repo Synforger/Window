@@ -8,16 +8,17 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
+from backend.deck.refused import Refused
 from backend.deck.rules import run_state
 from backend.deck.rules.approval_line import asking_tier_of, was_asked_by_operator
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
-from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows
+from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
@@ -40,6 +41,8 @@ class PutIn:
     calls: tuple[Call, ...]
     #: A stop still owed that named a row put in again, written again for the other rows it names.
     replacements: tuple[Notice, ...] = ()
+    #: What bringing a row into a state it can be run from owes (a proposal that was decided by the press).
+    notices: tuple[Notice, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,23 +112,43 @@ class _Board:
         return after
 
 
-def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutIn:
+# What brings a row the press takes (put away, or provisional) into a state it can be run from, inside the press's transaction: `(connection, now, writer, item_id)`
+# → the notices that owes. It raises `Refused` for a row that may not be brought, and what it had written for that row is undone.
+BringIn = Callable[[sqlite3.Connection, str, Writer, int], Sequence[Notice]]
+
+
+def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring_in: BringIn) -> PutIn:
     """Put the rows into the run on the operator's press. → the rows put in, the ones refused each with its code, and the holders to tell to start now (the rows
-    whose waits are over; the rest are told when theirs end)."""
+    whose waits are over; the rest are told when theirs end). A row put away for `someday` and a provisional one are brought in by `bring_in` first."""
     now = database.now()
     refused: list[tuple[int, str]] = []
+    notices: list[Notice] = []
     with database.transaction() as connection:
         board = _Board(connection)
         taken: list[int] = []
         for item_id in dict.fromkeys(item_ids):
             item = board.items.get(item_id) if item_id in board.shown else None
-            code = "not_found" if item is None else run_state.refusal(item, board.links)
+            if item is None:
+                refused.append((item_id, "not_found"))
+                continue
+            back = proposal_rows.live_back_to(connection, item_id) if item.state is State.PROVISIONAL else None
+            code = run_state.press_refusal(item, board.links, State(back) if back else None)
+            if code is None and item.state in (State.SOMEDAY, State.PROVISIONAL):
+                connection.execute("SAVEPOINT press_row")
+                try:
+                    notices += bring_in(connection, now, writer, item_id)
+                except Refused as error:
+                    connection.execute("ROLLBACK TO press_row")
+                    code = error.codes[0]
+                finally:
+                    connection.execute("RELEASE press_row")
             if code is None:
                 taken.append(item_id)
             else:
                 refused.append((item_id, code))
-        calls, replacements = _put_in(connection, board, now, writer, taken)
-    return PutIn(tuple(taken), tuple(refused), calls, replacements)
+        # the rows are read again: bringing one in wrote it
+        calls, replacements = _put_in(connection, _Board(connection), now, writer, taken)
+    return PutIn(tuple(taken), tuple(refused), calls, replacements, tuple(notices))
 
 
 def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutIn:
@@ -187,27 +210,30 @@ def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Wri
 def stop(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> Stopped:
     """Take the rows that are not done out of the run, and withdraw the notices still owed that would start them."""
     now = database.now()
+    with database.transaction() as connection:
+        return stop_within(connection, now, writer, item_ids)
+
+
+def stop_within(connection: sqlite3.Connection, now: str, writer: Writer, item_ids: Sequence[int]) -> Stopped:
+    """`stop` inside a transaction the caller holds (a row put away leaves the run in the same write)."""
     stopped: list[int] = []
     working: list[Call] = []
     queued: list[Call] = []
-    with database.transaction() as connection:
-        board = _Board(connection)
-        told: set[int] = set()
-        for item_id in dict.fromkeys(item_ids):
-            item = board.items.get(item_id) if item_id in board.shown else None
-            if item is None or item.run_at is None or item.state is State.DONE:
-                continue
-            found = board.trace(item)
-            tier = run_state.holder_of(item)
-            if tier is not None and item.state not in CLOSED_STATES:
-                if item.state is State.DOING or found.taken_up:
-                    working.append(Call(item_id, tier))
-                elif found.told is not None:
-                    told.add(item_id)
-                    queued.append(Call(item_id, tier))
-            board.set_run_at(item, now, writer, None)
-            stopped.append(item_id)
-        unsent, replacements = _withdraw_owed(connection, now, set(stopped))
+    board = _Board(connection)
+    for item_id in dict.fromkeys(item_ids):
+        item = board.items.get(item_id) if item_id in board.shown else None
+        if item is None or item.run_at is None or item.state is State.DONE:
+            continue
+        found = board.trace(item)
+        tier = run_state.holder_of(item)
+        if tier is not None and item.state not in CLOSED_STATES:
+            if item.state is State.DOING or found.taken_up:
+                working.append(Call(item_id, tier))
+            elif found.told is not None:
+                queued.append(Call(item_id, tier))
+        board.set_run_at(item, now, writer, None)
+        stopped.append(item_id)
+    unsent, replacements = _withdraw_owed(connection, now, set(stopped))
     # a row whose start never reached its holder is not mentioned to it
     queued = [call for call in queued if call.item_id not in unsent]
     return Stopped(tuple(stopped), tuple(working), tuple(queued), tuple(replacements))

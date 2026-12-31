@@ -43,7 +43,7 @@ def test_a_milestone_is_a_row_with_no_parent_that_holds_its_day_its_condition_an
 
 
 def test_a_milestone_confirmed_without_its_owner_its_day_or_its_condition_is_refused_for_each(database: DeckDatabase) -> None:
-    assert sorted(codes(lambda: item_service.create_item(database, HUMAN, milestone(owner=None, due=None, done_condition=None)))) == [
+    assert sorted(codes(lambda: item_service.create_item(database, tab("alpha").with_operator_said("make it"), milestone(owner=None, due=None, done_condition=None)))) == [
         "missing_field:done_condition", "missing_field:due", "missing_field:owner"]
     # a provisional one (a tab puts it forward) is asked for them too when it is put forward, by the rule that confirming would ask
     assert sorted(confirm_problems(milestone(owner=None, due=None, state=State.PROVISIONAL), None)) == ["missing_field:due", "missing_field:owner"]

@@ -14,7 +14,7 @@ from backend.deck.service import item_service, link_service, question_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import LinkKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_task, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, estimated, operator_task, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "tab-alpha")
@@ -63,7 +63,7 @@ def test_the_count_adds_the_bundles_and_the_answered_and_provisional_rows_are_no
     answered = asked(database, ids, "answered")
     ask(database, ids["project"], "waiting", "2026-12-06")
     answer(database, answered)
-    maybe = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="maybe", state=State.PROVISIONAL)).id
+    maybe = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="maybe", state=State.PROVISIONAL))).id
     turn = read_your_turn([("personal", database)])
     assert [entry["item"]["title"] for entry in turn["open"]] == ["waiting"] and turn["count"] == 2  # the open question and the bundle that holds the provisional row
     assert [entry["item"]["id"] for entry in turn["answered"]] == [answered]

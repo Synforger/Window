@@ -54,7 +54,8 @@ def _codes(work) -> list[str]:
 def test_a_theme_made_with_no_owner_is_refused_whoever_makes_it_and_in_whatever_state(database) -> None:
     alpha = tab("alpha", "tab-alpha")
     assert _codes(lambda: item_service.create_item(database, alpha, goal(owner=None, state=State.PROVISIONAL))) == ["missing_field:owner"]
-    assert _codes(lambda: item_service.create_item(database, HUMAN, goal(owner=None))) == ["missing_field:owner"]
+    assert _codes(lambda: item_service.create_item(database, alpha.with_operator_said("make it"), goal(owner=None))) == ["missing_field:owner"]
+    assert item_service.create_item(database, HUMAN, goal(owner=None)).owner is None
     assert item_service.create_item(database, alpha, goal(owner="alpha", state=State.PROVISIONAL)).owner == "alpha"
 
 
@@ -65,6 +66,6 @@ def test_an_old_theme_with_no_owner_is_written_and_moved_but_a_provisional_one_i
         maybe = item_insert.insert_with_record(connection, database.stamp(None), HUMAN, goal(owner=None, title="maybe", state=State.PROVISIONAL)).id or 0
     item_service.update_item(database, HUMAN, old, {"title": "old, renamed", "overview": "still written"})
     assert item_service.move_state(database, HUMAN, old, State.DOING).item.state is State.DOING
-    assert _codes(lambda: item_service.move_state(database, HUMAN, maybe, State.TODO)) == ["missing_field:owner"]
+    assert _codes(lambda: item_service.move_state(database, tab("alpha").with_operator_said("confirm it"), maybe, State.TODO)) == ["missing_field:owner"]
     item_service.update_item(database, HUMAN, maybe, {"owner": "operator"})
     assert item_service.move_state(database, HUMAN, maybe, State.TODO).item.state is State.TODO

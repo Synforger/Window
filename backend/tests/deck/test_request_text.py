@@ -11,7 +11,7 @@ from backend.deck.item import EDITABLE_FIELDS, FIELD_NAMES
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.doors.row_view import row_json
-from backend.tests.deck.builders import HUMAN, build_tree, task, tab
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, task, tab
 
 ALPHA = tab("alpha", "tab-alpha")
 SAID = "Make the list by project, and tell me when the week view is done."
@@ -30,7 +30,7 @@ def test_the_request_is_a_field_of_a_row_that_no_update_may_name() -> None:
 
 def test_a_row_is_made_with_its_request_and_the_row_view_and_the_judged_words_carry_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    made = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], request_text=SAID, hold_reason="its day is set"))
+    made = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], request_text=SAID, hold_reason="its day is set")))
     kept = read_service.get_item(database, made.id)
     assert kept.request_text == SAID
     assert row_json("personal", kept)["request_text"] == SAID
@@ -41,7 +41,7 @@ def test_a_row_is_made_with_its_request_and_the_row_view_and_the_judged_words_ca
 @pytest.mark.parametrize("writer", [ALPHA, HUMAN], ids=["tab", "human"])
 def test_the_request_is_not_changed_after_by_a_tab_or_a_human_not_even_to_the_same_words_or_to_none(database: DeckDatabase, writer) -> None:
     ids = build_tree(database)
-    made = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], request_text=SAID, hold_reason="its day is set"))
+    made = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], request_text=SAID, hold_reason="its day is set")))
     before = read_service.events_of(database, made.id)
     for value in ("Something else", SAID, None, ""):
         assert codes(lambda: item_service.update_item(database, writer, made.id, {"request_text": value})) == ["request_text_fixed"]

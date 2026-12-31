@@ -11,7 +11,7 @@ from backend.deck.service import follow_service, item_service, label_service, re
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.vocabulary import EventKind, State
-from backend.tests.deck.builders import HUMAN, build_tree, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -72,7 +72,7 @@ def test_the_step_that_made_the_list_puts_the_labels_the_rows_held_on_it_and_kee
 
 def _project_with_open_tasks(database: DeckDatabase, count: int) -> tuple[dict[str, int], list[int]]:
     ids = build_tree(database)
-    made = [item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title=f"task {number}")).id or 0 for number in range(count - 1)]
+    made = [item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title=f"task {number}"))).id or 0 for number in range(count - 1)]
     return ids, [ids["task"], *made]
 
 
@@ -83,7 +83,7 @@ def _wanted(database: DeckDatabase, project: int) -> bool:
 def test_a_project_with_more_open_tasks_than_the_line_and_one_without_a_label_is_told_to_its_owner(database: DeckDatabase) -> None:
     ids, tasks = _project_with_open_tasks(database, LABELS_WANTED_OVER)
     assert not _wanted(database, ids["project"])
-    more = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="one more")).id or 0
+    more = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="one more"))).id or 0
     assert _wanted(database, ids["project"])
     (found,) = [found for found in follow_service.rows_off_the_rules(database) if found.item.id == ids["project"]]
     assert found.to == "alpha" and LABELS_WANTED in found.codes

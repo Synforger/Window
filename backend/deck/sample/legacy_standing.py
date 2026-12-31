@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from backend.deck.item import Item
 from backend.deck.rules import permanent_names as names
+from backend.deck.sample.task_estimates import UNNAMED_ESTIMATES
 from backend.deck.service.item_insert import checked_insert, insert_with_record
 from backend.deck.store import item_rows
 from backend.deck.store.deck_database import DeckDatabase
@@ -48,8 +49,9 @@ def add_decision_without_parent(database: DeckDatabase, writer: Writer, *, tab_n
     now = database.stamp(at)
     with database.transaction() as connection:
         standing = _ensure(connection, now, writer, tab_name, tier_id)
+        unnamed = {name: value for name, value in UNNAMED_ESTIMATES.items() if getattr(item, name) is None}
         asking = item.with_changes(level=Level.TASK, parent_id=standing.project_id, assignee=item.assignee or tier_id, state=State.WAITING,
-                                   waiting_on=OPERATOR, wait_condition=item.title, question_due=item.due)
+                                   waiting_on=OPERATOR, wait_condition=item.title, question_due=item.due, **unnamed)
         return checked_insert(connection, now, writer, asking)
 
 

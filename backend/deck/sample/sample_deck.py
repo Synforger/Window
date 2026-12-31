@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from backend.deck.item import Item
+from backend.deck.sample.task_estimates import with_estimates
 from backend.deck.sample.ticking_clock import TickingClock
 from backend.deck.service import item_service, label_service, link_service, question_service
 from backend.deck.sample import legacy_standing
@@ -63,7 +64,7 @@ def open_sample(path: Path | str = MEMORY_PATH) -> tuple[DeckDatabase, SampleRow
 def build_sample(database: DeckDatabase) -> SampleRows:
     """Fill an empty file with the sample. → the ids of its rows."""
     def make(writer: Writer, **fields: object) -> int:
-        item = Item(**{"no_depends": fields["level"] is Level.TASK, **fields})  # type: ignore[arg-type]
+        item = Item(**{"no_depends": fields["level"] is Level.TASK, **with_estimates(writer, fields)})  # type: ignore[arg-type]
         return item_service.create_item(database, writer, item).id or 0
 
     goal = make(OPERATOR_WRITER, level=Level.GOAL, title="Ship Deck", owner=OPERATOR, deadline="2026-12-31", deadline_with="the operator",

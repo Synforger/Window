@@ -17,7 +17,7 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, State
-from backend.tests.deck.builders import HUMAN, build_tree, goal, project, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, goal, project, tab, task
 
 PLAN_WORDS = ProposalWords("the goals the operator named", "puts the goals forward", "the operator listed them", "last", "now", "then")
 
@@ -78,7 +78,7 @@ def test_under_a_provisional_goal_the_standing_rows_of_the_tab_work_as_before(da
     made = legacy_standing.add_decision_without_parent(database, ALPHA, tab_name="deck", tier_id="alpha", item=question)
     assert (made.parent_id, made.assignee, made.waiting_on, made.state) == (rows.project_id, "alpha", OPERATOR, State.WAITING)
     assert [row["item"]["id"] for row in read_your_turn([("personal", database)])["open"]] == [made.id]
-    task_made = item_service.create_item(database, ALPHA, task(parent_id=rows.project_id, title="daily", assignee="alpha"))
+    task_made = item_service.create_item(database, ALPHA, estimated(task(parent_id=rows.project_id, title="daily", assignee="alpha")))
     assert task_made.state is State.TODO
 
 
@@ -101,13 +101,13 @@ def test_the_standing_goal_cannot_be_cancelled_while_rows_are_open_below_it_even
 
 
 def provisional_task(database: DeckDatabase, parent: int, title: str) -> int:
-    return item_service.create_item(database, ALPHA, task(parent_id=parent, title=title, state=State.PROVISIONAL, due="2026-12-10")).id or 0
+    return item_service.create_item(database, ALPHA, estimated(task(parent_id=parent, title=title, state=State.PROVISIONAL, due="2026-12-10"))).id or 0
 
 
 def test_order_leaves_a_provisional_task_out_and_the_rest_keep_their_order(database: DeckDatabase) -> None:
     ids = build_tree(database)
     provisional_task(database, ids["project"], "maybe")
-    after = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="later", due="2026-12-19")).id
+    after = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="later", due="2026-12-19"))).id
     order = priority_order(read_service.list_items(database), [], TODAY)
     assert titles(order) == ["task", "later"] and after in {item.id for item in order}
     assert [item.title for item in read_service.ordered_items(database, today=TODAY)] == ["task", "later"]
@@ -126,9 +126,9 @@ def test_mine_leaves_the_provisional_rows_out_and_counts_them(database: DeckData
 def test_the_count_of_mine_holds_the_provisional_rows_the_way_mine_holds_a_row(database: DeckDatabase) -> None:
     """A provisional task is held by its assignee and by the owner of the project it is under, like any other row."""
     ids = build_tree(database)
-    item_service.create_item(database, BETA, task(parent_id=ids["project"], title="beta in alpha's project", assignee="beta", state=State.PROVISIONAL, due="2026-12-10"))
+    item_service.create_item(database, BETA, estimated(task(parent_id=ids["project"], title="beta in alpha's project", assignee="beta", state=State.PROVISIONAL, due="2026-12-10")))
     other = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], title="beta project", owner="beta")).id
-    item_service.create_item(database, BETA, task(parent_id=other, title="beta's own", assignee="beta", state=State.PROVISIONAL, due="2026-12-10"))
+    item_service.create_item(database, BETA, estimated(task(parent_id=other, title="beta's own", assignee="beta", state=State.PROVISIONAL, due="2026-12-10")))
     assert read_service.count_provisional_mine(database, "alpha") == 1
     assert read_service.count_provisional_mine(database, "beta") == 2
 

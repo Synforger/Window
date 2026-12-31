@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from backend.deck.item import Item
+from backend.deck.rules.operator_refusals import without_left_by_operator
 from backend.deck.rules.required_fields import given_parent_problems, item_problems
 from backend.deck.vocabulary import CLOSED_STATES, Level, State
 
@@ -32,7 +33,7 @@ def confirm_problems(item: Item, parent: Item | None, *, changes: Mapping[str, A
         problems += given_parent_problems(after, parent)
     if parent is not None and parent.state in CLOSED_STATES and (parent_changed or item.state is State.PROVISIONAL):
         problems.append(f"parent_closed:{parent.id}")
-    return list(dict.fromkeys(problems))
+    return without_left_by_operator(item, after, list(dict.fromkeys(problems)))
 
 
 def open_below_problems(item: Item, open_below: Sequence[Item]) -> list[str]:

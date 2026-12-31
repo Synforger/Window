@@ -8,7 +8,7 @@ from backend.deck.refused import Refused
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import HUMAN, build_tree, operator_task, project, step, tab
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, operator_task, project, step, tab
 
 ALPHA = tab("alpha", "tab-alpha")
 PROOF = "done https://example.test/proof"
@@ -33,7 +33,7 @@ def test_a_project_is_not_done_while_a_task_below_it_is_open_and_nothing_is_writ
 def test_every_open_row_below_is_named_and_a_closed_one_is_not(database: DeckDatabase) -> None:
     ids = build_tree(database)
     second = item_service.create_item(database, ALPHA, operator_task(parent_id=ids["project"], title="second")).id
-    closed = item_service.create_item(database, ALPHA, step(parent_id=ids["project"], title="closed")).id
+    closed = item_service.create_item(database, ALPHA, estimated(step(parent_id=ids["project"], title="closed"))).id
     item_service.move_state(database, HUMAN, closed, State.CANCELLED, reason="not needed")
     assert codes(lambda: close(database, ids["project"])) == [f"open_row_below:{ids['task']}", f"open_row_below:{second}"]
 
@@ -52,7 +52,7 @@ def test_a_project_is_done_once_the_rows_below_are_closed(database: DeckDatabase
 def test_a_provisional_project_kept_as_it_stood_is_not_closed_over_an_open_row_either(database: DeckDatabase) -> None:
     ids = build_tree(database)
     held = item_service.create_item(database, ALPHA, project(parent_id=ids["goal"], title="kept", state=State.PROVISIONAL)).id
-    below = item_service.create_item(database, ALPHA, step(parent_id=held, state=State.PROVISIONAL)).id
+    below = item_service.create_item(database, ALPHA, estimated(step(parent_id=held, state=State.PROVISIONAL))).id
     assert codes(lambda: close(database, held)) == [f"open_row_below:{below}"]
     assert read_service.get_item(database, held).state is State.PROVISIONAL
 

@@ -8,7 +8,7 @@ from backend.deck.refused import Refused
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, Health, State, WriterKind
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, goal, project, step, tab, task, operator_task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, estimated, goal, project, step, tab, task, operator_task
 
 ALPHA = tab("alpha", "tab-alpha")
 ALPHA_SAID = ALPHA.with_operator_said("rename it")
@@ -26,7 +26,7 @@ def record(database: DeckDatabase, item_id: int):
 
 def test_a_row_is_made_at_the_end_of_its_siblings_with_its_times_and_one_line_of_the_record(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    second = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="second"))
+    second = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="second")))
     assert (second.position, second.state, second.created_at == second.updated_at) == (1, State.TODO, True)
     events = read_service.events_of(database, second.id)
     assert [(e.kind, e.writer_kind, e.writer_id) for e in events] == [(EventKind.CREATED, WriterKind.TAB, "tab-alpha")]
@@ -40,7 +40,7 @@ def test_the_goals_have_their_own_positions(database: DeckDatabase) -> None:
 
 def test_a_row_without_what_its_level_needs_is_refused_whole_with_every_fault_named(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    bare = task(parent_id=ids["project"], assignee=None, done_condition=None, due="x")
+    bare = estimated(task(parent_id=ids["project"], assignee=None, done_condition=None, due="x"))
     assert codes(lambda: item_service.create_item(database, ALPHA, bare)) == [
         "invalid_date:due", "missing_field:assignee", "missing_field:done_condition"]
     assert len(read_service.list_items(database)) == 3
@@ -49,11 +49,11 @@ def test_a_row_without_what_its_level_needs_is_refused_whole_with_every_fault_na
 def test_a_row_cannot_be_made_closed_or_standing_or_with_an_answer_a_tab_wrote_for_a_human(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert "create_state_not_allowed" in codes(lambda: item_service.create_item(
-        database, ALPHA, task(parent_id=ids["project"], state=State.DONE, done_evidence="x")))
+        database, ALPHA, estimated(task(parent_id=ids["project"], state=State.DONE, done_evidence="x"))))
     assert codes(lambda: item_service.create_item(
-        database, ALPHA, task(parent_id=ids["project"], permanent_key="task:waiting:x"))) == ["permanent_key_not_allowed"]
+        database, ALPHA, estimated(task(parent_id=ids["project"], permanent_key="task:waiting:x")))) == ["permanent_key_not_allowed"]
     assert codes(lambda: item_service.create_item(
-        database, ALPHA, step(parent_id=ids["project"], needs_human=True, answer="yes"))) == ["human_answer_required"]
+        database, ALPHA, estimated(step(parent_id=ids["project"], needs_human=True, answer="yes")))) == ["human_answer_required"]
 
 
 def test_a_tab_puts_a_goal_forward_as_provisional_and_makes_it_outright_only_on_the_operators_word(database: DeckDatabase) -> None:
@@ -68,12 +68,12 @@ def test_a_tab_puts_a_goal_forward_as_provisional_and_makes_it_outright_only_on_
 
 
 def test_a_row_under_a_parent_that_is_not_there_is_refused_as_not_found(database: DeckDatabase) -> None:
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(parent_id=77))) == ["not_found:parent"]
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(parent_id=77)))) == ["not_found:parent"]
 
 
 def test_a_row_under_a_parent_of_the_wrong_level_is_still_refused_by_the_level(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(parent_id=ids["task"]))) == ["parent_must_be:project_or_goal_or_milestone"]
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["task"])))) == ["parent_must_be:project_or_goal_or_milestone"]
 
 
 def test_changing_a_field_writes_it_and_adds_one_line_for_it_with_the_old_and_the_new(database: DeckDatabase) -> None:
@@ -139,8 +139,8 @@ def test_a_tab_cannot_write_the_answer_of_a_row_that_needs_a_human_or_take_the_f
 
 def test_reordering_puts_the_siblings_in_the_order_given_and_records_the_ones_that_moved(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    second = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="b")).id
-    third = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="c")).id
+    second = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="b"))).id
+    third = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="c"))).id
     rows = item_service.reorder_children(database, ALPHA, ids["project"], [third, ids["task"], second])
     assert [row.id for row in rows] == [third, ids["task"], second] and [row.position for row in rows] == [0, 1, 2]
     assert record(database, third)[-1] == (EventKind.REORDERED, {"from": 2, "to": 0})
@@ -259,7 +259,7 @@ def test_a_new_row_of_a_source_that_is_not_sound_is_refused_and_not_kept(databas
 
 def test_a_row_made_with_a_time_keeps_that_time_for_the_row_and_its_line_of_the_record(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    made = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="old"), at="2026-11-03T10:00:00+09:00")
+    made = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="old")), at="2026-11-03T10:00:00+09:00")
     assert made.created_at == made.updated_at == "2026-11-03T01:00:00+00:00"
     assert read_service.events_of(database, made.id)[0].at == "2026-11-03T01:00:00+00:00"
 
@@ -277,7 +277,7 @@ def test_a_time_that_does_not_parse_is_refused_before_anything_is_written(databa
     ids = build_tree(database)
     count = len(read_service.events_of(database))
     for call in (
-        lambda: item_service.create_item(database, ALPHA, task(parent_id=ids["project"]), at="yesterday"),
+        lambda: item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"])), at="yesterday"),
         lambda: item_service.update_item(database, ALPHA, ids["task"], {"title": "x"}, at="2026-13-01"),
         lambda: item_service.move_state(database, ALPHA, ids["task"], State.DOING, at="soon"),
         lambda: item_service.reorder_children(database, ALPHA, ids["project"], [ids["task"]], at="?"),
@@ -297,7 +297,7 @@ def test_a_row_of_a_source_made_and_mended_with_a_time_keeps_the_day_it_was_writ
 
 def test_a_tab_makes_a_row_with_a_deadline_only_when_it_names_whom_it_was_promised_to(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    unnamed = task(parent_id=ids["project"], deadline="2026-12-20", due="2026-12-19")
+    unnamed = estimated(task(parent_id=ids["project"], deadline="2026-12-20", due="2026-12-19"))
     assert codes(lambda: item_service.create_item(database, ALPHA_SAID, unnamed)) == ["deadline_with_required"]
     named = item_service.create_item(database, ALPHA_SAID, unnamed.with_changes(deadline_with="the client", hold_reason="the day was promised"))
     assert (named.deadline, named.deadline_with) == ("2026-12-20", "the client")
@@ -328,7 +328,7 @@ def test_a_row_made_before_the_rule_with_a_deadline_and_nobody_named_is_mended_u
     assert item_service.update_item(database, ALPHA, ids["task"], {"next_step": "write it"}).item.next_step == "write it"
     assert codes(lambda: item_service.update_item(database, ALPHA, ids["task"], {"deadline": "2026-12-22"})) == [
         "needs_approval:deadline", "deadline_with_required"]
-    assert codes(lambda: item_service.update_item(database, HUMAN, ids["task"], {"deadline": "2026-12-22"})) == ["deadline_with_required"]
+    assert codes(lambda: item_service.update_item(database, ALPHA_SAID, ids["task"], {"deadline": "2026-12-22"})) == ["deadline_with_required"]
     assert item_service.update_item(database, HUMAN, ids["task"], {"deadline": "2026-12-22", "deadline_with": "the client"}).item.deadline == "2026-12-22"
 
 
@@ -347,9 +347,9 @@ def test_a_task_under_a_project_of_a_goal_with_a_deadline_is_held_to_the_deadlin
     goal_id = item_service.create_item(database, HUMAN, goal(deadline="2026-12-20", due="2026-12-18")).id
     project_id = item_service.create_item(database, HUMAN, project(parent_id=goal_id, start_planned="2026-12-01", due="2026-12-18")).id
     fields = dict(parent_id=project_id, **ESTIMATES)
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(due=None, **fields))) == ["missing_field:due"]
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(due="2026-12-21", **fields))) == ["due_after_parent_deadline"]
-    made = item_service.create_item(database, ALPHA, task(due="2026-12-20", **fields))
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(due=None, **fields)))) == ["missing_field:due"]
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(due="2026-12-21", **fields)))) == ["due_after_parent_deadline"]
+    made = item_service.create_item(database, ALPHA, estimated(task(due="2026-12-20", **fields)))
     assert codes(lambda: item_service.update_item(database, ALPHA, made.id, {"due": "2026-12-22"})) == ["due_after_parent_deadline"]
     assert codes(lambda: item_service.update_item(database, ALPHA, made.id, {"due": None})) == ["missing_field:due"]
     assert item_service.update_item(database, ALPHA, made.id, {"due": "2026-12-19"}).item.due == "2026-12-19"

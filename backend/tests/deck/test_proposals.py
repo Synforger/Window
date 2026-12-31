@@ -18,7 +18,8 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.sample import legacy_standing
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, tab, task
+from backend.deck.writer import Writer
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -33,7 +34,7 @@ def put(database: DeckDatabase, ids: dict, title: str, *, proposal: str | None =
         words: ProposalWords | None = None) -> int:
     """Put a provisional row forward; with a `proposal` name the bundle is made with texts (`reason` for its reason) unless `words` says other."""
     given = words or (words_of(reason or "why") if proposal is not None else None)
-    made = item_service.make_item(database, writer, task(parent_id=ids["project"], title=title, state=State.PROVISIONAL, due="2026-12-10"),
+    made = item_service.make_item(database, writer, estimated(task(parent_id=ids["project"], title=title, state=State.PROVISIONAL, due="2026-12-10")),
                                   proposal=proposal, words=given)
     return made.item.id or 0
 
@@ -65,7 +66,7 @@ def test_a_named_bundle_keeps_the_reason_and_a_later_reason_replaces_it(database
 def test_a_proposal_with_a_row_that_is_not_provisional_is_refused_and_a_row_the_operator_makes_is_in_no_bundle(database: DeckDatabase) -> None:
     ids = build_tree(database)
     with pytest.raises(Refused) as refused:
-        item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="x"), proposal="map")
+        item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="x")), proposal="map")
     assert refused.value.codes == ["proposal_row_not_provisional"]
     item_service.make_item(database, HUMAN, task(parent_id=ids["project"], title="mine", state=State.PROVISIONAL, due="2026-12-10"))
     assert live(database) == {}
@@ -96,8 +97,8 @@ def test_a_cancel_and_a_new_parent_are_written_by_the_decision(database: DeckDat
     ids = build_tree(database)
     other_project = item_service.create_item(database, HUMAN, task(level=item_service.Level.PROJECT, parent_id=ids["goal"], title="Other project",
                                                                    owner="alpha", deliverable="d", done_condition="c", purpose="p", origin="https://example.test/talk")).id
-    moved = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="moves")).id
-    gone = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="goes")).id
+    moved = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="moves"))).id
+    gone = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="goes"))).id
     bundle, _ = proposal_service.propose_change(database, ALPHA, moved, {"parent_id": other_project}, proposal="tidy", words=words_of("belongs there"))
     proposal_service.propose_change(database, ALPHA, gone, {"cancel": "not needed"}, proposal="tidy")
     proposal_service.decide(database, HUMAN, bundle.id)
@@ -146,7 +147,7 @@ def test_deciding_a_whole_proposal_is_one_transaction_and_one_refused_entry_writ
     emptied(database, bare, "assignee")
     (bundle, _), = proposal_service.live_proposals(database)
     with pytest.raises(Refused) as refused:
-        proposal_service.decide(database, HUMAN, bundle.id)
+        proposal_service.decide(database, ALPHA.with_operator_said("pass them"), bundle.id)
     assert any(code.startswith("missing_field") for code in refused.value.codes)
     assert read_service.get_item(database, fine).state is State.PROVISIONAL
     assert read_service.get_item(database, bare).state is State.PROVISIONAL
@@ -161,7 +162,7 @@ def test_a_refused_decision_names_every_row_and_entry_that_was_refused_and_write
     (bundle, entries), = proposal_service.live_proposals(database)
     entry_of = {item.id: entry.id for entry, item in entries}
     with pytest.raises(Refused) as refused:
-        proposal_service.decide(database, HUMAN, bundle.id, book="personal")
+        proposal_service.decide(database, ALPHA.with_operator_said("pass them"), bundle.id, book="personal")
     code = next(code for code in refused.value.codes if code.startswith("missing_field"))
     assert refused.value.rows[code] == [f"personal#{row} 項目 {entry_of[row]}" for row in bare]
     assert f"{code} (personal#{bare[0]} 項目 {entry_of[bare[0]]}, personal#{bare[1]} 項目 {entry_of[bare[1]]})" in refused.value.said()
@@ -177,7 +178,7 @@ def test_a_standing_row_that_cannot_be_cancelled_is_named_with_its_entry_and_the
     question = Item(title="Spend?", counterpart_tab="tab-alpha", needs_human=True, due="2026-12-15", recommendation="yes",
                     candidates=("yes", "no"), done_condition="decided")
     legacy_standing.add_decision_without_parent(database, ALPHA, tab_name="deck", tier_id="alpha", item=question)
-    fine = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="fine")).id
+    fine = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="fine"))).id
     bundle, _ = proposal_service.propose_change(database, ALPHA, rows.project_id, {"cancel": "not needed"}, proposal="tidy", words=words_of("standing goes"))
     proposal_service.propose_change(database, ALPHA, fine, {"title": "fine renamed"}, proposal="tidy")
     (_, entries), = proposal_service.live_proposals(database)
@@ -336,7 +337,7 @@ def test_the_bundles_a_file_is_taken_up_with_are_named_by_the_day_on_this_machin
 def test_a_task_is_not_moved_to_no_parent_or_a_task_when_a_decision_writes_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
     with pytest.raises(Refused) as bare:
-        _reparent(database, ids["task"], None)
+        _reparent(database, ids["task"], None, ALPHA.with_operator_said("move it"))
     assert bare.value.codes == ["missing_field:parent"]
     other_task = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="other task", **ESTIMATES)).id or 0
     with pytest.raises(Refused) as under_task:
@@ -346,6 +347,6 @@ def test_a_task_is_not_moved_to_no_parent_or_a_task_when_a_decision_writes_it(da
     assert read_service.get_item(database, ids["task"]).parent_id == ids["goal"]
 
 
-def _reparent(database: DeckDatabase, item_id: int, parent_id: int | None) -> None:
+def _reparent(database: DeckDatabase, item_id: int, parent_id: int | None, writer: Writer = HUMAN) -> None:
     with database.transaction() as connection:
-        item_service.reparent_within(connection, database.stamp(), HUMAN, item_id, parent_id)
+        item_service.reparent_within(connection, database.stamp(), writer, item_id, parent_id)

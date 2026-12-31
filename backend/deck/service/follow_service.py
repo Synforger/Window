@@ -7,6 +7,7 @@ before a rule, or put forward under a parent that has closed since, is found her
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
 
 from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, Proposal
@@ -15,6 +16,7 @@ from backend.deck.rules.labels_wanted import labels_wanted
 from backend.deck.rules.prerequisites import depends_unwritten, rows_with_lines
 from backend.deck.rules.proposal_rules import entry_is_live
 from backend.deck.rules.question_rules import form_problems, holds_asked_question
+from backend.deck.rules.required_fields import entry_value_problems, is_blank
 from backend.deck.rules.why_end_rules import standing_problems
 from backend.deck.service import proposal_service
 from backend.deck.store import item_rows, label_rows, link_rows, proposal_rows
@@ -55,6 +57,23 @@ def holder_of(item: Item) -> str:
     return ""
 
 
+def _holder_to_tell(item: Item, items: Mapping[int | None, Item]) -> str:
+    """`holder_of`, and for a row that names nobody (a task with no assignee, a project with no owner) the tier of its own owner, else of the nearest row above
+    that a tier owns."""
+    if named := holder_of(item):
+        return named
+    if not is_blank(item.assignee if item.level is Level.TASK else item.owner) or item.level is Level.GOAL:
+        return ""
+    row: Item | None = item
+    seen: set[int | None] = set()
+    while row is not None and row.id not in seen:
+        seen.add(row.id)
+        if not is_blank(row.owner) and row.owner != OPERATOR:
+            return row.owner or ""
+        row = items.get(row.parent_id)
+    return ""
+
+
 def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
     """Every open or provisional row, and every live entry of a change or a cancel, that the rules would refuse now. A row put back to provisional is left out
     (it is held as the row it was). A standing row left open is off the rules as a whole (`STANDING_OPEN`, told to its holder; one with no holder, a goal,
@@ -78,11 +97,12 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
             if holds_asked_question(item) and (asked := _question_form_codes(item)):
                 found.append(OffRule(item, tuple(asked), item.counterpart_tab or holder_of(item), holder_of(item), QUESTION_WHERE))
             codes = list(dict.fromkeys([*confirm_problems(item, items.get(item.parent_id)), *standing_problems(item, company_book=database.is_company), *labels_wanted(item, every_item, labelled),
+                                        *(entry_value_problems(item) if item.state is State.DOING else []),
                                         *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else [])]))
             if not codes:
                 continue
             bundle = said_by.get(item.id) if item.state is State.PROVISIONAL else None
-            holder = holder_of(item)
+            holder = _holder_to_tell(item, items)
             to = bundle.tab if bundle is not None else holder
             if to:
                 found.append(OffRule(item, tuple(codes), to, bundle.tier if bundle is not None and bundle.tier else holder))

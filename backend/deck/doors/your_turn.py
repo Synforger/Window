@@ -131,7 +131,7 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
         dos = _dos_for(links, by_id)
         news += _news_of(name, database, by_id, labels)
         asked_ids = {item.id for item in items if is_rechecked(item)}
-        shown_proposals = proposals_json(name, database, items, labels)
+        shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
         records = _events_by_row(database) if (now is not None and answered_ids) or kinds or asked_ids or shown_proposals else {}
         toward = {item.id: milestone_ids_of(item, by_id, links) for item in items if item.level is Level.PROJECT and item.id is not None}
         for item in items:

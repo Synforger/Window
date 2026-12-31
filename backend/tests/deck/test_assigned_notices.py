@@ -7,7 +7,7 @@ from backend.deck.rules.notices import assigned_notice
 from backend.deck.service import item_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind
-from backend.tests.deck.builders import HUMAN, build_tree, task, tab
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, task, tab
 
 ALPHA = tab("alpha")
 BETA = tab("beta")
@@ -36,11 +36,11 @@ def test_no_notice_for_the_operator_nobody_the_writers_own_tier_or_an_unchanged_
 
 def test_a_made_row_tells_the_tier_it_was_given_to(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    made = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], assignee="beta"))
+    made = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="beta")))
     assert made.created and made.notices == (given(made.item.id, "beta"),)
-    assert item_service.make_item(database, ALPHA, task(parent_id=ids["project"], assignee="alpha")).notices == ()
-    assert item_service.make_item(database, ALPHA, task(parent_id=ids["project"], assignee=OPERATOR, ),).notices == ()
-    assert item_service.create_item(database, ALPHA, task(parent_id=ids["project"], assignee="beta")).assignee == "beta"
+    assert item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="alpha"))).notices == ()
+    assert item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee=OPERATOR, )),).notices == ()
+    assert item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="beta"))).assignee == "beta"
 
 
 def test_a_row_given_to_another_tier_by_a_change_tells_it_once(database: DeckDatabase) -> None:

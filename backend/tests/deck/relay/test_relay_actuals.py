@@ -109,14 +109,17 @@ def test_a_row_taken_up_by_a_tab_of_the_other_machine_is_counted_there_with_that
     assert [call for call in counting.machines.calls_to(ACTUALS_PATH)] == [("home", "POST", ACTUALS_PATH)]
 
 
-def test_a_machine_that_does_not_answer_refuses_the_done_and_names_it(counting):
+def test_a_machine_that_does_not_answer_refuses_a_tabs_done_and_names_it_and_leaves_the_operators_uncounted(counting):
     row = _taken_up(counting)
     counting.machines.use("home")
     counting.machines.down.add("company")
-    refused = counting.screen.post(f"/deck/operator/items/personal/{row}/state", json={"to": "done", "evidence": EVIDENCE, "at": iso(50)})
+    refused = _done(counting, row)
     assert refused.status_code == 400, refused.text
     assert refused.json()["detail"]["params"]["codes"][-1] == "actuals_not_filled:machine_unreachable:company"
     assert "company" in refused.json()["detail"]["message"]
+    done = counting.screen.post(f"/deck/operator/items/personal/{row}/state", json={"to": "done", "evidence": EVIDENCE, "at": iso(50)})
+    assert done.status_code == 200, done.text
+    assert _actuals(done) == (None, None, None)
 
 
 def test_a_tab_whose_head_record_is_not_found_gets_no_zero_for_its_children(counting):

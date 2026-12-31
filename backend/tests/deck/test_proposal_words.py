@@ -13,7 +13,7 @@ from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.store import proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import HUMAN, build_tree, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 FULL = ProposalWords("the map is missing", "puts the map screen under the project", "the operator: we need a map",
@@ -23,7 +23,7 @@ TEXTS = {"reason": FULL.reason, "summary": FULL.summary, "context": FULL.context
 
 
 def put(database: DeckDatabase, ids: dict, title: str, words: ProposalWords | None, name: str = "map") -> int:
-    return item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title=title, state=State.PROVISIONAL, due="2026-12-10"),
+    return item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title=title, state=State.PROVISIONAL, due="2026-12-10")),
                                   proposal=name, words=words).item.id or 0
 
 

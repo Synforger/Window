@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from backend.deck.rules.totals import Amounts
+from backend.deck.sample.task_estimates import UNNAMED_ESTIMATES
 from backend.deck.service import item_service, link_service, read_service
 from backend.deck.store import item_rows
 from backend.deck.vocabulary import OPERATOR, Health, Level, Mark, State
@@ -140,7 +141,8 @@ def test_totals_add_the_leaves_under_a_row(sample) -> None:
     database, rows = sample
     assert read_service.totals_under(database, rows.task_done).actual == Amounts(0.05, 0.1, 3.5)
     estimate = read_service.totals_under(database, rows.project_deck).estimate
-    assert (estimate.head_pct, estimate.children_pct, estimate.hours) == pytest.approx((0.14 + 0.04, 0.35 + 0.07, 8.0 + 4.0))
+    hours = 8.0 + 4.0 + 6 * UNNAMED_ESTIMATES["estimate_hours"]  # six tasks of the project name no estimate in the sample
+    assert (estimate.head_pct, estimate.children_pct, estimate.hours) == pytest.approx((0.14 + 0.04, 0.35 + 0.07, hours))
     assert read_service.totals_under(database, rows.goal).actual == Amounts(0.05, 0.1, 3.5)
 
 

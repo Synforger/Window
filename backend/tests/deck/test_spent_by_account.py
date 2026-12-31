@@ -20,7 +20,7 @@ from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import State
 from backend.jsonl import head_records, tab_records
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, estimated, tab, task
 
 T0 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)  # 18:00 of the 13th in Japan
 PRICES = '[models.model-x]\ninput = 2.0\noutput = 10.0\ncache_read = 0.1\n'
@@ -94,7 +94,7 @@ def book(machine):
 def started(database: DeckDatabase, **changes) -> int:
     ids = build_tree(database)
     values = {**ESTIMATES, "due": "2026-12-16", **changes}
-    row = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="work", **values)).id
+    row = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="work", **values))).id
     item_service.start_item(database, ALPHA, row, "sess-a", at=iso(0))
     return row
 

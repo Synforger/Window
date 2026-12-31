@@ -9,7 +9,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.priority_order import order_heads
 from backend.deck.service import item_service, link_service, proposal_service, read_service
 from backend.deck.vocabulary import EventKind, LinkKind, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, build_tree, estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 CLOSINGS = [(State.DONE, {"evidence": "see /tmp/out.txt"}), (State.CANCELLED, {"reason": "not needed"})]
@@ -71,7 +71,7 @@ def test_a_cancel_the_operator_passes_as_a_proposal_tells_the_holder_of_the_row_
 def test_a_provisional_prerequisite_taken_back_tells_the_holder_of_the_row_that_waited(database) -> None:
     ids = build_tree(database)
     words = ProposalWords("needed first", "adds a row", "asked", "last", "now", "then")
-    first = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="first", state=State.PROVISIONAL), proposal="add", words=words).item.id
+    first = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="first", state=State.PROVISIONAL)), proposal="add", words=words).item.id
     link_service.add_link(database, ALPHA, ids["task"], LinkKind.DEPENDS, first)
     (bundle, _), = proposal_service.live_proposals(database)
     notices = proposal_service.withdraw_noted(database, HUMAN, bundle.id).notices

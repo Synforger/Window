@@ -12,6 +12,7 @@ from starlette.testclient import TestClient
 from backend.deck.doors import peer_books
 from backend.peers import peer_call, peer_health, peer_health_store
 from backend.tests.deck.deck_env import ask_decision, deck_env, holding_project, make_tree  # noqa: F401
+from backend.tests.deck.builders import ESTIMATES
 
 PEER_ADDRESS = "203.0.113.9"
 PEER_URL = "http://company.test:8766"
@@ -34,7 +35,7 @@ def _company_task(env) -> int:
         "done_condition": "merged", "purpose": "to ship", "start_planned": "2099-12-01", "due": "2099-12-25"}}).json()["item"]["id"]
     return env.client.post("/deck/items", json={"tab": "ses_company", "book": "company", "fields": {
         "level": "task", "no_depends": True, "parent_id": project, "title": "Company task", "assignee": "me", "done_condition": "it works",
-        "start_planned": "2099-12-01", "due": "2099-12-20", "estimate_head_pct": 0.1}}).json()["item"]["id"]
+        "start_planned": "2099-12-01", "due": "2099-12-20", "estimate_head_pct": 0.1, "estimate_children_pct": 0, "estimate_hours": 4}}).json()["item"]["id"]
 
 
 @pytest.fixture
@@ -206,7 +207,7 @@ def test_a_row_the_other_machine_gives_with_a_mark_of_its_own_or_a_broken_key_is
 
 def _propose(env, book: str, tab: str, title: str, *, summary: str = "Put one task in") -> int:
     """A proposal of one provisional task in `book`, put forward by `tab` as `tabs deck` does. → the id of the bundle."""
-    return env.client.post(f"/deck/proposals/{book}/rows", json={"tab": tab, "proposal": "p1", "summary": summary, "reason": "why", "context": "the talk", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+    return env.client.post(f"/deck/proposals/{book}/rows", json={"tab": tab, "proposal": "p1", "summary": summary, "reason": "why", "context": "the talk", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": holding_project(env, tab, book), "title": title, "assignee": "me", "done_condition": "x",
         "start_planned": "2099-01-01", "due": "2099-12-01"}}).json()["proposal"]
 
@@ -256,15 +257,15 @@ def test_a_row_of_the_other_machine_carries_the_page_that_takes_to_its_conversat
 
 
 def test_the_entries_the_other_machine_would_refuse_are_marked_here_as_one_of_our_own_and_the_bundle_is_not_in_the_count(machines):
-    from backend.tests.deck.deck_env import made_before_the_rule
+    from backend.tests.deck.deck_env import made_unreadable
 
     bundle = _propose(machines, "personal", "ses_deck", "Legacy there")
-    made_before_the_rule(machines, "Legacy there", "assignee")
+    made_unreadable(machines, "Legacy there")
     given = machines.other.get(DOOR_YOUR_TURN).json()["proposals"][0]
-    assert given["blocked"] == 1 and given["entries"][0]["problems"] == ["missing_field:assignee"]
+    assert given["blocked"] == 1 and given["entries"][0]["problems"] == ["invalid_date:due"]
     turn = machines.screen.get("/deck/operator/your-turn").json()
     theirs = next(one for one in turn["proposals"] if one.get("machine") == "company")
-    assert theirs["id"] == bundle and theirs["blocked"] == 1 and theirs["entries"][0]["problems"] == ["missing_field:assignee"]
+    assert theirs["id"] == bundle and theirs["blocked"] == 1 and theirs["entries"][0]["problems"] == ["invalid_date:due"]
 
 
 def test_what_the_other_machine_says_of_its_entries_is_read_only_when_well_formed_and_a_machine_of_an_older_version_gives_no_mark(machines):

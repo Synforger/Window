@@ -14,7 +14,7 @@ import pytest
 from backend._common.state import SessionDef
 from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_holder
 from backend.terminal import tab_waking
-from backend.tests.deck.builders import asked_form
+from backend.tests.deck.builders import ESTIMATES, asked_form
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_do, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import PLACE_TIER, agent_tree, put_tab_in_tier, record_placing, stand_book_in
 from backend.routes import agent_messages
@@ -253,7 +253,7 @@ def test_the_conversation_of_a_task_of_the_operator_goes_to_the_tier_that_waits_
     theirs = make_do(deck_env, ids["project"])
     made_by = _open(deck_env, theirs)
     assert made_by.status_code == 200 and made_by.json()["tab"] == "ses_deck" and made_by.json()["taken_over"] is False, "the tab that made it is there"
-    waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
+    waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "x",
         "start_planned": "2099-12-01", "due": "2099-12-19"}}).json()["item"]["id"]
     drawn = deck_env.screen.post("/deck/operator/links", json={"book": "personal", "item_id": waiting, "kind": "depends", "other_id": theirs})

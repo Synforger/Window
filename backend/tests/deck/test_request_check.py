@@ -13,7 +13,7 @@ from backend.deck.doors import request_check
 from backend.deck.rules.approval_line import requester_of, was_asked_by_operator
 from backend.deck.service import item_service, read_service
 from backend.peers import peer_call
-from backend.tests.deck.builders import ESTIMATES, build_tree, tab, task
+from backend.tests.deck.builders import ESTIMATES, build_tree, estimated, tab, task
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, PUBLIC_CLIENT, deck_env, holding_project, make_tree  # noqa: F401
 from backend.tests.deck.relay.two_machines import machines as two_machines_env  # noqa: F401
 
@@ -133,7 +133,7 @@ def test_a_row_with_a_link_that_cannot_be_read_does_not_keep_the_rows_after_it_f
 def test_a_row_given_to_another_tier_afterwards_is_still_asked_for_by_the_operator(database):
     project = build_tree(database)["project"]
     writer = tab("alpha", "ses_alpha")
-    made = item_service.create_item(database, writer.with_operator_said("do it"), task(parent_id=project, hold_reason="Asked for that day")).id
+    made = item_service.create_item(database, writer.with_operator_said("do it"), estimated(task(parent_id=project, hold_reason="Asked for that day"))).id
     item_service.update_item(database, writer, made, {"assignee": "beta"})
 
     events = read_service.events_of(database, made)

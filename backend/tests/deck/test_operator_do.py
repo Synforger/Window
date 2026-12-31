@@ -15,7 +15,7 @@ from backend.deck.service import item_service, link_service, question_service, r
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import LinkKind, NoticeKind, State
 from backend.deck.writer import Writer
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_task, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, estimated, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 OTHER = tab("beta", "tab-beta")
@@ -178,7 +178,7 @@ def test_a_command_the_operator_ran_is_not_their_word(database: DeckDatabase) ->
     ids = build_tree(database)
     assert not after_a_command().answers_for_human and not after_a_command().answers_human_row and after_a_command().operator_said is None and not has_grounds(after_a_command())
     assert codes(lambda: item_service.update_item(database, after_a_command(), ids["goal"], {"deadline": "2027-01-31"})) == ["needs_approval:deadline"]
-    asked = item_service.create_item(database, SAID, task(parent_id=ids["project"], title="Asked", hold_reason="its day is set")).id or 0
+    asked = item_service.create_item(database, SAID, estimated(task(parent_id=ids["project"], title="Asked", hold_reason="its day is set"))).id or 0
     assert codes(lambda: item_service.update_item(database, after_a_command(), asked, {"title": "Another"})) == ["needs_approval:title"]
 
 

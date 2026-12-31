@@ -11,7 +11,7 @@ from backend.deck.proposal import ProposalWords
 from backend.deck.refused import Refused
 from backend.deck.service import item_service, proposal_service, read_service
 from backend.deck.vocabulary import Level, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, goal, project, step, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, estimated, goal, project, step, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 WORDS = ProposalWords("why", "puts a project forward", "the operator asked", "last", "now", "then")
@@ -47,7 +47,7 @@ def test_the_operator_makes_a_provisional_row_with_none_of_them_and_a_row_moved_
 
 def test_a_tab_mending_a_provisional_row_cannot_leave_a_field_empty_and_fills_them_in_one_call(database) -> None:
     ids = build_tree(database)
-    row = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], state=State.PROVISIONAL)).id or 0
+    row = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], state=State.PROVISIONAL))).id or 0
     emptied(database, row, "assignee", "done_condition")
     assert codes_of(lambda: item_service.update_item(database, ALPHA, row, {"title": "renamed"})) == ["missing_field:assignee", "missing_field:done_condition"]
     mended = item_service.update_item(database, ALPHA, row, {"assignee": "alpha", "done_condition": "x"})
@@ -82,8 +82,8 @@ def test_a_task_put_under_a_task_is_refused_when_it_is_put_forward_and_when_it_i
 def test_a_row_is_not_put_under_a_parent_that_is_cancelled_or_done_and_the_decision_names_the_entry_that_was_overtaken(database) -> None:
     ids = build_tree(database)
     other = item_service.create_item(database, HUMAN, project(parent_id=ids["goal"], title="other")).id or 0
-    moved = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="moves")).id or 0
-    kept = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="renames")).id or 0
+    moved = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="moves"))).id or 0
+    kept = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="renames"))).id or 0
     bundle, entry = proposal_service.propose_change(database, ALPHA, moved, {"parent_id": other}, proposal="p", words=WORDS)
     proposal_service.propose_change(database, ALPHA, kept, {"title": "renamed"}, proposal="p")
     item_service.move_state(database, HUMAN, other, State.CANCELLED, reason="superseded")
@@ -98,7 +98,7 @@ def test_a_row_is_not_put_under_a_parent_that_is_cancelled_or_done_and_the_decis
 
 def test_a_project_is_not_cancelled_over_rows_that_stay_open_and_the_refusal_numbers_them(database) -> None:
     ids = build_tree(database)
-    second = item_service.create_item(database, ALPHA, step(parent_id=ids["project"])).id or 0
+    second = item_service.create_item(database, ALPHA, estimated(step(parent_id=ids["project"]))).id or 0
     assert codes_of(lambda: item_service.move_state(database, HUMAN, ids["project"], State.CANCELLED, reason="x")) == [f"open_row_below:{ids['task']}", f"open_row_below:{second}"]
     item_service.move_state(database, HUMAN, second, State.CANCELLED, reason="x")
     item_service.move_state(database, HUMAN, ids["task"], State.CANCELLED, reason="x")
@@ -108,7 +108,7 @@ def test_a_project_is_not_cancelled_over_rows_that_stay_open_and_the_refusal_num
 def test_a_bundle_that_adds_a_provisional_project_with_its_tasks_is_taken_back_with_the_tasks_first(database) -> None:
     ids = build_tree(database)
     made = item_service.make_item(database, ALPHA, project(parent_id=ids["goal"], title="maybe", state=State.PROVISIONAL), proposal="plan", words=WORDS).item.id or 0
-    tasks = [item_service.make_item(database, ALPHA, task(parent_id=made, title=f"t{n}", state=State.PROVISIONAL), proposal="plan").item.id for n in range(2)]
+    tasks = [item_service.make_item(database, ALPHA, estimated(task(parent_id=made, title=f"t{n}", state=State.PROVISIONAL)), proposal="plan").item.id for n in range(2)]
     (bundle, _), = proposal_service.live_proposals(database)
     assert proposal_service.withdraw(database, ALPHA, bundle.id) == 3
     assert {read_service.get_item(database, row).state for row in (made, *tasks)} == {State.CANCELLED}
