@@ -13,8 +13,9 @@ from datetime import datetime, timezone
 
 import pytest
 
+from backend._common.lost_mark import LostMark
 from backend._common.busy_mark import raise_busy_at_prompt
-from backend._common.state import StreamState
+from backend._common.state import StreamState, register_session
 from backend.cache_warm.warm_envelope import warm_envelope
 from backend.jsonl.session_status import busy_after_idle, compute_busy_from_tail
 from backend.sleep import sleep_judgement as j
@@ -707,3 +708,10 @@ def test_a_turn_of_the_claude_now_running_is_open_whatever_the_record_ends_in(mo
         assert j.judge(sensors.gather("ses_x", 0, by_hand=True, read_all=True), 0, by_hand=True) == (j.TURN_OPEN,)
     finally:
         sensors.stream_states.pop("ses_x", None)
+
+
+def test_a_tab_still_to_be_told_it_was_cut_off_is_left_awake(monkeypatch, tmp_path, isolated_state):
+    _stand_in(monkeypatch, tmp_path)
+    meta = register_session("agent_a", title="Tab")
+    meta.lost = LostMark(claude_sid="s", stop="u", stopped_at=1.0, found_at=2.0)
+    assert j.judge(sensors.gather(meta.id, 60), 60) == (j.ACCOUNT_PENDING,)

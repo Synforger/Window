@@ -36,6 +36,7 @@ from backend._common import tab_list_file
 from backend._common.agent_roles import child_agent_ids, is_asked_by_program
 from backend._common.kept_head_mark import KeptHeadMark
 from backend._common.list_folder import parse_list_folder
+from backend._common.lost_mark import LostMark
 from backend._common.tab_id import new_tab_id
 from backend._common.prose_language import configured_language
 
@@ -305,6 +306,10 @@ class SessionDef:
     # For a child tab: the Deck rows of the work it was opened for, each `<book>#<number>` (`tabs new --row`). Empty for
     # every other tab and for a child opened without them.
     deck_rows: list[str] = field(default_factory=list)
+    # The stop that took the tab's claude in the middle of its work, until the tab is told of it (`lost_resume/`).
+    lost: LostMark | None = None
+    # The `stop` of the mark the client gave up on, so that the same stop is not found again.
+    lost_given_up: str | None = None
 
     def working_tier(self) -> str | None:
         """The tier the tab works in: the one its claude was last started in, else the one it was placed for as a tier
@@ -366,6 +371,8 @@ class SessionDef:
             "open_request": self.open_request,
             "task_owed": self.task_owed,
             "deck_rows": list(self.deck_rows),
+            "lost": self.lost.to_dict() if self.lost is not None else None,
+            "lost_given_up": self.lost_given_up,
         }
 
 
@@ -482,6 +489,8 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         open_request=_optional_str(entry.get("open_request")),
         task_owed=entry.get("task_owed") is True,
         deck_rows=_texts(entry.get("deck_rows")),
+        lost=LostMark.from_dict(entry.get("lost")),
+        lost_given_up=_optional_str(entry.get("lost_given_up")),
     )
 
 

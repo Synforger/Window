@@ -17,6 +17,9 @@ IDLE = "idle"
 # The error resume (`backend/error_resume/`) gave up carrying the child on after a passing API error. Only the error
 # resume tells this one.
 API_ERROR = "api_error"
+# The child's claude went away in the middle of its work and the client could not start it again (`backend/lost_resume/`).
+# Only the lost resume tells this one.
+LOST = "lost"
 # The child waits at a permission window that nobody answered for `PERMISSION_WAIT_SEC` (= `permission_window/window_state.py`).
 PERMISSION = "permission"
 

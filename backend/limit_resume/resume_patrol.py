@@ -100,7 +100,8 @@ async def _look(session_id: str, rows: list[dict], now: float) -> bool:
     if not should_resume(stop=stop, resumed=meta.limit_resumed, state=state,
                          seen_at_limit=_seen_at_limit.get(session_id) == stop.uuid):
         return False
-    if meta.held_at is not None or not await asyncio.to_thread(_may_run, meta, rows, now):
+    # A tab still to be told it was cut off (`lost_resume/`) is carried on by that message.
+    if meta.held_at is not None or meta.lost is not None or not await asyncio.to_thread(_may_run, meta, rows, now):
         return False            # the account hold carries a stopped tab on; no tab is woken on an account at its line
     if meta.child and await asyncio.to_thread(_has_reported, meta):
         return False            # a child that reported its work done has nothing to carry on

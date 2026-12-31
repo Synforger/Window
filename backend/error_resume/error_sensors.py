@@ -72,7 +72,8 @@ def look_at_tab(meta: SessionDef, now: float, rows: list[dict] | None = None) ->
         takes_asks=takes_asks(meta.id), reported=meta.child and memo_state(memo_of(meta)) == DONE,
         held=meta.held_at is not None,
         may_run=_may_run(meta, rows if rows is not None else read_all_rate_limits_tail(), now),
-        owes_other=meta.owes_carry_on or bool(meta.kept_messages), asleep=asleep, claude_runs=claude_runs,
+        owes_other=meta.owes_carry_on or bool(meta.kept_messages) or meta.lost is not None, asleep=asleep,
+        claude_runs=claude_runs,
         at_break=claude_runs and read_tab_break(meta.id).at_break, now=now)
     return ErrorLook(answer, stop=stop, streak=facts.error_streak, last_row_at=facts.last_row_at)
 

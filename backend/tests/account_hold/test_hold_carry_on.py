@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from backend._common.lost_mark import LostMark
 from backend._common.state import SleepMark, sessions_meta
 from backend.account_fallback.fallback_sensors import TabBreak
 from backend.account_hold import hold_mail, hold_resume
@@ -160,3 +161,25 @@ def test_a_tab_of_work_may_run_only_where_an_account_is_clear(owed, asleep, rows
 def test_a_tab_of_personal_may_not_run_awake_on_personal_at_its_line(owed):
     assert hold_mail.may_run(owed.tab, [usage_row(seven=90)], read_rules(), time.time()) is False
     assert hold_mail.may_run(owed.tab, [usage_row(seven=10)], read_rules(), time.time()) is True
+
+
+# --- a tab that lost its claude: the message that says so carries it on ---
+
+def test_a_stopped_tab_still_to_be_told_it_was_cut_off_is_released_without_a_message(owed):
+    _stop(owed.other, owes=True)
+    owed.other.lost = LostMark(claude_sid="s", stop="u", stopped_at=1.0, found_at=2.0)
+    owed.rows = PERSONAL_CLEAR
+    run(patrol.tick())
+    assert owed.sent == [] and owed.moved == []
+    assert owed.other.held_at is None and owed.other.owes_carry_on is True
+
+
+def test_an_awake_tab_still_to_be_told_it_was_cut_off_is_sent_no_message_to_carry_on(owed):
+    owed.other.owes_carry_on = True
+    owed.other.lost = LostMark(claude_sid="s", stop="u", stopped_at=1.0, found_at=2.0)
+    owed.rows = [usage_row("work", seven=10), usage_row(seven=10)]
+    run(patrol.tick())
+    assert _texts_to(owed, owed.other.id) == []
+    owed.other.lost = None                                              # once it was told, what is owed is sent
+    run(patrol.tick())
+    assert len(_texts_to(owed, owed.other.id)) == 1

@@ -5,8 +5,9 @@ reads the record and feeds the rows.
 
 It also keeps what the tab that lost its claude in the middle of its work is read from: whether the last turn was
 never answered to its end (`turn_open`), the tasks left in the background with no end (`background_open`,
-`background_tasks.py` says which rows start and end one), the bookings not delivered yet (`wakeup_owed`, `cron_jobs`)
-and the last row of what was said before the stop (`last_said`).
+`background_tasks.py` says which rows start and end one), the bookings not delivered yet (`wakeup_owed`, `cron_jobs`),
+the last row of what was said before the stop (`last_said`), whether the operator ended it (`stopped_by_hand`) and the
+stop the client told it of (`told_of_stop`).
 
 It also keeps what the warm of a quiet tab reads (`backend/cache_warm/`): when the conversation last called the API,
 whether its last turn ended cleanly, and the warms since the last row that was not one. A usage limit or an API error
@@ -38,6 +39,7 @@ from backend.jsonl.jsonl_predicates import (
     is_meta,
     is_sidechain,
     is_user_prompt,
+    lost_stop_told,
     queued_prompt_text,
     unwrap_pasted,
 )
@@ -182,6 +184,8 @@ class RecordFacts:
                           hidden row, a row claude code wrote itself, a warm's row, or what is written when a
                           conversation is opened again (`OPENING_AGAIN`, the notice of the tasks left behind), so it
                           stays the same however often a stopped conversation is opened. None when there is none
+    stopped_by_hand:      the last turn was ended by the operator: an interruption or `/exit`, with nothing said since
+    told_of_stop:         the `stop` of the newest `lost-resume` message of the client the conversation holds, "" when none
     background_open:      the tasks left in the background that nothing has ended, oldest first
     starting:             the calls with no result yet that may leave such a task
     """
@@ -214,6 +218,8 @@ class RecordFacts:
     starting: tuple[StartingCall, ...] = ()
     wakeup_owed: Wakeup | None = None
     last_said: SaidRow | None = None
+    stopped_by_hand: bool = False
+    told_of_stop: str = ""
 
     def without_ended(self, now: float, claude_started_at: float) -> "RecordFacts":
         """These facts as they stand at `now` for a claude started at `claude_started_at` (unix seconds, 0 when
@@ -415,6 +421,14 @@ def _note_said(facts: RecordFacts, row: dict, stamp: float | None) -> None:
     facts.last_said = SaidRow(uuid=str(row.get("uuid") or ""), at=stamp)
 
 
+def _note_prompt_end(facts: RecordFacts, is_open: bool | None, text: str) -> None:
+    """Note what a prompt says of how the turn ended: the operator ended it (`is_open` False: the mark of an
+    interruption, `/exit`), or something was said since; and the stop it tells the tab of."""
+    if is_open is not None:
+        facts.stopped_by_hand = not is_open
+    facts.told_of_stop = lost_stop_told(text) or facts.told_of_stop
+
+
 def _turn_after_user_row(row: dict) -> bool | None:
     """Whether a user row leaves the turn open: a prompt and a tool's result wait for an answer, the mark of an
     interruption and `/exit` end the turn. None for a row that neither starts nor ends one: a hidden row, the summary of
@@ -527,6 +541,7 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
             if ((row.get("attachment") or {}).get("commandMode") in ("prompt", NOTIFICATION_ORIGIN)
                     and not says_only_left_behind(row)):
                 _set_turn(facts, True)
+                _note_prompt_end(facts, True, blocks_text((row.get("attachment") or {}).get("prompt")))
             _note_said(facts, row, stamp)
         if queued is not None:
             _start_turn(facts, queued)
@@ -550,7 +565,9 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
         facts.cron_jobs = with_job_ids(facts.cron_jobs, row)
         if settles_a_limit_stop(row):
             facts.continuation_owed = None
-        _set_turn(facts, _turn_after_user_row(row))
+        turn = _turn_after_user_row(row)
+        _set_turn(facts, turn)
+        _note_prompt_end(facts, turn, blocks_text((row.get("message") or {}).get("content")))
         _note_said(facts, row, stamp)
         if is_user_prompt(row):
             facts.wakeup_pending = False
@@ -585,7 +602,10 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
     calls = _tool_calls(row)
     names = [call.get("name") or "" for call in calls]
     _note_answer(facts, row, stamp, names)
-    _set_turn(facts, _turn_after_answer(row))
+    answered = _turn_after_answer(row)
+    _set_turn(facts, answered)
+    if answered is not None:
+        facts.stopped_by_hand = False
     _note_said(facts, row, stamp)
     facts.starting = (*facts.starting, *starting_calls(calls))
     if (row.get("message") or {}).get("stop_reason") == END_TURN:

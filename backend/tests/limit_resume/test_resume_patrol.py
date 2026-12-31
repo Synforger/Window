@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend._common.lost_mark import LostMark
 import backend.limit_resume.resume_patrol as patrol
 from backend._common import state as state_mod
 from backend._common.state import SleepMark, register_session
@@ -279,3 +280,13 @@ def test_a_lapsed_login_keeps_the_limit_resume_off_only_while_the_login_resume_m
     looked = [run(patrol.tick()) for _ in range(3)]
     assert looked == ([[env.tab.id], [], []] if told else [[], [], []])
     assert len(env.sent) == int(told)
+
+
+def test_a_tab_still_to_be_told_it_was_cut_off_is_sent_no_message_to_carry_on(env):
+    env.tab.lost = LostMark(claude_sid="s", stop="u", stopped_at=1.0, found_at=2.0)
+    env.rows = [_at_limit(env)]
+    assert run(patrol.tick()) == []
+    env.rows = [_recovered(env)]
+    assert _look_twice(env) == [] and env.tab.limit_resumed is None
+    env.tab.lost = None                                                 # once it was told, the limit's end is answered
+    assert _look_twice(env) == [env.tab.id]

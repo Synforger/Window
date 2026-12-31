@@ -6,6 +6,9 @@ judgement asked by hand, with a usage-limit stop taken into account, and the con
 a limit (`TabBreak.owed`). A child that answers, runs a command, waits for a tool, has a wake-up or a cron job
 scheduled, is on a call or is rolling over is not at a break.
 
+A child that still has to be told it lost its claude in the middle of its work (`SessionDef.lost`) is the lost
+resume's: the message is what carries it on.
+
 A child whose turn a passing API error ended is the error resume's (`error_resume.error_sensors.holds`) while it carries
 the child on, and after it gave up, when it told the parent itself. A child that a lapsed login stopped is the login
 resume's (`error_resume.login_judgement.waits_for_login`) while it may still be carried on: the operator is told of the
@@ -50,7 +53,7 @@ def look_at_child(meta: SessionDef) -> ChildLook | None:
     """The child's look when its claude runs and it is at a break; None when it is not (or its record cannot be
     read). Call it for a tab `is_watching` accepts. Blocking."""
     taken = read_tab_break(meta.id)
-    if not taken.at_break:
+    if meta.lost is not None or not taken.at_break:
         return None
     record = jsonl_watcher.get_jsonl_for(meta.id)
     if record is None:
