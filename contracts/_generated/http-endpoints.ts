@@ -7238,6 +7238,8 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
