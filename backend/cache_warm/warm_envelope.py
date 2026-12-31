@@ -8,7 +8,7 @@ one word `REPLY` and nothing else. Built by the warm patrol (`warm_patrol.py`); 
 """
 from __future__ import annotations
 
-from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, unwrap_pasted
+from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, client_envelope, unwrap_pasted
 
 TAG = "cache-warm"
 # The whole answer the claude is asked to give (= anything else is a broken warm).
@@ -18,10 +18,9 @@ _HEAD = f"{CLIENT_NOTICE_OPENING}\n<{TAG} "
 
 def warm_envelope(count: int, times: int) -> str:
     """The message for the `count`-th warm of `times`."""
-    return (f'{_HEAD}n="{count}" of="{times}">\n'
-            f"This only keeps the prompt cache of this conversation warm. Reply with exactly: {REPLY}\n"
-            "Call no tool, start no work and act on nothing earlier in the conversation; it waits for the operator.\n"
-            f"</{TAG}>")
+    words = (f"This only keeps the prompt cache of this conversation warm. Reply with exactly: {REPLY}\n"
+             "Call no tool, start no work and act on nothing earlier in the conversation; it waits for the operator.")
+    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"n": count, "of": times})
 
 
 def is_warm_prompt(text: object) -> bool:

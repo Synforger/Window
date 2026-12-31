@@ -3,6 +3,7 @@ import { isStaleFor } from './replayGuard.js'
 import { isClientMessage } from './agentMessage.js'
 import { hideVoiceInputMark } from '../voice/inputMark.js'
 import { hideIdeLine } from '../ide/ideLine.js'
+import { parseRowLine } from '../deck/rowLine.js'
 import { withPos } from './messagePos.js'
 
 // SSE 経由で受信した user_message を messages 配列に統合する純粋関数。
@@ -72,8 +73,8 @@ function _reconcile(cur, eventText, eventUuid, eventSendId, eventTs) {
   }
   const text = eventText || ''
 
-  // 別のタブからの連絡と自動の入れ替えの発話は、 楽観 bubble の相手にしない (= 冒頭の設計)。
-  if (isClientMessage(text)) return _append(cur, text, eventUuid, null, eventTs)
+  // 別のタブからの連絡と自動の入れ替えの発話と、 Deck の行の画面から書いた言葉は、 楽観 bubble の相手にしない (= 冒頭の設計)。
+  if (isClientMessage(text) || parseRowLine(text)) return _append(cur, text, eventUuid, null, eventTs)
 
   // 2. send_id 一致 (identity 経路)。
   if (eventSendId) {

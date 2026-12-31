@@ -13,7 +13,7 @@ operator did not type it, followed by one block:
 from __future__ import annotations
 
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
-from backend.jsonl.jsonl_predicates import plain_text
+from backend.jsonl.jsonl_predicates import client_envelope, plain_text
 from backend.machine_load.blocked_rows import WAIT_KIND
 from backend.machine_load.bundles import Bundle
 from backend.machine_load.line_config import LineConfig
@@ -40,10 +40,6 @@ _WHY = {
 }
 
 
-def _attr(value: str) -> str:
-    return value.replace('"', "'").replace("\n", " ")
-
-
 def machine_summary(machine: dict, state: str, config: LineConfig) -> str:
     """The machine's load against its line in one sentence."""
     cores, pressure = machine["cores"], machine["pressure"]
@@ -61,9 +57,6 @@ def heavy_bundle_notice(entry: dict, bundle: Bundle, machine: dict, state: str, 
     (`STILL_RUNNING`, `OWNER_ASLEEP`, `OWNER_GONE`), as the `count`-th notice about the bundle."""
     whose = "this tab" if role == OWNER else f"tab {entry['name']} ({entry['tab']})"
     lines = [
-        f"{OPENING}",
-        f'<{HEAVY_TAG} tab="{_attr(entry["tab"] or "")}" name="{_attr(entry["name"])}" state="{state}" '
-        f'notice="{count}">',
         f"A bundle of processes of {whose}, process group {bundle.group_id}, has run for {config.age_minutes:g} "
         f"minutes or more while the machine is short of memory and stops heavy runs.",
     ]
@@ -76,9 +69,9 @@ def heavy_bundle_notice(entry: dict, bundle: Bundle, machine: dict, state: str, 
         f"on. While it runs and heavy runs are stopped it is told about again every {config.notify_minutes:g} minutes.",
         'To wait instead, run `tabs wait-load "<what to do then>"` and end your turn: you are woken when the machine '
         "takes heavy runs again.",
-        f"</{HEAVY_TAG}>",
     ]
-    return "\n".join(lines)
+    return client_envelope(OPENING, HEAVY_TAG, "\n".join(lines),
+                           {"tab": entry["tab"] or "", "name": entry["name"], "state": state, "notice": count})
 
 
 def wake_notice(rows: tuple[dict, ...]) -> str:
@@ -87,7 +80,7 @@ def wake_notice(rows: tuple[dict, ...]) -> str:
     cut to `WAKE_COMMAND_COUNT`."""
     asked = [row for row in rows if row.get("kind") == WAIT_KIND]
     stopped = [row for row in rows if row.get("kind") != WAIT_KIND]
-    lines = [f"{OPENING}", f"<{UNDER_TAG}>"]
+    lines = []
     if asked:
         lines += ["The machine takes heavy runs again, and you asked to be woken when it did. What you said you would do "
                   "then:", *(f"  - {_asked_sentence(row)}" for row in asked)]
@@ -96,8 +89,8 @@ def wake_notice(rows: tuple[dict, ...]) -> str:
                   *(f"  - {_command_head(row)}" for row in stopped[:WAKE_COMMAND_COUNT])]
         if len(stopped) > WAKE_COMMAND_COUNT:
             lines.append(f"  - and {len(stopped) - WAKE_COMMAND_COUNT} more")
-    lines += ["Run again what still has to run.", f"</{UNDER_TAG}>"]
-    return "\n".join(lines)
+    lines.append("Run again what still has to run.")
+    return client_envelope(OPENING, UNDER_TAG, "\n".join(lines))
 
 
 def left_bundles_notice(child_id: str, title: str, event: str, entries: list[dict], bundles: list[Bundle], *,
@@ -107,14 +100,11 @@ def left_bundles_notice(child_id: str, title: str, event: str, entries: list[dic
     happened = "was closed" if event == CLOSED else "was put to sleep"
     whose = "Your child tab" if is_parent else "The child tab"
     lines = [
-        f"{OPENING}",
-        f'<{LEFT_TAG} child="{_attr(child_id)}" title="{_attr(title)}" event="{event}">',
         f"{whose} {title} ({child_id}) {happened}, and these bundles of processes it started still run:",
         *(f"{bundle_line(entry)} | process group {bundle.group_id}" for entry, bundle in zip(entries, bundles)),
         "Stop the ones nobody needs any more (`kill -TERM -- -<process group>` ends a whole group).",
-        f"</{LEFT_TAG}>",
     ]
-    return "\n".join(lines)
+    return client_envelope(OPENING, LEFT_TAG, "\n".join(lines), {"child": child_id, "title": title, "event": event})
 
 
 def _asked_sentence(row: dict) -> str:

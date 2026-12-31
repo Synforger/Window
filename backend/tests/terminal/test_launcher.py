@@ -9,6 +9,8 @@ import asyncio
 import os
 import stat
 
+from pathlib import Path
+
 import pytest
 
 import backend._common.config as config_mod
@@ -343,6 +345,16 @@ def test_after_a_restart_the_next_message_starts_a_new_conversation_once(pane, m
     input_ready.forget("ses_x")
     assert _launch("つづき") == {"ok": True, "launched": True}
     assert keys[-1]["text"] == "agent_a --resume claude-a"
+
+
+def test_words_of_a_deck_row_start_in_the_tier_the_tab_remembers_and_not_in_one_the_words_name(pane, monkeypatch):
+    keys, _ = pane
+    sent = _awake_tab(monkeypatch, last=None)
+    fm.sessions_meta["ses_x"].tier = "tiers/AP"
+    text = "normal の話\n[Deck の行の画面から personal#12]"
+    assert _launch(text) == {"ok": True, "launched": True}
+    assert "tier=tiers/AP" in Path(_written(keys)).read_text(encoding="utf-8")
+    assert sent == [text]
 
 
 def test_a_tab_with_no_conversation_to_reopen_starts_a_new_one(pane, monkeypatch):

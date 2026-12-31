@@ -56,6 +56,7 @@ from weakref import WeakValueDictionary
 from backend._common import child_role
 from backend._internal.stop_signal import BackendStopping, is_stopping, until_stop
 from backend._common.state import SessionDef, jsonl_event_broadcaster, sessions_meta
+from backend._common.typed_words import is_from_row_screen
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, is_client_message, unwrap_pasted
 from backend.terminal import first_task, input_ready, tab_waking
 from backend.terminal.first_task import CHILD_START
@@ -359,7 +360,8 @@ async def _reopen_then_send(session_id: str, text: str, send_id: str | None, sen
 def _placed_tier(session_id: str, text: str) -> str | None:
     """The tier the tab's new conversation starts in by envelope, or None when the text itself is the first
     message. A rollover and a child tab's first message (= `<child-start>`) carry their own tier, and the operator's
-    words choose it in a tab that is neither a child nor placed for a tier; a message from another tab cannot, so it
+    words choose it in a tab that is neither a child nor placed for a tier; a message from another tab cannot, and
+    neither can words written on a Deck row's screen (their line names a book, which may be the name of a folder), so it
     starts in the tier the tab remembers, else its parent's (= a child works in its parent's tier), else `normal`,
     where the operator's words start when they name no tier. A child starts that way whatever the message is: its
     envelope is what tells it that it is a child."""
@@ -373,7 +375,7 @@ def _placed_tier(session_id: str, text: str) -> str | None:
         return None
     if meta.tier_tab is not None:
         return meta.tier_tab
-    if not meta.child and not opening.startswith(AGENT_MESSAGE_OPENINGS):
+    if not meta.child and not (opening.startswith(AGENT_MESSAGE_OPENINGS) or is_from_row_screen(opening)):
         return None
     parent = sessions_meta.get(meta.parent_id) if meta.child and meta.parent_id else None
     return meta.tier or (parent.tier if parent is not None else None) or DEFAULT_TIER

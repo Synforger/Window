@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Collection, Mapping
 
+from backend.jsonl.jsonl_predicates import client_envelope
+
 NOTE_FIELDS = ("id", "title", "what", "do")
 # When a note is told: at once to the running tabs, or only when a tab next asks for its rows.
 WHEN_NOW = "now"
@@ -139,5 +141,5 @@ def parse_changes(text: str) -> list[ChangeNote]:
 
 def change_text(note: ChangeNote, opening: str) -> str:
     """The message a tab gets for `note`: the client's `opening` line, then a block that names the note, says what changed and what the tab does."""
-    return (f'{opening}\n<deck-notice kind="changed" change="{note.id}">\n'
-            f"{_HEADINGS[note.issued_by]}: {note.title}\n何が変わったか: {note.what}\nあなたがする事: {note.do}\n</deck-notice>")
+    return client_envelope(opening, "deck-notice", f"{_HEADINGS[note.issued_by]}: {note.title}\n何が変わったか: {note.what}\nあなたがする事: {note.do}",
+                           {"kind": "changed", "change": note.id})

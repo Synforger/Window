@@ -17,6 +17,7 @@
   "topbar.notes": "このタブのメモ",
   "topbar.notes_label": "メモ",
   "voice.mic_refused": "マイクを使えません: {reason}",
+  "chat.deck_row_chip": "Deck の行 {row}",
   "chat.voice_label": "声",
   "chat.mic_label": "マイク",
   "chat.voice_off": "返事を声で聞く",

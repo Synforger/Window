@@ -17,6 +17,7 @@
   "topbar.notes": "Notes of this tab",
   "topbar.notes_label": "Notes",
   "voice.mic_refused": "The microphone cannot be used: {reason}",
+  "chat.deck_row_chip": "Deck row {row}",
   "chat.voice_label": "Voice",
   "chat.mic_label": "Microphone",
   "chat.voice_off": "Hear the replies",

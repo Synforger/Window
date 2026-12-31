@@ -139,6 +139,19 @@ def test_a_message_from_another_tab_does_not_take_the_send_id_the_operator_s_wor
     jr.send_dedup.reset()
 
 
+def test_words_written_on_a_deck_rows_screen_do_not_take_the_send_id_the_chat_s_words_wait_for(isolated_state):
+    """Deck の行の画面から書いた言葉は人の物だが、 会話の画面が送った物ではない。"""
+    sid = "ses_row_words"
+    jr.send_dedup.reset()
+    assert jr.send_dedup.check_and_mark(sid, "S-typed") is False
+    from_row, typed = _published(isolated_state, sid, [
+        _queued('<pasted_content id="4a58">\nはい\n[Deck の行の画面から personal#12]\n</pasted_content id="4a58">', "u-row"),
+        _queued("and the footer too", "u-t"),
+    ])
+    assert "send_id" not in from_row and typed["send_id"] == "S-typed"
+    jr.send_dedup.reset()
+
+
 def test_the_mark_of_an_interrupted_turn_does_not_take_the_send_id_the_operator_s_words_wait_for(isolated_state):
     """停止は Escape だけを打ち、 send_id を持たない。 停止で Claude Code が書く中断の印は、 作業中に送って待っている
     人の発話の send_id を取らない (= 送ってから停止した時、 印が先に記録へ載る)。"""

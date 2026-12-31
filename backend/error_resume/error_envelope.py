@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from backend.jsonl.jsonl_predicates import API_ERROR_RESUME_TAG as TAG
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
-from backend.jsonl.jsonl_predicates import plain_attr, plain_text
+from backend.jsonl.jsonl_predicates import client_envelope, plain_text
 from backend.sleep.record_facts import ErrorStop
 
 
@@ -17,11 +17,10 @@ def resume_envelope(stop: ErrorStop, streak: int) -> str:
     """The message that asks the tab to carry on after the API error `stop`; `streak` is how many such messages in a
     row already met an error."""
     words = plain_text(stop.words) or "(no words)"
-    return (f'{OPENING}\n<{TAG} error="{plain_attr(stop.error)}" cause="{plain_attr(stop.cause)}" streak="{streak}">\n'
-            f"Your last turn ended on an API error, so what you wrote before it may be incomplete. "
+    body = (f"Your last turn ended on an API error, so what you wrote before it may be incomplete. "
             f"Carry on from where it stopped.\n"
-            f"> {words}\n"
-            f"</{TAG}>")
+            f"> {words}")
+    return client_envelope(OPENING, TAG, body, {"error": stop.error, "cause": stop.cause, "streak": streak})
 
 
 def gave_up_words(stop: ErrorStop, sent_count: int) -> str:

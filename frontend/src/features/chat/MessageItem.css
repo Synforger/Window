@@ -578,6 +578,8 @@
   gap: 4px;
   max-width: 80%;
 }
+/* The block already keeps to 80%: the bubble inside takes all of it, so that short words under a narrow chip do not wrap. */
+.user-block > .bubble { max-width: 100%; }
 
 .attach-images {
   display: flex;

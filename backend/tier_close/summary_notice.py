@@ -16,7 +16,7 @@ from pathlib import Path
 from backend._common.state import sessions_meta
 from backend.cli.hidden_tabs import ask_outward_names
 from backend.cli.tabs import outward_holder
-from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
+from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, client_envelope
 from backend.routes.agent_messages import deliver_or_keep
 from backend.terminal.tab_tier import tab_tier
 from backend.terminal.tier import tier_path
@@ -31,9 +31,9 @@ NONE_NEEDED, SENT, KEPT, NO_RECEIVER, FAILED = "none_needed", "sent", "kept", "n
 
 def notice_text(line_count: int) -> str:
     """The message: the client's opening line, then a block that says a tier folder moved and how many lines name it."""
-    return (f"{CLIENT_NOTICE_OPENING}\n<{TAG} lines=\"{line_count}\">\n"
-            f"段の folder の path が変わりました (閉じた段の folder を _archive へ動かしました)。 古い path を書いている行が "
-            f"{line_count} 本あります。 階層・境界の設定の側で直してください\n</{TAG}>")
+    words = (f"段の folder の path が変わりました (閉じた段の folder を _archive へ動かしました)。 古い path を書いている行が "
+             f"{line_count} 本あります。 階層・境界の設定の側で直してください")
+    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"lines": line_count})
 
 
 def receiver_for(viewer_folder: Path) -> str | None:

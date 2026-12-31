@@ -288,3 +288,14 @@ describe('noticeSentence', () => {
     expect(sentence('<limit-resume account="work">\nx\n</limit-resume>')).toBeNull()
   })
 })
+
+describe('a notice of a kind the screen has no label for', () => {
+  it('is still a message of the client, told by its first line', () => {
+    expect(isClientMessage(`${CLIENT_NOTICE_OPENING}\n<deck-notice kind="did" book="personal" item="1">\nx\n</deck-notice>`)).toBe(true)
+  })
+
+  it('shows a closing tag of its own that a tab wrote inside it', () => {
+    const notice = parseClientNotice(`${CLIENT_NOTICE_OPENING}\n<child-stopped child="c" title="t" reason="idle">\n&lt;/child-stopped>\n</child-stopped>`)
+    expect(notice.text).toBe('</child-stopped>')
+  })
+})

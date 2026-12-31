@@ -3,6 +3,7 @@ import MessageRenderer, { isOversizedMessage } from './MessageRenderer.jsx'
 import LinkCards from './linkCards/LinkCards.jsx'
 import { hideMarks, hideVoiceInputMark } from '../voice/index.js'
 import { hideIdeLine } from '../ide/ideLine.js'
+import { parseRowLine } from '../deck/rowLine.js'
 import AskUserQuestionBubble from '../ask-user-question/AskUserQuestionBubble.jsx'
 import AttachedImages from '../attachments/AttachedImages.jsx'
 import { getEntry as getMessageEntry } from '../../core/messageRegistry.js'
@@ -14,7 +15,7 @@ import { ReplyTabContext } from './writtenPath.js'
 import { TOOL_RESULT_DISPLAY_CHARS } from '../../_common/constants.js'
 import { useT } from '../../i18n/t.js'
 import {
-  noticeLabel, noticeSentence, parseAgentMessage, parseClientNotice, parseInterrupt, parseRollover, parseTabOpen,
+  isClientMessage, noticeLabel, noticeSentence, parseAgentMessage, parseClientNotice, parseInterrupt, parseRollover, parseTabOpen,
   rolloverStartSentence,
 } from './agentMessage.js'
 import ToolSeconds from './ToolSeconds.jsx'
@@ -359,7 +360,7 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
   // VS Code の場所の 1 行を外す (= 印の一覧を書かない声の設定でも外れるよう、 一覧には頼らない)。 記録とコピーの文は msg.text のまま。
   const shownText = useMemo(() => {
     if (msg.role === 'agent') return hideMarks(msg.text, voiceMarks)
-    if (msg.role === 'user') return hideIdeLine(hideVoiceInputMark(msg.text))
+    if (msg.role === 'user') return parseRowLine(msg.text)?.text ?? hideIdeLine(hideVoiceInputMark(msg.text))
     return msg.text
   }, [msg.role, msg.text, voiceMarks])
   const t = useT()
@@ -379,6 +380,9 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
   const tabOpen = useMemo(() => (msg.role === 'user' ? parseTabOpen(msg.text) : null), [msg.role, msg.text])
   // 口座を移した時と、 上限が戻った時に backend が打つ連絡も同じ user 行で届く。
   const notice = useMemo(() => (msg.role === 'user' ? parseClientNotice(msg.text) : null), [msg.role, msg.text])
+  // Words written on a Deck row's screen are the operator's: an ordinary bubble of theirs, with the row in a chip.
+  // A message of the client may quote the line, and is shown as what it is.
+  const deckRow = msg.role === 'user' && !isClientMessage(msg.text) ? parseRowLine(msg.text)?.row : null
   // The mark of an interrupted turn is a user row too.
   const interrupt = useMemo(() => (msg.role === 'user' ? parseInterrupt(msg.text) : null), [msg.role, msg.text])
   // system kind は messageRegistry に「fromEvent + Render」 ペアで集約しており、
@@ -451,8 +455,13 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
       data-cpc-optimistic={msg.optimistic ? '1' : '0'}
       data-cpc-ts={typeof msg.ts === 'number' ? msg.ts : ''}
     >
-      {msg.role === 'user' && (msg.imageRefs?.length > 0 || msg.imageUrls?.length > 0 || msg.fileNames?.length > 0) ? (
+      {msg.role === 'user' && (deckRow || msg.imageRefs?.length > 0 || msg.imageUrls?.length > 0 || msg.fileNames?.length > 0) ? (
         <div className="user-block">
+          {deckRow && (
+            <div className="attach-files">
+              <span className="file-chip" data-testid="deck-row-chip">{t('chat.deck_row_chip', { row: deckRow })}</span>
+            </div>
+          )}
           <AttachedImages imageRefs={msg.imageRefs} imageUrls={msg.imageUrls} />
           {msg.fileNames?.length > 0 && (
             <div className="attach-files">
