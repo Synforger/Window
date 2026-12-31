@@ -40,31 +40,35 @@ HELD_CODE = "deck_notice_held"
 _PROXY_STATUSES = (502, 503, 504)
 #: What the other machine answers when its message check refuses the text or could not run, or when it does not take the notice with these words (too many).
 _CHECK_CODES = ("agent_message_refused", "agent_message_check_failed", "deck_notice_bad")
+#: The refusals no later try gets past, each with what the record of the row says of it: a notice refused so is finished after one call.
+NEVER_WORDS = {"agent_message_peer_not_allowed": "届け先のタブの口座が、この機械と連絡できない設定"}
 #: The `closed` of the calls on their way, by `(book, line id)`, for the ask-back of the other machine.
 _on_the_way: dict[tuple[str, int], list[dict[str, object]]] = {}
 
 
 class Carried(StrEnum):
-    """How a try to carry a notice ended: `DELIVERED` (taken, or typed and not confirmed: owed no more), `NO_TAB` (the other machine has no tab for what was named: owed, and the sender decides where else it goes), `HELD` (the tab may not run now: owed, not counted), `FAILED` (refused or not understood: owed, counted), `UNREACHABLE` (no answer: owed, and the
+    """How a try to carry a notice ended: `DELIVERED` (taken, or typed and not confirmed: owed no more), `NO_TAB` (the other machine has no tab for what was named: owed, and the sender decides where else it goes), `HELD` (the tab may not run now: owed, not counted), `FAILED` (refused or not understood: owed, counted), `NEVER` (refused for good: owed no more), `UNREACHABLE` (no answer: owed, and the
     machine is not called again in the same pass)."""
 
     DELIVERED = "delivered"
     NO_TAB = "no_tab"
     HELD = "held"
     FAILED = "failed"
+    NEVER = "never"
     UNREACHABLE = "unreachable"
 
 
 @dataclass(frozen=True, slots=True)
 class Carry:
     """What a try to carry a notice came to: `why` says why it was not delivered, as the status and the code of the reply and never its words (they may
-    name a tier); `tab` is the tab of the other machine that took it, when that machine says; `by_check` says that a message check of either machine did not
+    name a tier); `words` says what a `NEVER` one means, in the operator's language; `tab` is the tab of the other machine that took it, when that machine says; `by_check` says that a message check of either machine did not
     pass the text."""
 
     outcome: Carried
     why: str = ""
     tab: str | None = None
     by_check: bool = False
+    words: str = ""
 
 
 def _payload(book: str, pending: PendingNotice, route: NoticeRoute, closed: list[dict[str, object]]) -> dict:
@@ -117,8 +121,9 @@ async def _carry_once(book: str, pending: PendingNotice, route: NoticeRoute, tex
     code = _code_of(reply)
     if code == UNCONFIRMED_CODE:
         return Carry(Carried.DELIVERED)
-    outcome = {NO_TAB_CODE: Carried.NO_TAB, HELD_CODE: Carried.HELD}.get(code or "", Carried.FAILED)
-    return Carry(outcome, f"{reply.status} {code or 'no_code'}", by_check=code in _CHECK_CODES)
+    outcome = {NO_TAB_CODE: Carried.NO_TAB, HELD_CODE: Carried.HELD, **dict.fromkeys(NEVER_WORDS, Carried.NEVER)}.get(code or "", Carried.FAILED)
+    words = NEVER_WORDS.get(code or "", "")
+    return Carry(outcome, f"{reply.status} {code or 'no_code'}", by_check=code in _CHECK_CODES, words=words)
 
 
 def answer_for(book: str, notice_id: int) -> dict[str, object] | None:

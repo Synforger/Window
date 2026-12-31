@@ -785,6 +785,7 @@
   "deck.run_card_stop_hold": "! Stopped at the usage line",
   "deck.run_card_stop_login": "! Stopped: signed out",
   "deck.run_card_stop_permission": "! Stopped, waiting for a permission",
+  "deck.run_card_stop_peer": "! Not delivered: tell the other tab to start",
   "deck.run_card_stop_other": "! Stopped by an error of the tab",
   "deck.run_card_doing": "▶︎ {who}",
   "deck.run_card_hold": "Why: {text}",

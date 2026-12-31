@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from backend.deck.event import Event
 from backend.deck.notice import Notice
+from backend.deck.rules import run_state
 from backend.deck.service import pending_notice_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
-from backend.deck.vocabulary import NoticeKind
+from backend.deck.vocabulary import EventKind, NoticeKind, WriterKind
+from backend.deck.writer import CHECK_WRITER_ID
 from backend.tests.deck.builders import HUMAN, build_tree, goal  # noqa: F401
 from backend.deck.service import item_service
 
@@ -70,3 +73,18 @@ def test_a_notice_of_a_kind_deck_no_longer_sends_is_not_owed(database) -> None:
         connection.execute("INSERT INTO pending_notices (kind, to_party, item_id, detail, created_at) VALUES ('proposal_asking', 'ses_gone', ?, 'p', '2026-12-20T00:00:00+09:00')", (row,))
     (kept,) = pending_notice_service.keep_notices(database, [Notice(NoticeKind.ANSWERED, "ses_a", row)])
     assert [pending.id for pending in pending_notice_service.owed_notices(database)] == [kept.id]
+
+
+def _line(number: int, kind: EventKind, payload: dict, writer_id: str = "ses_a") -> Event:
+    return Event(number, 1, "2027-01-01T00:00:00+00:00", WriterKind.TAB, writer_id, kind, payload)
+
+
+def test_a_refused_start_marks_its_row_until_it_is_put_in_again_given_away_or_shown_to_be_taken() -> None:
+    put_in = _line(1, EventKind.FIELDS_CHANGED, {"run_at": {"from": None, "to": "first"}})
+    refused = _line(2, EventKind.PATROLLED, {pending_notice_service.REFUSED_KEY: True}, CHECK_WRITER_ID)
+    assert pending_notice_service.refused_since_put_in([put_in, refused])
+    ends = [_line(3, EventKind.FIELDS_CHANGED, {"run_at": {"from": "first", "to": "again"}}),
+            _line(3, EventKind.FIELDS_CHANGED, {"assignee": {"from": "a:one", "to": "a:two"}}),
+            _line(3, EventKind.LOGGED, {}),
+            _line(3, EventKind.PATROLLED, {run_state.RUN_KEY: run_state.DELIVERED}, CHECK_WRITER_ID)]
+    assert [pending_notice_service.refused_since_put_in([put_in, refused, end]) for end in ends] == [False] * len(ends)
