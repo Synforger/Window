@@ -14,7 +14,7 @@ _HEADINGS = {
     Section.LATE_REQUEST: "あなたが頼んだ行が、期日から 2 日以上過ぎた",
     Section.DONE_REQUEST: "あなたが頼んだ行が済になった",
     Section.DONE_READY: "下が全部済んだ PJ (持ち主はあなたの段)",
-    Section.GIVEN_UP: "知らせが 1 日以上届かなかった",
+    Section.GIVEN_UP: "知らせが前の日から届かなかった",
 }
 # What a notice that did not arrive was about.
 _KINDS = {

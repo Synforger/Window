@@ -180,7 +180,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   operator, a person or an outside event is not asked. A row that waits behind one the operator has to answer is marked so (`waits_on_operator`),
   with the numbers.
 - **What stands still comes once a day** (`<deck-notice kind="digest">`): the rows past their due day that your tier holds, the rows you asked for
-  that are two days late or done, your projects with everything under them done, and notices about rows you asked for that have not arrived for a day (pass
+  that are two days late or done, your projects with everything under them done, and notices about rows you asked for that have not arrived since the day before (pass
   the content on with `tabs send`, or give the row again). Do the step
   it names for each kind.
 - **Every text you write is judged by the guard** as a message to the place of the book: a refusal names the

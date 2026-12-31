@@ -1,6 +1,6 @@
 """What the once-a-day digest of what stands still tells, and to whom: tasks and requests past their due day (to the tier that holds them, and from two days
 past to the tier that asked), rows done (to the tier that asked), projects with everything under them done (to their owner) and notices that could not be
-delivered for a day (to the tier that asked for the row; when that is the tier that cannot be reached, to the tier that holds it, else to the agent's top tier). What was told once is a `patrolled` line of the record of the row. Pure: it takes the rows, the record and the day and
+delivered since the day before (to the tier that asked for the row; when that is the tier that cannot be reached, to the tier that holds it, else to the agent's top tier). What was told once is a `patrolled` line of the record of the row. Pure: it takes the rows, the record and the day and
 answers. Used by `service/stall_digest_service.py`; the words are `rules/stall_digest_text.py`.
 """
 from __future__ import annotations
