@@ -8,6 +8,7 @@
 // How often the page was left that way, and how often it closed one, goes into the keyboard log (keyboardHistory.js).
 import { useEffect } from 'react'
 import { containerOf } from '../../_common/appUpdate.js'
+import { isRefocusing } from '../chat/endComposition.js'
 import { keyboardHistory } from './keyboardHistory.js'
 
 // Moves the caret of `field` away and back. A field with no caret to move (a number input, an editable element) is
@@ -26,7 +27,9 @@ export function watchCompositionClose({
   doc = document, win = window, history = keyboardHistory,
   isHomeScreen = () => containerOf(win) === 'home-screen',
 } = {}) {
-  // The field of the conversion under way. It is kept when the focus leaves the field, as WebKit keeps the conversion.
+  // The field of the conversion under way. It is kept when the focus leaves the field, as WebKit keeps the conversion,
+  // and forgotten when the field gets the focus anew: WebKit sends no `compositionend` for a conversion it left behind,
+  // and one that does go on shows itself by its next `compositionupdate`.
   let composingField = null
   // `visibilitychange` and `pagehide` both report that the page left; it is handled once.
   let hasLeft = false
@@ -48,19 +51,27 @@ export function watchCompositionClose({
   const comeBack = () => { hasLeft = false }
 
   const onCompositionStart = (event) => { composingField = event.target }
+  const onCompositionUpdate = (event) => { composingField = event.target }
   const onCompositionEnd = () => { composingField = null }
+  const onFocusIn = (event) => {
+    if (event.target === composingField && !isRefocusing(composingField)) composingField = null
+  }
   const onVisibilityChange = () => {
     if (doc.visibilityState === 'hidden') leave()
     else comeBack()
   }
 
+  doc.addEventListener('focusin', onFocusIn, true)
   doc.addEventListener('compositionstart', onCompositionStart, true)
+  doc.addEventListener('compositionupdate', onCompositionUpdate, true)
   doc.addEventListener('compositionend', onCompositionEnd, true)
   doc.addEventListener('visibilitychange', onVisibilityChange)
   win.addEventListener('pagehide', leave)
   win.addEventListener('pageshow', comeBack)
   return () => {
+    doc.removeEventListener('focusin', onFocusIn, true)
     doc.removeEventListener('compositionstart', onCompositionStart, true)
+    doc.removeEventListener('compositionupdate', onCompositionUpdate, true)
     doc.removeEventListener('compositionend', onCompositionEnd, true)
     doc.removeEventListener('visibilitychange', onVisibilityChange)
     win.removeEventListener('pagehide', leave)
