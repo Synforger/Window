@@ -97,11 +97,13 @@ class TableChange(NamedTuple):
 
 class PathDecision(NamedTuple):
     """What a change of one path runs: every test, the tests of some areas, the tests the changed rows of a table
-    name, or no test (`outcome` says which)."""
+    name, or no test (`outcome` says which). For a test file that was added, `alone_in` names the areas whose test it
+    is, which run it and no other file, and `areas` holds only the others."""
 
     path: str
     outcome: str
     areas: tuple[AreaTests, ...] = ()
+    alone_in: tuple[str, ...] = ()
     table: TableChange = TableChange()
 
 
@@ -245,7 +247,8 @@ def read_table_change(area: AreaTests, before: TableText, after: TableText,
 
 
 def decide_path(path: str, areas: tuple[AreaTests, ...], declaration: Declaration,
-                everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None) -> PathDecision:
+                everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None,
+                added: frozenset[str] = frozenset()) -> PathDecision:
     """What a change of this path runs, in the order `choose` documents."""
     if matches_any(path, declaration.everything) or path in everything:
         return PathDecision(path, OUTCOME_EVERYTHING)
@@ -253,7 +256,8 @@ def decide_path(path: str, areas: tuple[AreaTests, ...], declaration: Declaratio
         return PathDecision(path, OUTCOME_TABLE, table=tables[path])
     found = tuple(areas_of_path(path, areas, declaration))
     if found:
-        return PathDecision(path, OUTCOME_AREAS, found)
+        alone_in = tuple(area.name for area in found if path in added and path in area.files)
+        return PathDecision(path, OUTCOME_AREAS, tuple(area for area in found if area.name not in alone_in), alone_in)
     if matches_any(path, declaration.docs):
         return PathDecision(path, OUTCOME_DOCS)
     return PathDecision(path, OUTCOME_UNDECLARED)
@@ -261,14 +265,16 @@ def decide_path(path: str, areas: tuple[AreaTests, ...], declaration: Declaratio
 
 def choose(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: Declaration, *,
            everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None,
-           all_because: str | None = None) -> Selection:
+           added: frozenset[str] = frozenset(), all_because: str | None = None) -> Selection:
     """The selection for the changed paths.
 
     Each path is decided by `decide_path`: a path declared `all` (or in `everything`, the paths the machine knows
     run every test) runs everything; then a changed table (a key of `tables`) runs what its changed rows name; then
     the areas whose test globs, base folder or inputs it falls in; then a path declared `docs` needs nothing; any
-    other path runs everything and is named. `all_because` runs everything for a reason found before the paths are
-    read. When every area is chosen whole, the kind is `all`.
+    other path runs everything and is named. A test file that is one of the `added` paths runs alone in its area: no
+    test can read it yet but one that is changed too, while a test file that was there may be imported by others.
+    `all_because` runs everything for a reason found before the paths are read. When every area is chosen whole, the
+    kind is `all`.
     """
     all_files = tuple(sorted({path for area in areas for path in area.files}))
     everything_selection = Selection(KIND_ALL, tuple(area.name for area in areas), all_files)
@@ -276,12 +282,12 @@ def choose(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: 
         return replace(everything_selection, notes=(all_because,))
     chosen: dict[str, AreaTests] = {}
     names: dict[str, None] = {}
-    row_files: set[str] = set()
+    single_files: set[str] = set()
     row_notes: list[str] = []
     problems: list[str] = []
     declared_all: list[str] = []
     undeclared: list[str] = []
-    for decision in (decide_path(path, areas, declaration, everything, tables) for path in changes):
+    for decision in (decide_path(path, areas, declaration, everything, tables, added) for path in changes):
         if decision.outcome == OUTCOME_EVERYTHING:
             declared_all.append(decision.path)
         elif decision.outcome == OUTCOME_UNDECLARED:
@@ -293,30 +299,32 @@ def choose(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: 
             if decision.table.rows:
                 row_notes.append(f"{decision.path}: {_first_of(decision.table.rows, '; ')}")
             if decision.table.files:
-                row_files.update(decision.table.files)
+                single_files.update(decision.table.files)
                 names[decision.path] = None
         else:
             chosen.update({area.name: area for area in decision.areas})
-            names.update(dict.fromkeys(area.name for area in decision.areas))
+            names.update(dict.fromkeys((*(area.name for area in decision.areas), *decision.alone_in)))
+            if decision.alone_in:
+                single_files.add(decision.path)
     notes = tuple(problems)
     if declared_all:
         notes = (f"declared to run every test: {_first_of(declared_all, ', ')}", *notes)
     if declared_all or undeclared or problems or len(chosen) == len(areas):
         return replace(everything_selection, undeclared=tuple(undeclared), notes=notes)
-    files = tuple(sorted(row_files.union(*(area.files for area in chosen.values()))))
+    files = tuple(sorted(single_files.union(*(area.files for area in chosen.values()))))
     return Selection(KIND_PART if names else KIND_NONE, tuple(names), files, len(all_files) - len(files),
                      notes=tuple(row_notes))
 
 
 def reason_lines(changes: tuple[str, ...], areas: tuple[AreaTests, ...], declaration: Declaration, *,
                  everything: tuple[str, ...] = (), tables: Mapping[str, TableChange] | None = None,
-                 all_because: str | None = None) -> list[str]:
+                 added: frozenset[str] = frozenset(), all_because: str | None = None) -> list[str]:
     """Why the selection is what it is: one line `<path> -> <what it runs>` for each changed path, decided as `choose`
     decides it; with `all_because` the one line of that reason. A change of no path has no line."""
     if all_because is not None:
         return [f"every test: {all_because}"]
     return [f"{decision.path} -> {_describe(decision)}"
-            for decision in (decide_path(path, areas, declaration, everything, tables) for path in changes)]
+            for decision in (decide_path(path, areas, declaration, everything, tables, added) for path in changes)]
 
 
 def _first_of(items: list[str] | tuple[str, ...], separator: str) -> str:
@@ -335,7 +343,8 @@ def _describe(decision: PathDecision) -> str:
         return "no test (a document)"
     if decision.outcome == OUTCOME_TABLE:
         return _describe_table(decision.table)
-    files = sorted({path for area in decision.areas for path in area.files})
+    files = sorted({path for area in decision.areas for path in area.files}
+                   | ({decision.path} if decision.alone_in else set()))
     if not files:
         return f"no test file (area {', '.join(area.name for area in decision.areas)} holds none)"
     return _first_of(files, " ")

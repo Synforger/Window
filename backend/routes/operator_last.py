@@ -3,13 +3,12 @@ envelope that starts it after a rollover). The closing session writes its own ha
 operator asked; the words themselves, taken from the record by the machine, let the next session check the handover
 against them. Agents do not copy them.
 
-What is carried: every prompt the operator typed in the closed conversation that its journal does not hold, each with
-its time and never cut. The closing session numbers the prompts it took (`journal/<date>/session-NN-operator-words.jsonl`
-in the tab's tier folder, numbered from 1 in its order) and lists them under `## 言われた事` in `session-NN.md` as
-`- <n>. <HH:MM> 「…」 → …`; the next session reads that journal in full, so those prompts are not carried again. What
-arrived after the close, and every prompt of a conversation cut before its close (= no journal), is. Over the caps
-(`operator_last.max_count` / `max_bytes` in the config), the newest go in first and one line says how many were left
-out.
+What is carried: every prompt the operator typed in the closed conversation that its close did not settle, each with its
+time and never cut. The close marks each prompt it took in the tier's `log.md` (or its journal), which
+`rollover/close_marks.py` reads: the settled ones are not carried again. The open ones, the ones with no mark that can be
+read, what arrived after the close and every prompt of a conversation cut before its close are. Where marks were expected
+and could not be read, one line of the element says so. Over the caps (`operator_last.max_count` / `max_bytes` in the
+config), the newest go in first and one line says how many were left out.
 
 The same reading as `--operator-said` (`agent_messages.last_operator_text`) and the rollover's watch, which all read the
 operator's words with `jsonl_predicates.operator_words_in`: what a person typed at the terminal, including what was
@@ -21,12 +20,12 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 from backend.jsonl.jsonl_predicates import operator_words_in
+from backend.rollover.close_marks import close_marks, keeps_closes
 from backend.routes.agent_messages import entered_text, lines_from_the_end
 
 logger = logging.getLogger(__name__)
@@ -36,11 +35,6 @@ MAX_COUNT = 30
 MAX_BYTES = 12 * 1024
 #: The element that holds them in the start envelope
 TAG = "operator-last"
-#: The date folders of the journal read (= newest first; a conversation spans a day or two)
-_JOURNAL_DAYS = 3
-#: The journal's section that lists the operator's words, and one numbered line of it
-SAID_HEADING = "## 言われた事"
-_SAID_LINE = re.compile(r"^- (\d+)\.")
 
 
 def operator_words(record: Path | None) -> list[tuple[str, str]]:
@@ -65,39 +59,10 @@ def operator_words(record: Path | None) -> list[tuple[str, str]]:
     return found[::-1]
 
 
-def said_numbers(journal: str) -> set[int]:
-    """The numbers listed under `## 言われた事` in a journal's text (= a heading may go on with `(= …)`)."""
-    numbers: set[int] = set()
-    inside = False
-    for line in journal.splitlines():
-        if line.startswith("## "):
-            inside = line.startswith(SAID_HEADING)
-        elif inside and (found := _SAID_LINE.match(line)):
-            numbers.add(int(found.group(1)))
-    return numbers
-
-
-def journaled_times(tier_folder: Path, conversation: str) -> set[str]:
-    """The times of the prompts of `conversation` (= its record's name) that its closing journal lists."""
-    taken: set[str] = set()
-    days = sorted((tier_folder / "journal").glob("*/"), reverse=True)[:_JOURNAL_DAYS]
-    for words_file in (path for day in days for path in sorted(day.glob("session-*-operator-words.jsonl"))):
-        journal = words_file.with_name(words_file.name.replace("-operator-words.jsonl", ".md"))
-        try:
-            rows = [json.loads(line) for line in words_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-            listed = said_numbers(journal.read_text(encoding="utf-8")) if journal.is_file() else set()
-        except (OSError, ValueError):
-            continue
-        for number, row in enumerate(rows, start=1):
-            if isinstance(row, dict) and row.get("session") == conversation and number in listed:
-                taken.add(str(row.get("ts") or ""))
-    return taken
-
-
-def carried(words: list[tuple[str, str]], journaled: set[str], max_count: int = MAX_COUNT,
+def carried(words: list[tuple[str, str]], settled: set[str], max_count: int = MAX_COUNT,
             max_bytes: int = MAX_BYTES) -> tuple[list[tuple[str, str]], int]:
-    """The prompts to carry (= not in the journal), newest first, and how many of them the caps left out."""
-    wanted = [item for item in words if item[0] not in journaled]
+    """The prompts to carry (= not settled), newest first, and how many of them the caps left out."""
+    wanted = [item for item in words if item[0] not in settled]
     taken: list[tuple[str, str]] = []
     size = 0
     for item in reversed(wanted):
@@ -116,13 +81,28 @@ def _local(time: str) -> str:
         return time
 
 
-def operator_last_lines(words: list[tuple[str, str]], left_out: int, plain: Callable[[str], str]) -> list[str]:
+def marks_note(marks: dict[str, bool | None]) -> str | None:
+    """The line that says the marks of the close could not be read (= so that a prompt carried for that reason is not
+    taken for one the close left open). → None when every numbered prompt has a mark."""
+    if not marks:
+        return ("(no mark of a close was found for these prompts: all are carried, and some may already be settled. "
+                "Check the handover before acting on them)")
+    unread = sum(settled is None for settled in marks.values())
+    if not unread:
+        return None
+    return (f"(the close's mark could not be read for {unread} of the prompts it numbered: these may already be settled. "
+            "Check the handover before acting on them)")
+
+
+def operator_last_lines(words: list[tuple[str, str]], left_out: int, plain: Callable[[str], str],
+                        note: str | None = None) -> list[str]:
     """The `<operator-last>` element (newest first, each made `plain` so it cannot close the envelope). → [] when there
     are no words (= no element)."""
     if not words:
         return []
     said = [f'<said at="{_local(time)}">\n{plain(text)}\n</said>' for time, text in words]
     tail = [f"({left_out} older prompts left out by the caps)"] if left_out else []
+    tail += [note] if note else []
     return [f'<{TAG} order="newest first">', *said, *tail, f"</{TAG}>"]
 
 
@@ -131,15 +111,25 @@ def operator_last(session_id: str, record: Path | None) -> list[str]:
     from backend._common import config  # noqa: PLC0415  (= read at the call, as the config may be read again)
     from backend.terminal.tab_memo import tier_folder  # noqa: PLC0415
     words = operator_words(record)
-    if not words:
+    if record is None or not words:
         return []
+    marks: dict[str, bool | None] = {}
+    note = None
     try:
-        journaled = journaled_times(tier_folder(session_id), record.stem) if record is not None else set()
+        folder = tier_folder(session_id)
+        if keeps_closes(folder):
+            marks = close_marks(folder, session_id, record.stem)
+            note = marks_note(marks)
     except ValueError:
-        journaled = set()
+        logger.warning("rollover: the tier folder of the tab could not be told, no mark read: session=%s", session_id)
+    settled = {time for time, is_settled in marks.items() if is_settled}
+    unread = sum(is_settled is None for is_settled in marks.values())
+    logger.log(logging.WARNING if note else logging.INFO,
+               "rollover: close marks session=%s numbered=%d settled=%d unread=%d", session_id, len(marks), len(settled),
+               unread)
     caps = config.OPERATOR_LAST
     count, size = caps.get("max_count"), caps.get("max_bytes")
-    taken, left_out = carried(words, journaled, count if isinstance(count, int) and count > 0 else MAX_COUNT,
+    taken, left_out = carried(words, settled, count if isinstance(count, int) and count > 0 else MAX_COUNT,
                               size if isinstance(size, int) and size > 0 else MAX_BYTES)
     from backend.routes.rollover import _plain  # noqa: PLC0415  (= the same escaping as the rest of the envelope)
-    return operator_last_lines(taken, left_out, _plain)
+    return operator_last_lines(taken, left_out, _plain, note)

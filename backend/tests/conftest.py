@@ -19,6 +19,9 @@ import pytest
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+# the hook that sets each test's time limit by how busy the machine is (pytest finds it by its name here)
+from backend.tests.time_limit import pytest_runtest_protocol  # noqa: E402, F401
+
 # 次の 4 つ (= log の folder・backend の記録の置き場・利用者の置き場・tmux の socket) は run ごとの使い捨てにする。 pytest-xdist で並べた run では、
 # worker は controller が決めた値を環境変数として継ぐので、 そのままだと全 worker が 1 つの tmux server・folder を分け合い、
 # 同じ名前の session や file を触る試験どうしがぶつかる。 そこで controller が決めた物は worker が自分の物に決め直し、
