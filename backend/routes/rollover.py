@@ -61,8 +61,10 @@ from backend.rollover.operator_waiting import (
     REFUSED as OPERATOR_WAITING, OperatorWaiting, is_waiting, operator_waiting, refusal,
 )
 from backend._common.state import sessions_meta
+from backend.terminal.new_conversation import opening_of
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
+from backend.terminal.session_resolver import uses_launcher
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -140,17 +142,21 @@ async def _roll(session_id: str, envelope: Callable[[list[str]], str]) -> None:
     操作者の発話は、 終了の直前に記録から読む (= 口が 202 を返した後に打たれた発話も載る)。"""
     # routes/sessions は読み込まれた時点の agent の設定を掴む。 この module を読むだけの側 (= 見張り) まで
     # それに巻き込まないよう、 終了を呼ぶ時に読む。
-    from backend.routes.sessions import restart_session  # noqa: PLC0415
+    from backend.routes.sessions import restart_tab  # noqa: PLC0415
     await asyncio.sleep(ROLL_DELAY_SEC)
     try:
         said = await asyncio.to_thread(operator_last, session_id, jsonl_path_for_session(session_id))
         first = envelope(said)
         logger.info("rollover: operator_last=%d session=%s", sum(line.startswith("<said ") for line in said),
                     session_id)
-        out = await restart_session(session_id, session_id)
+        out = await restart_tab(session_id, first_message=first)
         if not out.get("ok"):
-            # 止められなければ前の会話のまま残る。 立てられなければ shell のまま残り、 次に人が送った発話が会話を起動する。
+            # not stopped: the old conversation stays. Not started: a shell stays, and the record keeps the words.
             logger.warning("rollover: restart failed session=%s reason=%s", session_id, out.get("reason"))
+            return
+        if uses_launcher(session_id) and opening_of(session_id) != first:
+            # a message that came during the restart already started the conversation with these words
+            logger.info("rollover: the opening went with another launch session=%s", session_id)
             return
         result = await pty_send(session_id, {"text": first, "enter": True}, None)
         logger.info("rollover: session=%s started=%s", session_id, result.get("ok"))

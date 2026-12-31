@@ -77,6 +77,7 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `hold_asked_at` | float? | NO | [口座の止める線](account-hold.md) が、返事を作り続けているタブに区切りを頼んだ時刻 (= epoch 秒)。 この「線を超えている間」に 2 通目を送らないための印。 使用率が線を下回った時、 タブを止めた時に null |
 | `top_page_sha` | str? | NO | 前の版の client が子のタブのトップページ (= `pages/<子の id>/index.html`) を雛形から書いた時の、書いた中身の指紋 (= sha256 の 16 進、 目次の部品などを読む 1 行だけの行を除いた中身で取る)。 今の client は子にページを書かない。 そのページを片付ける時に、 ページの今の中身をこれと比べる。 ほかのタブは null |
 | `stop_told_at` | float? | NO | 子のタブが報告せずに止まったことを親に知らせた時の、 その子の会話の記録の最後の行の時刻 (= epoch 秒)。 [止まった子の見回り](child-sessions.md#止まった子の見回り) が、 同じ止まりに 2 通目を送らないための印。 まだ知らせていない子と、 子でないタブは null |
+| `new_conversation` | object? | NO | 次の会話を新しく始めると決めたタブの印 (`{"first_message": str\|null, "tries": int, "first_tried_at": float\|null, "tried_at": float\|null, "gave_up": bool, "operator_told_at": float\|null}`)。 ⟳ は `first_message` が null、 自動の入れ替えは次の会話の最初の発話の文を持ちます。 `tries` から後ろは、 Claude の居ないタブでその文から会話を始め直した回数と時刻、 諦めたか ([途中で切れたタブの続き](lost-resume.md#見つける))。 欄の無い古い記録は 0 回と読みます。 前の claude を終える前に書き、 次の claude の起動の知らせか最初の発話で消します。 一覧の API (`GET /sessions`) には載せません。 無い時は null |
 | `usage_told_step` | int | NO | 子のタブの消費が越えた段のうち、 親に知らせ済みの一番大きい段 (= 段 k は線の 2^(k-1) 倍)。 [消費の線を越えた子の見回り](child-sessions.md#消費の線を越えた子の見回り) が、 同じ段に 2 通目を送らないための印で、 知らせる前に書き、 届かなければ戻す。 まだ知らせていない子と、 子でないタブは 0 |
 | `list_folder` | str? | NO | 画面の会話の一覧でこのタブを並べる folder (= `<エージェントの key>/<folder>/...`)。 エージェントの `list_folder` より先に効く。 `POST /sessions` か `PATCH /sessions/<id>` で付ける。 エージェントの folder に並ぶタブは null |
 | `list_in_other` | bool? | NO | 画面の会話の一覧で、 操作者がこのタブを [「その他」の段](child-sessions.md#その他の段) に入れた (`true`) か、 上に置いた (`false`) か。 選んでいないタブは null で、 画面がタブの種類で決める。 `PATCH /sessions/<id>` で付ける |
@@ -85,6 +86,8 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `open_request` | str? | NO | 子のタブを立てた request の id ([backend の再起動と重なった時](child-sessions.md#backend-の再起動と重なった時))。 同じ id で打ち直した request が、 2 つ目のタブを作らないための印。 ほかのタブと、 id の無い request で立てた子は null |
 | `task_owed` | bool | NO | 子のタブの最初の発話が、 まだ端末に入っていない。 立てた時に true、 発話か親のタブからの連絡が入った時に false。 `tabs children` が印を付ける。 ほかのタブは false |
 | `deck_rows` | list[str] | NO | 子のタブに渡した仕事の Deck の行 (= `"<帳面>#<番号>"` の並び。 `tabs new --row`。 [子が受け持つ行](child-sessions.md#子が受け持つ行))。 指定の無い子と、 子でないタブは `[]` |
+| `lost` | object? | NO | 仕事の途中で Claude が居なくなった止まりの控え ([途中で切れたタブの続き](lost-resume.md))。 会話の id (`claude_sid`)・止まる前の最後の発話の行の uuid (`stop`) と時刻 (`stopped_at`)・見つけた時刻 (`found_at`)・消えた裏の命令 (`tasks`) と予約 (`bookings`)・送った時刻 (`sent_at`) と回数 (`sent_count`)・諦めの通知を出し始めた時刻 (`operator_told_at`)。 控えの無いタブは null |
+| `lost_given_up` | str? | NO | 同じ仕組みが伝えるのを諦めた止まりの `stop` (= 拾い直さない)。 諦めたことの無いタブは null |
 
 `GET /sessions` の各行の **`tier`** は、 この物の `tier` です。 無ければ `tier_tab`、 どちらも無ければ `null` を返します (= 画面の一覧は、 タブをこの階層の folder に入れます)。
 `tier` は backend が Claude のプロセスを見つけた時に読み、 変わっていれば保存するので、 backend や機械を再起動して Claude が居ない間も残ります。

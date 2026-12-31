@@ -35,7 +35,9 @@ import backend._common.config as _config
 from backend._common import tab_list_file
 from backend._common.agent_roles import child_agent_ids, is_asked_by_program
 from backend._common.kept_head_mark import KeptHeadMark
+from backend._common.new_conversation_mark import NewConversationMark
 from backend._common.list_folder import parse_list_folder
+from backend._common.lost_mark import LostMark
 from backend._common.tab_id import new_tab_id
 from backend._common.prose_language import configured_language
 
@@ -267,6 +269,9 @@ class SessionDef:
     # patrol opens the tab again when the launch turns out not to have happened (`account_hold/owed_launches.py`).
     # Cleared by the claude's SessionStart, a restart, a sleep, and after the patrol has given up.
     launch_owed: bool = False
+    # The tab's next conversation is to be a new one, and with what it opens (`terminal/new_conversation.py`). Written
+    # before the old claude is ended (a restart, the rollover) and cleared once the next claude is heard from.
+    new_conversation: NewConversationMark | None = None
     # The fingerprint (sha256, hex) of the top page an earlier version of the client wrote for a child tab (child tabs
     # get no page now, `terminal/tab_page.py`). Clearing that page compares it with this (`terminal/child_folder.py`).
     # None for every other tab.
@@ -305,6 +310,10 @@ class SessionDef:
     # For a child tab: the Deck rows of the work it was opened for, each `<book>#<number>` (`tabs new --row`). Empty for
     # every other tab and for a child opened without them.
     deck_rows: list[str] = field(default_factory=list)
+    # The stop that took the tab's claude in the middle of its work, until the tab is told of it (`lost_resume/`).
+    lost: LostMark | None = None
+    # The `stop` of the mark the client gave up on, so that the same stop is not found again.
+    lost_given_up: str | None = None
 
     def working_tier(self) -> str | None:
         """The tier the tab works in: the one its claude was last started in, else the one it was placed for as a tier
@@ -356,6 +365,7 @@ class SessionDef:
             "kept_head_typed": self.kept_head_typed.to_dict() if self.kept_head_typed is not None else None,
             "owes_carry_on": self.owes_carry_on,
             "launch_owed": self.launch_owed,
+            "new_conversation": self.new_conversation.to_dict() if self.new_conversation is not None else None,
             "top_page_sha": self.top_page_sha,
             "stop_told_at": self.stop_told_at,
             "usage_told_step": self.usage_told_step,
@@ -366,7 +376,16 @@ class SessionDef:
             "open_request": self.open_request,
             "task_owed": self.task_owed,
             "deck_rows": list(self.deck_rows),
+            "lost": self.lost.to_dict() if self.lost is not None else None,
+            "lost_given_up": self.lost_given_up,
         }
+
+    def to_row(self) -> dict:
+        """`to_dict` for whoever is shown the tab (a list, an answer, the record of a closed tier): without the words a
+        new conversation is to open with, which are kept on disk for this machine only."""
+        row = self.to_dict()
+        del row["new_conversation"]
+        return row
 
 
 def _optional_str(value: object) -> str | None:
@@ -472,6 +491,7 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         kept_head_typed=KeptHeadMark.from_dict(entry.get("kept_head_typed")),
         owes_carry_on=entry.get("owes_carry_on") is True,
         launch_owed=entry.get("launch_owed") is True,
+        new_conversation=NewConversationMark.from_dict(entry.get("new_conversation")),
         top_page_sha=_optional_str(entry.get("top_page_sha")),
         stop_told_at=_optional_number(entry.get("stop_told_at")),
         usage_told_step=_whole_number(entry.get("usage_told_step")),
@@ -482,6 +502,8 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         open_request=_optional_str(entry.get("open_request")),
         task_owed=entry.get("task_owed") is True,
         deck_rows=_texts(entry.get("deck_rows")),
+        lost=LostMark.from_dict(entry.get("lost")),
+        lost_given_up=_optional_str(entry.get("lost_given_up")),
     )
 
 

@@ -69,7 +69,8 @@ async def _resume(session_id: str, rows: list[dict], hold_rules: dict[str, HoldR
     target = clear_account_for(meta, rows, hold_rules, now, for_messages=True)
     if target is None:
         return False
-    if not meta.owes_carry_on:
+    # A tab still to be told it was cut off (`lost_resume/`) is only released: that message carries it on.
+    if not meta.owes_carry_on or meta.lost is not None:
         with claimed(session_id) as mine:
             if not mine:
                 return False
@@ -96,7 +97,8 @@ async def _carry_on(session_id: str, rows: list[dict], hold_rules: dict[str, Hol
     meta = sessions_meta.get(session_id)
     current = account_of(meta) if meta is not None else None
     if (meta is None or current is None or not meta.owes_carry_on or meta.held_at is not None or meta.sleep is not None
-            or meta.pause_asked_at is not None or meta.hold_asked_at is not None):
+            or meta.pause_asked_at is not None or meta.hold_asked_at is not None
+            or meta.lost is not None):        # the message that it was cut off carries it on (`lost_resume/`)
         return False
     runs_on = await asyncio.to_thread(account_to_run_on, meta, rows, hold_rules, now)   # a tab with no claude opens there
     if runs_on is None:

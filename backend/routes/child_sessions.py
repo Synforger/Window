@@ -73,7 +73,7 @@ from backend._common.state import (
     sessions_meta,
     sessions_overview,
 )
-from backend.sleep.sleeper import sleep_now
+from backend.sleep.sleeper import forget_cut_off_stop, sleep_now
 from backend.terminal import first_task
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
@@ -222,7 +222,7 @@ async def post_child_session(
                                     open_request=request_id, task_owed=True, deck_rows=deck_rows)
         started = not meta.task_owed or meta.id in _kept_for_launch or await _hand_task(meta, session_id, text)
     from backend.account_hold.new_conversation_account import stops_at_once  # noqa: PLC0415
-    return {**meta.to_dict(), "started": started, "stopping": is_stopping(),
+    return {**meta.to_row(), "started": started, "stopping": is_stopping(),
             "stops_at_once": await asyncio.to_thread(stops_at_once, meta.id), "account_override": override_note(chosen)}
 
 
@@ -323,6 +323,7 @@ async def post_child_sleep(request: Request, session_id: str, child_id: str) -> 
         raise_error(404, "child_session_not_a_child", f"{child_id} は {session_id} の子のタブではありません",
                     session=session_id, child=child_id)
     if sessions_meta[child_id].sleep is not None:
+        forget_cut_off_stop(child_id)
         return {"ok": True, "already": True}
     reasons = await sleep_now(child_id)
     if reasons:

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend._common.lost_mark import LostMark
 import backend.account_hold.hold_mail as hold_mail
 import backend.child_watch.watch_patrol as patrol
 import backend.child_watch.child_work as child_work
@@ -279,3 +280,10 @@ def test_a_child_a_lapsed_login_stopped_is_not_told_about_while_it_may_be_carrie
                       {"type": "text", "text": "Please run /login"}]}})
     looked = [run(patrol.tick()) for _ in range(3)]
     assert looked == ([[], [env.child.id], []] if told else [[], [], []])
+
+
+def test_a_child_still_to_be_told_it_was_cut_off_is_not_told_about(env):
+    env.child.lost = LostMark(claude_sid="s", stop="a1", stopped_at=env.now - 600, found_at=env.now - 60)
+    run(patrol.tick())
+    run(patrol.tick())
+    assert env.sent == []

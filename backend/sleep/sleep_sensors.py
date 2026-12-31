@@ -212,9 +212,11 @@ def _is_mark_of_an_ended_claude(session_id: str, pid: int) -> bool:
 
 
 def _account_pending(session_id: str) -> bool:
-    """Whether the account fallback or hold asked the tab for a break or owes it a "carry on" (= the tab is theirs)."""
+    """Whether the account fallback or hold asked the tab for a break or owes it a "carry on" (= the tab is theirs), or
+    the tab is still to be told it was cut off (`lost_resume/`)."""
     meta = sessions_meta.get(session_id)
-    return meta is not None and (meta.owes_carry_on or meta.pause_asked_at is not None or meta.hold_asked_at is not None)
+    return meta is not None and (meta.owes_carry_on or meta.pause_asked_at is not None or meta.hold_asked_at is not None
+                                 or meta.lost is not None)
 
 
 def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limit: bool = False,

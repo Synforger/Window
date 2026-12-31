@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 import backend._common.config as config
@@ -31,10 +32,15 @@ logger = logging.getLogger(__name__)
 
 def holds_no_conversation(session_id: str, meta: SessionDef) -> bool:
     """Whether the tab has no conversation to carry over or reopen: no record of its claude to be read, no conversation
-    it was put to sleep in or forked from, and none the bindings name for a reopening (`last_resumable_claude_sid`).
+    it was put to sleep in or forked from, and none the bindings name for a reopening (`last_resumable_claude_sid`). A
+    tab asked for a new conversation holds none either, whatever is still named, unless a claude runs in it.
     Blocking (files)."""
-    return (jsonl_resolver.resolve_jsonl(session_id, prefer="live") is None and not meta.resume_session_id
-            and meta.sleeping_claude_sid() is None and last_resumable_claude_sid(session_id) is None)
+    if jsonl_resolver.resolve_jsonl(session_id, prefer="live") is not None:
+        return False
+    if meta.new_conversation is not None:
+        return True
+    return (not meta.resume_session_id and meta.sleeping_claude_sid() is None
+            and last_resumable_claude_sid(session_id) is None)
 
 
 def write_account_only(meta: SessionDef, account_id: str, *, fallback_from: str | None, pin: bool = False) -> None:
@@ -97,6 +103,9 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     previous_copy = meta.fallback_copy
     meta.account_id = account_id
     meta.resume_session_id = claude_id
+    if meta.lost is not None:
+        # the move carries the conversation over: a stop still to be told (`lost_resume/`) is now of the one it opens
+        meta.lost = replace(meta.lost, claude_sid=claude_id)
     meta.fallback_from = fallback_from
     meta.moves_at_break = False
     meta.fallback_copy = str(written.path) if fallback_from is not None and written is not None and written.moved else None

@@ -71,6 +71,9 @@ OPERATOR_SAID_TAG = "operator-said"
 TICKET_ANSWER_TAG = "ticket-answer"
 # The tag of the client's message that asks a tab to carry on after an API error ended its turn (`backend/error_resume/`).
 API_ERROR_RESUME_TAG = "api-error-resume"
+# The tag of the client's message that tells a tab it lost its claude in the middle of its work (`backend/lost_resume/`);
+# its `stop` names the stop.
+LOST_RESUME_TAG = "lost-resume"
 # The tag inside the message the client sends, in the name of a stopped tab, to the tab whose message met the stop
 # (`backend/tab_stop/`). Not one of the escaped tags: a body that forges it only keeps that notice from being sent.
 STOP_NOTICE_TAG = "tab-stopped"
@@ -285,6 +288,22 @@ def rollover_phases_in(text) -> list[tuple[str, str]]:
         if phase is not None:
             phases.append((opening, phase.group(1)))
     return phases
+
+
+_STOP_RE = re.compile(r'\bstop="([^"]*)"')
+
+
+def lost_stop_told(text) -> str:
+    """The stop a prompt tells the tab of (the client's `lost-resume` message), "" for any other prompt. One quoted
+    inside another tab's message is not read."""
+    for opening, tag, block in client_blocks_in(text)[0]:
+        if opening != CLIENT_NOTICE_OPENING or tag != LOST_RESUME_TAG:
+            continue
+        head = _BLOCK_HEAD_RE.match(block)
+        stop = _STOP_RE.search(head.group(0)) if head is not None else None
+        if stop is not None:
+            return stop.group(1)
+    return ""
 
 
 def plain_text(text: str) -> str:

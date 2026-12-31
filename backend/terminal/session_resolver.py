@@ -128,12 +128,21 @@ def _resume_command(session_id: str, claude_sid: str) -> str | None:
     return f"{shlex.quote(_config.CLAUDE_PATH)} --resume {shlex.quote(claude_sid)}"
 
 
-def resume_command_for(session_id: str) -> str | None:
-    """The command that reopens the tab's last conversation (= a fork's starting point, or the conversation the tab
-    last ran), None when there is none to reopen."""
+def reopen_claude_sid(session_id: str) -> str | None:
+    """The conversation a reopening of the tab brings back (= the one it sleeps in, a fork's starting point, or the one
+    the tab last ran), None when there is none, and for a launcher's tab that was asked for a new conversation."""
     meta = sessions_meta.get(session_id)
-    claude_sid = ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
+    # A launcher starts the new conversation with its first message. Another agent's claude is started at once, and a
+    # shell it left behind must still be given a claude rather than have the message typed into it.
+    if meta is not None and meta.new_conversation is not None and uses_launcher(session_id):
+        return None
+    return ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
         or last_resumable_claude_sid(session_id)
+
+
+def resume_command_for(session_id: str) -> str | None:
+    """The command that reopens the tab's last conversation (`reopen_claude_sid`), None when there is none to reopen."""
+    claude_sid = reopen_claude_sid(session_id)
     return _resume_command(session_id, claude_sid) if claude_sid else None
 
 
@@ -162,6 +171,8 @@ def resolve_launch_alias(session_id: str, *, prefer_fresh: bool = False) -> str 
     (= 意図的分岐) は prefer_fresh 関係なく resume_session_id 経路が優先される。
     """
     meta = sessions_meta.get(session_id)
+    if meta is not None and meta.new_conversation is not None:
+        return None if uses_launcher(session_id) else (resolve_agent_cfg(session_id) or {}).get("launch_alias")
     # A tab put to sleep reopens the conversation it slept in (`backend/sleep/`), before anything else: a fork's
     # starting point is older, and the last record the bindings name may be gone.
     asleep_id = meta.sleeping_claude_sid() if meta is not None and not prefer_fresh else None
@@ -194,6 +205,8 @@ def resolve_autoresume_fallback(session_id: str, *, prefer_fresh: bool = False) 
     if uses_launcher(session_id):
         return None
     meta = sessions_meta.get(session_id)
+    if meta is not None and meta.new_conversation is not None:
+        return None
     if meta is not None and (getattr(meta, "resume_session_id", None) or meta.sleeping_claude_sid()):
         return None     # a fork, or a sleeping tab: a new conversation would not be the one that must come back
     if last_resumable_claude_sid(session_id) is None:

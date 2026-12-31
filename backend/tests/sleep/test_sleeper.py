@@ -12,6 +12,7 @@ import sys
 import pytest
 
 import backend._common.config as config_mod
+from backend._common.lost_mark import LostMark
 from backend.sleep import sleep_judgement as j
 from backend.sleep import sleeper
 from backend.sleep.record_facts import RecordFacts
@@ -208,6 +209,17 @@ def test_a_child_its_parent_puts_to_sleep_sleeps_without_the_quiet_time(monkeypa
     assert _run(sleeper.sleep_now(world.meta.id)) == ()
     assert claude.poll() is not None and world.meta.sleep is not None
     assert "by_hand=1" in caplog.text
+    claude.stdout.close()
+
+
+@pytest.mark.parametrize("by, is_kept", [("by hand", False), ("at a break it read", True)])
+def test_only_a_sleep_by_hand_ends_the_carrying_on_of_a_cut_off_tab(monkeypatch, isolated_state, tmp_path, by, is_kept):
+    claude = _claude()
+    world = World(monkeypatch, isolated_state, tmp_path, claude)
+    world.meta.lost = LostMark(claude_sid="sid", stop="u1", stopped_at=1.0, found_at=2.0)
+    door = sleeper.sleep_now if by == "by hand" else sleeper.sleep_at_break
+    assert _run(door(world.meta.id)) == ()
+    assert (world.meta.lost is not None) is is_kept
     claude.stdout.close()
 
 

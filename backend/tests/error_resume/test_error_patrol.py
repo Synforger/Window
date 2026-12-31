@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from backend._common.lost_mark import LostMark
 import backend.account_hold.hold_mail as hold_mail
 import backend.child_watch.watch_patrol as watch_patrol
 import backend.child_watch.watch_sensors as watch_sensors
@@ -232,3 +233,8 @@ def test_a_message_that_may_have_been_typed_is_marked_and_counted_as_sent(env):
     assert run(patrol.tick()) == {env.tab.id: SEND}
     assert env.tab.error_resumed.sent_count == 1 and len(env.sent) == 1
     assert run(patrol.tick()) == {} and len(env.sent) == 1              # waits for it to show in the record
+
+
+def test_a_tab_still_to_be_told_it_was_cut_off_is_sent_no_message_to_carry_on(env):
+    env.tab.lost = LostMark(claude_sid="s", stop="e1", stopped_at=env.now - 120, found_at=env.now - 60)
+    assert run(patrol.tick()) == {} and env.sent == []

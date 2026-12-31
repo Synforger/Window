@@ -30,13 +30,13 @@ def rolling(env, monkeypatch):
         typed.append(payload["text"])
         return {"ok": True}
 
-    async def restart(session_id, _caller):
+    async def restart(session_id, **_):
         restarts.append(session_id)
         return {"ok": True}
 
     monkeypatch.setattr(watch, "pty_send", type_in)
     monkeypatch.setattr(ro, "pty_send", type_in)
-    monkeypatch.setattr(sessions_routes, "restart_session", restart)
+    monkeypatch.setattr(sessions_routes, "restart_tab", restart)
     monkeypatch.setattr(ro, "ROLL_DELAY_SEC", 0)
     return SimpleNamespace(typed=typed, restarts=restarts, roll=lambda: run(_roll_through(env.child.id)))
 

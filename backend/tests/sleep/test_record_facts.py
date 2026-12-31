@@ -1,6 +1,7 @@
 """What the rows of a conversation record say about work a sleeping claude would lose (`sleep/record_facts.py`)."""
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 
 import pytest
@@ -21,7 +22,7 @@ def _call(name: str) -> dict:
 
 
 def _said(text: str = "done") -> dict:
-    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"}}
 
 
 def _queued(origin_kind: str) -> dict:
@@ -37,7 +38,9 @@ def _fold(*rows: object) -> RecordFacts:
 
 
 def test_a_finished_turn_leaves_nothing_behind():
-    assert _fold(_prompt(), _call("Bash"), _result(), _said()) == RecordFacts()
+    facts = _fold(_prompt(), _call("Bash"), _result(), _said())
+    # what was said last, and that the turn ended clean, are no work left
+    assert dataclasses.replace(facts, last_said=None) == RecordFacts(last_turn_clean=True)
 
 
 def test_a_tool_call_without_a_result_means_claude_waits():

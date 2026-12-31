@@ -104,7 +104,7 @@ from backend.peers.peer_call import (  # noqa: F401 (= re-exported: the tests an
 from backend.peers import seen_message_ids
 from backend.peers.seen_message_ids import delivering, release
 from backend.routes import e2e_wake
-from backend.terminal import first_task, input_ready, launch_give_up, launch_stall, tab_waking
+from backend.terminal import first_task, input_ready, launch_give_up, launch_stall, pane_refusal, tab_waking
 from backend.terminal.first_message import LAUNCH_DISCOVER_SEC
 from backend.terminal.pane_order import deciding_launch, in_typing_order
 from backend.terminal.pty_discover import (
@@ -660,10 +660,10 @@ def _reachable_in(panes: dict[str, PaneState], tab_id: str) -> bool:
 
 def _reopens_in_its_shell(tab_id: str) -> bool:
     """Whether a shell left in the pane is given back the tab's last conversation, not a new one (= a child, an
-    agent without a launcher, a tab put to sleep, or one a move left without its claude: their conversation must come
-    back)."""
+    agent without a launcher, a tab put to sleep, one a move left without its claude, or one cut off in the middle of
+    its work and still to be told (`lost_resume/`): their conversation must come back)."""
     meta = sessions_meta.get(tab_id)
-    return meta is not None and (meta.child or meta.launch_owed or not uses_launcher(tab_id)
+    return meta is not None and (meta.child or meta.launch_owed or meta.lost is not None or not uses_launcher(tab_id)
                                  or meta.sleeping_claude_sid() is not None)
 
 
@@ -776,6 +776,7 @@ async def _wake(tab_id: str) -> bool:
 
 
 def _refuse_unknown_pane(tab_id: str) -> NoReturn:
+    pane_refusal.note(tab_id)
     logger.warning("agent message: what the pane runs is not known, nothing typed session=%s", tab_id)
     raise_error(409, "agent_message_receiver_not_ready",
                 "宛先の端末が何を動かしているかを読めません。 何も打っていません。 もう一度送ってください")

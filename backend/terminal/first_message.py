@@ -58,7 +58,7 @@ from backend._internal.stop_signal import BackendStopping, is_stopping, until_st
 from backend._common.state import SessionDef, jsonl_event_broadcaster, sessions_meta
 from backend._common.typed_words import is_from_row_screen
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, is_client_message, unwrap_pasted
-from backend.terminal import first_task, input_ready, tab_waking
+from backend.terminal import first_task, input_ready, pane_refusal, tab_waking
 from backend.terminal.first_task import CHILD_START
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.pane_order import deciding_launch, in_typing_order, is_deciding_launch, run_to_end
@@ -125,8 +125,9 @@ _wake_hold_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 # asleep with no claude would otherwise keep the message for another wake, and so for ever.
 _typing_held: ContextVar[bool] = ContextVar("typing_held", default=False)
 
-# ⟳ のやり直しで、 次の発話を新しい会話で始めるタブ (= backend の再起動を跨ぐと消え、 その時は開き直す側に倒れる)。
-_fresh_requested: set[str] = set()
+# The opening each tab's last launch carried out of its record (`SessionDef.new_conversation`), so that the same words
+# asked for again while that launch is in flight are not typed a second time.
+_carried: dict[str, str] = {}
 
 
 def holds_messages(session_id: str) -> bool:
@@ -194,11 +195,6 @@ async def settle_restored_launches(session_ids: list[str]) -> None:
             input_ready.mark_ready(session_id)
 
 
-def request_fresh(session_id: str) -> None:
-    """Start the tab's next conversation anew instead of reopening its last one (= the ⟳ restart resets the context)."""
-    _fresh_requested.add(session_id)
-
-
 def _uploads_dir() -> Path:
     from backend._common.config import UPLOADS_TMP  # noqa: PLC0415
     return UPLOADS_TMP
@@ -246,6 +242,7 @@ async def launch_with_first_message(session_id: str, text: str, send_id: str | N
         runs = await look_until_known(claude_in_pane, session_id)
         if runs is None:        # typed now, the text could land in a shell, or a launch in a running claude
             logger.warning("first message: what the pane runs is not known, nothing typed session=%s", session_id)
+            pane_refusal.note(session_id)
             return {"ok": False, "reason": "not_ready"}
         if runs:
             return None
@@ -257,29 +254,40 @@ async def launch_with_first_message(session_id: str, text: str, send_id: str | N
 
 async def _launch(session_id: str, text: str, send_id: str | None, sender: str | None, hold_id: str | None) -> dict:
     """Start the claude of a pane that holds a shell, with `text`. The answer carries the id of the message kept for the
-    launch (`hold_id`), when it keeps one."""
+    launch (`hold_id`), when it keeps one.
+
+    A tab asked for a new conversation (`SessionDef.new_conversation`) reopens nothing. When the mark holds the words
+    that conversation opens with (a rollover's) and `text` is something else, those words start it and `text` is typed
+    after them."""
     meta = sessions_meta.get(session_id)
-    if meta is not None and meta.sleeping_claude_sid() is not None:
-        return await _reopen_then_send(session_id, text, send_id, sender, hold_id)
-    fresh = session_id in _fresh_requested
-    _fresh_requested.discard(session_id)
-    if meta is not None and not fresh and not _opens_a_conversation(meta, text) and resume_command_for(session_id):
-        logger.info("tab without a claude: reopening its last conversation instead of starting a new one session=%s",
-                    session_id)
-        return await _reopen_then_send(session_id, text, send_id, sender, hold_id)
-    tier = _placed_tier(session_id, text)
-    first = envelope(tier, _child_lines(meta)) if tier is not None else text
+    asked = meta.new_conversation if meta is not None else None
+    if meta is not None and asked is None:
+        if meta.sleeping_claude_sid() is not None:
+            return await _reopen_then_send(session_id, text, send_id, sender, hold_id)
+        if not _opens_a_conversation(meta, text) and resume_command_for(session_id):
+            logger.info("tab without a claude: reopening its last conversation instead of starting a new one "
+                        "session=%s", session_id)
+            return await _reopen_then_send(session_id, text, send_id, sender, hold_id)
+    owed = asked.first_message if asked is not None else None
+    opening = owed if owed is not None else text
+    tier = _placed_tier(session_id, opening)
+    first = envelope(tier, _child_lines(meta)) if tier is not None else opening
     command = first_message_command(session_id, _message_file(session_id, first))
     input_ready.mark_starting(session_id)
     # 立て直した直後の pane (= 自動の入れ替え) は、 tmux が session を作り終えるまで打鍵を受けない。
     # 入力行に残った打ちかけ (= 前の失敗の残り) を消してから打つ。
-    held = _Held(text, send_id, sender, hold_id or uuid.uuid4().hex) if tier is not None else None
+    is_text_in_command = tier is None and opening == text
+    held = None if is_text_in_command else _Held(text, send_id, sender, hold_id or uuid.uuid4().hex)
     typed = await run_to_end(_type_launch(session_id, command, held)) if await _typeable(session_id) else None
     if typed is None:
         input_ready.mark_ready(session_id)
         logger.warning("first message launch failed session=%s", session_id)
         return {"ok": False, "reason": "launch_failed"}
-    logger.info("first message launch session=%s tier_tab=%s", session_id, tier)
+    if owed is not None:
+        _carried[session_id] = owed
+    else:
+        _carried.pop(session_id, None)
+    logger.info("first message launch session=%s tier_tab=%s owed_opening=%d", session_id, tier, owed is not None)
     return _launched_answer(typed)
 
 
@@ -344,6 +352,9 @@ def _hold_behind_launch(session_id: str, text: str, send_id: str | None, sender:
                         hold_id: str | None) -> dict | None:
     if not input_ready.launching(session_id):
         return None
+    if _carried.get(session_id) == text:
+        logger.info("launch in flight: it carries these words already session=%s", session_id)
+        return {"ok": True, "launched": True}
     kept = _hold(session_id, _Held(text, send_id, sender, hold_id or uuid.uuid4().hex))
     logger.info("launch in flight: holding the message until its claude takes input session=%s", session_id)
     return {"ok": True, "launched": True, "hold_id": kept}

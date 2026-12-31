@@ -487,7 +487,9 @@ async def move_before_wake(session_id: str) -> bool:
             return False
         asleep = sessions_meta[session_id].sleep is not None
         stop = await asyncio.to_thread(sleeping_stop, session_id)
-        cut = LineageCut.THROUGH_TOOL_RESULTS if stop is not None else LineageCut.CLEAN_TURN
+        # a tab cut off in the middle of its work (`lost_resume/`) keeps the results of the turn that was cut too
+        mid_turn = stop is not None or sessions_meta[session_id].lost is not None
+        cut = LineageCut.THROUGH_TOOL_RESULTS if mid_turn else LineageCut.CLEAN_TURN
         kind = "asleep=1" if asleep else "no_claude=1"
         try:
             await move_tab_account(session_id, target, cut=cut, fallback_from=home if moving else None,

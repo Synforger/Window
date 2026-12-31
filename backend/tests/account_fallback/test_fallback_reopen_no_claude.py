@@ -18,7 +18,9 @@ import backend.account_fallback.fallback_patrol as patrol
 import backend.account_hold.new_conversation_account as unstarted
 import backend.accounts.tab_claim as tab_claim
 import backend.accounts.tab_restart as tab_restart
+from backend._common.lost_mark import LostMark
 from backend._common.state import SleepMark
+from backend.fork.lineage import LineageCut
 from backend.tests.account_fallback.conftest import env, usage_row  # noqa: F401  (= the fixture of these tests)
 from backend.tests.async_run import run
 
@@ -140,3 +142,32 @@ def test_a_tab_whose_record_cannot_be_reopened_gets_its_account_written_and_noth
     assert env.events == []                                                      # no stop, no reopening
     assert list(env.work_dir.glob("*.jsonl")) == []                              # no record written into the other account
     assert sorted(path.name for path in env.src.parent.glob("*.jsonl")) == before
+
+
+# --- a tab cut off in the middle of its work (`lost_resume/`) ---
+
+def _cut_off(env) -> None:
+    env.tab.lost = LostMark(claude_sid="OLD", stop="u", stopped_at=1.0, found_at=2.0)
+
+
+def test_the_mark_of_a_cut_off_tab_follows_the_conversation_the_move_opens(shell_tab):
+    env = shell_tab
+    env.rows = [usage_row(five=100)]
+    _cut_off(env)
+    assert _reopen(env) is True
+    assert env.tab.account_id == "personal" and env.tab.lost.claude_sid == env.tab.resume_session_id
+
+
+@pytest.mark.parametrize("cut_off, cut", [(True, LineageCut.THROUGH_TOOL_RESULTS), (False, LineageCut.CLEAN_TURN)])
+def test_a_cut_off_tab_keeps_the_results_of_the_turn_that_was_cut(shell_tab, monkeypatch, cut_off, cut):
+    env = shell_tab
+    env.rows = [usage_row(five=100)]
+    if cut_off:
+        _cut_off(env)
+    asked = []
+
+    async def _move(_sid, _target, **how):
+        asked.append(how["cut"])
+    monkeypatch.setattr(patrol, "move_tab_account", _move)
+    _reopen(env)
+    assert asked == [cut]

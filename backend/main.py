@@ -129,6 +129,7 @@ import backend.account_hold.new_conversation_account as new_conversation_account
 import backend.api_tabs as api_tabs  # noqa: E402
 import backend.limit_resume as limit_resume  # noqa: E402
 import backend.error_resume.error_patrol as error_resume  # noqa: E402
+import backend.lost_resume.lost_patrol as lost_resume  # noqa: E402
 import backend.tab_stop.alert_patrol as tab_stop  # noqa: E402
 import backend.tab_stop.expiry_patrol as login_expiry  # noqa: E402
 import backend.child_watch.watch_patrol as child_watch  # noqa: E402
@@ -367,6 +368,10 @@ async def lifespan(app: FastAPI):
     session_resolver.register_spawn_hook(new_conversation_account.settle_before_spawn)
     fallback_task = asyncio.create_task(account_fallback.fallback_loop())
 
+    # 仕事の途中で Claude が居なくなったタブを起こして続けさせる (= `backend/lost_resume/`)。 1 周目は起動してすぐ、 打たずに
+    # 控えだけを書く (= 預かりの届け直しや他の連絡が先に打つ前)。 上の起動の hook の後に置く (起こす道が使う)。
+    lost_resume_task = asyncio.create_task(lost_resume.resume_loop())
+
     # 口座の止める線: 設定に `hold` を書いた口座のタブを、 7 日の使用率が線に届いた間だけ区切りで止める
     # (= `backend/account_hold/`)。 続けるのは操作者が画面から行い、 自動では再開しない。
     account_hold.warn_unusable()
@@ -498,6 +503,7 @@ async def lifespan(app: FastAPI):
     hold_task.cancel()
     resume_task.cancel()
     error_resume_task.cancel()
+    lost_resume_task.cancel()
     tab_stop_task.cancel()
     login_expiry_task.cancel()
     child_watch_task.cancel()
@@ -516,7 +522,7 @@ async def lifespan(app: FastAPI):
     loop_stall_task.cancel()
     served_names_task.cancel()
     for _t in (blocker_monitor_task, uploads_gc_task, maintenance_task, rollover_task, sleep_task, memory_task, warm_task, fallback_task,
-               hold_task, resume_task, error_resume_task, tab_stop_task, login_expiry_task, child_watch_task, ticket_relocate_task, ticket_move_task, stray_standing_task, child_agent_tiers_task, *deck_tasks, load_watch_task, engine_wake_task, tier_tabs_task, api_tabs_task, peer_task, cli_spool_task, prompt_detector_task,
+               hold_task, resume_task, error_resume_task, lost_resume_task, tab_stop_task, login_expiry_task, child_watch_task, ticket_relocate_task, ticket_move_task, stray_standing_task, child_agent_tiers_task, *deck_tasks, load_watch_task, engine_wake_task, tier_tabs_task, api_tabs_task, peer_task, cli_spool_task, prompt_detector_task,
                loop_stall_task, served_names_task):
         try:
             await _t

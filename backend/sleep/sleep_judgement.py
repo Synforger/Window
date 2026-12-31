@@ -16,7 +16,8 @@ memory means the operating system's pressure level was at warning or above on tw
 apart (`is_short_of_memory`): it stays up for a while after a tab was put to sleep, and one high reading would put one
 more to sleep than needed.
 
-A tab the account fallback or hold asked for a break, or owes a "carry on", is theirs, and the patrol leaves it awake
+A tab the account fallback or hold asked for a break, or owes a "carry on", is theirs (as is one still to be told it
+was cut off, `lost_resume/`), and the patrol leaves it awake
 (`ACCOUNT_PENDING`): those features do not look at a sleeping tab, and the tab would be left with the request.
 
 A parent tab can also put one of its children to sleep at once (`tabs sleep`). That sleep does not wait for the

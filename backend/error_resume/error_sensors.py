@@ -73,7 +73,7 @@ def look_at_tab(meta: SessionDef, now: float, rows: list[dict] | None = None) ->
         takes_asks=takes_asks(meta.id), reported=meta.child and memo_state(memo_of(meta)) == DONE,
         held=meta.held_at is not None,
         may_run=_may_run(meta, rows if rows is not None else read_all_rate_limits_tail(), now),
-        owes_other=meta.owes_carry_on or bool(meta.kept_messages), asleep=asleep,
+        owes_other=meta.owes_carry_on or bool(meta.kept_messages) or meta.lost is not None, asleep=asleep,
         # not known is neither: the tab is taken for one that answers, and waits for the next look
         claude_runs=claude_runs or not look.is_known,
         at_break=claude_runs and read_tab_break(meta.id).at_break, now=now)

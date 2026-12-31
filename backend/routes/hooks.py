@@ -45,6 +45,7 @@ from backend.terminal.pty_discover import runs_inside_another_claude
 from backend.cli.claude_sessions import pid_of_conversation
 from backend.sleep.sleep_mark import clear_when_awake
 from backend.sleep.sleep_sensors import note_woken
+from backend.terminal.new_conversation import note_claude_heard
 import backend.rollover.rollover as rollover
 from backend.cache_warm import warm_mark, warm_patrol
 from backend.cache_warm.warm_envelope import is_warm_prompt
@@ -316,6 +317,8 @@ async def _handle_session_start(ctx: HookContext) -> dict:
     # It is not in `mark_ready`, which a failed start and a re-attach call too.
     await _clear_sleep_mark(ctx)
     _clear_owed_launch(ctx.pwa_sid_hdr)
+    # Before the launch is over (`mark_ready`), so that nothing sent after it still reads the mark.
+    note_claude_heard(ctx.pwa_sid_hdr)
     _drop_left_conversation(ctx)
     tab_waking.clear_failure(ctx.pwa_sid_hdr)
     # claude 本体が起動を通知した = このタブへの打鍵を解禁する。 restart 直後の窓で
@@ -422,6 +425,7 @@ async def _handle_user_prompt_submit(ctx: HookContext) -> dict:
     入れ替えの見張りを待たずに起こす (= 見回りの間に終わる短い推論でも、 割合を超えていれば頼める)。"""
     assert ctx.pwa_session_id is not None
     rollover.turn_started(ctx.pwa_session_id)
+    note_claude_heard(ctx.pwa_session_id)     # also for a claude whose SessionStart never reached the backend
     # The pair of the `Stop` that lowers the mark: the one that arrives last wins.
     raise_busy_at_prompt(ctx.pwa_session_id)
     result = {"ok": True, "observed": "UserPromptSubmit"}
