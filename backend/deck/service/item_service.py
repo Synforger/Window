@@ -12,7 +12,7 @@ from backend.deck.item import ACTUAL_FIELDS, ESTIMATE_FIELDS, FIELD_NAMES, Item
 from backend.deck.notice import Notice
 from backend.deck.proposal import ProposalWords
 from backend.deck.refused import Refused
-from backend.deck.rules import change_events
+from backend.deck.rules import change_events, ended_waits
 from backend.deck.rules.approval_line import (
     GUARDED_TEXT_FIELDS, PROJECT_REVIEWED_FIELDS, REVIEW_KEY, Requester, cancel_is_reviewed, cancel_problems, has_grounds,
     reorder_is_reviewed, reorder_problems, requester_of, reviewed_fields, writer_words,
@@ -453,17 +453,24 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     item_rows.replace(connection, after, answered_by=writer.id)
     follow_amounts(connection, now, writer, before, after, counted=counted)
     if after.state is not before.state:
-        event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED, {"from": before.state.value, "to": after.state.value})
+        event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED,
+                         {"from": before.state.value, "to": after.state.value, **_wait_words(writer, after.state)})
     for kind, details in change_events.field_events(before, after, frozenset(values) - {"state"}):
         details = {**details, "auto": auto} if auto else details
         for name in (substituted or {}).keys() & details.keys():
             details = {**details, "substitute_prices": dict(substituted[name])}
-        details = {**details, **writer_words(writer)} if kind is EventKind.ASSIGNEE_CHANGED else details
+        stops_wait = writer.operator_said and details.keys() & set(ended_waits.WAIT_TEXT_FIELDS)
+        details = {**details, **writer_words(writer)} if kind is EventKind.ASSIGNEE_CHANGED or stops_wait else details
         event_log.append(connection, item_id, now, writer, kind, {**details, REVIEW_KEY: True} if told & details.keys() else details)
     if any(getattr(before, name) != getattr(after, name) for name in ESTIMATE_FIELDS):
         roll_up_from(connection, now, writer, after.parent_id)
     assigned = assigned_notice(before, after, writer)
     return ChangeResult(after, (assigned,) if assigned else ())
+
+
+def _wait_words(writer: Writer, to_state: State) -> dict[str, str]:
+    """The operator's words a tab put a row to wait on, kept on the line of the move: they hold the row there (`ended_waits.stopped_on_words`)."""
+    return writer_words(writer) if to_state is State.WAITING and writer.operator_said else {}
 
 
 def _requester_for_words(connection: sqlite3.Connection, before: Item, after: Item, writer: Writer) -> Requester | None:
@@ -525,7 +532,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
         stopped = _taken_out_of_the_run(connection, now, writer, item_id)
         after = after.with_changes(run_at=None)
     item_rows.replace(connection, after)
-    state_details: dict[str, Any] = {"from": before.state.value, "to": to_state.value}
+    state_details: dict[str, Any] = {"from": before.state.value, "to": to_state.value, **_wait_words(writer, to_state)}
     if to_state is State.CANCELLED and not from_outside_list and cancel_is_reviewed(judged, writer):
         state_details[REVIEW_KEY] = True
     if to_state is State.CANCELLED:

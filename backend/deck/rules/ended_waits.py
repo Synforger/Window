@@ -1,7 +1,7 @@
-"""Whether the wait of a row has ended: every row it needs is closed, what it says it waits for is one of those rows, and it was not put to wait again after
-that row closed. A row with no line waits by its words alone, which name a row only by a number with its book in front, or by `waiting_on` being one number.
+"""Whether the wait of a row has ended: every row it needs is closed, what it says it waits for is one of those rows, it was not put to wait again after
+that row closed, and the operator does not hold it in the wait (`stopped_on_words`). A row with no line waits by its words alone, which name a row only by a number with its book in front, or by `waiting_on` being one number.
 Also which answer of the operator's and which row of the run the row follows, which is what sends it into the run. The one place these are judged, for the
-write that closes a row and for the patrol. Pure. Used by `service/wait_release_service.py` and `service/run_service.py`.
+write that closes a row and for the patrol. Pure. Used by `service/wait_release_service.py`, `service/run_service.py` and `service/item_service.py`.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, S
 from backend.deck.writer import CHECK_WRITER_ID
 
 # The fields whose writing says anew what a row waits for. A day to look again and a reason shown to the operator leave the wait as it was.
-_WAIT_TEXT_FIELDS = ("waiting_on", "wait_condition")
+WAIT_TEXT_FIELDS = ("waiting_on", "wait_condition")
 # What may not follow a tier id written in a sentence, or it is the id of another tier.
 _GOES_ON = re.compile(r"[A-Za-z0-9_\-/]")
 
@@ -61,7 +61,7 @@ def ended_by(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item],
     """The numbers of the rows whose closing ended the wait of `item`, empty while it still waits. `records` holds the record of the row and of every row
     it needs or names. A wait on a tier, on a number or in the words of the condition alone must point at a needed row; anything else it names that can be
     told apart (an open row, another tier, a tab, a row of another book) keeps it."""
-    if not may_have_ended(item, links, items_by_id, book):
+    if not may_have_ended(item, links, items_by_id, book) or stopped_on_words(item, records.get(item.id or 0, ())):
         return []
     named = rows_in_words(item, book)
     if any(not _is_closed(items_by_id.get(number)) for number in named):
@@ -71,6 +71,19 @@ def ended_by(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item],
     if not found or _written_again(records.get(item.id or 0, ()), [records.get(number, ()) for number in found]):
         return []
     return found
+
+
+def stopped_on_words(item: Item, record: Sequence[Event]) -> bool:
+    """Whether the operator holds the row in its wait, so that nothing but them takes it on: it waits, and the move that put it into the wait, or the last
+    writing of what it waits for since, is their own or carries their words. A run they pressed, or one put in on their words, after that lifts it. The line
+    that made a row is not looked at: its words ask for the work."""
+    if item.state is not State.WAITING:
+        return False
+    began = next((line for line in reversed(record) if _moves_to_waiting(line)), None)
+    since = began.id if began is not None else 0
+    text = next((line for line in reversed(record) if line.id >= since and line.writer_id != CHECK_WRITER_ID and _writes_wait_text(line)), None)
+    stops = [line.id for line in (began, text) if line is not None and _on_operator_word(line)]
+    return bool(stops) and not any(line.id > max(stops) and _puts_in_run(line) and _on_operator_word(line) for line in record)
 
 
 def lines_drawn(item: Item, links: Sequence[Link], records: Mapping[int, Sequence[Event]], book: str) -> list[tuple[int, str]]:
@@ -172,4 +185,22 @@ def _says_the_wait(line: Event) -> bool:
         return True
     if line.kind is EventKind.STATE_CHANGED:
         return line.payload.get("to") == State.WAITING.value and line.payload.get("from") != State.WAITING.value
-    return line.kind is EventKind.FIELDS_CHANGED and any(name in line.payload for name in _WAIT_TEXT_FIELDS)
+    return _writes_wait_text(line)
+
+
+def _moves_to_waiting(line: Event) -> bool:
+    """Whether the line is a move into the wait. The return of a row that was put back is none: it is in the wait it had."""
+    return line.kind is EventKind.STATE_CHANGED and line.payload.get("to") == State.WAITING.value and not line.payload.get("back_restored")
+
+
+def _writes_wait_text(line: Event) -> bool:
+    return line.kind is EventKind.FIELDS_CHANGED and any(name in line.payload for name in WAIT_TEXT_FIELDS)
+
+
+def _puts_in_run(line: Event) -> bool:
+    written = line.payload.get("run_at")
+    return isinstance(written, dict) and bool(written.get("to"))
+
+
+def _on_operator_word(line: Event) -> bool:
+    return line.writer_kind is WriterKind.HUMAN or bool(line.payload.get("operator_said"))

@@ -2,9 +2,16 @@
 run under the same parent (or the operator asked for it or answered what it waited on), its tier is told once, and the close says which rows come next."""
 from __future__ import annotations
 
-import pytest
+import asyncio
 
-from backend.deck.doors import run_door
+import pytest
+from fastapi import HTTPException
+
+from backend.deck.doors import notice_sender, open_books, run_door
+from backend.deck.notice import Notice
+from backend.deck.service import pending_notice_service
+from backend.deck.store.book_declarations import read_declarations
+from backend.deck.vocabulary import NoticeKind
 from backend.tests.deck.builders import ACTUALS, ESTIMATES
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, deck_env  # noqa: F401
 from backend.tests.deck.run_look_env import (
@@ -156,6 +163,26 @@ def test_sixty_rows_waiting_for_one_are_said_to_their_tier_in_one_message(world)
     assert all(started(world, row) for row in rows)
     (tab, text), = [(tab, text) for tab, text in world.typed if tab == "ses_client"]
     assert START in text and all(f"#{row}" in text for row in rows)
+
+
+def test_rows_freed_with_no_start_keep_their_words_when_the_patrol_sends_them_with_another_notice(world):
+    front = screen_row(world, "Not in the run")
+    rows = [tab_row(world, f"Behind {number}", CLIENT_TIER_ID, needs=(front,)) for number in range(2)]
+    for row in rows:
+        wait(world, row, waiting_on=f"#{front}")
+    world.typed.clear()
+    world.fail["ses_client"] = HTTPException(409, detail={"code": "agent_message_receiver_not_ready", "message": "nothing typed"})
+    finish(world, front)
+    pending_notice_service.keep_notices(open_books.database_of(next(book for book in read_declarations().books if book.name == "personal")),
+                                        [Notice(NoticeKind.OFF_RULE, "ses_client", rows[0], "#2 : missing_field:due")])
+    del world.fail["ses_client"]
+
+    pass_minutes(world, 11)
+    asyncio.run(notice_sender.resend_owed())
+
+    (text,) = [text for tab, text in world.typed if tab == "ses_client"]
+    assert 'kind="unblocked"' in text and 'kind="off_rule"' in text and START not in text
+    assert all(f"#{row}" in text for row in rows) and "待ちに戻してください" in text
 
 
 def test_the_close_says_which_rows_come_next_and_their_own_tier_is_not_told_twice(world):
