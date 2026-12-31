@@ -1,6 +1,7 @@
 // Keeps the small tags of the gantt ("Due 12/28") inside the part of the chart the frame shows. The gantt scrolls sideways as one piece, so where a tag falls in the frame is known only from the boxes drawn:
 // a tag that would run over the frame's right edge stands on the left of its shape, and one that would run under its left edge stands on the right; where the shape is itself out of view, the tag that
-// still shows in part is drawn that much further in, away from its shape, so that it is read whole. Called by `useGanttTagsInView.js`.
+// still shows in part is drawn that much further in, away from its shape, so that it is read whole. What is in view starts at the left edge of the days where the title column stands before them,
+// so that no tag is put over a title. Called by `useGanttTagsInView.js`.
 
 const TAG = '.deck-gantt-tag[data-side]'
 const SHAPE = '.deck-gantt-bar, .deck-gantt-edge'
@@ -12,7 +13,7 @@ const GAP_PX = 6
 /**
  * The side a tag ends on: the side it stands on by nature, or the other when it is cut there and fits on the other.
  * @param {boolean} standsAfter the tag stands on the right of its shape by nature
- * @param {DOMRect} frame
+ * @param {{ left: number, right: number }} frame what of the days is in view
  * @param {DOMRect} box the tag's box where it stands by nature
  * @param {DOMRect} shapeBox
  */
@@ -37,11 +38,12 @@ export function keepTagsInView(scroller) {
     tag.style.removeProperty(SHIFT)
     const shape = tag.parentElement?.querySelector(SHAPE)
     if (!shape) continue
-    const side = sideOf(tag.dataset.side === 'after', frame, tag.getBoundingClientRect(), shape.getBoundingClientRect())
+    const view = { left: Math.max(frame.left, tag.parentElement.getBoundingClientRect().left), right: frame.right }
+    const side = sideOf(tag.dataset.side === 'after', view, tag.getBoundingClientRect(), shape.getBoundingClientRect())
     if (side.flipped) tag.classList.add(FLIPPED)
     // the tag on the left of its shape is drawn further left, the one on the right further right: never over its shape
-    const shift = side.after ? frame.left + GAP_PX - side.left : frame.right - GAP_PX - side.right
-    const isCutInPart = side.after ? side.left < frame.left + GAP_PX && side.right > frame.left : side.right > frame.right - GAP_PX && side.left < frame.right
+    const shift = side.after ? view.left + GAP_PX - side.left : view.right - GAP_PX - side.right
+    const isCutInPart = side.after ? side.left < view.left + GAP_PX && side.right > view.left : side.right > view.right - GAP_PX && side.left < view.right
     if (isCutInPart && (side.after ? shift > 0 : shift < 0)) tag.style.setProperty(SHIFT, `${Math.round(shift)}px`)
   }
 }

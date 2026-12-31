@@ -71,6 +71,14 @@ describe('the tags of the gantt in the frame', () => {
     expect(tagNode.style.getPropertyValue(SHIFT)).toBe('')
   })
 
+  it('take the left edge of the days for the edge of what is in view, so that no tag goes over the title column that stands before them', () => {
+    const { scroller, tagNode } = frameWith({ side: 'after', tag: [279, 432], shape: [225, 273] })
+    scroller.querySelector('.deck-gantt-track').getBoundingClientRect = () => boxOf(209, 937)
+    keepTagsInView(scroller)
+    expect(tagNode.classList.contains(FLIP)).toBe(false)
+    expect(tagNode.style.getPropertyValue(SHIFT)).toBe('')
+  })
+
   it('start from where the tags naturally stand each time, so that a tag put aside comes back when the frame is moved', () => {
     const { scroller, tagNode } = frameWith({ side: 'after', tag: [316, 395], shape: [399, 411] })
     keepTagsInView(scroller)

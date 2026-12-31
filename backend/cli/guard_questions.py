@@ -3,7 +3,7 @@
 (`--roles`). An answer the guard does not give (it is missing, too old to know the question, too slow, or says
 something that is no answer to it) counts as "may not be shown" and as "no name".
 
-Used by `hidden_tabs.py` (`Sight`), and for the outward names by `tabs.py`, the load watch
+Used by `hidden_tabs.py` (`Sight`), by `remote_run.py` (what may go to another machine), and for the outward names by `tabs.py`, the load watch
 (`backend/machine_load/reader_masks.py`) and the notice of a closed tier (`backend/tier_close/summary_notice.py`).
 
 It is a file of its own, apart from the judgement in `hidden_tabs.py`, because the guard stops a program that loads a

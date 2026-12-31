@@ -1,5 +1,6 @@
 // Golden path: a row or an event pressed on a Deck screen opens a sheet in front of it, over the sample notebook of Deck (backend/deck/sample/sample_deck.py): the sheet of a task (a theme, a PJ and a milestone have a page of their own)
-// show every field the row has (an empty one as "none") and the record of the row, a field written in "Edit" is there when the sheet is shut and opened again, the sheet of an event
+// show the way to the row, its story, the fields it holds (an empty one is left out: docs/reference/deck.md, the sheet of a row) and its record, newest first, a field written in "Edit"
+// is there when the sheet is shut and opened again, the sheet of an event
 // of a calendar shows what the calendar gave and has no "Edit", and at 390 and 1280 px nothing of the sheet leaves its frame. The pictures of the three sheets are kept in the test's output folder.
 
 import { test, expect } from '@playwright/test'
@@ -11,11 +12,14 @@ import { openClient, openDeck } from '../../helpers/pwa.js'
 const SID = 'ses_e2echatgld'
 const TASK = 'Tables and rules'
 const EVENT = 'Dentist visit'
-// What every sheet of a row has a place for, whether or not the row holds a value (the fields of the sheet of a row, in the order they are read).
-const ROW_FIELDS = [
-  'path', 'description', 'purpose', 'origin', 'for_whom', 'done_condition', 'deliverable', 'done_evidence', 'wait', 'next_step', 'conclusion', 'recommendation', 'candidates', 'answer',
-  'estimate', 'actual', 'start_planned', 'start_actual', 'due', 'deadline', 'dependency', 'labels', 'owner', 'assignee',
-]
+// Fields the task of the sample holds, so the sheet shows each of them.
+const HELD_FIELDS = ['done_condition', 'assignee', 'due', 'estimate', 'dependency', 'labels', 'where']
+// Fields the task holds no value in (no scenario writes them), so the sheet has no place for them.
+const EMPTY_FIELDS = ['done_evidence', 'deliverable', 'deadline', 'actual', 'answer']
+// What the sheet says outside the fields: the way to the row stands above them, and what the story tells (the purpose of the project above) is not said twice.
+const SAID_ABOVE = ['path', 'purpose']
+const WAY = 'Ship Deck › Deck core'
+const PURPOSE = 'One place for the work of every tab'
 // in the order the sheet reads them: what a person reads first, the fields for the machine last
 const EVENT_FIELDS = ['event_title', 'event_when', 'event_all_day', 'event_location', 'event_meeting', 'event_description', 'event_guests', 'event_organizer', 'event_attachments', 'event_calendar_name', 'event_link', 'event_book', 'event_color', 'event_id']
 // From this width of the screen the sheet is a plate at the right with the screen beside it; below it the sheet fills the screen.
@@ -42,6 +46,13 @@ async function pictureOfFoot(page, path) {
   await page.screenshot({ path })
 }
 
+async function expectRowShown(page) {
+  await expect(sheet(page).locator('[data-testid=deck-sheet-path]')).toContainText(WAY)
+  await expect(sheet(page).locator('[data-testid=deck-story]')).toContainText(PURPOSE)
+  for (const name of HELD_FIELDS) await expect(fieldOf(page, name)).toHaveCount(1)
+  for (const name of [...EMPTY_FIELDS, ...SAID_ABOVE]) await expect(fieldOf(page, name)).toHaveCount(0)
+}
+
 async function expectFitted(page) {
   expect(await findOverflows(page)).toEqual([])
   const body = sheet(page).locator('[data-testid=deck-sheet-body]')
@@ -61,12 +72,12 @@ test.describe('the sheet', () => {
 
   test.afterEach(() => dropSheetEventDeckBook())
 
-  test('a task pressed in the table opens a sheet with every field and the record, and the cross, a press outside (on a wide screen) and Escape shut it', async ({ page, request }, testInfo) => {
+  test('a task pressed in the table opens a sheet with its way, its story, the fields it holds and the record, and the cross, a press outside (on a wide screen) and Escape shut it', async ({ page, request }, testInfo) => {
     await openDeckAt(page, request, 'tasks')
     await pressRow(page, TASK)
     await expect(sheet(page)).toBeVisible()
     await expect(sheet(page).locator('[data-testid=deck-sheet-title]')).toHaveText(TASK)
-    for (const name of ROW_FIELDS) await expect(fieldOf(page, name)).toHaveCount(1)
+    await expectRowShown(page)
     await expect(sheet(page).locator('[data-testid=deck-sheet-record-line]').first()).toBeVisible()
     await expectFitted(page)
     await page.screenshot({ path: testInfo.outputPath('sheet-task-shut.png') })
@@ -89,7 +100,7 @@ test.describe('the sheet', () => {
     await openDeckAt(page, request, 'tasks')
     await pressRow(page, TASK)
     await expect(sheet(page).locator('[data-testid=deck-sheet-title]')).toHaveText(TASK)
-    for (const name of ROW_FIELDS) await expect(fieldOf(page, name)).toHaveCount(1)
+    await expectRowShown(page)
     await expectFitted(page)
     await page.screenshot({ path: testInfo.outputPath('sheet-task.png') })
     await page.locator('[data-testid=deck-sheet-edit-open]').click()
@@ -98,7 +109,7 @@ test.describe('the sheet', () => {
     await page.locator('[data-testid=deck-sheet-edit-save]').click()
     await expect(page.locator('[data-testid=deck-sheet-edit]')).toHaveCount(0)
     await expect(fieldOf(page, 'description')).toContainText(WRITTEN)
-    await expect(sheet(page).locator('[data-testid=deck-sheet-record-line]').last()).toContainText(WRITTEN.slice(0, 10))
+    await expect(sheet(page).locator('[data-testid=deck-sheet-record-line]').first()).toContainText(WRITTEN.slice(0, 10))
     await pictureOfFoot(page, testInfo.outputPath('sheet-task-foot.png'))
     await page.locator('[data-testid=deck-sheet-close]').click()
     await pressRow(page, TASK)
@@ -140,8 +151,8 @@ test.describe('the sheet', () => {
       expect(sources.at(-1)).toBe('log')
       expect(sources.slice(1, -1)).toContain('log')
       expect(sources.slice(1, -1)).toContain('event')
-      await expect(lines.first()).toContainText('Made the folder of the row')
-      await expect(lines.last()).toContainText('Hand it to the parent')
+      await expect(lines.first()).toContainText('Hand it to the parent')
+      await expect(lines.last()).toContainText('Made the folder of the row')
       for (const [name, size] of [['1280', { width: 1280, height: 900 }], ['390', { width: 390, height: 844 }]]) {
         await page.setViewportSize(size)
         // The screen behind the sheet lays itself out again after a change of the width: wait until nothing leaves its frame, then check the rest

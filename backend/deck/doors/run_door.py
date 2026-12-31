@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import deck_wake, notice_sender, until_door
+from backend.deck.doors import book_reader, deck_wake, notice_sender, until_door
 from backend.deck.doors.open_books import database_of
 from backend.deck.notice import Notice
 from backend.deck.relay.relay_call import BOOK, RelayCall
@@ -111,12 +111,19 @@ def with_runs(database: DeckDatabase, rows: list[dict[str, Any]]) -> list[dict[s
     return [{**row, **fields.get(row["id"], {"run": None, "in_hand": False})} for row in rows]
 
 
+def _rows_as_they_stand(database: DeckDatabase, book: str, item_ids: Sequence[int]) -> list[dict[str, Any]]:
+    """The rows `item_ids` as the list of the screen reads them, so that the screen puts them in place without reading the list."""
+    return with_runs(database, book_reader.kept_rows(database, book, item_ids))
+
+
 async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:
-    """`POST /deck/operator/run`: → `{ok, started, refused}`. `carried_book` is the one book a call carried here by the other machine was judged for
-    (None for a call of this machine's screen): a carried call writes into that book only."""
+    """`POST /deck/operator/run`: → `{ok, started, refused, items}`. `items` are the started rows of the books kept here as they now
+    stand. `carried_book` is the one book a call carried here by the other machine was judged for (None for a call of this machine's
+    screen): a carried call writes into that book only, and is answered with no rows, since the machine that carried it reads none."""
     local, remote, unknown = _by_book(rows, carried_book)
     started: list[dict[str, Any]] = []
     refused = [{"book": book, "item": item, "code": "not_found"} for book, item in unknown]
+    items: list[dict[str, Any]] = []
     for declaration, item_ids in local:
         database = await asyncio.to_thread(database_of, declaration)
         pressed = await asyncio.to_thread(press_service.press, database, writer, item_ids, is_at_work)
@@ -124,7 +131,9 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
         refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
         await tell_put_in(declaration.name, database, pressed)
         if pressed.started:
-            deck_wake.changed(declaration.name)
+            with deck_wake.changed_around(declaration.name):
+                if carried_book is None:
+                    items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, pressed.started)
     for book, item_ids in remote:
         answer = await _carried(RUN_PATH, book, item_ids)
         if answer is None:
@@ -132,7 +141,7 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
             continue
         started += answer.get("started", [])
         refused += answer.get("refused", [])
-    return {"ok": True, "started": started, "refused": refused}
+    return {"ok": True, "started": started, "refused": refused, "items": items}
 
 
 def tell_closed(book: str, database: DeckDatabase, result: ChangeResult, *, tier: str | None, is_the_writers: Callable[[Notice], bool]) -> dict[str, Any]:
@@ -161,20 +170,24 @@ async def tell_put_in(book: str, database: DeckDatabase, put_in: run_service.Put
 
 
 async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None) -> dict[str, Any]:
-    """`POST /deck/operator/run/stop`: → `{ok, stopped}`. A row of a book that cannot be reached is not stopped and is not named."""
+    """`POST /deck/operator/run/stop`: → `{ok, stopped, items}`, `items` as `start` gives them. A row of a book that cannot be reached
+    is not stopped and is not named."""
     local, remote, _ = _by_book(rows, carried_book)
     stopped: list[dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
     for declaration, item_ids in local:
         database = await asyncio.to_thread(database_of, declaration)
         found = await asyncio.to_thread(run_service.stop, database, writer, item_ids)
         stopped += [{"book": declaration.name, "item": item_id} for item_id in found.stopped]
         await _tell_stop(declaration.name, database, found)
         if found.stopped:
-            deck_wake.changed(declaration.name)
+            with deck_wake.changed_around(declaration.name):
+                if carried_book is None:
+                    items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, found.stopped)
     for book, item_ids in remote:
         if (answer := await _carried(STOP_PATH, book, item_ids)) is not None:
             stopped += answer.get("stopped", [])
-    return {"ok": True, "stopped": stopped}
+    return {"ok": True, "stopped": stopped, "items": items}
 
 
 async def look_in_books() -> int:

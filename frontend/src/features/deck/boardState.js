@@ -4,7 +4,7 @@
 // order), and the read itself is in boardReader.js.
 
 import { createStore } from '../../state/_store.js'
-import { applyOrder } from './boardData.js'
+import { applyOrder, rowKey } from './boardData.js'
 import { agentNamesAsAnswer, resetAgentNames, takeAgentNames } from './agentNames.js'
 import { kindsOf, peersOf } from './yourTurnData.js'
 
@@ -38,6 +38,9 @@ export function startBoardRead() {
   askedRead += 1
   return askedRead
 }
+
+/** How many reads were asked for so far: it moved when one was asked for since. */
+export const askedBoardReads = () => askedRead
 
 /** Whether what the read numbered `read` brought is still news. */
 export const isNewBoardRead = (read) => read > shownRead
@@ -130,6 +133,44 @@ export function applyReordered(book, reordered) {
     ...prev,
     books: prev.books.map((entry) => (entry.name === book ? { ...entry, items: applyOrder(entry.items, reordered) } : entry)),
   }))
+}
+
+/**
+ * Put `change(row, book)` in the place of each row of this machine's books it gives something else for. A read asked for before
+ * now may still hold what a changed row was, so it is no news from then on.
+ */
+function changeRows(change) {
+  const { books } = store.getSnapshot()
+  const changed = books.map((book) => {
+    const items = book.items.map((item) => change(item, book.name))
+    return items.some((item, place) => item !== book.items[place]) ? { ...book, items } : book
+  })
+  if (!changed.some((book, place) => book !== books[place])) return
+  shownRead = askedRead
+  store.setState((prev) => ({ ...prev, books: changed }))
+}
+
+/**
+ * A door answered a write with `rows`, rows of this machine's books as they now stand: each takes its place at once.
+ * @returns whether every one of them is on the screen; a row of another machine is not this machine's to put there
+ */
+export function applyWrittenRows(rows) {
+  const written = new Map(rows.map((row) => [rowKey(row), row]))
+  const put = new Set()
+  changeRows((item, book) => {
+    const key = rowKey({ book, id: item.id })
+    const row = written.get(key)
+    if (row === undefined) return item
+    put.add(key)
+    return row
+  })
+  return put.size === written.size
+}
+
+/** The operator looked at the results `lines` (`{book, eventId}`) of done rows of the run: those rows leave "Running" now. */
+export function applyResultsSeen(lines) {
+  const seen = new Set(lines.map(({ book, eventId }) => `${book}:${eventId}`))
+  changeRows((item, book) => (item.run && seen.has(`${book}:${item.run.done_event_id}`) ? { ...item, run: { ...item.run, seen: true } } : item))
 }
 
 /** The screen is opened anew: the rows it has are from before, until a read comes back. */

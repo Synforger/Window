@@ -58,7 +58,7 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `created_at` | int | YES | unix 秒 (= 作成時刻) |
 | `notify_mode` | str | NO (default `"both"`) | `both` / `banner` / `off` (= Web Push の音 / バナー / 無効)。 `off` のタブへは backend が Web Push を送らず、 未読にも数えない。 子のタブは `off` で立つ |
 | `parent_id` | str? | NO | fork 元か、 子のタブを立てた親の PWA session ID (= ドロワーで親の下にインデント表示)、 通常タブは null |
-| `resume_session_id` | str? | NO | fork タブが初回 spawn で `claude --resume <id>` に使う claude session ID、 通常タブ + restart 後は null |
+| `resume_session_id` | str? | NO | fork したタブと、 口座を移したタブが `claude --resume <id>` で開く claude session ID。 そのタブの claude が別の会話を開いた後 (`/clear`・`/resume`) と、 restart の後と、 ほかのタブでは null |
 | `account_id` | str? | NO | `config.json::accounts` の key (= 起動 env を差し替え)、 null = personal 相当 |
 | `child` | bool | NO (default `false`) | 子のタブ (= 別のタブの Claude が `POST /sessions/<親>/children` で立てたタブ) か。 親は `parent_id` |
 | `tier_tab` | str? | NO | [階層のタブ](tier-tabs.md) として置いたタブの階層 (= 新しい会話はこの階層で起動する)、 それ以外のタブは null |

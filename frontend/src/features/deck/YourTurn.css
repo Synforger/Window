@@ -19,7 +19,7 @@
 /* The title cell: the title under the line of its level, and the lines that explain it. Spans made into blocks, because the title may be a button and a button holds no block element. */
 .deck-turn-head { display: block; min-width: 0; padding: 0; background: none; border: none; color: var(--text); text-align: left; font: inherit; }
 .deck-turn-head-tap { cursor: pointer; }
-.deck-turn-level { display: block; padding-left: 12px; border-left: 3px solid var(--border, #333); }
+.deck-turn-level { display: block; min-width: 0; padding-left: 12px; border-left: 3px solid var(--border, #333); }
 .deck-turn-level-goal { border-left-color: var(--deck-level-goal); }
 .deck-turn-level-project { border-left-color: var(--deck-level-project); }
 .deck-turn-level-task { border-left-color: var(--deck-level-task); }
@@ -80,7 +80,7 @@
 .deck-turn-field dt { color: var(--dim, #8a8f98); overflow-wrap: anywhere; }
 .deck-turn-field dd { margin: 0; color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
 .deck-turn-field dd a { color: var(--accent); }
-.deck-turn-candidate { display: inline-block; margin: 0 6px 2px 0; padding: 0 8px; border: 1px solid var(--border, #333); border-radius: 10px; }
+.deck-turn-candidate { display: inline-block; margin: 0 6px 2px 0; padding: 0 8px; border: 1px solid var(--border, #333); border-radius: 10px; overflow-wrap: anywhere; }
 .deck-turn-candidate-recommended { color: var(--text); border-color: var(--accent); }
 .deck-turn-candidate-recommended::before { content: '★ '; font-size: 10px; color: var(--accent); }
 .deck-turn-human-note { margin: 0; padding: 2px 10px; font-size: 12px; color: var(--text); border: 1px solid var(--border, #333); border-radius: 12px; }
@@ -88,9 +88,8 @@
 .deck-turn-lock { font-size: 12px; }
 .deck-turn-error { grid-column: 2 / -1; margin: 0; font-size: 13px; color: #e5534b; overflow-wrap: anywhere; white-space: pre-line; }
 
-/* A screen narrower than the columns need (`deck-table-narrow`): the mark, then the title over the cells, which carry their names; what stands under a row takes the whole width. */
-.deck-table-narrow .deck-turn-toggle { order: -2; width: 18px; }
-.deck-table-narrow .deck-turn-drawer, .deck-table-narrow .deck-do-actions, .deck-table-narrow .deck-turn-error, .deck-table-narrow .deck-turn-left, .deck-table-narrow .deck-turn-go { flex: 1 1 100%; }
+/* A screen narrower than the columns need (`deck-table-narrow`): each row is a card (table/Cards.css). */
+.deck-table-narrow .deck-turn-toggle { width: 18px; }
 .deck-table-narrow .deck-turn-go { align-items: flex-start; }
 .deck-turn-go:empty { display: none; }
 .deck-table-narrow .deck-turn-field { grid-template-columns: 70px minmax(0, 1fr); }

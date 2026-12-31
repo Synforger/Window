@@ -20,6 +20,10 @@ const closeMessage = (sid, reason, pct, minutes, why) =>
   + `then ask the client to start it (POST /sessions/${sid}/rollover, form field \`text\` = what the next session opens with).\n`
   + '</session-rollover>'
 const startMessage = (text) => `${OPENING}\n<session-rollover phase="start">\n${text}\n</session-rollover>`
+// The operator's last prompts as the closed conversation hands them over, newest first.
+const operatorLast = (...prompts) => `<operator-last order="newest first">\n`
+  + prompts.map((words) => `<said at="2027-01-01T03:00:00+09:00">\n${words}\n</said>\n`).join('')
+  + '</operator-last>'
 const heldMessage = (pct, commands) =>
   `Sent by the client (the operator did not type this):\n<rollover-held reason="context" context_pct="${pct}" line="${pct}" commands="${commands}">\n`
   + 'This conversation is past its rollover line, but the client does not ask it to close while its tools run these commands '
@@ -58,15 +62,21 @@ test.describe('golden: session-rollover', () => {
     await expect(bodies.nth(1)).toContainText('45')
     await expect(bodies.nth(1)).toContainText('51')
 
-    // The session started in its place opens with what the old one handed over.
+    // The session started in its place shows one sentence: how many of the operator's prompts were carried over.
+    // What the old one handed over is written for the agent and is not shown.
     expect((await send(startMessage('tier=normal\nmode=continue'))).ok()).toBeTruthy()
     await expect(labels).toHaveCount(3, { timeout: 20_000 })
-    await expect(bodies.nth(2)).toContainText('mode=continue')
+    await expect(bodies.nth(2)).toHaveText('No messages of yours were carried over from the previous conversation')
+    expect((await send(startMessage(
+      `tier=normal\nmode=continue\n${operatorLast('ship the sample deck', 'check the page numbers')}`))).ok()).toBeTruthy()
+    await expect(labels).toHaveCount(4, { timeout: 20_000 })
+    await expect(bodies.nth(3)).toHaveText('2 messages of yours were carried over from the previous conversation')
 
     // None of them shows its envelope, and none is taken for the operator's own.
     const rollover = page.locator('[data-testid=message-bubble-user].relayed').filter({ has: labels })
-    await expect(rollover).toHaveCount(3)
-    for (const hidden of ['session-rollover', 'sent by the client', 'POST /sessions']) {
+    await expect(rollover).toHaveCount(4)
+    for (const hidden of ['session-rollover', 'sent by the client', 'POST /sessions', 'mode=continue',
+      'ship the sample deck']) {
       await expect(page.locator('[data-testid=message-bubble-user]').filter({ hasText: hidden })).toHaveCount(0)
     }
     await expect(typed).toHaveCount(1)
@@ -74,7 +84,7 @@ test.describe('golden: session-rollover', () => {
     await page.screenshot({ path: testInfo.outputPath('session-rollover.png') })
     // The same view at a phone's width, whatever the project's own viewport is.
     await page.setViewportSize({ width: 390, height: 844 })
-    await expect(labels.nth(2)).toBeVisible()
+    await expect(labels.nth(3)).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('session-rollover-narrow.png') })
   })
 })

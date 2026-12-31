@@ -319,6 +319,7 @@ async def _handle_session_start(ctx: HookContext) -> dict:
     _clear_owed_launch(ctx.pwa_sid_hdr)
     # Before the launch is over (`mark_ready`), so that nothing sent after it still reads the mark.
     note_claude_heard(ctx.pwa_sid_hdr)
+    _drop_left_conversation(ctx)
     tab_waking.clear_failure(ctx.pwa_sid_hdr)
     # claude 本体が起動を通知した = このタブへの打鍵を解禁する。 restart 直後の窓で
     # 送信を待たせている側がここで起きる (= `backend/terminal/input_ready.py`)。
@@ -358,6 +359,17 @@ def _clear_owed_launch(session_id: str) -> None:
     if meta is not None and meta.launch_owed:
         meta.launch_owed = False
         save_sessions_meta()
+
+
+def _drop_left_conversation(ctx: HookContext) -> None:
+    """Stop naming the conversation a move or a fork had the tab open, once its claude has opened another one (`/clear`,
+    `/resume`): it is read before the tab's last conversation, and would be opened instead of it. The one that was opened
+    is not named in its place, since it has no record to open until its first message."""
+    meta = sessions_meta.get(ctx.pwa_sid_hdr)
+    if ctx.bound_path is None or meta is None or meta.resume_session_id in (None, ctx.claude_sid):
+        return
+    meta.resume_session_id = None
+    save_sessions_meta()
 
 
 def _context_window_size(payload: dict) -> int | None:

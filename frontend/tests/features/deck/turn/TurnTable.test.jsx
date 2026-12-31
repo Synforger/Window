@@ -191,11 +191,25 @@ describe('the cells of the places', () => {
     expect(row.querySelector('[data-column="state"]')).toBeNull()
   })
 
-  it('are cards with the names of the cells in them when the pane is narrow', async () => {
+  it('are cards headed by theme when the pane is narrow and no heading is chosen, each naming its PJ once', async () => {
     wide.value = false
+    act(() => chooseDisplay({ turnGroup: [] }))
     await show()
     expect(screen.getByTestId('deck-turn-table').classList.contains('deck-table-narrow')).toBe(true)
-    expect(rowOf('Write the table').querySelector('[data-column="project"]').getAttribute('data-label')).toBe('PJ')
+    expect(screen.getAllByTestId('deck-table-group').map((head) => head.querySelector('.deck-table-group-title').textContent)).toEqual(['Enrich life', 'Platform', 'Upkeep'])
+    expect(getDisplay().turnGroup).toEqual([])
+    const row = rowOf('Write the table')
+    expect(row.querySelector('[data-testid="deck-card-parent"]').textContent).toBe('Deck table')
+    expect(row.querySelector('[data-column="project"]')).toBeNull()
+    expect(row.querySelector('[data-column="tab"]').getAttribute('data-label')).toBe('Counterpart tab')
+  })
+
+  it('say on a card by how many days the day of the answer is past, which the backend marks on no row of this screen', async () => {
+    wide.value = false
+    const late = entryOf(WRITE_TABLE)
+    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, answered: [], proposals: [], open: [{ ...late, item: { ...late.item, marks: [], due: '2026-12-20', question_due: '2026-12-10' } }] })
+    await show()
+    expect(rowOf('Write the table').querySelector('[data-testid="deck-row-state"]').textContent).toBe('2 d late')
   })
 })
 

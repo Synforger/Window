@@ -169,6 +169,25 @@ describe('the sheet opened from the drawer of a row of your turn', () => {
     expect(screen.getByTestId('deck-switch-count-dos').textContent).toBe('0')
   })
 
+  it.each([['question', 'deck-decide', 'doing'], ['do', 'deck-do-did', 'done']])(
+    'says the new state with the answer of the press alone, while the list is still unread: %s', async (kind, button, state) => {
+      const sheet = await both(kind)
+      api.fetchItems.mockImplementation(() => new Promise(() => {}))
+      await press(inside(inside(sheet, 'deck-sheet-actions'), button))
+      expect(screen.getByTestId('deck-sheet-state').dataset.state).toBe(state)
+      expect(inside(sheet, button)).toBeNull()
+    })
+
+  it('gives the buttons back with a refusal, while the list it then reads is still unread', async () => {
+    api.postState.mockRejectedValue(new DeckApiError('deck_refused', 'The row cannot be closed', 409, ['not_found']))
+    const sheet = await both('do')
+    api.fetchItems.mockClear()
+    api.fetchItems.mockImplementation(() => new Promise(() => {}))
+    await press(inside(inside(sheet, 'deck-sheet-actions'), 'deck-do-did'))
+    expect(inside(inside(sheet, 'deck-sheet-actions'), 'deck-do-did').disabled).toBe(false)
+    expect(api.fetchItems).toHaveBeenCalledTimes(1)
+  })
+
   it('says a refusal under the buttons and keeps them', async () => {
     api.postState.mockRejectedValue(new DeckApiError('deck_refused', 'The row cannot be closed', 409, ['not_found']))
     const sheet = await both('do')

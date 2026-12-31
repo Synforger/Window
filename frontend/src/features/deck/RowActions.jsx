@@ -15,9 +15,9 @@ import './Proposals.css'
 
 /**
  * @param {{ item: { book: string, id: number }, kind: 'question' | 'do' | null, recommendation?: string, go: (() => void) | null, opening: boolean, openError?: Error | null,
- *   testIds: { actions: string, go: string }, sendTestId: string, onSent?: (answer: object, words: string) => void, onWritten?: () => unknown, t: Function }} props
+ *   testIds: { actions: string, go: string }, sendTestId: string, onSent?: (answer: object, words: string) => void, onWritten?: (row: object | null) => unknown, t: Function }} props
  *   `kind` is null for a row that asks nothing (or one a backend says nothing of): it has "Talk ›" and the line to the tab alone. `openError` is the failure of "Talk ›", said under the
- *   buttons with the refusals. `onWritten` runs after a press that wrote or was refused, and the buttons stay held until it is done.
+ *   buttons with the refusals. `onWritten` runs after a press that wrote (with the row the backend answered) or was refused (with null), and the buttons stay held until what it returns is done.
  */
 export default function RowActions({ item, kind, recommendation = '', go, opening, openError = null, testIds, sendTestId, onSent, onWritten, t }) {
   const [note, setNote] = useState('')
@@ -25,11 +25,12 @@ export default function RowActions({ item, kind, recommendation = '', go, openin
   const { busy, error } = useRowWrite(row)
 
   const write = (post, apply) => runRowWrite(row, async () => {
+    let written = null
     try {
-      const { item: written } = await post()
+      written = (await post()).item
       apply(written)
     } finally {
-      await onWritten?.()
+      await onWritten?.(written)
     }
   })
   const decide = () => write(() => postAnswer({ ...row, recommend: true }), applyAnswered)
