@@ -1,14 +1,21 @@
 // The cells after the title of a row of "your turn", one for each column the table shows (where the row belongs: the themes, milestones and PJ; its state, due day, ⚑ deadline, the tab that asks and who holds it; then the
-// way to the conversation), an empty cell where there is no value, so a value keeps its place from row to row. The cells of the places are the task table's (table/KindCells.jsx).
+// way to the conversation), an empty cell where there is no value, so a value keeps its place from row to row. The cells of the places are the task table's (table/KindCells.jsx). On a card the state and the day stand at
+// the right, and the rest under the title with what the row is a part of, as on a card of the task table (table/CardCells.jsx).
 
 import { Fragment } from 'react'
 import { openPreferringApp } from '../../_common/appLink.js'
 import { machineLabel } from './agentNames.js'
 import { holderText } from './holderLabel.js'
+import { isClosed } from './boardData.js'
+import CardSide from './table/CardSide.jsx'
+import { lateDays } from './table/cardLines.js'
 import { PlacesCell } from './table/KindCells.jsx'
+import { useLine, useTableBook } from './table/TableContext.js'
 import { tabName } from './yourTurnRow.js'
 
 const PLACE_COLUMNS = new Set(['theme', 'milestone', 'project'])
+// the levels of one row of a book: a proposal and a card of changes hold several rows and are a part of none
+const ROW_LEVELS = new Set(['goal', 'milestone', 'project', 'task'])
 
 function TabCell({ counterpart, t }) {
   if (!counterpart) return null
@@ -48,6 +55,8 @@ export function TalkThere({ row, t }) {
  *  `stateWhen` is the time the state was reached, after its words; `stateNote` is a line under them; `extra` stands under the "Talk ›" in the last column. */
 export default function RowCells({ row, columns, places, counterpart, t, onGo, busy = false, stateKey, stateWhen, stateNote, extra }) {
   const label = (column) => t(`deck.table_column_${column}`)
+  const { cards, keyOf, today } = useTableBook()
+  const line = useLine()
   const cells = {
     state: (
       <div className="deck-table-cell" data-column="state" data-label={label('state')}>
@@ -67,7 +76,7 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
         {row.deadline && <span className="deck-row-deadline" data-testid="deck-row-deadline">{t('deck.list_deadline', { date: row.deadline })}</span>}
       </div>
     ),
-    tab: <div className="deck-table-cell" data-column="tab" data-label={label('tab')}><TabCell counterpart={counterpart} t={t} /></div>,
+    tab: <div className="deck-table-cell" data-column="tab" data-label={label('tab')} data-named>{counterpart && <TabCell counterpart={counterpart} t={t} />}</div>,
     assignee: <div className="deck-table-cell" data-column="assignee" data-label={label('assignee')}><TierCell row={row} t={t} /></div>,
     go: (
       <div className="deck-table-cell deck-turn-go" data-column="go">
@@ -76,5 +85,33 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
       </div>
     ),
   }
-  return columns.map((column) => (PLACE_COLUMNS.has(column) ? <PlacesCell key={column} row={{ places }} kind={column} /> : <Fragment key={column}>{cells[column]}</Fragment>))
+  const cellOf = (column) => (PLACE_COLUMNS.has(column) ? <PlacesCell key={column} row={{ places }} kind={column} /> : <Fragment key={column}>{cells[column]}</Fragment>)
+  if (!cards) return columns.map(cellOf)
+
+  const oneRow = ROW_LEVELS.has(row.level)
+  const part = oneRow ? places.project[0] ?? places.theme[0] ?? places.milestone[0] : undefined
+  const parent = part && !line?.said.has(keyOf(part)) ? part : null
+  const told = new Set([...(line?.said ?? []), ...(parent ? [keyOf(parent)] : [])])
+  // the word of its own a row is given (answered, a reply came) is said as it is; else a late row says by how many days
+  const late = stateKey || isClosed(row) ? 0 : lateDays(row.dueMark, line?.row?.item.due, today)
+  const tone = late ? 'late' : row.state === 'waiting' ? 'wait' : isClosed(row) ? 'done' : 'open'
+  const state = columns.includes('state') ? (
+    <>
+      <span className={`deck-card-standing deck-card-${tone}`} data-testid="deck-row-state">{late ? t('deck.card_late', { count: late }) : t(stateKey ?? `deck.state_${row.state}`)}</span>
+      {stateWhen && <span className="deck-turn-when" data-testid="deck-row-when">{stateWhen}</span>}
+      {stateNote && <span className="deck-turn-state-note" data-testid="deck-row-state-note">{stateNote}</span>}
+    </>
+  ) : undefined
+  const due = columns.includes('due') ? row.due && <span className={`deck-row-due${row.dueMark ? ` deck-row-due-${row.dueMark}` : ''}`} data-testid="deck-row-due">{row.due}</span> : undefined
+  const says = (column) => column !== 'state' && column !== 'due' && (!PLACE_COLUMNS.has(column) || places[column].some((place) => !told.has(keyOf(place))))
+  return (
+    <>
+      <CardSide state={state} due={due === '' ? null : due} t={t} />
+      <div className="deck-table-cell deck-card-sub" data-column="card-sub">
+        {parent && <span className="deck-card-parent" title={parent.title} data-testid="deck-card-parent">{parent.title}</span>}
+        {oneRow && <span className="deck-card-kind">{t(`deck.list_level_${row.level}`)}</span>}
+        {columns.filter(says).map(cellOf)}
+      </div>
+    </>
+  )
 }

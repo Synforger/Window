@@ -35,7 +35,7 @@ export function BelowCell({ row, kind, open, onToggle }) {
   const under = row.below[kind] ?? []
   const done = under.filter((item) => item.state === 'done').length
   return (
-    <div className="deck-table-cell" data-column={kind} data-label={t(`deck.table_column_${kind}`)}>
+    <div className="deck-table-cell" data-column={kind} data-label={t(`deck.table_column_${kind}`)} data-named>
       {under.length === 0
         ? <span className="deck-table-none" data-testid="deck-table-below-none">—</span>
         : <button type="button" className="deck-table-below-button" aria-expanded={open} onClick={onToggle} data-testid="deck-table-below">{t('deck.table_below', { count: under.length, done })}</button>}

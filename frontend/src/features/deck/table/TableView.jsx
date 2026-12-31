@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '../../../i18n/t.js'
 import { useIsWide } from '../../../_common/useIsWide.js'
-import { orderAfterDrag, siblingIds } from '../boardData.js'
+import { orderAfterDrag, rowKey, siblingIds } from '../boardData.js'
 import { machineLabel } from '../agentNames.js'
 import { reorderRows } from '../boardReader.js'
 import MachineHeading from '../MachineHeading.jsx'
@@ -22,6 +22,7 @@ import ZoomPane from '../ZoomPane.jsx'
 import { useZoomPane } from '../ZoomContext.js'
 import TableBody from './TableBody.jsx'
 import { TableContext } from './TableContext.js'
+import { CARD_HEADINGS, headsByTheme } from './cardLines.js'
 import TableHead from './TableHead.jsx'
 import { readParentKey } from './dragParent.js'
 import { readsOf } from './readsOf.js'
@@ -34,7 +35,7 @@ import { EVERY_BOOK, HAND, LAYOUT_GRID } from './viewShape.js'
 import './Table.css'
 
 /** One machine's rows as one table: the rows of its books, under the headings the face chose. `readOnly` is a table of another machine's rows. */
-function RowsTable({ books, table, readOnly, view, today, withAgent, wide, widths, pinned, onProblem, onRefused, t }) {
+function RowsTable({ books, table, readOnly, view, today, withAgent, wide, widths, pinned, headedByCards, saidAbove, onProblem, onRefused, t }) {
   const { wayOf } = table
   const folds = useHeadingFolds()
   const bookByName = useMemo(() => new Map(books.map((book) => [book.name, book])), [books])
@@ -57,8 +58,8 @@ function RowsTable({ books, table, readOnly, view, today, withAgent, wide, width
   const reads = useMemo(() => readsOf(books, readOnly ? undefined : write.ask), [books, readOnly, write.ask])
   const bookOf = useCallback((item) => reads.get(item.book), [reads])
   const context = useMemo(
-    () => ({ t, today, withAgent, wayOf, bookOf, canDrag, handlers, drag, ...folds }),
-    [t, today, withAgent, wayOf, bookOf, canDrag, handlers, drag, folds],
+    () => ({ t, today, withAgent, wayOf, bookOf, canDrag, handlers, drag, ...folds, cards: !wide, headedByCards, keyOf: rowKey, saidAbove }),
+    [t, today, withAgent, wayOf, bookOf, canDrag, handlers, drag, folds, wide, headedByCards, saidAbove],
   )
   if (table.count === 0 && table.hiddenCount.done + table.hiddenCount.cancelled === 0) return null
   const hiddenWords = [table.hiddenCount.done > 0 && t('deck.table_hidden_done', { count: table.hiddenCount.done }), table.hiddenCount.cancelled > 0 && t('deck.table_hidden_cancelled', { count: table.hiddenCount.cancelled })].filter(Boolean)
@@ -114,9 +115,11 @@ function TablePane({ page, view, widthRef }) {
   const { tableLayout } = useDisplay()
   const byWidth = useIsWide(widthRef, columnsSwitchPx(zoom))
   const wide = isWideLayout(tableLayout, byWidth)
-  const { loaded, today, peers, readFailure, reload, withAgent, headings, tables, hasRows, hasShown } = useTablePage(page, view, { loose: true })
+  const headedByCards = headsByTheme(!wide, view.tableGroup, view.tableSort)
+  const { loaded, today, peers, readFailure, reload, withAgent, headings, tables, hasRows, hasShown } = useTablePage(page, headedByCards ? { ...view, tableGroup: CARD_HEADINGS } : view, { loose: true })
+  const saidAbove = useMemo(() => (page.rootId === null ? undefined : [rowKey({ book: page.book, id: page.rootId })]), [page.book, page.rootId])
   const [problem, setProblem] = useState(null)
-  const common = { view, today, withAgent, wide, widths: widthsFor(tableLayout, byWidth), pinned: tableLayout === LAYOUT_GRID, onProblem: setProblem, onRefused: reload, t }
+  const common = { view, today, withAgent, wide, widths: widthsFor(tableLayout, byWidth), headedByCards, saidAbove, pinned: tableLayout === LAYOUT_GRID, onProblem: setProblem, onRefused: reload, t }
 
   return (
     <ZoomBody className="deck-pane deck-pane-board deck-table-pane" data-testid="deck-table-pane">
