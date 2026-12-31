@@ -514,7 +514,7 @@ async def _send_body(session_id: str, text: str, key: str | None = None, *, call
             result = await _confirm_after_send(session_id, text, jsonl_path, initial_pos, is_slash)
             return _with_typing_position(_note_queue_on_unconfirmed(session_id, was_busy, is_slash, result),
                                          jsonl_path, initial_pos)
-    result = await _confirm_after_send(session_id, text, jsonl_path, initial_pos, is_slash)
+    result = await _confirm_after_send(session_id, text, jsonl_path, initial_pos, is_slash, in_a_turn=True)
     return _with_typing_position(_note_queue_on_unconfirmed(session_id, was_busy, is_slash, result), jsonl_path,
                                  initial_pos)
 
