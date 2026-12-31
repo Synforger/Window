@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from backend.deck.item import Item  # noqa: E402
 from backend.deck.proposal import EntryKind, ProposalWords  # noqa: E402
 from backend.deck.sample.row_maker import row_maker  # noqa: E402
+from backend.deck.sample.task_estimates import with_estimates  # noqa: E402
 from backend.deck.sample.ticking_clock import TickingClock  # noqa: E402
 from backend.deck.service import item_service, proposal_service, question_service, read_service  # noqa: E402
 from backend.deck.store import proposal_rows  # noqa: E402
@@ -69,9 +70,9 @@ def build_proposals_sample(database: DeckDatabase, open_tab: str) -> None:
         if_passed="2 本の仕事が入り、提案の画面が見出し・理由・木で読める形に直る",
     )
     for title, condition in (("提案の見出しを 1 文にする", "見出しが束の欄の 1 文になる"), ("提案のドロワーを一覧の部品で描く", "一覧と同じ線・名札・列で出る")):
-        item_service.make_item(database, deck, Item(level=Level.TASK, no_depends=True, parent_id=core, title=title, assignee=DECK_TIER, owner=DECK_TIER,
-                                                    done_condition=condition, due=_day(4), state=State.PROVISIONAL),
-                               proposal="提案の画面", words=open_words)
+        fields = with_estimates(deck, {"level": Level.TASK, "no_depends": True, "parent_id": core, "title": title, "assignee": DECK_TIER, "owner": DECK_TIER,
+                                       "done_condition": condition, "due": _day(4), "state": State.PROVISIONAL})
+        item_service.make_item(database, deck, Item(**fields), proposal="提案の画面", words=open_words)
     proposal_service.propose_change(database, deck, moved, {"parent_id": core}, proposal="提案の画面")
     proposal_service.propose_change(database, deck, week, {"title": "週と月の画面", "done_condition": "週と月が見本と同じになる"}, proposal="提案の画面")
     proposal_service.propose_change(database, deck, old_idea, {"cancel": "一覧の部品で置き換えるため"}, proposal="提案の画面")
@@ -83,9 +84,9 @@ def build_proposals_sample(database: DeckDatabase, open_tab: str) -> None:
                                now_state="入れ替えの手順に、署名と期限を確かめる段が無い",
                                if_passed="確かめる仕事が 2 本入り、次の入れ替えの前に期限と backup が揃う")
     for title in ("署名の期限を数える", "入れ替えの前に backup を取る"):
-        item_service.make_item(database, client, Item(level=Level.TASK, no_depends=True, parent_id=deploy, title=title, assignee=CLIENT_TIER, owner=CLIENT_TIER,
-                                                      done_condition=f"{title}が済む", due=_day(8), state=State.PROVISIONAL),
-                               proposal="配備の前", words=gone_words)
+        fields = with_estimates(client, {"level": Level.TASK, "no_depends": True, "parent_id": deploy, "title": title, "assignee": CLIENT_TIER,
+                                         "owner": CLIENT_TIER, "done_condition": f"{title}が済む", "due": _day(8), "state": State.PROVISIONAL})
+        item_service.make_item(database, client, Item(**fields), proposal="配備の前", words=gone_words)
 
     # a bundle made before the three texts were kept: no sentence, no conversation, no tier
     old_row = make(OPERATOR_WRITER, level=Level.TASK, parent_id=deploy, title="配備の手順書を作る", assignee=CLIENT_TIER, owner=CLIENT_TIER,
