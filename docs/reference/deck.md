@@ -1245,16 +1245,24 @@ tabs deck done <番号> --operator-ran --evidence "<タブが確かめた結果�
 | 引数 | 書ける物 | 書く時の断り |
 |---|---|---|
 | 機械 | 帳面を持つ機械の設定 `agent_message_peers` に在る相手の名 (帳面を持つ機械自身は指せません) | `invalid_check:unknown_machine` |
-| repo | 器の共有の一覧 (`<器の根>/manifest/repos.toml`) の名前。 機械ごとの一覧は読みません | `invalid_check:unknown_repo` |
+| repo | 器の共有の一覧 (`<器の根>/manifest/repos.toml`) の名前か、 機械ごとの一覧 (`<器の根>/config/platform/repos.toml`) の `path` を持つ行の名前。 機械ごとの一覧の名前は、 両方の機械の一覧に在る時だけ書けます (下の「機械ごとの一覧の repo」) | `invalid_check:unknown_repo`。 相手に訊けない時は `invalid_check:peer_not_answering` |
 | commit | 7〜40 桁の 16 進。 この機械の clone の、 追う branch (`origin/<branch>`) に載っている物 | `invalid_check:commit_not_on_branch`。 squash の merge では PR の枝の commit は載らないので、 merge の後の commit を書きます。 まだこの機械に取り込まれていないだけの時は、 取り込まれた後に書きます |
 
 - **付けられる行**: 担当が段か操作者のタスクです。 常設の行と、 担当が人の名前の行は `invalid_check:tier_or_operator_task_only` で断ります。 段が担当の行に付けられるのは、 担当の段のタブと、 操作者の言葉を持つ書きだけです (`not_the_closer:task`。 実績なしで閉じるためです)
 - **閉じない行**: 上の決まり (先に要る行が開いている・仮・いつか) に加えて、 操作者の答え待ち (`waiting_on` が操作者) と、 段が担当で人の答えが要る行です。 行が「実行中」かどうかは見ません
-- **訊き方**: 見回りは、 開いた行にこの確かめがある時だけ相手の機械を呼びます。 同じ問いは 1 回の見回りで 1 度だけ訊き、 待つ間は帳面を掴みません。 外へ出すのは repo の名前と commit だけです
-- **答える側**: `POST /agent-messages/deck/has-commit` に `{repo, commit}` を受け、 `{ok, repo_known, has, at}` を返します (`at` は動いている版の commit)。 設定した相手の機械からだけ受け (`require_peer`)、 読むだけで、 何も書かず、 取りに行きません (`git fetch` をしません)。 共有の一覧に無い名前には `{ok: true, repo_known: false}` だけを返します
+- **訊き方**: 見回りは、 開いた行にこの確かめがある時だけ相手の機械を呼びます。 同じ問いは 1 回の見回りで 1 度だけ訊き、 待つ間は帳面を掴みません。 外へ出すのは commit と、 repo の名前 (共有の一覧に無い repo は、 名前の代わりの hash) だけです
+- **答える側**: `POST /agent-messages/deck/has-commit` に `{repo, commit}` か `{nonce, repo_hash, commit}` を受け、 `{ok, repo_known, has, at}` を返します (`at` は動いている版の commit)。 設定した相手の機械からだけ受け (`require_peer`)、 読むだけで、 何も書かず、 取りに行きません (`git fetch` をしません)。 名前は共有の一覧だけから、 hash は共有の一覧と機械ごとの一覧の両方から探します。 見つからない物には `{ok: true, repo_known: false}` だけを返し、 hash が合わなかった事は log にも書きません
 - **動いている版**: backend 自身が居る clone は、 process が起きた時の commit です。 ほかの repo は clone の HEAD です。 backend 自身の clone では、 clone の HEAD が指定の commit を含み、 起きた時の commit と指定の commit の間で、 起き直しの起きる path (一覧の `restart_on` から `restart_ignore` を除いた物) に差が無い時も含むと答えます。 起き直しが来ないので、 画面や docs だけの直しが届かないままにならないためです
 - **当たらない扱い**: 相手が答えない・古い版で口が無い・commit を知らない・git が失敗した。 どれも行は開いたままで、 次の見回りでまた訊きます
 - **知らせ**: 待っていた行の担当へは、 今と同じ `unblocked` です。 閉じた行の担当の段へは `checked` を 1 通送ります。 同じ段が両方を受ける時は `unblocked` だけです
+
+**機械ごとの一覧の repo**: 共有の一覧に無い repo は、 両方の機械の機械ごとの一覧に同じ名前で在る時だけ確かめられます。 片方にしか無い名前は、 相手に渡しません。
+
+- **読む一覧**: `<器の根>/config/platform/repos.toml` の、 `path` を自分で持つ行です。 同じ名前が両方の一覧に在る時は共有の行を使い、 `path` が器の外へ出る行は読みません。 もう 1 台で命令を流す口 (`tabs remote-run`) は、 今までどおり共有の一覧だけを読みます
+- **名前の代わりに送る物**: 問いのたびに作る 16 byte の乱数 (`nonce`) と、 `sha256(nonce + 改行 + 名前)` (`repo_hash`) です。 相手は自分の一覧の名前から同じ hash を作って探します。 共有の一覧の repo は名前のまま送るので、 版の古い相手にも通じます
+- **書く時**: 自分の一覧に無い名前は `invalid_check:unknown_repo` で、 相手には訊きません。 機械ごとの一覧にだけ在る名前は、 相手に 1 回訊き、 無いと答えれば `invalid_check:unknown_repo`、 答えが読めなければ (届かない・版が古い) `invalid_check:peer_not_answering` で断ります
+- **相手が持つ帳面への書き**: 本文は相手へ運ばれるので、 運ぶ前にこちらで見ます。 検査の行 (`done_check`・答えに添える `does_check`。 行の追加と変更・答え・提案・画面の書き) が読めない形なら、 その場で断ります。 `peer_has_commit` の repo がどちらの一覧にも無ければ、 訊かずに `invalid_check:unknown_repo`、 機械ごとの一覧にだけ在れば、 帳面を持つ機械に hash で訊いて、 在ると答えた時だけ運びます。 共有の一覧の名前と、 ほかの種類の検査は、 そのまま運びます
+- **保存した行**: 行の欄と閉じた時の証拠は、 相手の画面と知らせに名前のまま出ます。 上の 2 つを通った名前は、 書いた時に両方の一覧に在ると確かめた物です。 書いた後で相手の一覧から消した名前は、 行に残ります
 
 ### 行の置き場と経緯 (`work_path`・`log.md`)
 

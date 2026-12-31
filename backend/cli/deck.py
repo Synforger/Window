@@ -60,7 +60,8 @@
                                              still open the day after its due is asked about once in a message to its maker (`recheck`): close it or move its due
     ... --check "peer_has_commit <machine> <repo> <commit>"   also on a task of your own tier: closed, with no actuals, once the version running on that machine
                                              contains the commit (a name of `agent_message_peers` of the machine that holds the book, a repository of the shared
-                                             list, a commit on its followed branch). Only the tier that holds the row, or a write with the operator's words, puts it on
+                                             list, or of the machine's own list `config/platform/repos.toml` when both machines list it, a commit on its followed
+                                             branch). Only the tier that holds the row, or a write with the operator's words, puts it on
     tabs deck add ... | set <id> --<field> ... | cancel <id> --reason <text>   each with  --proposal <name> --summary <text> --reason <text> --context <text|@file>
                                              put it forward as a proposal for the operator to decide instead of writing it. A bundle that is
                                              not there yet is made only with all six: --summary (one sentence: what the proposal does, which

@@ -273,7 +273,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **A task that waits for a change to reach another machine carries `--check "peer_has_commit <machine> <repo> <commit>"`, and nobody has to look.** Deck closes it (no actuals are asked; the wait fields are
   emptied) once the version running on that machine contains the commit, and tells your tier (`checked`, or only `unblocked` when your tier holds a row that waited for it). It is the one kind a task of your own
   tier takes (also a task of the operator's); only the tier that holds the row, or a write with the operator's words, puts it on. `<machine>` is a name from `agent_message_peers` of the machine that holds the book,
-  `<repo>` a name of the shared list (`$AGENT_PLATFORM_ROOT/manifest/repos.toml`), `<commit>` the commit **on the followed branch** (after a squash merge, the merged one; the branch commit of the pull request never gets there).
+  `<repo>` a name of the shared list (`$AGENT_PLATFORM_ROOT/manifest/repos.toml`), or of the machine's own list (`$AGENT_PLATFORM_ROOT/config/platform/repos.toml`, a row with a
+  `path`) when both machines list it under that name: such a name is asked about by a hash and never sent to a machine that does not have it (`unknown_repo`; `peer_not_answering`
+  when the other machine gives no answer or runs an older version: write it again later). `<commit>` the commit **on the followed branch** (after a squash merge, the merged one; the branch commit of the pull request never gets there).
   A commit this machine has not taken in yet is refused (`commit_not_on_branch`): write it once it has. Not closed: a row that needs an open row first, waits for the operator's answer, needs a human's
   answer, is provisional or put away. A row you open again is not closed by the same check a second time; write the check anew (another value, or take it off and put it back) to have it looked at.
 - **`<deck-notice kind="recheck" ...>`: a task you gave the operator is still open the day after its due.** Deck asks once for each due day (the mark is a line of the row's record) whether it is still needed;

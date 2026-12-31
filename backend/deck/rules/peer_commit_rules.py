@@ -1,11 +1,14 @@
 """The two sides of `peer_has_commit`, pure. The machine that is asked: the git commands it runs over one clone (lists, never a shell line, over local references
-only) and whether the version that runs there contains the commit. The machine that asks: what the answer means for the check. Used by `doors/commit_probe.py`
-(asked) and `doors/peer_commit.py` (asking).
+only) and which repository a question that names it by a hash is about. The machine that asks: what the answer means, for the check and for the write of one.
+The hash both make: a name that is not on the shared list is never sent as it is. Used by `doors/commit_probe.py` (asked), `doors/peer_commit.py` (asking) and
+`routes/deck_peer.py`.
 """
 from __future__ import annotations
 
+import hashlib
+import re
 from pathlib import Path
-from typing import Sequence
+from typing import Iterable, Sequence
 
 from backend.deck.rules.done_check_rules import GIT_SAFE_OPTIONS, DoneCheck, Verdict
 
@@ -13,6 +16,33 @@ from backend.deck.rules.done_check_rules import GIT_SAFE_OPTIONS, DoneCheck, Ver
 GIT_YES_CODE = 0
 # How many characters of a commit a sentence repeats.
 COMMIT_SHOWN_CHARS = 12
+# How many random bytes make the salt of one question that names its repository by a hash.
+NONCE_BYTES = 16
+# The salt as it is sent (hexadecimal, at least `NONCE_BYTES` of them) and the hash of a name (sha256).
+_NONCE_FORM = re.compile(rf"[0-9a-f]{{{NONCE_BYTES * 2},128}}")
+_NAME_HASH_FORM = re.compile(r"[0-9a-f]{64}")
+
+
+def name_hash(nonce: str, name: str) -> str:
+    """What stands for the repository `name` in the question salted with `nonce`."""
+    return hashlib.sha256(f"{nonce}\n{name}".encode("utf-8")).hexdigest()
+
+
+def is_hashed_question(nonce: object, digest: object) -> bool:
+    """Whether `nonce` and `digest` are of the form of a question that names its repository by a hash."""
+    return isinstance(nonce, str) and isinstance(digest, str) and bool(_NONCE_FORM.fullmatch(nonce) and _NAME_HASH_FORM.fullmatch(digest))
+
+
+def name_of_hash(names: Iterable[str], nonce: str, digest: str) -> str | None:
+    """The one of `names` that `digest` stands for under `nonce`, or None."""
+    return next((name for name in names if name_hash(nonce, name) == digest), None)
+
+
+def listed_in_answer(status: int | None, body: dict) -> bool | None:
+    """Whether the other machine says it lists the repository asked about; None for an answer that says neither (no answer, a version that does not take the
+    question, anything else)."""
+    known = body.get("repo_known") if status == 200 and body.get("ok") is True else None
+    return known if isinstance(known, bool) else None
 
 
 def git_command(clone: Path, *words: str) -> list[str]:
@@ -55,7 +85,7 @@ def judge_answer(check: DoneCheck, status: int | None, body: dict) -> Verdict:
     if status != 200 or body.get("ok") is not True:
         return Verdict(False, f"{machine} が {status} を返した (版が古くて口が無い物も含む)")
     if body.get("repo_known") is not True:
-        return Verdict(False, f"{machine} の共有の一覧に {repo} が無い")
+        return Verdict(False, f"{machine} の一覧に {repo} が無い")
     at = body.get("at")
     shown = at[:COMMIT_SHOWN_CHARS] if isinstance(at, str) and at.isalnum() else "(不明)"
     if body.get("has") is not True:

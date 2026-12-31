@@ -1237,7 +1237,9 @@ class PostAgentMessagesDeckRequestWordsResponse(BaseModel):
 class PostAgentMessagesDeckHasCommitRequest(BaseModel):
     """POST /agent-messages/deck/has-commit request body"""
     model_config = ConfigDict(extra="forbid")
-    repo: str  # a name of the shared list (manifest/repos.toml)
+    repo: Optional[str] = None  # a name of the shared list (manifest/repos.toml); left out when the repository is named by a hash
+    nonce: Optional[str] = None  # with repo_hash: the salt of this one question, at least 32 hexadecimal digits (16 random bytes)
+    repo_hash: Optional[str] = None  # with nonce: sha256 (hexadecimal) of the salt, a newline and the name, for a repository that is not on the asker's shared list
     commit: str  # 7 to 40 hexadecimal digits
 
 
@@ -1245,7 +1247,7 @@ class PostAgentMessagesDeckHasCommitResponse(BaseModel):
     """POST /agent-messages/deck/has-commit response"""
     model_config = ConfigDict(extra="forbid")
     ok: bool
-    repo_known: bool  # false for a name the shared list does not hold; nothing else is said then
+    repo_known: bool  # false for a repository this machine does not list for the form asked; nothing else is said then
     has: Optional[bool] = None  # whether the version that runs here contains the commit
     at: Optional[str] = None  # the commit of the version that runs here, null when it cannot be read
 

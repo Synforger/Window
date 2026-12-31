@@ -4,12 +4,13 @@ the operator's; `peer_has_commit` for a task of the operator's or of a tier), ho
 shell line) and what its output means (`judge_*`). What another machine answers for `peer_has_commit` is judged in `peer_commit_rules.py`. The line is never run as
 written: only a kind from the list, with the number of arguments it takes, is run, so a tab that may write a row cannot make a machine run anything it likes. Used by
 `rules/required_fields.py`, `rules/edit_rules.py`, `service/item_insert.py`, `rules/check_targets.py`, `doors/check_probe.py`, `doors/check_write_door.py` and
-`service/check_service.py`.
+`service/check_service.py`. Where the lines of checks are in the body of a write is here too (`check_values_in`).
 """
 from __future__ import annotations
 
 import shlex
 from dataclasses import dataclass
+from typing import Iterator
 
 from backend._common.commit_name import COMMIT_NAME_PATTERN
 from backend.deck.item import Item
@@ -22,8 +23,10 @@ PROCESS_GONE = "process_gone"
 PORT_CLOSED = "port_closed"
 BRANCH_GONE = "branch_gone"
 PEER_HAS_COMMIT = "peer_has_commit"
+# The keys of the body of a write that hold the line of a check, at any depth (the field of a row, and the one of the thing to do that comes with an answer).
+CHECK_BODY_KEYS = ("done_check", "does_check")
 # How many arguments each kind takes: a VM's name or UUID, the file that holds a pid, a port, a repository's path and a branch; for another machine its name,
-# the name of a repository of the platform's shared list and a commit.
+# the name of a listed repository (`remote_run/machine_repo_list.py`) and a commit.
 ARGUMENT_COUNTS: dict[str, int] = {VM_STOPPED: 1, PROCESS_GONE: 1, PORT_CLOSED: 1, BRANCH_GONE: 2, PEER_HAS_COMMIT: 3}
 # What `utmctl status` prints for a machine that is off.
 VM_STOPPED_WORD = "stopped"
@@ -78,6 +81,19 @@ def parse_check(text: str) -> DoneCheck | str:
     if not all(_argument_is_fit(kind, position, argument) for position, argument in enumerate(arguments)):
         return "argument_form"
     return DoneCheck(kind, arguments)
+
+
+def check_values_in(body: object) -> Iterator[object]:
+    """Every value the body of a write holds as the line of a check (`CHECK_BODY_KEYS`), whatever door it is for. A key left empty holds none."""
+    if isinstance(body, list):
+        for part in body:
+            yield from check_values_in(part)
+    elif isinstance(body, dict):
+        for key, part in body.items():
+            if key not in CHECK_BODY_KEYS:
+                yield from check_values_in(part)
+            elif part is not None and not (isinstance(part, str) and not part.strip()):
+                yield part
 
 
 def check_problems(item: Item) -> list[str]:

@@ -2972,18 +2972,20 @@ endpoints:
 
   - method: POST
     path: /agent-messages/deck/has-commit
-    description: "the other machine asks whether the version of a repository of the platform's shared list that runs on this machine contains a commit (the check `peer_has_commit` of a row of a book the other machine keeps)"
+    description: "the other machine asks whether the version of a listed repository that runs on this machine contains a commit (the check `peer_has_commit` of a row the other machine looks at or writes)"
     request_body:
       type: object
       properties:
-        repo:   { type: string, description: "a name of the shared list (manifest/repos.toml)" }
-        commit: { type: string, description: "7 to 40 hexadecimal digits" }
-      required: [repo, commit]
+        repo:      { type: string, description: "a name of the shared list (manifest/repos.toml); left out when the repository is named by a hash" }
+        nonce:     { type: string, description: "with repo_hash: the salt of this one question, at least 32 hexadecimal digits (16 random bytes)" }
+        repo_hash: { type: string, description: "with nonce: sha256 (hexadecimal) of the salt, a newline and the name, for a repository that is not on the asker's shared list" }
+        commit:    { type: string, description: "7 to 40 hexadecimal digits" }
+      required: [commit]
     response:
       type: object
       properties:
         ok:         { type: boolean }
-        repo_known: { type: boolean, description: "false for a name the shared list does not hold; nothing else is said then" }
+        repo_known: { type: boolean, description: "false for a repository this machine does not list for the form asked; nothing else is said then" }
         has:        { type: boolean, description: "whether the version that runs here contains the commit" }
         at:         { type: string, nullable: true, description: "the commit of the version that runs here, null when it cannot be read" }
       required: [ok, repo_known]
@@ -2992,8 +2994,9 @@ endpoints:
     caller: agent
     invariants:
       - "answered only to the configured other machine's address (403 agent_message_unknown_peer); it reads the local clone alone: nothing is written or fetched"
-      - "a repository the shared list does not name is answered with repo_known false and no path or reason"
-      - "a body without repo, or with a commit that is not 7 to 40 hexadecimal digits, is 400 deck_has_commit_invalid"
+      - "a name is looked up in the shared list alone; a hash in the shared list and the machine's own list (config/platform/repos.toml, rows with a path), the shared row for a name both hold"
+      - "a repository that is not found is answered with repo_known false and no path or reason, and a hash that fits no name is not logged"
+      - "a body with neither repo nor a well-formed nonce and repo_hash, or with a commit that is not 7 to 40 hexadecimal digits, is 400 deck_has_commit_invalid"
     implementation: backend/routes/deck_peer.py
 
   - method: POST

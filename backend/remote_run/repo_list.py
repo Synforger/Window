@@ -1,7 +1,8 @@
-"""Read the platform's shared list of repositories, `<root>/manifest/repos.toml`: the ones this machine runs commands in and answers another machine about.
+"""Read the platform's shared list of repositories, `<root>/manifest/repos.toml`: the ones this machine runs commands in and whose names it sends to another machine.
 
-The list a person keeps on one machine (`config/platform/repos.toml`) is not read, so a repository that belongs to one
-person or to a company boundary is never in it. Called by `routes/remote_run.py`, `deck/doors/commit_probe.py` and `deck/doors/peer_commit.py`.
+The list a person keeps on one machine (`config/platform/repos.toml`) is no part of it, so a repository that belongs to one
+person or to a company boundary is never in it; `machine_repo_list.py` reads that one, for the check of a commit on another machine alone.
+Called by `routes/remote_run.py`, `machine_repo_list.py`, `deck/doors/commit_probe.py`, `deck/doors/peer_commit.py` and `deck/doors/check_write_door.py`.
 """
 from __future__ import annotations
 
@@ -29,15 +30,20 @@ class ListedRepo:
 
 
 def listed_repos() -> dict[str, ListedRepo]:
-    """The name of each listed repository → its row. Empty without a platform root or with a list that cannot be
-    read. A row whose path leaves the platform root is left out."""
+    """The name of each repository of the shared list → its row (the rows of `rows_of`)."""
+    return rows_of(LIST_PATH)
+
+
+def rows_of(list_path: Path) -> dict[str, ListedRepo]:
+    """The name of each repository of the list at `list_path` (from the platform root) → its row. Empty without a platform root or with a list that cannot be
+    read. A row without a path of its own, or whose path leaves the platform root, is left out."""
     root = paths.PLATFORM_ROOT
     if root is None:
         return {}
     try:
-        rows = tomllib.loads((root / LIST_PATH).read_text(encoding="utf-8")).get("repo", [])
+        rows = tomllib.loads((root / list_path).read_text(encoding="utf-8")).get("repo", [])
     except (OSError, tomllib.TOMLDecodeError) as error:
-        logger.warning("remote run: the list of repositories cannot be read: %s", error)
+        logger.warning("repo list: %s cannot be read: %s", list_path, error)
         return {}
     listed: dict[str, ListedRepo] = {}
     for row in rows if isinstance(rows, list) else []:

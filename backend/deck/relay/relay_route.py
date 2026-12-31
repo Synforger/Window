@@ -3,7 +3,8 @@
 A door chooses its book by name where it reads the path or the body (`routes/deck.py` `_book`, `routes/deck_operator.py` `_written_book`); for a name that the declarations say is kept on
 the other machine (`RemoteBook`) it raises `RelayRequired` there. A router made with `RelayRoute` catches it around the door and carries the call (`relay_send.py`) in the door's place:
 the answer is the other machine's door's, as it was given (what it would write in a folder is done here: `folder_ops.py`). A tab's call carries the tab (`Caller`) and the operator's words it rests on (or the time of a command they ran), read here from the tab's own record
-(`said_words.py`), and its words are judged for the place of the book first; the operator's call from the screen carries the operator.
+(`said_words.py`), and its words are judged for the place of the book first; the operator's call from the screen carries the operator. The checks a write of either
+holds are judged before it goes (`doors/check_write_door.py`), so that a repository's name the other machine does not have never reaches it.
 
 The answer to a tab of this machine, whichever machine's door gave it, leaves here with the tiers the tab may not be shown hidden (`answer_tiers.py`).
 
@@ -24,6 +25,7 @@ from starlette.requests import ClientDisconnect
 from backend._common import config as _config
 from backend.deck.book_declaration import RemoteBook
 from backend.deck.doors.caller import Caller
+from backend.deck.doors.check_write_door import check_carried_checks
 from backend.deck.relay.answer_tiers import hide_from_reader, without_vouched
 from backend.deck.relay.folder_ops import ANSWER_KEY, replay
 from backend.deck.relay.relay_call import READ_METHODS, call_of
@@ -58,6 +60,8 @@ async def _relayed(route: APIRoute, request: Request, needed: RelayRequired) -> 
                                         ran=call.body.get("operator_ran") is True)
         if call.method not in READ_METHODS:
             await judge_write(needed.remote, call.body, words)
+    if call.method not in READ_METHODS:
+        await check_carried_checks(needed.remote.machine, call.body)
     answer = await carry(needed.remote, call, caller, words)
     body = without_vouched(request, answer.body)
     if isinstance(body, dict) and ANSWER_KEY in body:
