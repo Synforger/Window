@@ -4,7 +4,8 @@ import './layout/index.css'
 import App from './App.jsx'
 import Terminal from './features/terminal/Terminal.jsx'
 import ErrorBoundary from './layout/ErrorBoundary.jsx'
-import { hardRefreshAppShell } from './_common/appRefresh.js'
+import { installPreloadRecovery } from './_common/preloadRecovery.js'
+import { preloadConfirmStop } from './features/dialogs/index.js'
 import { installListeners } from './transport/lifecycle.ts'
 import { installUpdateChecks } from './_common/appUpdate.js'
 import { getSnapshot as getVoiceSnapshot, subscribe as subscribeVoice } from './state/voice.js'
@@ -19,21 +20,6 @@ import { subscribe as subscribeEphemeral, getSnapshot as getEphemeralSnapshot } 
 // 凍る」 regression が出た)。
 installListeners()
 
-// deploy 後の旧 client 自己修復: lazy chunk の dynamic import 失敗 (= deploy で旧 hash の
-// chunk がサーバから消えた) を Vite の vite:preloadError で受け、 「アプリを更新」 と同じ
-// 刷新経路を自動発火する。 ユーザには全画面エラーの代わりに 1 回の自動 reload に見える。
-// 60s 内の再発は素通し (= 刷新で直らない別問題を無限 reload loop にしない、 その場合は
-// ErrorBoundary に落ちて可視化される)。
-window.addEventListener('vite:preloadError', (event) => {
-  const KEY = 'cpc_auto_refresh_at'
-  let last = 0
-  try { last = Number(sessionStorage.getItem(KEY) || 0) } catch { /* private mode 等 */ }
-  if (Date.now() - last < 60_000) return
-  try { sessionStorage.setItem(KEY, String(Date.now())) } catch { /* ignore */ }
-  event.preventDefault()
-  hardRefreshAppShell()
-})
-
 // Service Worker 登録 (Web Push 受信用)。
 // iOS PWA は 16.4+ かつホーム画面追加済みでのみ Push を受け取れる。
 // 未対応環境では何もしない。
@@ -45,26 +31,37 @@ if ('serviceWorker' in navigator) {
   })
 }
 
+// 読み込み直すと消える、 手元の物の見張り。 選んだだけで送っていない添付 (= どのタブの物でも) が在る間と、 声の会話を
+// 開いている間 (= 読み込み直すとマイクと声が止まる) と、 入力だけの聞き取りが声を受けている間 (= 起動中・話している途中・
+// 文字にしている途中) は、 読み込み直しを見送る。 入力だけが話を待っているだけの時は見送らない (= 点けたままにされるので、
+// 待つと画面が古いまま残る)。
+const unsent = {
+  hasAny: () => (
+    Object.values(getEphemeralSnapshot().attachments).some((items) => items && items.length > 0)
+    || Object.keys(getVoiceSnapshot().phase).length > 0
+    || mayHoldWords()
+  ),
+  subscribe: (listener) => {
+    const stopAttachments = subscribeEphemeral(listener)
+    const stopVoice = subscribeVoice(listener)
+    const stopVoiceInput = subscribeVoiceInput(listener)
+    return () => { stopAttachments(); stopVoice(); stopVoiceInput() }
+  },
+}
+
 // 開いたままの画面を新しい build へ移す配線 (= 前面へ戻った時と一定の間隔で更新を確かめ、
 // 新しい build が載っていたら 1 回だけ読み込み直す)。 service worker の無い iPhone の app の中でも
 // 付ける (= 確かめ方は入れ物で変わる。 中身は _common/appUpdate.js)。
-// 選んだだけで送っていない添付 (= どのタブの物でも) が在る間と、 声の会話を開いている間 (= 読み込み直すと
-// マイクと声が止まる) と、 入力だけの聞き取りが声を受けている間 (= 起動中・話している途中・文字にしている途中) は、
-// 読み込み直しを見送る。 入力だけが話を待っているだけの時は見送らない (= 点けたままにされるので、 待つと画面が古いまま残る)。
-installUpdateChecks({
-  unsent: {
-    hasAny: () => (
-      Object.values(getEphemeralSnapshot().attachments).some((items) => items && items.length > 0)
-      || Object.keys(getVoiceSnapshot().phase).length > 0
-      || mayHoldWords()
-    ),
-    subscribe: (listener) => {
-      const stopAttachments = subscribeEphemeral(listener)
-      const stopVoice = subscribeVoice(listener)
-      const stopVoiceInput = subscribeVoiceInput(listener)
-      return () => { stopAttachments(); stopVoice(); stopVoiceInput() }
-    },
-  },
+installUpdateChecks({ unsent })
+
+// A part loaded late that did not arrive (= its chunk left with a deploy, or the server is away) reloads the screen
+// once the server answers (_common/preloadRecovery.js).
+installPreloadRecovery({ unsent })
+
+// The stop's confirm is loaded once the screen stands and is idle, so that it opens while the server is away.
+window.addEventListener('load', () => {
+  if (window.requestIdleCallback) window.requestIdleCallback(preloadConfirmStop)
+  else setTimeout(preloadConfirmStop, 1000)
 })
 
 // ルーティング:

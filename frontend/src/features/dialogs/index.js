@@ -30,3 +30,8 @@ registerOverlay('confirmStop', {
   Component: () => import('./ConfirmStopDialog.jsx'),
   dispatch: noopDispatch,
 })
+
+/** Loads the stop's confirm before its first press: a part asked for while the server is away does not arrive. */
+export function preloadConfirmStop() {
+  import('./ConfirmStopDialog.jsx').catch(() => {})
+}

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // What the entry of the screen tells the update check to wait for: the screen is not reloaded to a new build while the
-// input-only listening may hold words, and is while it only waits for speech.
+// input-only listening may hold words, and is while it only waits for speech. A part that did not arrive while the
+// server is away does not reload it either.
 import { describe, it, expect, vi } from 'vitest'
 
 let unsent   // what main.jsx hands to the update check
@@ -11,6 +12,8 @@ vi.mock('../src/App.jsx', () => ({ default: () => null }))
 vi.mock('../src/features/terminal/Terminal.jsx', () => ({ default: () => null }))
 vi.mock('../src/layout/ErrorBoundary.jsx', () => ({ default: () => null }))
 vi.mock('../src/transport/lifecycle.ts', () => ({ installListeners: () => {} }))
+const hardRefreshAppShell = vi.fn()
+vi.mock('../src/_common/appRefresh.js', () => ({ hardRefreshAppShell: () => hardRefreshAppShell() }))
 vi.mock('../src/transport/http.ts', () => ({
   apiFetch: async (path, opts) => ({
     ok: true,
@@ -35,6 +38,16 @@ const { startVoiceInput, stopVoiceInput } = await import('../src/features/voice/
 const { getSnapshot: inputOf } = await import('../src/state/voiceInput.js')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('a part that did not arrive while the server is away', () => {
+  it('does not reload the screen over the proxy\'s error page', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 502 }))
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+    await settle()
+    expect(hardRefreshAppShell).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('the reload to a new build and the input-only listening', () => {
   it('waits while words may be on their way, not while the microphone is only left on, and is told of each change', async () => {
