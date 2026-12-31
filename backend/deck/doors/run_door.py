@@ -131,9 +131,9 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
         refused += [{"book": declaration.name, "item": item_id, "code": code} for item_id, code in pressed.refused]
         await tell_put_in(declaration.name, database, pressed)
         if pressed.started:
-            deck_wake.changed(declaration.name)
-            if carried_book is None:
-                items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, pressed.started)
+            with deck_wake.changed_around(declaration.name):
+                if carried_book is None:
+                    items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, pressed.started)
     for book, item_ids in remote:
         answer = await _carried(RUN_PATH, book, item_ids)
         if answer is None:
@@ -181,9 +181,9 @@ async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None)
         stopped += [{"book": declaration.name, "item": item_id} for item_id in found.stopped]
         await _tell_stop(declaration.name, database, found)
         if found.stopped:
-            deck_wake.changed(declaration.name)
-            if carried_book is None:
-                items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, found.stopped)
+            with deck_wake.changed_around(declaration.name):
+                if carried_book is None:
+                    items += await asyncio.to_thread(_rows_as_they_stand, database, declaration.name, found.stopped)
     for book, item_ids in remote:
         if (answer := await _carried(STOP_PATH, book, item_ids)) is not None:
             stopped += answer.get("stopped", [])

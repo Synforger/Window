@@ -480,9 +480,10 @@ async def post_answer(request: Request, body: PostDeckOperatorAnswerRequest) -> 
                 raise_error(400, "deck_empty", "答えが空です")
         return answer_door.answer(database, declaration, _writer(request), body.item_id, answer).change
 
-    result = await _write(declaration, work)
-    told = notice_sender.tell(declaration.name, database, result.notices)
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, body.item_id), "told": told}
+    result = await _in_thread(work)
+    with deck_wake.changed_around(declaration.name):
+        told = notice_sender.tell(declaration.name, database, result.notices)
+        return {"ok": True, "item": await _in_thread(_row, declaration, database, body.item_id), "told": told}
 
 
 @router.post("/deck/operator/confirm")
@@ -562,9 +563,10 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckOpera
             raise Refused(["due_not_with_done"])
         return actual_fill.done_with_fill(database, _writer(request), item, evidence=body.evidence, at=body.at)
 
-    result = await _write(declaration, lambda: move() if State(body.to) is not State.DONE else done())
-    told = notice_sender.tell(declaration.name, database, result.notices)
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "told": told}
+    result = await _in_thread(lambda: move() if State(body.to) is not State.DONE else done())
+    with deck_wake.changed_around(declaration.name):
+        told = notice_sender.tell(declaration.name, database, result.notices)
+        return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "told": told}
 
 
 def _carried_book(request: Request) -> str | None:
