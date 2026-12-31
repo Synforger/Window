@@ -19,6 +19,10 @@ import { createContext, useContext } from 'react'
  * @property {Set<string>} shut the headings that are folded
  * @property {(id: string) => void} toggle fold or open a heading
  * @property {((line: object) => import('react').ReactNode) | undefined} renderLine what draws a line of the table when the screen's rows are not the table's own ("your turn")
+ * @property {boolean} cards the rows are drawn as cards
+ * @property {boolean} headedByCards the headings of the themes are the cards' own, the face having chosen none
+ * @property {(item: object) => string} keyOf the key of a row a heading stands for
+ * @property {string[] | undefined} saidAbove the keys said over the whole table (the row of the page it stands in)
  */
 
 export const TableContext = createContext(/** @type {TableBook | null} */ (null))
@@ -29,3 +33,8 @@ export const useTableBook = () => useContext(TableContext)
 export function useBookReads(item) {
   return useTableBook().bookOf?.(item)
 }
+
+/** What one line of a table of cards is told: the keys the headings over it have said (`said`), and the row the line is made of (`row`). */
+export const LineContext = createContext(/** @type {{ said: Set<string>, row: object | undefined } | null} */ (null))
+
+export const useLine = () => useContext(LineContext)

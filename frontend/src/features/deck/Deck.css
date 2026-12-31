@@ -74,7 +74,10 @@
 /* The button of a new event of the calendar's bar stands beside "Display ▾", as large as it. */
 .deck-event-new { flex: 0 0 auto; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
 .deck-task-bar:not(.deck-task-bar-two) .deck-event-new { order: 3; }
-.deck-task-view { padding: 4px 12px; font-size: 13px; }
+.deck-task-view { padding: 4px 12px; font-size: 13px; white-space: nowrap; }
+/* The words of a button of the view stay on one line: in the bar of two lines the buttons are padded less, and one that still does not fit goes to the next line whole. */
+.deck-task-bar-two .deck-task-views { flex-wrap: wrap; min-width: 0; }
+.deck-task-bar-two .deck-task-view { padding-right: 8px; padding-left: 8px; }
 .deck-task-view[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* A tier's name in the choices can be longer than the bar, and a select is as wide as its longest choice: it shrinks to the room it has and cuts the name with an ellipsis. */
 .deck-task-bar, .deck-task-bar-line { min-width: 0; }

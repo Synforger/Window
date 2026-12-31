@@ -529,13 +529,15 @@ describe('the note of the heading line', () => {
 })
 
 describe('a narrow screen', () => {
-  it('has no heading line and names each cell of a card', async () => {
+  it('has no heading line, keeps the names of the columns on the cells of a card, and leaves the themes to the headings', async () => {
     wide.value = false
     await mount()
     expect(screen.queryByTestId('deck-table-head')).toBeNull()
     expect(screen.getByTestId('deck-table').className).toContain('deck-table-narrow')
-    expect(rowOf('Write the table').querySelectorAll('[data-label="Due"]')).toHaveLength(1)
-    expect(rowOf('Write the table').querySelectorAll('[data-label="Theme"]')).toHaveLength(1)
+    const card = screen.getAllByTestId('deck-table-row').find((node) => titleOf(node) === 'Write the table')
+    expect(card.querySelectorAll('[data-label="Due"]')).toHaveLength(1)
+    expect(card.querySelectorAll('[data-column="theme"]')).toHaveLength(0)
+    expect(screen.getAllByTestId('deck-table-group').map((node) => node.dataset.groupKind)).toContain('theme')
   })
 })
 

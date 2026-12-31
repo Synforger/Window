@@ -1,7 +1,8 @@
 // The cells of the columns that stand for a kind of row: for a kind above the row, the rows it stands in (the themes of a PJ, the milestones it works toward), each as boxes in boxes (the way up through its own kind
-// round it), one line for each place in the order the face chose, two lines at most then "N more"; for a kind below the row, how many of them are under it with how many are done, which a press opens as a list under the row.
+// round it), one line for each place in the order the face chose, two lines at most then "N more" (on a card, the names of all of them as words); for a kind below the row, how many of them are under it with how many are done, which a press opens as a list under the row.
 
 import { useDisplay } from '../displayState.js'
+import CardPlaces from './CardPlaces.jsx'
 import { openRowTarget } from './openRowTarget.js'
 import PlaceBox from './PlaceBox.jsx'
 import { orderPlaces } from './placeOrder.js'
@@ -12,8 +13,10 @@ const PLACES_SHOWN = 2
 
 /** @param {{ row: object, kind: string }} props the rows of `kind` the row stands in */
 export function PlacesCell({ row, kind }) {
-  const { t, wayOf } = useTableBook()
+  const { t, wayOf, cards } = useTableBook()
   const { placeOrder } = useDisplay()
+  // a card has no room for boxes: it says the places as words
+  if (cards) return <div className="deck-table-cell" data-column={kind} data-label={t(`deck.table_column_${kind}`)}><CardPlaces places={row.places[kind]} kind={kind} testId="deck-table-chip" t={t} /></div>
   const places = orderPlaces(row.places[kind], placeOrder[kind])
   return (
     <div className="deck-table-cell deck-table-places" data-column={kind} data-label={t(`deck.table_column_${kind}`)}>
@@ -35,7 +38,7 @@ export function BelowCell({ row, kind, open, onToggle }) {
   const under = row.below[kind] ?? []
   const done = under.filter((item) => item.state === 'done').length
   return (
-    <div className="deck-table-cell" data-column={kind} data-label={t(`deck.table_column_${kind}`)}>
+    <div className="deck-table-cell" data-column={kind} data-label={t(`deck.table_column_${kind}`)} data-named>
       {under.length === 0
         ? <span className="deck-table-none" data-testid="deck-table-below-none">—</span>
         : <button type="button" className="deck-table-below-button" aria-expanded={open} onClick={onToggle} data-testid="deck-table-below">{t('deck.table_below', { count: under.length, done })}</button>}

@@ -107,14 +107,16 @@ describe('the words that did not reach a tab', () => {
 })
 
 describe('the rows', () => {
-  it('shows each row shut, with the PJ it belongs to as a tag, its state and its due day, and nothing of its drawer', async () => {
+  it('shows each row shut, with the PJ it belongs to named under its title, its state and its due day, and nothing of its drawer', async () => {
     await show()
     const row = rowOf('Where do the books live?')
-    expect(chipsOf(row, 'project')).toEqual(['Deck core'])
+    // a card names the PJ once, so the column of the PJ does not draw its box too
+    expect(textOf(row, 'deck-card-parent')).toBe('Deck core')
+    expect(chipsOf(row, 'project')).toEqual([])
     expect(chipsOf(row, 'theme')).toEqual([])
     expect(textOf(row, 'deck-row-title')).toBe('Where do the books live?')
     expect(textOf(row, 'deck-row-state')).toBe('To do')
-    expect(textOf(row, 'deck-row-due')).toBe('due 12/13')
+    expect(textOf(row, 'deck-row-due')).toBe('12/13')
     expect(part(row, 'deck-row-toggle').getAttribute('aria-expanded')).toBe('false')
     expect(part(row, 'deck-row-drawer')).toBeNull()
     expect(part(row, 'deck-row-conclusion')).toBeNull()
@@ -125,6 +127,7 @@ describe('the rows', () => {
   })
 
   it('puts every value in a cell of its own column, empty where the row has none, in the same order in every row', async () => {
+    wide.value = true
     api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [QUESTION, OPEN_TALK] })
     await show()
     for (const title of ['Where do the books live?', 'How should the week look on a phone?']) {
@@ -167,7 +170,7 @@ describe('the rows', () => {
     expect(textOf(row, 'deck-row-answer')).toBe('Answer: items')
     expect(textOf(row, 'deck-row-state')).toBe('Answered')
     expect(row.querySelector('[data-column="state"]').textContent).toBe('Answered 12/11 10:00')
-    expect(textOf(row, 'deck-row-due')).toBe('due 12/11')
+    expect(textOf(row, 'deck-row-due')).toBe('12/11')
   })
 
   it('says nothing waits when the read has no open row', async () => {
@@ -223,7 +226,7 @@ describe('going to the conversation', () => {
     expect(part(row, 'deck-row-tab')).toBeNull()
     expect(row.textContent).not.toContain('tab-gone')
     expect(textOf(row, 'deck-row-tab-note')).toBe('Not open')
-    expect(textOf(row, 'deck-row-due')).toBe('due 12/9')
+    expect(textOf(row, 'deck-row-due')).toBe('12/9')
     expect(part(row, 'deck-row-due').className).toContain('deck-row-due-late')
     fireEvent.click(part(row, 'deck-row-go'))
     await waitFor(() => expect(getSessionsSnapshot().activeId).toBe('tab-deck'))
@@ -497,6 +500,7 @@ describe('the proposals', () => {
   })
 
   it('shows a proposal shut as one row read like a pull request: what it does as its title with the counts, why and out of what talk under it, and the places it lands in, who put it forward and "To decide" in the columns', async () => {
+    wide.value = true
     act(() => chooseDisplay({ turnColumns: ['theme', 'project', 'state', 'tab', 'assignee'] }))
     await proposalsView()
     await waitFor(() => expect(getBoardSnapshot().loaded).toBe(true))
@@ -863,6 +867,7 @@ describe('the proposals', () => {
 
 describe('a notebook in the shape of the operator\'s: the questions stand under the standing rows', () => {
   it('shows the place of each question: its PJ, and shows all of the twenty questions', async () => {
+    wide.value = true
     api.fetchYourTurn.mockResolvedValue(realYourTurn())
     await show()
     await waitFor(() => expect(chipsOf(screen.getAllByTestId('deck-row')[0], 'project')).toHaveLength(1))

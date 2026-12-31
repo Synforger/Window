@@ -1,10 +1,11 @@
 // The table of one group of "your turn" (the questions, the dos, the rows answered, the proposals, the news and the cards of changes): the rows under the headings the face stacks, in the order it stacks, with a line of column names over them (a press on a
 // name puts the rows in that order) and, when other machines' rows are shown, each machine's rows under its name. The headings, the folds and the cells of the places are the task table's; the row itself is what the
-// screen draws for it (`renderRow`, the row of a question, a do, an answer, a proposal, a look or a card of changes). A narrow screen draws each row as a card, the cells with their names.
+// screen draws for it (`renderRow`, the row of a question, a do, an answer, a proposal, a look or a card of changes). A narrow screen draws each row as a card, headed by theme when the face chose no heading (`../table/cardLines.js`).
 
 import { useMemo } from 'react'
 import { chooseDisplay } from '../displayState.js'
 import MachineHeading, { groupByMachine } from '../MachineHeading.jsx'
+import { CARD_HEADINGS, headsByTheme } from '../table/cardLines.js'
 import TableBody from '../table/TableBody.jsx'
 import { TableContext } from '../table/TableContext.js'
 import TableHead from '../table/TableHead.jsx'
@@ -14,6 +15,7 @@ import { columnsFromPx, templateOf } from '../table/tableWidth.js'
 import { LAYOUT_GRID } from '../table/viewShape.js'
 import { useHeadingFolds } from '../table/useHeadingFolds.js'
 import '../table/Table.css'
+import '../table/Cards.css'
 import { buildTurnNodes } from './turnRows.js'
 import { TURN_PRESSABLE } from './turnShape.js'
 
@@ -28,14 +30,16 @@ export default function TurnTable({ name, title, sources, display, columns, reso
     () => (headings.show ? groupByMachine(sources, (source) => source.entry.item.machine, headings.order) : [{ machine: null, items: sources }]),
     [sources, headings.show, headings.order],
   )
+  const headedByCards = headsByTheme(!wide, display.turnGroup, display.turnSort)
+  const groups = headedByCards ? CARD_HEADINGS : display.turnGroup
   const built = useMemo(
-    () => parts.map(({ machine, items }) => ({ machine, ...buildTurnNodes({ sources: items, resolver, tabs, groups: display.turnGroup, sort: display.turnSort, today, root: `h:${name}:${machine ?? ''}` }) })),
-    [parts, resolver, tabs, display.turnGroup, display.turnSort, today, name],
+    () => parts.map(({ machine, items }) => ({ machine, ...buildTurnNodes({ sources: items, resolver, tabs, groups, sort: display.turnSort, today, root: `h:${name}:${machine ?? ''}` }) })),
+    [parts, resolver, tabs, groups, display.turnSort, today, name],
   )
   const laneCount = Math.max(0, ...built.map(({ nodes }) => headingDepth(nodes)))
   const context = useMemo(
-    () => ({ t, today, withAgent: false, wayOf: resolver.chainOf, shut: folds.shut, toggle: folds.toggle, renderLine: (line) => renderRow(line.row, line.places) }),
-    [t, today, resolver.chainOf, folds.shut, folds.toggle, renderRow],
+    () => ({ t, today, withAgent: false, wayOf: resolver.chainOf, shut: folds.shut, toggle: folds.toggle, renderLine: (line) => renderRow(line.row, line.places), cards: !wide, headedByCards, keyOf: resolver.keyOf }),
+    [t, today, resolver.chainOf, resolver.keyOf, folds.shut, folds.toggle, renderRow, wide, headedByCards],
   )
   return (
     <section className="deck-group" data-testid={`deck-group-${name}`}>

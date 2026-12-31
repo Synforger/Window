@@ -130,6 +130,8 @@ export function buildTable({ books, rootId, rowKind, groups: asked, sort, column
     const kind = kindOf(item)
     return {
       item,
+      // the row it is a part of, which a card names when no heading has
+      parent: relations.byId.get(item.parent_id) ?? null,
       kind,
       tier,
       holder: holderKeyOf(item, tier),

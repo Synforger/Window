@@ -1,0 +1,58 @@
+/* The rows of a table drawn as cards (`deck-table-narrow`), for the task table (TableView.jsx) and "your turn" (../turn/TurnTable.jsx): no box round the table, a thin line between the rows, and each row a grid of
+   the handle or the box, then the title over one line of facts, then how the row stands over its day at the right (CardCells.jsx, CardSide.jsx). The rows head by their theme, milestone or PJ in that level's colour. */
+.deck-table-frame:has(> .deck-table-narrow) { background: none; border: 0; border-radius: 0; }
+.deck-table-narrow .deck-table-row { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 0; padding: 7px 0 7px 12px; border-top: 0; border-left: 0; border-bottom: 1px solid var(--border, #333); }
+/* the line of the row's kind, short of the lines between the rows */
+.deck-table-narrow .deck-table-row::before { content: ''; position: absolute; top: 7px; bottom: 7px; left: 0; width: 4px; border-radius: 2px; background: var(--deck-table-line, transparent); }
+.deck-table-narrow .deck-table-row > * { grid-column: 2 / -1; min-width: 0; }
+.deck-table-narrow .deck-table-row > .deck-table-mark, .deck-table-narrow .deck-table-row > .deck-table-handle, .deck-table-narrow .deck-table-row > .deck-turn-toggle { grid-column: 1; grid-row: 1 / span 2; margin-right: 8px; }
+.deck-table-narrow .deck-table-row > .deck-table-handle { width: 18px; align-self: start; }
+.deck-table-narrow .deck-table-row > .deck-table-name { grid-column: 2; grid-row: 1; font-size: 14px; }
+.deck-table-narrow .deck-table-row > .deck-card-side { grid-column: 3; grid-row: 1 / span 2; align-self: center; max-width: 96px; margin-left: 8px; }
+.deck-table-narrow .deck-table-row > .deck-card-sub { grid-column: 2; grid-row: 2; }
+.deck-table-narrow .deck-table-row, .deck-table-narrow .deck-table-row .deck-table-cell { line-height: 1.35; }
+/* a card says its state at the right and its kind under the title, so neither the state's mark nor the level's tag stands before the title */
+.deck-table-narrow .deck-table-row:not(.deck-table-heading-row) > .deck-table-mark:not(.deck-run-cell), .deck-table-narrow .deck-table-row:not(.deck-table-heading-row) > .deck-table-name > .deck-level { display: none; }
+
+.deck-card-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; font-size: 12px; text-align: right; color: var(--dim, #8a8f98); }
+.deck-card-standing { color: var(--text, #e6e6e6); }
+.deck-card-open[data-state="todo"] { color: var(--dim, #8a8f98); }
+.deck-card-late { color: #e5534b; font-weight: 700; }
+.deck-card-wait, .deck-card-wait[data-state] { color: #e0b341; font-weight: 700; }
+.deck-card-done, .deck-card-done[data-state] { color: var(--dim, #8a8f98); }
+/* the word already says in red that the row is late, so its day stays quiet */
+.deck-card-side:has(.deck-card-late) .deck-row-due-late { color: inherit; }
+
+/* The line under a title. Each fact keeps room at its left for the dot before it; the line starts that far to the left, and the dot of the first fact of every line is cut off with it, so that no line begins or
+   ends with a dot (the cut leaves the frame of a pressed thing whole). */
+.deck-card-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; margin-left: -16px; font-size: 12px; color: var(--dim, #8a8f98); clip-path: inset(-4px -4px -4px 12px); }
+.deck-table-narrow .deck-card-sub > * { position: relative; min-width: 0; max-width: calc(100% - 16px); margin-left: 16px; }
+/* a fact that does not fit goes to the next line whole */
+.deck-table-narrow .deck-card-sub > .deck-table-cell { flex: 0 0 auto; }
+.deck-card-sub:empty, .deck-table-narrow .deck-card-sub > :empty, .deck-table-narrow .deck-card-side > :empty, .deck-table-narrow .deck-card-sub > .deck-table-cell > .deck-table-meter { display: none; }
+.deck-table-narrow .deck-card-sub > :not(:empty, .deck-places-mark, .deck-turn-go)::after { content: '·'; position: absolute; top: 0; left: -10px; }
+/* the mark of several places has a frame of its own: no dot follows it */
+.deck-table-narrow .deck-card-sub > .deck-places-mark { margin-right: -8px; }
+.deck-table-narrow .deck-card-sub > .deck-places-mark + ::after { content: none; }
+/* a value that does not say by itself what it counts keeps the name of its column */
+.deck-table-narrow .deck-card-sub > [data-named]:not(:empty)::before { content: attr(data-label) " "; font-size: 10px; }
+/* the counts of a progress stand on the line with the other facts */
+.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span:not(.deck-table-meter) { display: inline; }
+.deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span + span:not(.deck-table-meter) { margin-left: 6px; }
+.deck-card-place { display: inline-block; max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.deck-card-sub .deck-tag { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
+.deck-table-narrow .deck-card-sub > .deck-turn-go { flex-basis: calc(100% - 16px); }
+
+.deck-table-narrow .deck-table-heading-row { padding: 6px 0 4px; background: none; border-bottom: 2px solid currentColor; }
+.deck-table-narrow .deck-table-heading-row::before { content: none; }
+.deck-table-narrow .deck-table-heading-row-theme { color: var(--deck-level-goal); }
+.deck-table-narrow .deck-table-heading-row-milestone { color: var(--deck-level-milestone); }
+.deck-table-narrow .deck-table-heading-row-project { color: var(--deck-level-project); }
+.deck-table-narrow .deck-table-heading-row > .deck-table-name { align-items: center; font-size: 13px; }
+.deck-table-narrow .deck-table-heading-row > .deck-table-mark { align-self: center; }
+.deck-table-narrow .deck-table-heading-row .deck-level { padding: 0; font-size: inherit; color: inherit; background: none; }
+/* the button that closes a heading's row stays as large to press; it reaches into the room above and under the words and does not make the heading taller */
+.deck-table-narrow .deck-table-heading-row .deck-goal-close { margin: -5px 0 -4px; }
+/* rows under no heading, after the rows of the themes */
+.deck-table-narrow .deck-card-apart { margin-top: 10px; border-top: 2px solid var(--dim, #8a8f98); }
+.deck-table-narrow .deck-table-below-list { padding-left: 24px; }
