@@ -32,6 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # 加えて uvicorn の access log (= 通常 stdout に流れて LaunchAgent の StandardOutPath で
 # backend.log に永続 append されてた、 過去 18MB まで膨らんだ実績) も同じ機構に流す
 # (= setup_uvicorn_access_log() で別 file に rotation 付きで投入)。
+from backend._common.paths import DATA_DIR  # noqa: E402
 from backend._common.paths import LOGS_DIR as LOG_DIR  # noqa: E402
 from backend.observability.head_time_formatter import HeadTimeFormatter  # noqa: E402
 ERROR_LOG_PATH = LOG_DIR / "backend.error.log"
@@ -140,6 +141,8 @@ from backend.peers.seen_message_ids import forget_in_flight  # noqa: E402
 from backend._internal.stop_signal import accept_work, end_work, on_stop_signal  # noqa: E402
 from backend.ask import turn_waiters  # noqa: E402
 from backend.observability.loop_stall import loop_stall_watch  # noqa: E402
+from backend.machine_load.memory_level import read_level  # noqa: E402
+from backend.watchdog.life_record import life_file_in, life_recorded  # noqa: E402
 import backend.terminal.session_resolver as session_resolver  # noqa: E402
 import backend.routes.rollover as rollover_routes  # noqa: E402
 import backend.routes.settings as settings_routes  # noqa: E402
@@ -448,7 +451,7 @@ async def lifespan(app: FastAPI):
 
     # 止まった backend の報告: event loop が止まったら全 thread の stack を log の folder に書く
     # (= `backend/observability/loop_stall.py`)。
-    loop_stall_task = asyncio.create_task(loop_stall_watch(LOG_DIR))
+    loop_stall_task = asyncio.create_task(loop_stall_watch(LOG_DIR, memory_level=read_level))
     served_names_task = asyncio.create_task(_served_names.refresh_loop())
 
     # tmux server 強靭化 (= exit-empty off + 番兵 session)。 起動直後に一度固定して
@@ -473,9 +476,11 @@ async def lifespan(app: FastAPI):
     accept_work()
     give_back_held = functools.partial(first_message.give_back_held, unified_stream_routes.put_in_streams)
     # The last one wrapped is the first to run: the held messages are told back before the streams end (= `_END` is
-    # queued behind what `give_back_held` puts in the queues).
+    # queued behind what `give_back_held` puts in the queues). Before both, the stop is written down beside which
+    # process runs (`life_recorded`): the watchdog tells a restart from a backend that stood still by it.
     with on_stop_signal(unified_stream_routes.end_streams), on_stop_signal(ide_routes.end_streams), \
-            on_stop_signal(turn_waiters.end_waits), on_stop_signal(end_work), on_stop_signal(give_back_held):
+            on_stop_signal(turn_waiters.end_waits), on_stop_signal(end_work), on_stop_signal(give_back_held), \
+            life_recorded(life_file_in(DATA_DIR)) as record_stop, on_stop_signal(record_stop):
         yield
 
     # 終了: 常時 tail task + uploads GC task + maintenance task + prompt detector を停止
