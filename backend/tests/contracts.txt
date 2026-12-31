@@ -593,6 +593,7 @@ scripts/ci/related_tests.py | backend/tests/tooling/test_related_tests.py | A ch
 scripts/ci/lint_targets.py | backend/tests/tooling/test_lint_targets.py | A change lints only the Python and frontend script files it touched, and every file when a lint's own configuration changed or every test runs.
 scripts/ci/node_needs.py | backend/tests/tooling/test_node_needs.py | A backend change alone runs no node tool; a frontend file runs the frontend's, what contracts:check reads or writes runs it, vscode/ runs the extension's, and a shared path or a run of everything runs all.
 scripts/ci/node_tools.py | backend/tests/tooling/test_node_needs.py | The setup action and the Taskfile read `true` or `false` for node, the frontend's installs and contracts:check from the plan.
+scripts/ci/sync_env.py | backend/tests/tooling/test_sync_env.py | A worktree that points at an environment outside itself is refused before uv starts, the clone's own sync keeps the packages it does not name, no command of the repository syncs around the script, and only a worktree's build waits behind the heavy-run gate.
 scripts/ci/run_tests.py | backend/tests/tooling/test_shared_plan.py | The plan the setup action picked is the one `task ci` uses when told so under the same environment, a plan picked under other values stops the step, and a pick for the run stops when the base branch cannot be fetched.
 backend/jsonl/session_status.py | backend/tests/jsonl/test_jsonl_merge_helpers.py | A Stop clears the marks of the tools a tab was running, however many times it arrives.
 
