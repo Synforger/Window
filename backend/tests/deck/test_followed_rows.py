@@ -7,12 +7,13 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-from backend.deck.doors import notice_sender, open_books, run_door
+from backend.deck.doors import check_door, notice_sender, open_books, peer_commit, run_door
 from backend.deck.notice import Notice
-from backend.deck.service import pending_notice_service
+from backend.deck.rules.done_check_rules import Verdict
+from backend.deck.service import item_service, pending_notice_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.vocabulary import NoticeKind
-from backend.tests.deck.builders import ACTUALS, ESTIMATES
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, deck_env  # noqa: F401
 from backend.tests.deck.run_look_env import (
     cut, move, pass_minutes, patrol, press, row_of, screen_row, settled, tab_line, tab_row, told, wait, world,  # noqa: F401
@@ -183,6 +184,28 @@ def test_rows_freed_with_no_start_keep_their_words_when_the_patrol_sends_them_wi
     (text,) = [text for tab, text in world.typed if tab == "ses_client"]
     assert 'kind="unblocked"' in text and 'kind="off_rule"' in text and START not in text
     assert all(f"#{row}" in text for row in rows) and "待ちに戻してください" in text
+
+
+def test_a_row_deck_closes_by_its_look_at_another_machine_starts_the_next_one(world, monkeypatch):
+    front = front_in_run(world)
+    behind = tab_row(world, "Behind", CLIENT_TIER_ID, needs=(front,))
+    wait(world, behind, waiting_on=f"#{front}")
+    book = open_books.database_of(next(book for book in read_declarations().books if book.name == "personal"))
+    item_service.update_item(book, HUMAN, front, {"done_check": "peer_has_commit home proj abc1234"})
+
+    async def there(checks):
+        return {check: Verdict(True, "home has it") for check in checks}
+
+    monkeypatch.setattr(peer_commit, "ask", there)
+    world.typed.clear()
+
+    world.screen.portal.call(check_door.look_in_books)
+    assert settled()
+
+    assert row_of(world, front)["state"] == "done"
+    assert row_of(world, behind)["state"] == "todo" and row_of(world, behind)["run"] is not None
+    (text,) = [text for tab, text in world.typed if tab == "ses_client"]
+    assert START in text and f'item="{behind}"' in text
 
 
 def test_the_close_says_which_rows_come_next_and_their_own_tier_is_not_told_twice(world):
