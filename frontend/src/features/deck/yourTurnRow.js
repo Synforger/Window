@@ -135,6 +135,11 @@ export function rowOf(entry, today = null) {
     deadlineWith: clean(item.deadline_with),
     // Why the row was asked: what the asking tab wrote about it.
     why: clean(item.description) || clean(item.purpose),
+    // How the row stands now, in the same line the top of its sheet says (`{ kind, text }` from the backend); empty for a row that holds nothing to say it with.
+    nowLine: clean(item.now_line?.text),
+    nowIsNext: item.now_line?.kind === 'next_step',
+    // when the row was last written, which is no earlier than the line was
+    nowAt: item.updated_at || null,
     // Where the row came from, its purpose and whom it is for as the backend shows them (the row above's for a task that holds none: `fromAbove` names which),
     // and `forOperator` when no one is named in a book of the operator's own.
     origin: clean(item.why?.origin),

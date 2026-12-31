@@ -288,7 +288,8 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
         raise BadWords("使い方: tabs deck add <goal|project|task|milestone> <題> [--parent <番号>] [--request <頼みの原文>] [--book <名>] [--overview <テーマの概要>] "
                        "[--label <名>[,<名>...]] "
                        "[--proposal <束の名> --summary <何をする提案か> --reason <なぜ> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>] ...")
-    _proposal_only(given, *PROPOSAL_WORDS)
+    theirs = given.get("--assignee") == "operator"
+    _proposal_only(given, *(word for word in PROPOSAL_WORDS if not (theirs and word in DO_WORDS.values())))
     parent = {}
     if "--parent" in given:
         given, (parent_id,) = _rows(given, given["--parent"], name="--parent")
@@ -298,6 +299,8 @@ def _add(rest: list[str], tab: str, session: str | None) -> Plan:
         raise BadWords(f"{DEPENDS_OPTION} と {NEEDED_BY_OPTION} は --source と一緒に使えません")
     request = {"request_text": given[REQUEST_OPTION]} if REQUEST_OPTION in given else {}
     fields = {"level": plain[0], "title": plain[1], **parent, **request, **_field_values(given, on), **look_at}
+    if theirs:
+        fields.update(_given(given, **DO_WORDS))
     if PROPOSAL_OPTION in given:
         if LABEL_OPTION in given:
             raise BadWords("提案の行にはラベルを付けられません。確定した後に `tabs deck label <番号> <名>` で付けてください")
@@ -317,9 +320,11 @@ def _set(rest: list[str], tab: str, session: str | None) -> Plan:
         raise BadWords("使い方: tabs deck set <番号> [--book <名>] --<欄> <値> ... (--overview <テーマの概要>) "
                        "[--proposal <束の名> --summary <何をする提案か> --reason <なぜ> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>]")
     changes = {**_field_values(given, on), **look_at}
+    if PROPOSAL_OPTION not in given:
+        changes.update(_given(given, **DO_WORDS))  # the backend takes them on a task for the operator alone
     if PROPOSAL_OPTION not in given and "--parent" in given:
         raise BadWords("親の付け替えは提案 (--proposal) でだけ出せます")
-    _proposal_only(given, *PROPOSAL_WORDS)
+    _proposal_only(given, *(word for word in PROPOSAL_WORDS if word not in DO_WORDS.values()))
     if "--parent" in given:
         given, (parent,) = _rows(given, given["--parent"], name="--parent")
         changes["parent_id"] = parent
@@ -420,16 +425,19 @@ def _actual(rest: list[str], tab: str, session: str | None) -> Plan:
 
 # What `answer` takes to make the do the operator will do after the answer, in the same write: the do's title and, with it, the day and what makes it done.
 DOES_OPTION = "--operator-does"
-DOES_FIELDS = {"operator_does": DOES_OPTION, "does_due": "--due", "does_done_condition": "--done-condition", "does_check": CHECK_OPTION}
+DOES_FIELDS = {"operator_does": DOES_OPTION, "does_due": "--due", "does_done_condition": "--done-condition", "does_check": CHECK_OPTION,
+               "does_since_last": "--since-last", "does_now": "--now"}
+# What a task for the operator says of itself (`add` and `set`): the same two words a bundle of proposals is told with, written on the row.
+DO_WORDS = {"since_last": "--since-last", "now_state": "--now"}
 
 
 def _answer(rest: list[str], tab: str, session: str | None) -> Plan:
     plain, given, on = _options(rest, {"--book", "--at", QUOTE_OPTION, *DOES_FIELDS.values()}, {SAID_OPTION})
     if len(plain) != 2:
         raise BadWords("使い方: tabs deck answer <番号> <答えの文か @file> [--operator-said | --operator-quote <原文 か @file>] [--book <名>] "
-                       "[--operator-does <やる事の題> --due <日> --done-condition <済の条件> [--check \"<種類> <引数>\"]]")
+                       "[--operator-does <やる事の題> --due <日> --done-condition <済の条件> [--since-last <その後の流れ> --now <今どうなっているか>] [--check \"<種類> <引数>\"]]")
     if DOES_OPTION not in given and any(option in given for option in DOES_FIELDS.values() if option != DOES_OPTION):
-        raise BadWords(f"--due・--done-condition・--check は {DOES_OPTION} と一緒にだけ付けます (答えと一緒に操作者の手を作る時の指定です)")
+        raise BadWords(f"--due・--done-condition・--check・--since-last・--now は {DOES_OPTION} と一緒にだけ付けます (答えと一緒に操作者の手を作る時の指定です)")
     missing = [option for option in ("--due", "--done-condition") if DOES_OPTION in given and option not in given]
     if missing:
         raise BadWords(f"{DOES_OPTION} には {' と '.join(missing)} も要ります (操作者の手は、期日と済の条件を持ちます)")

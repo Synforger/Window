@@ -1375,6 +1375,8 @@ class PostDeckItemsBookItemAnswerRequest(BaseModel):
     does_due: Optional[str] = None  # the day the do is due (= `--due`)
     does_done_condition: Optional[str] = None  # what makes the do done (= `--done-condition`)
     does_check: Optional[str] = None  # how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's)
+    does_since_last: Optional[str] = None  # what happened since the operator last touched the matter, for the do (= `--since-last` beside `--operator-does`); left out, the do takes that of the answered question
+    does_now: Optional[str] = None  # how the matter stands now, for the do (= `--now` beside `--operator-does`); left out, the do takes that of the answered question
 
 
 class PostDeckItemsBookItemAnswerResponse(BaseModel):

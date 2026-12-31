@@ -25,6 +25,7 @@ from backend.deck.rules.notices import assigned_notice, dependents_of, did_notic
 from backend.deck.rules.operator_refusals import removed_dates, stops
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
 from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
+from backend.deck.rules.operator_do import DO_STORY_FIELDS, do_story_problems
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.run_state import stop_notices
@@ -45,9 +46,9 @@ from backend.deck.service.proposal_attach import attach_row
 from backend.deck.service.spent_service import date_first_done, follow_amounts
 from backend.deck.store import event_log, item_rows, link_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase, company_of
-from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Level, LinkKind, State
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Health, Level, LinkKind, State
 from backend.deck.wait_ask import WaitAsk
-from backend.deck.writer import Writer
+from backend.deck.writer import CLIENT_WRITER_ID, Writer
 
 
 # What the line of the record says of a value the client counted itself (`fill_actuals`), in the `auto` key of its details.
@@ -69,7 +70,8 @@ def item_from_fields(fields: Mapping[str, Any]) -> Item:
     """A new row from the fields a mouth received (`level`, `parent_id`, `title` and the rest, as words: a state or a health as
     its text, the candidates as a list). Raises `Refused` for a field that is not one of the row's or that the mouth may not
     set, and for a value that is not of its kind."""
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in NOT_FROM_FIELDS]
+    theirs = DO_STORY_FIELDS if str(fields.get("assignee") or "").strip() == OPERATOR else ()
+    unknown = [name for name in fields if name not in FIELD_NAMES or (name in NOT_FROM_FIELDS and name not in theirs)]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     return Item(**_coerce_values(fields))
@@ -103,6 +105,7 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         if needed_by is not None:
             item = _beside(connection, item, needed_by)
         problems = [*([] if writer.is_human else new_task_problems(item, depends)), *_declared_with_lines(item, depends)]
+        problems += _do_story_problems(writer, None, item)
         made = checked_insert(connection, now, writer, item, also=problems, made_for=needed_by)
         for other_id in depends:
             link_service.add_within(connection, now, writer, made.id or 0, LinkKind.DEPENDS, other_id)
@@ -143,6 +146,15 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
         hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now, lines_before=lines_before)
         return result
 
+
+
+def _do_story_problems(writer: Writer, before: Item | None, after: Item) -> list[str]:
+    """`do_story_problems` for a write of a tab that makes the row a task for the operator, or writes what such a task says of itself."""
+    if writer.is_human or writer.is_check or writer.id == CLIENT_WRITER_ID:
+        return []
+    made = before is None or not before.is_operators_task
+    written = before is not None and any(getattr(before, name) != getattr(after, name) for name in DO_STORY_FIELDS)
+    return do_story_problems(after) if made or written else []
 
 
 def _declared_with_lines(item: Item, depends: Sequence[int]) -> list[str]:
@@ -440,9 +452,11 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     before, _ = _load(connection, item_id)
     above = item_rows.ancestors_of(connection, before.parent_id)
     parent = above[0] if above else None
-    _refuse(unknown_or_fixed_fields(changes))
+    is_theirs = before.is_operators_task or str(changes.get("assignee") or "").strip() == OPERATOR
+    _refuse(unknown_or_fixed_fields(name for name in changes if not (is_theirs and name in DO_STORY_FIELDS)))
     values = _coerce_values(changes)
     after = before.with_changes(**values)
+    _refuse(_do_story_problems(writer, before, after))
     if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):
         values["counterpart_tab"] = tab
         after = after.with_changes(counterpart_tab=tab)

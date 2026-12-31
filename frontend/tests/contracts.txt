@@ -464,3 +464,4 @@ src/features/file-preview/openPath.js | tests/features/file-preview/peerFiles.te
 src/features/status-bar/MoreMenu.jsx | tests/features/status-bar/peerTabControls.test.jsx | The buttons around a tab of another machine are those of any tab, but for what cannot reach its machine, and a refused answer says why.
 src/layout/ChatPanel.jsx | tests/layout/ChatPanel.peer.test.jsx | The conversation of a tab of another machine takes input and files and is forked, and shows no VS Code place.
 src/layout/DeckHost.jsx | tests/layout/DeckHost.test.jsx | The Deck screen stands as soon as its chunk is in, so that nothing but the loading of it holds back the reads of its rows.
+src/features/deck/RowStory.jsx | tests/features/deck/RowStory.test.jsx | The sheet of a row tells its story from what the work is for to what the operator has to do, a heading only for what it holds, the three newest of what happened open and the rest folded.

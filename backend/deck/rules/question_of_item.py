@@ -28,6 +28,13 @@ def holds_question(item: Item) -> bool:
     return any(not is_blank(getattr(item, name)) for name in QUESTION_FIELDS)
 
 
+def was_asked(question: Question) -> bool:
+    """Whether a row of the questions table is a question that was put to the operator. A task for them keeps what it says of itself in the same table
+    (what happened and how it stands, with nothing offered and no day), and that is no question of theirs."""
+    offered = (question.recommendation, question.candidates, question.question_due, question.answer)
+    return not all(is_blank(value) for value in offered)
+
+
 def question_of(item: Item, last: Question | None) -> Question:
     """The question row that stands for the question fields of `item` when they are written now (`item.updated_at` is the time of the write):
     the last question of the row with the fields written over it, or a new one when `starts_new_question`. The words of who answered and when
@@ -50,4 +57,6 @@ def question_of(item: Item, last: Question | None) -> Question:
 def starts_new_question(item: Item, last: Question) -> bool:
     """Whether the fields of `item` ask a question after the last one was answered: the answer is empty again while the last holds one, and the row
     holds words of a question."""
+    if not was_asked(last):
+        return not (is_blank(item.recommendation) and is_blank(item.candidates))
     return not is_blank(last.answer) and is_blank(item.answer) and holds_question(item)

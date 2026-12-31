@@ -572,9 +572,10 @@ async def post_answer(request: Request, book: str, item: int, body: PostDeckItem
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
-    does = None if body.operator_does is None else DoSpec(body.operator_does, body.does_due, body.does_done_condition, body.does_check)
+    does = None if body.operator_does is None else DoSpec(body.operator_does, body.does_due, body.does_done_condition, body.does_check,
+                                                              body.does_since_last, body.does_now)
     await check_written_check({"done_check": body.does_check})
-    answered = await _write(declaration, judged_text({"done_condition": body.does_done_condition, "title": body.operator_does}, body.answer, said), lambda: answer_door.answer(
+    answered = await _write(declaration, judged_text({"done_condition": body.does_done_condition, "title": body.operator_does}, body.answer, said, body.does_since_last, body.does_now), lambda: answer_door.answer(
         database, declaration, writer, item, body.answer, operator_does=does, at=body.at))
     _tell(caller, declaration, database, answered.change)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "log_written": answered.log_written}

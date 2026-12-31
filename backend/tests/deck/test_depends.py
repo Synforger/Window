@@ -8,7 +8,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.priority_order import order_heads
 from backend.deck.service import follow_service, item_service, link_service, read_service
 from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, Mark, State
-from backend.tests.deck.builders import HUMAN, build_tree, estimated, goal, project, tab, task
+from backend.tests.deck.builders import DO_STORY, HUMAN, build_tree, estimated, goal, project, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -84,7 +84,8 @@ def test_a_task_made_for_another_goes_beside_it_says_what_it_needs_and_the_other
     parent = ids["project"] if under == "project" else ids["goal"]
     origin = item_service.make_item(database, ALPHA, estimated(task(parent_id=parent, title="origin", due="2026-12-18"))).item
     before = item_service.make_item(database, ALPHA, estimated(task(parent_id=parent, title="before"))).item.id
-    asked = _new(parent_id=None, title="asked", assignee=assignee, due=None, start_planned=None, no_depends=says == "no_depends")
+    asked = _new(parent_id=None, title="asked", assignee=assignee, due=None, start_planned=None, no_depends=says == "no_depends",
+                 **(DO_STORY if assignee == OPERATOR else {}))
     made = item_service.make_item(database, ALPHA, asked, needed_by=origin.id, depends=[before] if says == "depends" else []).item
     assert (made.parent_id, made.due, made.start_planned) == (parent, "2026-12-18", origin.start_planned)
     assert _needs(database, origin.id) == [made.id] and _needs(database, made.id) == ([before] if says == "depends" else [])

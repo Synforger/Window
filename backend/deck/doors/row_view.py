@@ -15,6 +15,7 @@ from backend.deck.link import Link
 from backend.deck.rules.due_follows import EVENT_KIND, OPERATOR_FOLLOW, Follow, parse_follow
 from backend.deck.rules.hold_reason import shown_hold_reason
 from backend.deck.rules.question_rules import is_answered
+from backend.deck.rules.row_story import now_line
 from backend.deck.rules.totals import Amounts, Totals
 from backend.deck.rules.why_of import why_of
 from backend.deck.rules.work_log import LogEntry
@@ -33,6 +34,7 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
         if isinstance(value, Enum):
             values[name] = value.value
     values["hold_reason"] = shown_hold_reason(item, today or date.today(), waits_on_line=waits_on_line)
+    values["now_line"] = now_line(item, hold_reason=values["hold_reason"])
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
     values["look_at"] = list(item.look_at)
