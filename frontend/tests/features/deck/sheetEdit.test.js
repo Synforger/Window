@@ -40,6 +40,23 @@ describe('what the typed form of the sheet changes', () => {
   })
 })
 
+describe('the % fields of a row that hold a number of an account the screen is not told of (`hidden_pct`)', () => {
+  const far = row(7, 'task', 2, 1, 'Far', { estimate_head_pct: 0.5, estimate_children_pct: 0.2, estimate_hours: 2, actual_head_pct: 0.25, hidden_pct: ['estimate_head_pct', 'actual_head_pct'] })
+
+  it('are not offered by the form, and the other side and the hours are', () => {
+    const keys = editFieldsOf(far).map(({ key }) => key)
+    expect(keys).not.toContain('estimate_head_pct')
+    expect(keys).not.toContain('actual_head_pct')
+    expect(keys).toEqual(expect.arrayContaining(['estimate_children_pct', 'actual_children_pct', 'estimate_hours']))
+  })
+
+  it('are neither emptied nor changed by a save, whatever the typed form holds for them', () => {
+    expect(editRequest(far, typedFrom(far)).changes).toEqual({})
+    const typed = { ...typedFrom(far), estimate_head_pct: '', actual_head_pct: '9', next_step: 'ship' }
+    expect(editRequest(far, typed).changes).toEqual({ next_step: 'ship' })
+  })
+})
+
 describe('the estimate of a row that has an estimate below it', () => {
   const project = row(2, 'project', 1, 1, 'Project', { estimate_hours: 5 })
   const below = row(3, 'task', 2, 1, 'Below', { estimate_hours: 5 })

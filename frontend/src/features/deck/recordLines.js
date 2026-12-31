@@ -29,7 +29,8 @@ function writerText(event, t) {
     const at = typeof event.writer_id === 'string' ? event.writer_id.indexOf('@') : -1
     return at > 0 && at < event.writer_id.length - 1 ? t('deck.sheet_writer_human_via', { machine: machineLabel(event.writer_id.slice(at + 1)) }) : t('deck.sheet_writer_human')
   }
-  return whoText(event.writer_id, { t, withAgent: false })
+  // an empty writer is a tab of a machine this screen does not show
+  return whoText(event.writer_id, { t, withAgent: false }) || t('deck.talk_tab')
 }
 
 const valueText = (value, t) => {

@@ -32,6 +32,12 @@ describe('the lines of a record', () => {
     expect(lines.map(({ who }) => who)).toEqual(['deck.sheet_writer_human_via{"machine":"home"}', '«deck.sheet_writer_human»', '«deck.sheet_writer_human»'])
   })
 
+  it('say "tab" for a writer the backend does not name (a tab of a machine this screen does not show)', () => {
+    const [said] = recordLines([line(1, 'started', {}, ['tab', ''])], { t, titleOf, now: NOW })
+    const [note] = noteLines([{ at: '2026-12-19T09:05:00+09:00', writer_id: '', what: 'worked', decided: null, next: null }], { t, now: NOW })
+    expect([said.who, note.who]).toEqual(['«deck.talk_tab»', '«deck.talk_tab»'])
+  })
+
   it('say a refused press with its proposal and the words it was refused with', () => {
     const [said] = recordLines([line(1, 'refused', { proposal: 'map', why: 'no due day', codes: ['missing_field:due'] }, ['human', 'operator'])], { t, titleOf, now: NOW })
     expect(said.what).toBe('deck.sheet_record_refused{"proposal":"map","why":"no due day"}')
