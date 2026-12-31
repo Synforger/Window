@@ -2,7 +2,7 @@
 the outlook, the calendar), and the operator writes as a human: answers a row that waits for them, confirms a provisional row,
 makes, changes, moves and orders rows. The guard closes this whole prefix (`/deck/operator`) to the tabs, so nothing here
 asks which tab is calling, and nothing the operator writes into a book of this machine is judged (the words of a talk that cross to another machine or are kept from the chat are). The screen reaches them through `tailscale serve`,
-so they answer this machine and the tailnet's devices. The doors of the tabs are `routes/deck.py`.
+so they answer this machine and the tailnet's devices. What they answer keeps only the accounts the screen may show (`doors/screen_route.py`). The doors of the tabs are `routes/deck.py`.
 """
 from __future__ import annotations
 
@@ -26,11 +26,12 @@ from backend.deck.writer import Writer
 from backend.deck.doors.book_picture import book_picture
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.outlook import read_outlook
+from backend.deck.doors.screen_route import ScreenRoute
 from backend.deck.doors.timeline_view import read_timeline
 from backend.deck.relay import relay_merge, remote_conversation
 from backend.deck.relay.book_names import names_of, remote_named
 from backend.deck.relay.relay_join import joined
-from backend.deck.relay.relay_route import RelayRequired, RelayRoute
+from backend.deck.relay.relay_route import RelayRequired
 from backend.deck.relay.relayed_caller import relayed_caller_of
 from backend.deck.doors.refusal import raise_refused
 from backend.deck.doors import work_door
@@ -58,7 +59,7 @@ from backend._generated.http_endpoints import (
     PostDeckOperatorRunRequest, PostDeckOperatorRunStopRequest,
     PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
 
-router = APIRouter(route_class=RelayRoute)
+router = APIRouter(route_class=ScreenRoute)
 Result = TypeVar("Result")
 BOOK_SEPARATOR = ","
 
