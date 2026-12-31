@@ -1439,6 +1439,8 @@ export interface GetDeckItemsResponse {
         head?: string | null
         child?: string | null
       }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
       /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
       account_use?: {
         estimate: ({
@@ -1654,6 +1656,8 @@ export interface GetDeckItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -1803,6 +1807,10 @@ export interface GetDeckItemsBookItemRecordResponse {
       /** the next step */
       next?: string | null
     })[]
+  /** only on the screen's door (`/deck/operator/...`): the `account_use` of the row, as a row of a book says it */
+  account_use?: Record<string, unknown> | null
+  /** only on the screen's door of a machine set to show no other machine: the % fields of the row whose lines were left out of `events` */
+  hidden_pct?: string[]
 }
 
 /** GET /deck/items/{book}/{item}/totals response */
@@ -1948,6 +1956,8 @@ export interface GetDeckMineResponse {
         head?: string | null
         child?: string | null
       }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
       /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
       account_use?: {
         estimate: ({
@@ -2212,6 +2222,8 @@ export interface GetDeckOrderResponse {
         head?: string | null
         child?: string | null
       }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
       /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
       account_use?: {
         estimate: ({
@@ -2438,6 +2450,8 @@ export interface GetDeckReviewResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -2702,6 +2716,8 @@ export interface PostDeckItemsResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -2932,6 +2948,8 @@ export interface PatchDeckItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -3182,6 +3200,8 @@ export interface PostDeckItemsBookItemStateResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -3427,6 +3447,8 @@ export interface PostDeckItemsBookItemStartResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -3716,6 +3738,8 @@ export interface PostDeckItemsBookItemActualResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -3944,6 +3968,8 @@ export interface PostDeckItemsBookItemWorkResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -4175,6 +4201,8 @@ export interface PostDeckItemsBookItemLogResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -4416,6 +4444,8 @@ export interface PostDeckItemsBookItemAskResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -4654,6 +4684,8 @@ export interface PostDeckItemsBookItemAnswerResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -4883,6 +4915,8 @@ export interface PostDeckItemsBookReorderResponse {
         head?: string | null
         child?: string | null
       }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
       /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
       account_use?: {
         estimate: ({
@@ -5126,6 +5160,8 @@ export interface PostDeckProposalsBookRowsResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -5745,6 +5781,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -5968,6 +6006,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -6199,6 +6239,8 @@ export interface GetAgentMessagesDeckItemsResponse {
             head?: string | null
             child?: string | null
           }
+          /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+          hidden_pct?: string[]
           /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
           account_use?: {
             estimate: ({
@@ -6704,6 +6746,8 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -6948,6 +6992,8 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -7192,6 +7238,8 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -7415,6 +7463,8 @@ export interface GetDeckOperatorYourTurnResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -7666,6 +7716,8 @@ export interface GetDeckOperatorYourTurnResponse {
               head?: string | null
               child?: string | null
             }
+            /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+            hidden_pct?: string[]
             /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
             account_use?: {
               estimate: ({
@@ -7956,6 +8008,8 @@ export interface GetDeckOperatorChangesResponse {
           head?: string | null
           child?: string | null
         }
+        /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+        hidden_pct?: string[]
         /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
         account_use?: {
           estimate: ({
@@ -8214,6 +8268,8 @@ export interface GetDeckOperatorItemsResponse {
             head?: string | null
             child?: string | null
           }
+          /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+          hidden_pct?: string[]
           /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
           account_use?: {
             estimate: ({
@@ -8449,6 +8505,8 @@ export interface GetDeckOperatorItemsResponse {
                 head?: string | null
                 child?: string | null
               }
+              /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+              hidden_pct?: string[]
               /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
               account_use?: {
                 estimate: ({
@@ -8606,6 +8664,10 @@ export interface GetDeckOperatorItemsBookItemRecordResponse {
       /** the next step */
       next?: string | null
     })[]
+  /** only on the screen's door (`/deck/operator/...`): the `account_use` of the row, as a row of a book says it */
+  account_use?: Record<string, unknown> | null
+  /** only on the screen's door of a machine set to show no other machine: the % fields of the row whose lines were left out of `events` */
+  hidden_pct?: string[]
 }
 
 /** GET /deck/operator/items/{book}/{item}/questions response */
@@ -8986,6 +9048,8 @@ export interface PostDeckOperatorAnswerResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -9383,6 +9447,8 @@ export interface PostDeckOperatorConfirmResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -9663,6 +9729,8 @@ export interface PostDeckOperatorItemsResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -9884,6 +9952,8 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -10109,6 +10179,8 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       head?: string | null
       child?: string | null
     }
+    /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+    hidden_pct?: string[]
     /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
     account_use?: {
       estimate: ({
@@ -10361,6 +10433,8 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         head?: string | null
         child?: string | null
       }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
       /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
       account_use?: {
         estimate: ({

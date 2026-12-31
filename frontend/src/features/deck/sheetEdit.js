@@ -65,10 +65,14 @@ export function typedFrom(item) {
   return typed
 }
 
-/** The fields of the form for `item`: those of its level, without the three estimates while a row under it holds one (`rows` are the rows of its book). */
+/**
+ * The fields of the form for `item`: those of its level, without the three estimates while a row under it holds one (`rows` are the rows of its book), and without
+ * the % fields the backend names in `hidden_pct` (they hold a number of an account this screen is not told of; a field the form does not offer is never sent).
+ */
 export function editFieldsOf(item, rows = []) {
   const summed = hasEstimateBelow(item, rows)
-  return EDIT_FIELDS.filter(({ key, levels }) => (!levels || levels.includes(item.level)) && !(summed && ESTIMATE_KEYS.includes(key)))
+  const hidden = item.hidden_pct ?? []
+  return EDIT_FIELDS.filter(({ key, levels }) => (!levels || levels.includes(item.level)) && !(summed && ESTIMATE_KEYS.includes(key)) && !hidden.includes(key))
 }
 
 /** The number a typed text is: null for none, NaN for a text that is not a number. */

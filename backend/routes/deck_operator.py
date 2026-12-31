@@ -244,9 +244,11 @@ async def get_record(request: Request, book: str, item: int) -> dict:
     row = await _in_thread(read_service.get_item, database, item)
     if row is None:
         raise_error(404, "deck_not_found", "その行はありません", item=item)
+    kept = await _in_thread(book_reader.kept_rows, database, declaration.name, [item])
     return {"ok": True, "events": [event_json(event) for event in await _in_thread(read_service.events_of, database, item)],
             "work_log": [log_entry_json(entry) for entry in await asyncio.to_thread(work_door.read_log, declaration, row)],
-            "notes": [note_json(event) for event in await _in_thread(read_service.notes_of, database, item)]}
+            "notes": [note_json(event) for event in await _in_thread(read_service.notes_of, database, item)],
+            "account_use": kept[0]["account_use"]}      # what a screen that hides an account judges the lines of the record by
 
 
 @router.get("/deck/operator/items/{book}/{item}/questions")
