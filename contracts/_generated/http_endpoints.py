@@ -1267,6 +1267,7 @@ class PostAgentMessagesDeckHasCommitResponse(BaseModel):
     repo_known: bool  # false for a repository this machine does not list for the form asked; nothing else is said then
     has: Optional[bool] = None  # whether the version that runs here contains the commit
     at: Optional[str] = None  # the commit of the version that runs here, null when it cannot be read
+    clone_at: Optional[str] = None  # only when the commit is newer than `at` and counts because nothing a restart follows differs: the commit the clone is at
 
 
 class PostDeckItemsBookRunRequest(BaseModel):

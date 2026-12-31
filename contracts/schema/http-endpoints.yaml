@@ -3041,6 +3041,7 @@ endpoints:
         repo_known: { type: boolean, description: "false for a repository this machine does not list for the form asked; nothing else is said then" }
         has:        { type: boolean, description: "whether the version that runs here contains the commit" }
         at:         { type: string, nullable: true, description: "the commit of the version that runs here, null when it cannot be read" }
+        clone_at:   { type: string, description: "only when the commit is newer than `at` and counts because nothing a restart follows differs: the commit the clone is at" }
       required: [ok, repo_known]
     response_kind: json
     auth: peer

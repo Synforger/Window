@@ -33,7 +33,8 @@ def keep_started_commit(*, code: Path = CODE_FILE, run: Runner = run_command) ->
 
 def answer(repo: str, commit: str, *, code: Path = CODE_FILE, run: Runner = run_command) -> dict:
     """What this machine answers for `repo` and `commit`: `{repo_known: False}` alone for a repository the shared list does not name, else
-    `{repo_known: True, has, at}` with `at` the commit of the version that runs here (None when it cannot be read)."""
+    `{repo_known: True, has, at}` with `at` the commit of the version that runs here (None when it cannot be read), and `clone_at`, the commit the
+    clone is at, only when the commit counts because no restart is coming."""
     return _answer_for(listed_repos().get(repo), commit, code, run)
 
 
@@ -51,8 +52,14 @@ def _answer_for(listed: ListedRepo | None, commit: str, code: Path, run: Runner)
     own = _runs_from(listed.clone, code)
     running = _started_commit if own else _head(listed.clone, run)
     full = _resolve(listed.clone, commit, run)
-    has = running is not None and full is not None and (_contains(listed.clone, full, running, run) or (own and _needs_no_restart(listed, full, running, run)))
-    return {"repo_known": True, "has": has, "at": running}
+    if running is None or full is None:
+        return {"repo_known": True, "has": False, "at": running}
+    if _contains(listed.clone, full, running, run):
+        return {"repo_known": True, "has": True, "at": running}
+    clone_at = _head_without_restart(listed, full, running, run) if own else None
+    if clone_at is None:
+        return {"repo_known": True, "has": False, "at": running}
+    return {"repo_known": True, "has": True, "at": running, "clone_at": clone_at}
 
 
 def on_followed_branch(listed: ListedRepo, commit: str, *, run: Runner = run_command) -> bool:
@@ -70,13 +77,13 @@ def _runs_from(clone: Path, code: Path) -> bool:
     return not any((folder / ".git").exists() for folder in code.parents if folder != clone and folder.is_relative_to(clone))
 
 
-def _needs_no_restart(listed: ListedRepo, commit: str, running: str, run: Runner) -> bool:
-    """Whether the clone is at `commit` or past it and nothing a restart follows differs between `running` and `commit`."""
+def _head_without_restart(listed: ListedRepo, commit: str, running: str, run: Runner) -> str | None:
+    """The commit the clone is at when that is `commit` or past it and nothing a restart follows differs between `running` and `commit`, else None."""
     head = _head(listed.clone, run) if listed.restart_on else None
     if head is None or not _contains(listed.clone, commit, head, run):
-        return False
+        return None
     command = peer_commit_rules.same_paths_command(listed.clone, running, commit, listed.restart_on, listed.restart_ignore)
-    return run(command).exit_code == peer_commit_rules.GIT_YES_CODE
+    return head if run(command).exit_code == peer_commit_rules.GIT_YES_CODE else None
 
 
 def _head(folder: Path, run: Runner) -> str | None:

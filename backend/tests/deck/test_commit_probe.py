@@ -71,7 +71,10 @@ def test_a_newer_commit_that_needs_no_restart_counts_once_the_clone_is_at_it(lis
     screen = listed.push({"frontend/a.js": "a\n", "backend/tests/test_a.py": "a\n", "docs/a.md": "a\n"})
     assert commit_probe.answer(REPO_NAME, screen, code=code)["has"] is False  # pushed, not pulled
     git(listed.clone, "pull", "-q", "--ff-only", "origin", "main")
-    assert commit_probe.answer(REPO_NAME, screen, code=code) == {"repo_known": True, "has": True, "at": started}
+    found = commit_probe.answer(REPO_NAME, screen, code=code)
+    assert found == {"repo_known": True, "has": True, "at": started, "clone_at": screen}
+    said = judge_answer(DoneCheck("peer_has_commit", ("home", REPO_NAME, screen[:7])), 200, {"ok": True, **found}).detail
+    assert said.startswith(f"home に置いてある版は {screen[:12]} で、 {screen[:7]} を含む") and started[:12] in said
     needs = pulled(listed, {"pyproject.toml": "x\n"})
     assert commit_probe.answer(REPO_NAME, needs, code=code)["has"] is False
     assert commit_probe.answer(REPO_NAME, screen, code=code)["has"] is True
