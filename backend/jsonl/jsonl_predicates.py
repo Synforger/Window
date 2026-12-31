@@ -70,6 +70,10 @@ OPERATOR_SAID_TAG = "operator-said"
 TICKET_ANSWER_TAG = "ticket-answer"
 # The tag of the client's message that asks a tab to carry on after an API error ended its turn (`backend/error_resume/`).
 API_ERROR_RESUME_TAG = "api-error-resume"
+# The tag inside the message the client sends, in the name of a stopped tab, to the tab whose message met the stop
+# (`backend/tab_stop/`). Not one of the escaped tags: a body that forges it only keeps that notice from being sent.
+STOP_NOTICE_TAG = "tab-stopped"
+_SENDER_RE = re.compile(rf'<{AGENT_MESSAGE_TAG} from="[^"]*" session="([^"]*)">')
 # 封筒のタグと同じ形の文字列を、 中身の側から書けなくする (= 本文で封筒を閉じる / 人の発話を装う / 票の答えを装う)。
 _TAG_LIKE = re.compile(rf"<(/?)({AGENT_MESSAGE_TAG}|{OPERATOR_SAID_TAG}|{TICKET_ANSWER_TAG}|{API_ERROR_RESUME_TAG})")
 
@@ -281,6 +285,26 @@ def is_continuable_error_row(line: dict) -> bool:
         return False
     cause = line.get("apiError")
     return not (isinstance(cause, str) and (cause.startswith(_SETUP_FAULT_PREFIX) or cause in _SETUP_FAULTS))
+
+
+def is_blocking_error_row(line: dict) -> bool:
+    """Whether `line` is what Claude Code writes when a fault that a message to carry on meets again ended the turn (the
+    sign-in, the billing, the organization, the model, the output limit, the network's setup, a bad request): an
+    assistant error message that is neither passing (`is_continuable_error_row`) nor a usage limit."""
+    if line.get("type") != "assistant" or line.get("isApiErrorMessage") is not True or is_sidechain(line):
+        return False
+    error = line.get("error")
+    return isinstance(error, str) and error not in ("", "rate_limit") and not is_continuable_error_row(line)
+
+
+def agent_message_sender(text) -> str:
+    """The address of the tab whose message `text` is (a tab id, or `<peer>:<tab id>`), as a message to it takes it; ""
+    for any other text, and for the notice that a tab is stopped, which must not be answered with another."""
+    if not is_agent_message(text):
+        return ""
+    body = unwrap_pasted(text)
+    found = _SENDER_RE.search(body)
+    return found.group(1) if found is not None and f"<{STOP_NOTICE_TAG} " not in body else ""
 
 
 def is_human_origin(origin) -> bool:

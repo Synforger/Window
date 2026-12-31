@@ -18,8 +18,10 @@ from datetime import datetime
 from backend.cache_warm.warm_envelope import is_warm_prompt, is_warm_reply
 from backend.fork.fork import is_limit_stop_row
 from backend.jsonl.jsonl_predicates import (
+    agent_message_sender,
     blocks_text,
     is_api_error_resume,
+    is_blocking_error_row,
     is_continuable_error_row,
     is_meta,
     is_sidechain,
@@ -27,6 +29,8 @@ from backend.jsonl.jsonl_predicates import (
     queued_prompt_text,
 )
 
+# The `model` of an assistant row Claude Code wrote itself, with no call to the API behind it.
+SYNTHETIC_MODEL = "<synthetic>"
 SCHEDULE_WAKEUP = "ScheduleWakeup"
 # The notices Claude Code writes as `system` rows (subtype `informational`) when a usage limit stops it and when the
 # limit is over. The first books a continuation that Claude Code sends itself once the limit resets ("Usage limit
@@ -51,9 +55,9 @@ class LimitStop:
 
 @dataclass(frozen=True)
 class ErrorStop:
-    """A turn that a passing API error ended (`jsonl_predicates.is_continuable_error_row`): the uuid and time (unix
-    seconds) of the error row, its `error`, its cause (`apiError`, else `streamCutCause`, else empty) and the first line
-    of its words."""
+    """A turn that an API error ended, passing (`jsonl_predicates.is_continuable_error_row`) or not
+    (`is_blocking_error_row`): the uuid and time (unix seconds) of the error row, its `error`, its cause (`apiError`,
+    else `streamCutCause`, else empty) and the first line of its words."""
     uuid: str
     at: float
     error: str
@@ -86,6 +90,14 @@ class RecordFacts:
                           a reply cut off mid-way always writes its first part before the error, so a fault that keeps
                           cutting replies would otherwise never be counted
     error_turn_open:      the turn going on was started by that message and has not ended in an error yet
+    blocked_stop:         the API error the conversation ends in that a message to carry on meets again (the sign-in,
+                          the billing, the model, ...), None when it does not; forgotten like `error_stop`
+    turn_sender:          the address of the tab whose message started the turn going on (`agent_message_sender`), ""
+                          when something else did
+    turn_started_at:      the time (unix seconds) of the prompt that started the turn going on, whoever gave it; a
+                          prompt queued while claude worked starts none. None when none
+    last_ok_turn_at:      `turn_started_at` of the newest answer the API gave (not an error, not a row Claude Code
+                          wrote itself): the login worked for a turn begun then. None when none
     last_row_at:          the time (unix seconds) of the newest row that carries one, None when no row does. This is
                           when the conversation last did anything, a warm's rows included: a running claude also
                           rewrites its record without adding a row, so the file's modification time says nothing
@@ -117,6 +129,10 @@ class RecordFacts:
     error_stop: ErrorStop | None = None
     error_streak: int = 0
     error_turn_open: bool = False
+    blocked_stop: ErrorStop | None = None
+    turn_sender: str = ""
+    turn_started_at: float | None = None
+    last_ok_turn_at: float | None = None
     last_answer_at: float | None = None
     last_turn_clean: bool = False
     warm_count: int = 0
@@ -196,10 +212,17 @@ def _error_stop_of(row: dict, stamp: float | None) -> ErrorStop:
                      error=str(row.get("error") or ""), cause=str(cause), words=words[0] if words else "")
 
 
+def _forget_error_stops(facts: RecordFacts) -> None:
+    """Note that the conversation went on past the API error it ended in."""
+    facts.error_stop = None
+    facts.blocked_stop = None
+
+
 def _start_turn(facts: RecordFacts, text: str | None) -> None:
     """Note a prompt that starts a turn: the client's message to carry on after an API error keeps the streak and opens
     its turn, any other prompt sets the streak back."""
-    facts.error_stop = None
+    _forget_error_stops(facts)
+    facts.turn_sender = agent_message_sender(text)
     if is_api_error_resume(text):
         facts.error_turn_open = True
     else:
@@ -229,6 +252,9 @@ def _note_answer(facts: RecordFacts, row: dict, stamp: float | None, names: list
         facts.last_turn_clean = True
     elif stop_reason is not None:
         facts.last_turn_clean = False
+    is_api_answer = row.get("isApiErrorMessage") is not True and message.get("model") != SYNTHETIC_MODEL
+    if is_api_answer and facts.turn_started_at is not None:
+        facts.last_ok_turn_at = facts.turn_started_at
     words = blocks_text(message.get("content"))
     if facts.warm_turn_open and (names or not is_warm_reply(words)):
         if not facts.warm_broken:
@@ -312,9 +338,12 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
             _start_any_turn(facts, blocks_text((row.get("message") or {}).get("content")))
         prompt = _prompt_text(row)
         if prompt is None:
-            facts.error_stop = None
+            _forget_error_stops(facts)
         else:
             _start_turn(facts, prompt)
+        # The summary a compaction writes is a user row in the middle of a turn, not the start of one.
+        if stamp is not None and is_user_prompt(row) and not row.get("isCompactSummary"):
+            facts.turn_started_at = stamp
         facts.awaiting_tool_result = False
         facts.limit_stop = None
         if settles_a_limit_stop(row):
@@ -330,14 +359,17 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
         facts.last_turn_clean = False
         if facts.warm_turn_open:
             facts.warm_stopped = True
-            facts.error_stop = None
+            _forget_error_stops(facts)
             return
+        facts.blocked_stop = None
         facts.error_stop = _error_stop_of(row, stamp)
         if facts.error_turn_open:
             facts.error_streak += 1
             facts.error_turn_open = False
         return
-    facts.error_stop = None
+    _forget_error_stops(facts)
+    if is_blocking_error_row(row) and not facts.warm_turn_open:
+        facts.blocked_stop = _error_stop_of(row, stamp)
     if is_limit_stop_row(row):
         facts.error_turn_open = False
         facts.error_streak = 0

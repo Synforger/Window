@@ -42,6 +42,15 @@ def test_send_says_why_the_operator_s_words_did_not_go(family, reason, says):
     assert "操作者の発話は付きませんでした" in family.out and says in family.out
 
 
+def test_send_says_the_receiver_is_stopped(family):
+    family.backend.answers["send-body"] = {"stopped": "login"}
+    body = family.work / "body.md"
+    body.write_text("please check", encoding="utf-8")
+    assert family.run("send", "ses_a", str(body)) == 0
+    assert "届きました" in family.out and "宛先は止まっています (ログインが切れている)" in family.out
+    assert "原因が直っていなければ、 この連絡は処理されません。 返事が無ければ、 直った後に送り直してください" in family.out
+
+
 def test_send_says_the_words_go_with_a_message_kept_for_another_machine(family):
     family.backend.answers["send-body"] = {"ok": True, "outbox": True, "to": "home:notes", "message": "home は眠っています",
                                            "operator_said": False, "operator_said_kept": True}
