@@ -75,7 +75,7 @@ it('writes one line that it is disconnected, however many tries a loss takes', a
   render(<Terminal sessionId="ses_a" wsBase="ws://test" />)
   await pass(10_000)
   await lose()
-  await pass(10_000)
+  await pass(12_000)
   expect(notices()).toHaveLength(1)
   await pass(30_000)
   expect(notices()).toHaveLength(1)
@@ -85,11 +85,11 @@ it('writes a line again for the next loss', async () => {
   render(<Terminal sessionId="ses_a" wsBase="ws://test" />)
   await pass(10_000)
   await lose()
-  await pass(10_000)
+  await pass(12_000)
   FakeSocket.isServed = true
   await pass(10_000)
   await lose()
-  await pass(10_000)
+  await pass(12_000)
   expect(notices()).toHaveLength(2)
 })
 

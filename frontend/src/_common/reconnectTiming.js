@@ -17,6 +17,6 @@ export function retryDelayMs(failedCount) {
 /** A connection that stayed open this long was a real one: the waits start over after it. */
 export const STABLE_CONNECTION_MS = MAX_RETRY_MS
 
-// A loss shorter than this is not said (= the offline mark, the terminal's line): about 1.5 times the longest loss of a
-// restart, measured with the waits above.
-export const LOST_SHOWN_AFTER_MS = 6_000
+// A loss shorter than this is not said (= the offline mark, the terminal's line): above the longest loss of ten restarts
+// measured with the waits above on a heavily loaded machine (4.5 s at the middle, 9.3 s at the longest).
+export const LOST_SHOWN_AFTER_MS = 10_000
