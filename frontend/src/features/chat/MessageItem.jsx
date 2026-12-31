@@ -620,7 +620,7 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
         <div className="send-failed-note" style={{ color: '#c0392b', fontSize: '0.85em', marginTop: 4 }}>
           ⚠ {msg.sendError
             ? peerErrorText(msg.sendError.code, msg.sendError.peer)
-            : 'Not delivered to claude — text restored in the input box'}
+            : t('chat.not_delivered')}
         </div>
       )}
     </div>
