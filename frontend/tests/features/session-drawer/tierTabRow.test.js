@@ -1,6 +1,6 @@
 // The folder of a tier whose own tab is in it: that tab's row stands in the place of the heading row.
 import { describe, it, expect, beforeEach } from 'vitest'
-import { OTHER_FOLDER_KEY, folderTree } from '../../../src/features/session-drawer/folderTree.js'
+import { HERE_FOLDER, OTHER_FOLDER_KEY, folderTree, toggleFolder } from '../../../src/features/session-drawer/folderTree.js'
 
 const store = new Map()
 globalThis.localStorage = {
@@ -226,5 +226,64 @@ describe('the tab of a tier in the place of the heading row', () => {
   it('keeps the rows of a screen without tier tabs as they were', () => {
     const tabs = [tab('a', DECK), tab('b', DECK, { parent: 'a' })]
     expect(shape(folderTree(tabs, { agents: AGENTS, ...CLOSED })).map(r => r[0])).toEqual(['folder'])
+  })
+})
+
+describe('the tab of a tier on another machine, listed here', () => {
+  const far = (id, tier, extra = {}) => ({ ...tab(id, tier, extra), peer: 'home' })
+  const HERE = `main/${HERE_FOLDER}`
+  const FAR = [far('far-ap', AP, { placedFor: AP }), far('far-watch', WATCH, { placedFor: WATCH }), far('far-deck', DECK, { placedFor: DECK })]
+
+  it('heads the tier in one row, and the tabs this machine has there are in its own folder at the end', () => {
+    const tabs = [
+      ...FAR,
+      tab('watch', WATCH, { placedFor: WATCH }),
+      tab('watch-kid', WATCH, { parent: 'watch', child: true }),
+      tab('watch-note', WATCH),
+      tab('zeta', 'tiers/Zeta', { placedFor: 'tiers/Zeta' }),
+    ]
+    const rows = folderTree(tabs, { agents: AGENTS, ...OPEN })
+    expect(shape(rows)).toEqual([
+      ['far-ap', 0, false, true],
+      ['far-deck', 1, false, true],
+      ['far-watch', 1, false, true],
+      ['zeta', 0, false, true],            // a tier no peer tab stands for stays this machine's
+      ['folder', HERE, 0],
+      ['watch', 1, false, false],
+      ['watch-kid', 2, true, false],
+      ['watch-note', 1, false, false],
+    ])
+    expect(rows.find(r => r.kind === 'folder')).toMatchObject({ isHere: true, name: '', count: 3 })
+    expect(rows.find(r => r.session?.id === 'watch')).toMatchObject({ tierTab: true, kidCount: 1 })
+  })
+
+  it('starts with the folder of this machine folded, its most urgent badge on it, and keeps it once opened', () => {
+    const tabs = [...FAR, tab('watch', WATCH, { placedFor: WATCH })]
+    const badges = { watch: { kind: 'pending', label: '?' } }
+    const rows = folderTree(tabs, { agents: AGENTS, badges, ...CLOSED })
+    expect(shape(rows)).toEqual([['far-ap', 0, false, true], ['folder', HERE, 0]])
+    expect(rows[1]).toMatchObject({ folded: true, badge: { kind: 'pending' } })
+    expect([...toggleFolder(new Set(), HERE, tabs, AGENTS)]).toEqual([HERE])
+  })
+
+  it('moves no tab of another agent, none in "Other", and none the operator made in the folder of the agent', () => {
+    const tabs = [
+      ...FAR,
+      far('far-top', 'normal', { placedFor: 'normal' }),
+      tab('top', 'normal', { placedFor: 'normal' }),
+      tab('made', 'normal'),
+      tab('helper-watch', WATCH, { agent: 'helper', placedFor: WATCH }),
+      { ...tab('away', WATCH, { placedFor: WATCH }), list_in_other: true },
+    ]
+    const rows = folderTree(tabs, { agents: AGENTS, ...OPEN, toggledFolders: { has: key => key.includes('/') || key === OTHER_FOLDER_KEY } })
+    const folderOf = Object.fromEntries(rows.filter(r => r.kind === 'session').map(r => [r.session.id, r.folderKey]))
+    expect(folderOf).toMatchObject({
+      'far-top': 'main', made: 'main', top: HERE, 'helper-watch': 'helper/AP/Watch', away: `${OTHER_FOLDER_KEY}:main/AP/Watch`,
+    })
+  })
+
+  it('gives the heading back when the other machine has closed its tab of the tier', () => {
+    const tabs = [FAR[0], tab('watch', WATCH, { placedFor: WATCH })]
+    expect(shape(folderTree(tabs, { agents: AGENTS, ...OPEN }))).toEqual([['far-ap', 0, false, true], ['watch', 1, false, true]])
   })
 })

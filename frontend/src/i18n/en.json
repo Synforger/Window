@@ -120,6 +120,7 @@
   "drawer.child_account.label": "Account for child tabs:",
   "drawer.child_account.by_tier": "As set for the tier",
   "drawer.child_account.overridden": "This hierarchy is {account} only, so this choice has no effect",
+  "drawer.here.folder": "This machine",
   "drawer.other.folder": "Other",
   "drawer.other.move_in": "Move to Other",
   "drawer.other.move_out": "Move back up",

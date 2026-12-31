@@ -151,6 +151,13 @@ class GetPeerTabsAgentsResponseItem(BaseModel):
     display_name: str  # the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say
 
 
+class GetPeerTabsHereResponse(BaseModel):
+    """GET /peer-tabs/here response"""
+    model_config = ConfigDict(extra="forbid")
+    machine: str  # machine_name, the name the other machines call this one by
+    display_name: str  # machine_display_name, machine_name when none is set
+
+
 class GetAccountsResponseItem(BaseModel):
     """GET /accounts response[i]"""
     model_config = ConfigDict(extra="forbid")
@@ -2763,6 +2770,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/sessions/{sid}/wake"): "operator",
     ("main", "GET", "/agents"): "both",
     ("main", "GET", "/peer-tabs/agents"): "operator",
+    ("main", "GET", "/peer-tabs/here"): "operator",
     ("main", "GET", "/accounts"): "operator",
     ("main", "POST", "/accounts/{account}/continue"): "operator",
     ("main", "GET", "/capacity"): "agent",
