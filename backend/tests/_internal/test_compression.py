@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import gzip
 import json
+import threading
+
+import pytest
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.testclient import TestClient
 
-from backend._internal.compression import MIN_SIZE, install
+from backend._internal.compression import COMPRESS_LEVEL, MIN_SIZE, install
 
 BIG = {"events": [{"i": i, "text": "あ" * 50} for i in range(200)]}
 
@@ -92,3 +95,41 @@ def test_compressed_response_declares_vary():
     c = TestClient(_app())
     r = c.get("/big", headers={"Accept-Encoding": "gzip"})
     assert "accept-encoding" in (r.headers.get("vary") or "").lower()
+
+
+HUGE = json.dumps({"rows": ["x" * 1000] * 5200}).encode()  # over 5 MB
+MIDDLE = json.dumps({"rows": ["x" * 1000] * 4}).encode()   # compressed, and small
+
+
+@pytest.mark.parametrize(("body", "is_on_loop"), [(HUGE, False), (MIDDLE, True)], ids=["huge", "middle"])
+def test_only_a_large_body_is_compressed_off_the_event_loop(monkeypatch, body, is_on_loop):
+    """A large body compressed on the loop stops every other answer. Threads are compared, not seconds."""
+    loop_threads: list[int] = []
+    compress_threads: list[int] = []
+    real_compress = gzip.compress
+
+    def noting_compress(data, level):
+        compress_threads.append(threading.get_ident())
+        return real_compress(data, level)
+
+    app = FastAPI()
+
+    @app.get("/body")
+    async def answer():
+        loop_threads.append(threading.get_ident())
+        return Response(body, media_type="application/json", headers={"Vary": "Origin"})
+
+    install(app)
+    monkeypatch.setattr(gzip, "compress", noting_compress)
+    r = TestClient(app).get("/body", headers={"Accept-Encoding": "gzip"})
+
+    assert (compress_threads == loop_threads) is is_on_loop
+    assert len(compress_threads) == 1
+    # the same content and headers on either side of the line
+    assert r.content == body
+    assert dict(r.headers) == {
+        "content-type": "application/json",
+        "content-encoding": "gzip",
+        "vary": "Origin, Accept-Encoding",
+        "content-length": str(len(real_compress(body, COMPRESS_LEVEL))),
+    }
