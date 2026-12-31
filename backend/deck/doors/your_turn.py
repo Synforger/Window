@@ -47,10 +47,10 @@ def order_key(head: tuple[int, int], rank: int | None, item: dict[str, Any]) -> 
     return [*head, NO_PLACE_RANK if rank is None else rank, item.get("question_due") or item["due"] or FAR_DAY, item["book"], item["id"]]
 
 
-def _events_by_row(database: DeckDatabase) -> dict[int, list]:
-    """The record of every row of the book, by the row's id, each oldest first."""
+def _events_by_row(database: DeckDatabase, item_ids: set[int]) -> dict[int, list]:
+    """The record of the rows `item_ids`, by the row's id, each oldest first."""
     found: dict[int, list] = {}
-    for event in read_service.events_of(database):
+    for event in read_service.events_of_rows(database, item_ids) if item_ids else ():
         found.setdefault(event.item_id, []).append(event)
     return found
 
@@ -100,9 +100,13 @@ def _news_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item], l
 
 def _bundle_touch(bundle: dict[str, Any], by_id: dict[int | None, Item], records: dict[int, list]) -> dict[str, Any] | None:
     """What the operator last said about the rows a bundle holds or the rows above them: `{at, words}`, None when they said nothing."""
+    return last_touch(*(records.get(number, ()) for number in _bundle_rows(bundle, by_id)))
+
+
+def _bundle_rows(bundle: dict[str, Any], by_id: dict[int | None, Item]) -> set[int]:
+    """The rows a bundle holds and the rows just above them."""
     numbers = {entry["item"]["id"] for entry in bundle["entries"]}
-    numbers |= {by_id[number].parent_id for number in numbers if number in by_id and by_id[number].parent_id is not None}
-    return last_touch(*(records.get(number, ()) for number in numbers))
+    return numbers | {by_id[number].parent_id for number in numbers if number in by_id and by_id[number].parent_id is not None}
 
 
 def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
@@ -132,7 +136,10 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
         news += _news_of(name, database, by_id, labels)
         asked_ids = {item.id for item in items if is_rechecked(item)}
         shown_proposals = proposals_json(name, database, items, labels)
-        records = _events_by_row(database) if (now is not None and answered_ids) or kinds or asked_ids or shown_proposals else {}
+        # only the records something below reads: a book keeps tens of thousands of lines
+        read_rows = set(kinds) | asked_ids | (answered_ids if now is not None else set())
+        read_rows.update(*(_bundle_rows(bundle, by_id) for bundle in shown_proposals))
+        records = _events_by_row(database, read_rows)
         toward = {item.id: milestone_ids_of(item, by_id, links) for item in items if item.level is Level.PROJECT and item.id is not None}
         for item in items:
             if item.state is State.PROVISIONAL:

@@ -5,7 +5,7 @@ only; writes none. Called by the HTTP and command mouths and by the screens.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Callable, Sequence
+from typing import Callable, Collection, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
@@ -225,7 +225,9 @@ def late_task_titles(database: DeckDatabase, *, today: date | None = None) -> di
 
 def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool]) -> dict[int, int]:
     """For each open task, how many child tabs that took it up are working now (`is_working_child` says it of a conversation)."""
-    return working_children(list_items(database), events_of(database), is_working_child)
+    with database.reading() as connection:
+        taken_up = event_log.read_of_kind(connection, EventKind.STARTED)
+    return working_children(list_items(database), taken_up, is_working_child)
 
 
 def derived_of_all(database: DeckDatabase) -> dict[int, Derived]:
@@ -286,6 +288,12 @@ def events_of(database: DeckDatabase, item_id: int | None = None) -> list[Event]
     """The record of one row (of every row for `None`), oldest first."""
     with database.reading() as connection:
         return event_log.read(connection, item_id)
+
+
+def events_of_rows(database: DeckDatabase, item_ids: Collection[int]) -> list[Event]:
+    """The record of the rows `item_ids`, oldest first."""
+    with database.reading() as connection:
+        return event_log.read_of_rows(connection, item_ids)
 
 
 def links_of(database: DeckDatabase, item_id: int) -> list[Link]:
