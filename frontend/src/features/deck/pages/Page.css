@@ -16,6 +16,8 @@
 .deck-page-head-project { --lc: var(--deck-level-project); }
 .deck-page-head-milestone { --lc: var(--deck-level-milestone); }
 .deck-page-head-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.deck-page-doors { display: inline-flex; gap: 8px; } /* the two stay side by side when the head wraps */
+.deck-page-talk-failed { margin: 8px 0 0; color: var(--red, #e5534b); }
 .deck-page-head h1 { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
 .deck-page-state, .deck-page-situation, .deck-page-chip { display: inline-block; padding: 0 8px; font-size: 11px; line-height: 18px; color: var(--dim, #8a8f98); border: 1px solid var(--border, #333); border-radius: 10px; }
 .deck-page-situation-late { color: var(--red, #e5534b); border-color: var(--red, #e5534b); }

@@ -1,15 +1,19 @@
 // The head of a page, which says why and what: for a goal its title, overview (what there is and what it is held up for; a dashed "not written" while it has none), the shape it aims at, the day it is due and
 // the milestones its projects go to; for a project its purpose, what it delivers, when it is done, who holds it and the milestones it goes to; for a milestone its day (and how many days to it), who holds it and when it
-// is done, and how many of its PJs and tasks are done. A project and a milestone say the state Deck derives from below (a theme has none: it says how many rows under it are open and late), and a "✎" turns the head into a form (`PageHeadEdit.jsx`). Used by `Page.jsx`.
+// is done, and how many of its PJs and tasks are done. A project and a milestone say the state Deck derives from below (a theme has none: it says how many rows under it are open and late), and a "✎" turns the head into a form (`PageHeadEdit.jsx`).
+// Beside it, "Talk ›" goes to the conversation the row of the page is talked about in, as the sheet of a task does. Used by `Page.jsx`.
 
 import { useState } from 'react'
 import { dueKindText } from '../dueKind.js'
 import { whoText } from '../holderLabel.js'
+import { labelOr } from '../labelOr.js'
 import LevelTag from '../LevelTag.jsx'
 import { dayText } from '../listFormat.js'
 import RefLine from '../RefLine.jsx'
 import { rowWrittenAt } from '../refs/writtenAt.js'
+import { rowPrefill } from '../talkPrefill.js'
 import ThemeCounts from '../ThemeCounts.jsx'
+import { useGoToConversation } from '../useGoToConversation.js'
 import { daysBetween } from './pageDays.js'
 import PageHeadEdit from './PageHeadEdit.jsx'
 import { derivedStateOf, projectCountsOf, taskCountsOf } from './pageProgress.js'
@@ -67,6 +71,7 @@ function MilestoneCounts({ item, book, t }) {
 /** @param {{ item: object, book: { name: string, items: object[] }, today: string | null, withAgent: boolean, t: Function }} props `item` is the row of the page */
 export default function PageHead({ item, book, today, withAgent, t }) {
   const [isEditing, setIsEditing] = useState(false)
+  const { go, opening, error } = useGoToConversation(null, { book: book.name, id: item.id }, null, rowPrefill(item, t))
   const keys = HEAD_KEYS[item.level]
   const owner = whoText(item.owner, { t, withAgent, machine: item.machine || null })
   const ahead = item.level === 'goal' ? milestonesOfGoal(book, item) : item.level === 'project' ? milestonesOfProject(book, item) : []
@@ -78,8 +83,14 @@ export default function PageHead({ item, book, today, withAgent, t }) {
         <LevelTag level={item.level} />
         <h1 data-testid="deck-page-title">{item.title}</h1>
         {item.level === 'goal' ? <ThemeCounts item={item} t={t} testId="deck-page-theme-counts" /> : <><StateChip item={item} t={t} /><SituationChip item={item} t={t} /></>}
-        {!isEditing && <button type="button" className="deck-choice" onClick={() => setIsEditing(true)} data-testid="deck-page-edit-open">✎ {t('deck.sheet_edit')}</button>}
+        {!isEditing && (
+          <span className="deck-page-doors">
+            <button type="button" className="deck-choice" onClick={() => setIsEditing(true)} data-testid="deck-page-edit-open">✎ {t('deck.sheet_edit')}</button>
+            <button type="button" className="deck-choice" disabled={opening} onClick={go} data-testid="deck-page-talk">{t('deck.turn_go')}</button>
+          </span>
+        )}
       </div>
+      {error && <p className="deck-page-talk-failed" role="alert" data-testid="deck-page-talk-failed">{labelOr(t, `deck.sheet_talk_refusal_${error.code}`, t('deck.sheet_talk_go_failed'))}</p>}
       {item.level === 'milestone' && <MilestoneCounts item={item} book={book} t={t} />}
       {item.level !== 'goal' && item.situation && item.situation.why.length > 0 && <ul className="deck-page-why" data-testid="deck-page-why">{item.situation.why.map((why) => <li key={why}>{why}</li>)}</ul>}
       {isEditing
