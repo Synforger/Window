@@ -1,8 +1,11 @@
 """`call_peer` tells a request that could not be sent from one that was sent and got no answer (`peers/peer_call.py`)."""
 from __future__ import annotations
 
+import asyncio
 import http.client
+import threading
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -87,3 +90,25 @@ def test_the_connection_is_checked_on_the_port_the_url_names_or_the_scheme_s_own
     for url in ("https://home.tailnet.test:8443/x", "https://home.tailnet.test/x", "http://home.tailnet.test/x"):
         peer_call._check_connects(url)
     assert seen == [("home.tailnet.test", 8443), ("home.tailnet.test", 443), ("home.tailnet.test", 80)]
+
+
+def test_calls_to_a_machine_that_hangs_leave_the_threads_of_this_machine_s_reads_free(monkeypatch):
+    answers = threading.Event()
+
+    def hang(url, payload, timeout):
+        answers.wait(timeout=30)
+        return 200, {}
+    monkeypatch.setattr(peer_call, "_call_peer", hang)
+
+    async def read_while_calls_hang() -> str:
+        reads = ThreadPoolExecutor(max_workers=1)
+        asyncio.get_running_loop().set_default_executor(reads)
+        calls = [asyncio.create_task(call_peer("home", PEER, "/x")) for _ in range(3)]
+        await asyncio.sleep(0)
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(lambda: "read here"), timeout=5)
+        finally:
+            answers.set()
+            await asyncio.gather(*calls)
+
+    assert run(read_while_calls_hang()) == "read here"
