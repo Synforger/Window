@@ -21,7 +21,8 @@ kind of a run before the run, so it answers fast.
 
 The areas are in `.tooling/repo/test-areas.txt`, and what else decides a selection in `.tooling/repo/test-select.txt`
 (the format is in select_rules.py). A changed table of an area is read row by row against the commit the change is
-read from, and runs the test files its changed rows name; test-areas.txt and test-select.txt run every test.
+read from, and runs the test files its changed rows name; a test file that was added runs without the rest of its
+area; test-areas.txt and test-select.txt run every test.
 run_bats.py takes this output on its input: `--selection -`.
 Exit codes: 0 selected, 2 a declaration this cannot read or no area declared.
 """
@@ -118,19 +119,20 @@ def read_selection(root: Path, *, fetch: bool) -> Chosen:
 
     all_because = None
     changes: tuple[str, ...] = ()
+    added: frozenset[str] = frozenset()
     tables: dict[str, select_rules.TableChange] = {}
     if os.environ.get(FORCE_VARIABLE) == FORCE_ALL:
         all_because = f"{FORCE_VARIABLE}={FORCE_ALL} is set"
     else:
         read = change_source.read_changes(root, change_source.read_base_branch(root),
                                           fetch=fetch, since=os.environ.get(BASE_VARIABLE) or None)
-        all_because, changes = read.unreadable_reason, read.paths
+        all_because, changes, added = read.unreadable_reason, read.paths, read.added
         tables = read_table_changes(root, areas, changes, read.base_commit)
     known_to_run_everything = (check_test_contracts.AREAS_FILE, SELECT_FILE)
     selection = select_rules.choose(changes, areas, declaration, everything=known_to_run_everything, tables=tables,
-                                    all_because=all_because)
+                                    added=added, all_because=all_because)
     reasons = select_rules.reason_lines(changes, areas, declaration, everything=known_to_run_everything, tables=tables,
-                                        all_because=all_because)
+                                        added=added, all_because=all_because)
     return Chosen(selection, tuple(reasons), ())
 
 
