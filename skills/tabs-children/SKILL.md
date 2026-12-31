@@ -13,6 +13,8 @@ running when the parent restarts. Use `tabs` from the parent:
 tabs new <title> <task file>      open a child; the task becomes its first message
          [--model <name>] [--effort <level>]   the child's model and effort (the agent's launch script takes only values it allows)
          [--account <account>]    the account the child belongs to (see below); the answer prints the account it runs on
+         [--row <book#number>]    the Deck row of the work handed over; repeat it or separate with `,` (a bare number
+                                  is of this tab's default book). `tabs children` shows it
 tabs tier-account <tab> --label <name> --parent <account> --child <account> | <tab> --hierarchy --label ... | <tab> --remove | --default ... | <tab> --only-parent|--only-child <account|none>
                                   the account of the tab of a tier and of the children it opens, for the tier the named
                                   tab works in; it also changes which account the existing tabs belong to. `--hierarchy`
@@ -35,6 +37,9 @@ tabs capacity [--machine] [--json]
 **Name the child by its work alone** (`tabs new "<what it does>" …`). The list shows a child under its parent and in its
 parent's folder, so a prefix of the tier, the project or the parent's name only repeats what the list already shows.
 When you hand a child other work, rename it (`tabs rename <child id> "<what it does now>"`), so the list says what it does.
+
+**When the work you hand over is a Deck row, give its number (`--row`)**: the patrol of the rows then knows which child
+works on which row. It is set when the child is opened and cannot be changed afterwards.
 
 The child starts in the same tier as the parent. A child cannot open children (`tabs new` refuses); work that
 should be split further goes into its report. `tabs new` also writes the task into the child's memo

@@ -189,6 +189,13 @@ def _rows(given: dict[str, str], *texts: str, name: str = "行の番号") -> tup
     return ({**given, "--book": book} if book is not None else given), numbers
 
 
+def rows_named(texts: list[str], name: str) -> tuple[str | None, list[int]]:
+    """The book the words name (None when none of them does) and the numbers of the rows, read as every `tabs deck`
+    command reads them (`_rows`). `name` says in a refusal (`BadWords`) which words were wrong."""
+    given, numbers = _rows({}, *texts, name=name)
+    return given.get("--book"), numbers
+
+
 def _depended(given: dict[str, str]) -> tuple[dict[str, str], dict[str, Any]]:
     """The rows `--depends` and `--needed-by` name, as the parts of a body, and the options with the book filled in from them."""
     body: dict[str, Any] = {}

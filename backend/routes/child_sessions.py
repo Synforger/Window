@@ -26,6 +26,9 @@ backend の再起動と重なっても、 子は 1 つで、 仕事は 1 回だ�
 立てずに 503 で断る。 立てた後に停止が来て仕事を打てなかった時は、 タブに未達の印 (`terminal/first_task.py`) が残り、
 同じ id の request がそのタブへ打つ。 同じ id の request は 2 つ目のタブを作らず、 本文の検査は毎回通す。
 
+子に渡す Deck の行 (`rows`) は、 `tabs deck` の命令と同じ読み方で読み、 `<帳面>#<番号>` の並びにして子の記録
+(`deck_rows`) に残す。 帳面を書かない番号は親のタブの既定の帳面。 読めない形は、 タブを立てる前に断る。
+
 子のタブの agent は、 呼び手が `agent_id` で選ぶか、 親の agent の設定の `child_agent` (= 子のタブはこの agent で
 立てる) が決める。 どちらも無ければ親と同じ agent で立てる。 1 つのタブが同時に持てる子の数は
 `child_sessions_max` が決める (= 書かなければ上限なし。 数を書いた時だけその数で止める)。 閉じるのは今までの
@@ -58,7 +61,10 @@ from backend.accounts.child_account import ChildAccount, choose_child_account
 from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_account_settings import read_table
 from backend.accounts.tier_accounts import home_account
-from backend.cli.child_start import read_settings
+from backend.cli.child_start import ROW_OPTION, read_settings
+from backend.cli.deck_plan import BadWords, rows_named
+from backend.deck.doors.book_access import default_book_name
+from backend.deck.doors.caller import caller_of
 from backend.routes.agent_messages import envelope, judge
 from backend._common.state import (
     SessionDef,
@@ -96,6 +102,22 @@ def _opened_by(parent_id: str, request_id: str | None) -> SessionDef | None:
         return None
     return next((m for m in sessions_meta.values()
                  if m.child and m.parent_id == parent_id and m.open_request == request_id), None)
+
+
+def _deck_rows(parent_id: str, rows: str | None) -> list[str]:
+    """The rows `rows` names (`12`, `personal#12`, several with `,`) as `<book>#<number>`, each once; a number with no
+    book is of the parent's default book. 400 `child_session_rows_invalid` for words that name no row."""
+    if rows is None:
+        return []
+    words = [word.strip() for word in rows.split(",") if word.strip()]
+    try:
+        if not words:
+            raise BadWords(f"{ROW_OPTION} には行の番号を書いてください")
+        book, numbers = rows_named(words, ROW_OPTION)
+    except BadWords as error:
+        raise_error(400, "child_session_rows_invalid", str(error), rows=rows)
+    book = book or default_book_name(caller_of(parent_id))
+    return list(dict.fromkeys(f"{book}#{number}" for number in numbers))
 
 
 def _parent_tab(session_id: str) -> SessionDef:
@@ -144,6 +166,7 @@ async def post_child_session(
     title: str | None = Form(None),
     account: str | None = Form(None),
     request_id: str | None = Form(None),
+    rows: str | None = Form(None),
 ) -> dict:
     """タブの中の claude が、 子のタブを立てて最初の発話を渡す。 → 立てたタブの記録 (= `GET /sessions` の 1 件)。
 
@@ -156,6 +179,7 @@ async def post_child_session(
                         それも無ければ親の段の口座の表の子の口座 (表が無ければ既定の口座)
         request_id (str): この頼みの id。 同じ親の同じ id の request は 2 つ目のタブを作らず、 仕事がまだ渡っていない
                         子にはそこで渡す
+        rows     (str): 子に渡す仕事の Deck の行 (`12`・`personal#12`、 複数は `,`)。 子の記録の `deck_rows` に残る
 
     答えは立てたタブの記録に `started` (= 最初の発話を渡せたか)・`stops_at_once` (= 子の口座が止める線の上で、
     立った直後の区切りで止まる時の口座。 そうでなければ null)、 `account_override` (= 段が子に強いた口座が上書きした
@@ -173,6 +197,7 @@ async def post_child_session(
     if not text.strip():
         raise_error(400, "child_session_empty", "本文が空です")
     account = _named_account(account)
+    deck_rows = _deck_rows(session_id, rows)
     key = (session_id, request_id)
     lock = _openings.get(key) if request_id else None
     if lock is None:
@@ -194,7 +219,7 @@ async def post_child_session(
                                     account_id=chosen.account, child=True, tier=tab_tier(session_id),
                                     account_pinned=chosen.pinned, parent_home=home_account(parent),
                                     child_settings=read_settings(text), account_named=chosen.named,
-                                    open_request=request_id, task_owed=True)
+                                    open_request=request_id, task_owed=True, deck_rows=deck_rows)
         started = not meta.task_owed or meta.id in _kept_for_launch or await _hand_task(meta, session_id, text)
     from backend.account_hold.new_conversation_account import stops_at_once  # noqa: PLC0415
     return {**meta.to_dict(), "started": started, "stopping": is_stopping(),

@@ -82,6 +82,7 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `child_settings` | object | NO | 子のタブに親が `tabs new` で選んだ値 (= `model`・`effort` の文字列。 子の最初の発話の `<child-start>` の塊から読む)。 [自動の入れ替え](rollover.md#新しい会話の最初の発話) が、 子の次の会話の封筒に同じ行を書く。 子でないタブと、 選ばれなかった子は `{}` |
 | `open_request` | str? | NO | 子のタブを立てた request の id ([backend の再起動と重なった時](child-sessions.md#backend-の再起動と重なった時))。 同じ id で打ち直した request が、 2 つ目のタブを作らないための印。 ほかのタブと、 id の無い request で立てた子は null |
 | `task_owed` | bool | NO | 子のタブの最初の発話が、 まだ端末に入っていない。 立てた時に true、 発話か親のタブからの連絡が入った時に false。 `tabs children` が印を付ける。 ほかのタブは false |
+| `deck_rows` | list[str] | NO | 子のタブに渡した仕事の Deck の行 (= `"<帳面>#<番号>"` の並び。 `tabs new --row`。 [子が受け持つ行](child-sessions.md#子が受け持つ行))。 指定の無い子と、 子でないタブは `[]` |
 
 `GET /sessions` の各行の **`tier`** は、 この物の `tier` です。 無ければ `tier_tab`、 どちらも無ければ `null` を返します (= 画面の一覧は、 タブをこの階層の folder に入れます)。
 `tier` は backend が Claude のプロセスを見つけた時に読み、 変わっていれば保存するので、 backend や機械を再起動して Claude が居ない間も残ります。

@@ -20,6 +20,7 @@ curl -s http://127.0.0.1:8765/sessions/"$PWA_SID"/children \
 | `text` | 子のタブの最初の発話に入る本文 (= 渡す仕事) |
 | `title` (任意) | 子のタブの名前。 省くとエージェントの既定の名前 |
 | `account` (optional) | The account the child belongs to (a key of `accounts` in `config.json`); `tabs new --account` sends it. Without it, see below. An unknown account is refused with `400` (`child_account_unknown`) and no tab is opened |
+| `rows` (任意) | 子に渡す仕事の Deck の行 (`12` か `personal#12`、 複数は `,`)。 `tabs new --row` が送ります ([子が受け持つ行](#子が受け持つ行)) |
 | `request_id` (任意) | この頼みの id。 同じ親から同じ id で打ち直した request は、 2 つ目のタブを作りません ([backend の再起動と重なった時](#backend-の再起動と重なった時))。 `tabs new` は毎回付けます |
 
 port は backend を起動した port に合わせてください。 受け付けると、 立てたタブの記録 (= `GET /sessions` の
@@ -37,6 +38,22 @@ port は backend を起動した port に合わせてください。 受け付�
 - 子のタブの通知は、 立てた時はオフです (= 進みは親への報告で届くため。 画面の ⚙ で入れ直せます)
 - 子の記録は `parent_id` に親のタブの id を、 `child` に `true` を持ちます
 - タブの id は自動の入れ替えでも変わりません。 子は親のタブの id 宛てに連絡を送れば、 親の今の会話に届きます
+
+## 子が受け持つ行
+
+```sh
+tabs new <題> <本文の file> --row personal#12 --row 13
+```
+
+`tabs new` の `--row` (繰り返すか `,` で並べる) は、 子に渡す仕事の Deck の行です。 読み方は `tabs deck` の命令と
+同じで、 帳面を書かない番号は同じ命令で名指した帳面、 どれにも無ければ親のタブの既定の帳面です。 1 回の指定で扱う
+帳面は 1 つです。 読めない形は `400` (`child_session_rows_invalid`) で、 タブを立てません。 行が帳面に在るかは
+確かめません。
+
+立った子のタブの記録は、 欄 **`deck_rows`** に `"<帳面>#<番号>"` の文字列の並び (= 例 `["personal#12", "personal#13"]`、
+指定の無いタブは `[]`) を持ちます。 `GET /sessions` に出て、 backend の再起動と子の入れ替えの後も残ります。
+`tabs children` は、 行を持つ子の題の後ろに `行=personal#12,personal#13` を出します。 行は立てる時にだけ付き、 後から
+替える口はありません。
 
 ## backend の再起動と重なった時
 
@@ -294,6 +311,7 @@ ses_c3d4  完了   Claude なし  fix the header
 | 2 | 子のメモ (= `pages/<子の id>/memo.md`) の状態の行。 `作業中` / `完了` / `詰まり`。 `tabs report` が書き換え、 報告した子へ親の連絡が届くと backend が `作業中` に戻す (= 次の仕事を持っている)。 仕事を渡さない連絡 (= 受け取りの知らせなど) は `tabs send <子> <file> --no-work` で送り、 メモはそのまま。 自動の入れ替えは状態の行を変えない (= `詰まり` の子は起き直した後も `詰まり`) |
 | 3 | 子の Claude が今していること。 下の表の 5 つの語 |
 | 4 | 子の題 |
+| (行を持つ子だけ) | [受け持つ Deck の行](#子が受け持つ行) `行=<帳面>#<番号>,…`。 持たない子の行には欄ごと無く、 下の印が 4 の次に来ます |
 | 5 | 印。 最初の発話が渡っていない子は `← 頼みが渡っていない (tabs send <子> <本文の file>)` ([backend の再起動と重なった時](#backend-の再起動と重なった時))。 ほかは、 メモが `作業中` のまま Claude が `入力待ち` の子にだけ付く `← 報告なしで止まっている` (= 下の止まった子の見回りと同じ判定) |
 
 | 第 3 欄 | 意味 |
@@ -458,6 +476,7 @@ child usage: session=ses_a1b2 parent=ses_parent used_pct=1.0412 line_pct=1 step=
 | 口が `child_session_empty` を返す | 本文が空 |
 | 口が `child_session_limit` を返す | `child_sessions_max` に書いた数に親の子が届いている。 終わった子を閉じるか、 その鍵を消して上限をなくす |
 | 口が `child_session_local_only` を返す | 別の機械から呼ばれた |
+| 口が `child_session_rows_invalid` を返す | `--row` の形が読めない (番号でない、 帳面が 2 つ) |
 | 口が `child_session_backend_stopping` を返す | backend が止まる所。 何も作っていない。 起動し直してから打つ (`tabs new` は自分で打ち直す) |
 | 口が `agent_message_refused` を返す | 検査が本文を通さなかった。 理由が `reason` に入っている |
 | `started` が `false` | タブは立ったが、 最初の発話を渡せなかった。 `tabs send <子> <本文の file>` で送るか、 子のタブを開いて発話を送ると、 それで会話が始まる |

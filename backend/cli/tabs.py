@@ -76,12 +76,14 @@
                                  (usage: `backend/usage/cost_command.py`)
 
     子のタブ (= このタブが仕事を渡すために立てるタブ。 手順は skill `pwa-client:tabs-children`):
-    tabs    new <題> <本文の file> [--model <名前>] [--effort <段>] [--account <口座>]
+    tabs    new <題> <本文の file> [--model <名前>] [--effort <段>] [--account <口座>] [--row <帳面>#<番号>]...
                                  子のタブを立て、 本文を最初の発話として渡す (= --model・--effort は子の model と effort。
                                  起動の script がエージェントの設定に在る値だけを採る。 使い方: `backend/cli/child_start.py`)。 子はこのタブと同じ階層で起動し、
                                  このタブの id を親として覚える。 子の口座は親から継がない (= --account > このタブの
                                  子の口座の設定 > 段の口座の表。 答えに立った口座が出る)。 渡した本文は子のタブのメモ (= 階層の
-                                 `pages/<子の id>/memo.md`) にも残る (= 子が入れ替わった後に読み直す)。 子のタブからは立てられない
+                                 `pages/<子の id>/memo.md`) にも残る (= 子が入れ替わった後に読み直す)。 子のタブからは立てられない。
+                                 Deck の行の仕事を渡す時は --row を付ける (= 複数は繰り返すか `,` で並べる。 番号だけは
+                                 このタブの既定の帳面)。 子の記録と `children` の行に出る
     tabs    child-account [--account <口座>]
                                  今 `tabs new [--account <口座>]` で子を立てたら、 その子が走る口座の名前を 1 行で出す
                                  (= タブは立てない。 使い方: `backend/cli/child_account.py`)
@@ -670,7 +672,8 @@ def page_url(file: Path) -> int:
     return 0
 
 
-def new_child(title: str, file: Path, settings: dict[str, str] | None = None, account: str | None = None) -> int:
+def new_child(title: str, file: Path, settings: dict[str, str] | None = None, account: str | None = None,
+              rows: str | None = None) -> int:
     """子のタブを立て、 本文を最初の発話として渡す。 子はこのタブと同じ階層で起動する (= 本文の検査は、 子が
     このタブと同じ境界を読む前提で通る。 違う階層に立てると、 このタブだけが読んだ物が子へ通る)。"""
     me = os.environ.get("PWA_SID")
@@ -688,7 +691,8 @@ def new_child(title: str, file: Path, settings: dict[str, str] | None = None, ac
     if not task:
         return fail(f"{file} が空です")
     text = child_start.child_start_text(tier, settings or {}, task)
-    form = {"text": text, "title": title, "request_id": uuid.uuid4().hex, **({"account": account} if account else {})}
+    form = {"text": text, "title": title, "request_id": uuid.uuid4().hex, **({"account": account} if account else {}),
+            **({"rows": rows} if rows else {})}
     status, body = child_open.open_child(lambda: call(f"/sessions/{urllib.parse.quote(me)}/children", form))
     if status != 200 or not isinstance(body, dict) or not body.get("id"):
         fail(f"子のタブを立てられません {refused(status, body)}")
@@ -700,8 +704,15 @@ def new_child(title: str, file: Path, settings: dict[str, str] | None = None, ac
                     f"{HANDED}\n\n{task}\n\n{CARRY}\n\n{CARRY_EMPTY}\n", encoding="utf-8")
     missed = child_open.missed_line(body, str(file))
     missed = f"\n  {missed}" if missed else ""
+    missed += f"\n  {rows_cell(body)}" if rows_cell(body) else ""
     print(f"立てました: {child} ({title}){missed}{child_start.account_lines(body)}\n  メモ: {note}")
     return 0
+
+
+def rows_cell(tab: dict) -> str:
+    """The Deck rows of a child tab's work (`deck_rows` of its record), empty for a tab that keeps none."""
+    rows = tab.get("deck_rows")
+    return f"行={','.join(rows)}" if rows else ""
 
 
 def open_tier(tier: str) -> int:
@@ -770,7 +781,8 @@ def children(summary: bool) -> int:
         return 0
     for tab, state, word in rows:
         mark = (OWED_MARK.format(tab["id"]) if tab["id"] in owed else STOPPED_MARK if tab["id"] in stopped else "")
-        print("  ".join([tab["id"], state, word, tab.get("title") or "", mark]).rstrip())
+        cells = [tab["id"], state, word, tab.get("title") or "", *(cell for cell in (rows_cell(tab), mark) if cell)]
+        print("  ".join(cells).rstrip())
     return 0
 
 
