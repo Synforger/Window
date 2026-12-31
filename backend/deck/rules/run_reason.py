@@ -1,6 +1,6 @@
 """Why a row was put into the run: the reason the line that writes `run_at` keeps (`REASON_KEY` of its payload), and the shape the screens and
-`tabs deck show` read it in. There are six forms: the operator pressed run on the screen, a request of theirs in a conversation (their words, as the
-backend read them from its record; never the text a tab wrote), a row they made or gave on the screen that a tab put in with no words, a row
+`tabs deck show` read it in. There are six forms: the operator pressed run on the screen, a request of theirs in a conversation (the words a tab's run carried,
+as the backend read them from its record; never the text a tab wrote), a row they made or gave on the screen that a tab put in with no words, a row
 needed first by a row in the run, a row Deck put in because the operator answered what it waited on, and a row Deck put in because the row of the run before it was closed. A line written before the reason was kept has none. Pure. Used by `service/run_service.py` and
 `service/row_origin_service.py`.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping, Sequence
 
 from backend.deck.event import Event
-from backend.deck.rules.approval_line import Words, asked_words
+from backend.deck.rules.approval_line import Words
 from backend.deck.rules.request_words import without_input_marks
 from backend.deck.vocabulary import EventKind, WriterKind
 
@@ -34,10 +34,10 @@ def by_screen() -> dict[str, Any]:
 
 
 def by_tab(events: Sequence[Event], *, carried: Words | None, needed_by: int | None) -> dict[str, Any]:
-    """The reason of a row a tab puts in, from the record of the row (`events`): the words its write carries (`carried`), else the words the row was
-    asked for in, else the operator's making or giving of it on the screen, else the row that needs it first (`needed_by`)."""
-    if (words := carried or asked_words(events)) is not None:
-        return {"kind": TALK, "words": words.text, **({"at": words.at} if words.at else {})}
+    """The reason of a row a tab puts in, from the record of the row (`events`): the words its write carries (`carried`), else the operator's making or
+    giving of it on the screen, else the row that needs it first (`needed_by`). The words the row was made on are not why it went in."""
+    if carried is not None:
+        return {"kind": TALK, "words": carried.text, **({"at": carried.at} if carried.at else {})}
     given = next((event for event in reversed(events)
                   if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED) and event.writer_kind is WriterKind.HUMAN), None)
     if given is not None:

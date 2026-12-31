@@ -201,7 +201,7 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
 def start_item(database: DeckDatabase, writer: Writer, item_id: int, session_id: str, *, at: str | None = None) -> ChangeResult:
     """Take a row up: move it to `doing` and write `session_id`, the conversation that takes the work, into the record as a
     `started` line. A row that is already `doing` is not moved; the line is added all the same, so that a
-    session taking over from another leaves a point to cut the actuals at. A task the operator asked for goes into the run
+    session taking over from another leaves a point to cut the actuals at. A task the operator made or gave on the screen goes into the run
     with it (`run_service.add_taken_up_within`)."""
     if not session_id.strip():
         raise Refused(["session_id_required"])
