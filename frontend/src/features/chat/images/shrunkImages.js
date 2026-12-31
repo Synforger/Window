@@ -49,7 +49,9 @@ export function loadShrunkImage(path, tabId = null) {
 
 async function read(path, tabId) {
   const file = fileOf(path, tabId)
-  const response = await apiFetch(`/file/raw?${fileQuery(path, tabId)}`, { cache: 'no-cache' })
+  // With a picture in hand there is nothing to wait for while the backend is away: it is asked once (`retry: 0`)
+  const options = keptByPath.has(file) ? { cache: 'no-cache', retry: 0 } : { cache: 'no-cache' }
+  const response = await apiFetch(`/file/raw?${fileQuery(path, tabId)}`, options)
   if (!response.ok) {
     // A 4xx says this path cannot be shown, so its picture is given up; a 5xx is a passing failure, so it stays.
     if (response.status >= 500) return peekShrunkImage(path, tabId)
