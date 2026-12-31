@@ -98,8 +98,12 @@ gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume
 `backend.error.log` に 1 行出す。
 
 ```
-loop stall: the event loop stood still 42s; the stacks are in <log folder>/loop-stall.log
+loop stall: the event loop stood still 42s; the stacks are in <log folder>/loop-stall.log; load 38.2, memory level 2, own CPU 0.4s
 ```
+
+行の後ろは、 戻った時の機械の状態です。 `load` は 1 分の負荷、 `memory level` は macOS のメモリの段 (1 = 普通、 2 = 警告、
+4 = 危険)、 `own CPU` は止まっていた間に backend の process が使った CPU の秒。 `own CPU` がほぼ 0 なら機械に待たされていて、
+止まった秒に近ければ backend 自身の仕事が loop を塞いでいます。 測れなかった物は `unknown` と出ます。
 
 `loop-stall.log` の `Timeout (...)!` から次の `--- the stacks above ...` の行までが 1 回分。 event loop の thread
 (= 下の方に `run_forever` の行がある stack) のいちばん上の行が、 loop を止めていた呼び出し。 `Current thread` と
@@ -115,33 +119,46 @@ backend の process は生きているのに何も答えなくなった時、 la
 **見るもの**: `http://127.0.0.1:<port>/healthz` に 10 秒の時間切れで 1 回 GET します。 200 が返れば「答えた」、 それ以外
 (繋がらない・10 秒答えない・200 以外) は「答えない」です。
 
+**黙り始めの回の見直し**: 答えが無かった最初の回だけは、 そこで終わらず、 回の始まりから 20 秒 (= `--timeout-sec` の 2 倍) まで
+見直します。 その間に答えが戻れば、 戻るまでの秒を書いて終わります (状態には何も残しません)。 戻らなければ「答えない」を数え始め、
+後の回は 1 回ずつ見ます。
+
+**起き直しの見分け**: backend は `<data folder>/watchdog/backend-life.json` に、 自分の process の番号、 止めろの合図を受けた時刻、
+直前の process の番号とその合図の時刻を書きます。 見直しで答えが戻った時、 答えている process が、 合図を受けた process の次の
+物で、 合図の時刻からも最初に見た時からも 10 秒以内なら、 `restart` の 1 行にします。 それより長ければ、 起き直しでも `no answer` です。
+合図を受けずに死んだ process や、 合図を受け取る前から固まっていた process は、 起き直しと読みません。
+
 **起こす時**: 「答えない」が 120 秒以上続いた時だけです (launchd は前の回の終わりから 30 秒を数えるので、 答えない間は 40 秒おきに見て 4 回目で起こし、 固まってから 160 秒ほどで起こします)。
 
 - job が launchd に居る (`launchctl print gui/<uid>/<label>` が通る): `launchctl kickstart -k gui/<uid>/<label>`
 - job が launchd に居ない: `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist`
 
+黙り始めの回は見直しのぶん長くなるので、 実際に起こす時刻は最大 20 秒後ろにずれます (起こす条件の 120 秒は同じ)。
 起こした後の 120 秒は、 答えなくても数えず、 次の起こしも打ちません (起動の途中を固まりと見ないため)。 その後も答えなければ、
 そこから 120 秒を数え直します。
 
 **残すもの**: 状態の file `<data folder>/watchdog/<label>.json` に、 答えなくなった最初の時刻 (`stalled_since`) と、
-起こした時刻 (`kicked_at`) を持ちます。 答えたら消え、 どちらも無ければ file 自体がありません。 data folder は backend と同じ置き場
+起こした時刻 (`kicked_at`) を持ちます。 答えたら消え、 どちらも無ければ file 自体がありません。
+(backend の記録 `<data folder>/watchdog/backend-life.json` は別の file で、 backend が持ちます。) data folder は backend と同じ置き場
 (`backend/_common/paths.py`) なので、 backend の job と同じ環境変数 (`AGENT_PLATFORM_ROOT` など) で起こしてください。
-`--state-file` で置き場を直に指すこともできます。
+`--state-file` と `--life-file` で置き場を直に指すこともできます。
 
-**出すもの**: 標準出力に、 時刻つきの英語 1 行を、 答えなくなり始めた時・起こした時 (載せ直した時を含む)・答えが戻った時にだけ出します。
+**出すもの**: 標準出力に、 時刻つきの英語 1 行を、 起き直した時・答えなくなり始めた時・起こした時 (載せ直した時を含む)・答えが戻った時にだけ出します。
 答え続けている間は何も出さないので、 launchd の log は増えません。
 
 ```
 2026-12-19T22:50:01+09:00 watchdog com.claudepwa.client: no answer from http://127.0.0.1:8765/healthz (connection refused), counting from now
 2026-12-19T22:52:01+09:00 watchdog com.claudepwa.client: no answer for 120s (last: silent for 10s); woke with `/bin/launchctl kickstart -k gui/501/com.claudepwa.client`
 2026-12-19T22:53:01+09:00 watchdog com.claudepwa.client: answering again 60s after the wake
+2026-12-19T23:10:04+09:00 watchdog com.claudepwa.client: restart: answering again 2.3s after the old process was told to stop (pid 31066 -> 2250)
+2026-12-19T23:40:11+09:00 watchdog com.claudepwa.client: no answer for 17s from http://127.0.0.1:8765/healthz (silent for 10s), answering again
 ```
 
 `no answer` の行の括弧の中は、 その時に見た理由です。
 
 | 理由 | 起きていること |
 |---|---|
-| `connection refused` | 待ち受けが無い。 入れ直しの最中か、 backend が起きていない |
+| `connection refused` | 待ち受けが無い。 10 秒で終わらなかった入れ直しか、 backend が起きていない |
 | `silent for 10s` | つながったのに 10 秒答えない。 固まっている |
 | `answered <status>, not 200` | 答えたが 200 でない |
 | `request failed: <名前>` | そのほかの失敗 (途中で切れた等) |
@@ -168,7 +185,7 @@ backend の process は生きているのに何も答えなくなった時、 la
 ```
 
 標準ライブラリだけで動くので、 `python3` は uv の環境でなくても構いません。 引数は `--port` と `--label` が必須で、
-`--stall-sec` (既定 120)・`--timeout-sec` (既定 10)・`--url`・`--state-file`・`--launchctl` (試験用) で変えられます。
+`--stall-sec` (既定 120)・`--timeout-sec` (既定 10)・`--url`・`--state-file`・`--life-file`・`--launchctl` (試験用) で変えられます。
 
 ## 送った発話に「⚠ Not delivered to claude」 が付く
 

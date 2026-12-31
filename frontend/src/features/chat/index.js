@@ -105,6 +105,7 @@ registerMessage('system_note', {
   fromEvent: (event) => ({
     subtype: event.subtype || '',
     content: event.content || '',
+    prompt: event.prompt || null,
   }),
   Render: SystemNoteCard,
 })

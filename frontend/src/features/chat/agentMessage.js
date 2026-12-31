@@ -97,12 +97,12 @@ export function parseTabOpen(text) {
 }
 
 // backend が自分で書いて打つ連絡 (= 口座を移した時の続けての連絡、 上限が戻った時の連絡、 ログインが戻った時と API の誤りの後の続けての連絡、 口座の止める線で止める連絡と続ける連絡、
-// 裏の命令で入れ替えを待たせた連絡、 報告せずに止まった子の連絡、 消費の線を越えた子の連絡、 別の機械への預かりの連絡、 以前の記録に残る票の連絡 (= `ticket-answer`・`ticket-returned`・`ticket-overturn`、 今は届かない))。 1 行目は backend の
+// 裏の命令で入れ替えを待たせた連絡、 Deck の知らせ、 報告せずに止まった子の連絡、 消費の線を越えた子の連絡、 別の機械への預かりの連絡、 以前の記録に残る票の連絡 (= `ticket-answer`・`ticket-returned`・`ticket-overturn`、 今は届かない))。 1 行目は backend の
 // `jsonl/jsonl_predicates.py` と同じ文字列で、 backend の test が両者の一致を見ている。 連絡の種類は次の block が言う。
 export const CLIENT_NOTICE_OPENING = 'Sent by the client (the operator did not type this):'
 
 // `session-rollover` here is the notice ahead of the rollover's line (`phase="notice"`), typed with this opening.
-const NOTICE = /^<(account-move|account-hold|limit-resume|login-resume|api-error-resume|rollover-held|session-rollover|child-stopped|child-usage|peer-outbox|ticket-answer|ticket-returned|ticket-overturn)((?: [a-z_]+="[^"\n]*")*)>\n([\s\S]*)\n<\/\1>\s*$/
+const NOTICE = /^<(deck-notice|account-move|account-hold|limit-resume|login-resume|api-error-resume|rollover-held|session-rollover|child-stopped|child-usage|peer-outbox|ticket-answer|ticket-returned|ticket-overturn)((?: [a-z_]+="[^"\n]*")*)>\n([\s\S]*)\n<\/\1>\s*$/
 
 /** client の連絡なら { kind, from, to, account, phase, title, usedPct, contextPct, commandCount, ticket, text } (= 連絡の種類 (block の名前) /
  *  口座を移した連絡の移る前と後の口座、 別の機械への連絡の宛先 / 止める線の連絡と上限が戻った連絡の口座 / 止める線の連絡の
@@ -124,14 +124,24 @@ export function parseClientNotice(text) {
     contextPct: attribute(m[2], 'context_pct'),
     commandCount: attribute(m[2], 'commands'),
     ticket: attribute(m[2], 'ticket'),
+    // what a notice of Deck is about (= `NoticeKind` of the backend, or `changed`), only in one of those
+    ...(m[1] === 'deck-notice' ? { deckKind: attribute(m[2], 'kind') } : {}),
     // a closing tag of the block that a tab wrote inside it arrives made harmless
     text: m[3].replaceAll(`&lt;/${m[1]}`, `</${m[1]}`),
   }
 }
 
+// The kinds of a notice of Deck that have their own heading (`chat.notice_deck_<kind>`).
+const DECK_KINDS = new Set([
+  'unblocked', 'answered', 'assigned', 'decided', 'withdrawn', 'off_rule', 'seen', 'reverted', 'checked', 'recheck', 'did',
+  'next_check', 'due_follow', 'digest', 'run_start', 'run_nudge', 'run_stop', 'run_blocked', 'changed',
+])
+
 /** client の連絡の吹き出しの見出し (`notice` は `parseClientNotice` の答え、 `t` は翻訳の関数)。 */
 export function noticeLabel(notice, t) {
   switch (notice.kind) {
+    case 'deck-notice':
+      return t(DECK_KINDS.has(notice.deckKind) ? `chat.notice_deck_${notice.deckKind}` : 'chat.notice_deck')
     case 'account-move':
       return t('chat.notice_account_move', { from: notice.from ?? '?', to: notice.to ?? '?' })
     case 'account-hold':

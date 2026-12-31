@@ -4,7 +4,8 @@
 //
 //   keyboard:focus          a field that takes text got the focus (one line, skipped for a repeat on the same field)
 //   keyboard:composition    the focus left it: how many conversions started in it, when the first one did, how many
-//                           were committed in kana only or converted, and whether one was still open; and, under
+//                           were committed in kana only or converted, whether one was still open (`leftComposing`)
+//                           or one left by an earlier focus on the field never ended (`carriedConversion`); and, under
 //                           `leave`, how it left (focusout, a focusin with no focusout, the page hiding), where the
 //                           focus went, the state of the field in that instant, and the screen events of the two
 //                           seconds before (a tab change, the field disabled or taken out of the page, a script
@@ -25,6 +26,7 @@ import { useEffect } from 'react'
 import { containerOf } from '../../_common/appUpdate.js'
 import { chatTransport } from '../../transport/select.ts'
 import { parseRollover } from '../chat/agentMessage.js'
+import { isRefocusing } from '../chat/endComposition.js'
 import { getSnapshot, subscribe } from '../../state/sessions.js'
 import { commitKindOf, keyboardHistory, tenthsOfSeconds } from './keyboardHistory.js'
 import { osVersionOf, watchLeaveClues } from './leaveClues.js'
@@ -181,7 +183,8 @@ export function watchKeyboard({
   let lastFocus = { field: null, at: -Infinity }
   // The field the focus left last, when, and the time stamp of the event that left it (null when it had none).
   let lastLeft = { field: null, at: -Infinity, stampMs: null }
-  // The conversion under way, which can outlast the focus on its field: { field, text, wasCounted }
+  // The conversion under way, which can outlast the focus on its field: { field, text, wasCounted, isCarried }.
+  // `isCarried`: the field got the focus anew since it began, and nothing of it has shown since.
   let conversion = null
 
   // Counts a conversion of `field` that showed `text` as it was committed or left behind.
@@ -239,7 +242,9 @@ export function watchKeyboard({
   const finish = (via, next = null, event = null) => {
     if (!focused) return
     const { field, at, wroteFocusLine, compositionCount, firstCompositionAt, commitCounts, observed } = focused
-    const leftComposing = conversion?.field === field
+    const isOfField = conversion?.field === field
+    const leftComposing = isOfField && !conversion.isCarried
+    const carriedConversion = isOfField && conversion.isCarried
     if (leftComposing && !conversion.wasCounted) {
       conversion.wasCounted = true
       countCommit(field, conversion.text)
@@ -257,6 +262,7 @@ export function watchKeyboard({
       kanaOnlyCommits: commitCounts.kanaOnly,
       convertedCommits: commitCounts.converted,
       leftComposing,
+      carriedConversion,
       firstAfterSec: firstCompositionAt === null ? null : tenthsOfSeconds(firstCompositionAt - at),
       focusSec: tenthsOfSeconds(now() - at),
       leave: {
@@ -294,6 +300,7 @@ export function watchKeyboard({
     // focus came back to it without having left.
     finish('focusin', event.target, event)
     if (!field) return
+    if (conversion?.field === field && !isRefocusing(field)) conversion.isCarried = true
     if (field.classList.contains(TERMINAL_FIELD_CLASS)) history.noteTerminalFocus()
     const at = now()
     const isRepeat = lastFocus.field === field && at - lastFocus.at < REPEAT_FOCUS_WINDOW_MS
@@ -318,13 +325,15 @@ export function watchKeyboard({
 
   const onCompositionStart = (event) => {
     if (!focused || event.target !== focused.field) return
-    conversion = { field: focused.field, text: '', wasCounted: false }
+    conversion = { field: focused.field, text: '', wasCounted: false, isCarried: false }
     focused.compositionCount += 1
     if (focused.firstCompositionAt === null) focused.firstCompositionAt = now()
   }
 
   const onCompositionUpdate = (event) => {
-    if (conversion?.field === event.target) conversion.text = event.data
+    if (conversion?.field !== event.target) return
+    conversion.text = event.data
+    conversion.isCarried = false
   }
 
   const onCompositionEnd = (event) => {

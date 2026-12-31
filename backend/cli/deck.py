@@ -87,10 +87,13 @@
                                              put rows into 実行中, the list the operator's screen shows: what was asked for in a conversation, started at once
                                              and looked after by the same patrol (told again after 20 minutes untaken, shown stuck after 20 more). Only the tier
                                              that holds the row or asked for it (`run_not_yours`), and only with grounds (`run_needs_operator_words`): the
-                                             operator's words named here, a record that says the operator asked for the row (`--request` only once Deck has found its words in the conversation), or
-                                             the row being needed first by a row in the run. Each row is judged on its own; todo, waiting and doing go in.
-                                             `start` puts a row the record says the operator asked for in by itself. Only the operator takes a row out, and a row they stopped goes
-                                             back only when they press run again or `run` carries their words (`run_stopped_by_operator`)
+                                             operator's words named here that ask for work (words with no form of a request are refused
+                                             `run_words_not_a_request`), a row they made or gave on the screen, or the row being needed first by a row in the
+                                             run. The words a row was made on say why it is there and do not put it in. Each row is judged on its own; todo,
+                                             waiting and doing go in. `start` puts a row the operator made or gave on the screen in by itself; `add` and
+                                             `start` of a task that holds their words and is not in say the `run` to type. Only the operator takes a row out,
+                                             and a row they stopped goes back only when they press run again or `run` carries their words that ask
+                                             (`run_stopped_by_operator`)
     tabs deck done <id> --evidence <text|@file> [--actual-head-pct %] [--actual-children-pct %] [--actual-hours H]
                                              close a task (its proof names a place: a URL, a path, the hash of a commit or the number of a pull request,
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when
@@ -216,6 +219,8 @@ from backend.cli.deck_plan import BOOK_HOLE, BadWords, Plan, plan_of
 LONG_TIMEOUT_SEC = 300.0
 READING = {"books", "mine", "order", "review", "proposals", "marks", "list", "milestone", "show", "record", "totals", "outlook", "calendar", "labels", "notice"}
 JSON_SWITCH = "--json"
+#: The words whose answer says how to put the row into 実行中 when it holds the operator's words and is not there
+HINTS_AT_RUN = frozenset({"add", "start"})
 #: What a write says it did, by word
 WROTE = {"run": "実行中に入れました", "add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
          "todo": "未着手にしました", "someday": "いつかにしました", "cancel": "取りやめにしました", "withdraw": "提案を取り下げました", "provisional": "仮へ戻しました", "decide": "提案を決めました", "answer": deck_text.ANSWER_VERB,
@@ -303,7 +308,8 @@ def _printed(word: str, body: dict[str, Any], reads: bool) -> str:
         return deck_labels.added_text(body)
     if word == "notice":
         return deck_notices.added_text(body)
-    return deck_text.wrote_text(body, WROTE.get(word, "書きました"))
+    hint = deck_text.run_hint_line(body) if word in HINTS_AT_RUN else ""
+    return deck_text.wrote_text(body, WROTE.get(word, "書きました")) + hint
 
 
 #: The code of the refusal that says a book is kept on a machine that does not answer (`backend/deck/relay/relay_send.py`).

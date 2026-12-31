@@ -9,7 +9,8 @@ from typing import Sequence
 
 from backend.deck.item import Item
 from backend.deck.link import Link
-from backend.deck.rules.milestone_members import direct_tasks_of, projects_of
+from backend.deck.rules.milestone_members import direct_tasks_in, direct_tasks_of, projects_in, projects_of
+from backend.deck.rules.row_tree import RowTree
 from backend.deck.vocabulary import Level, State
 
 
@@ -31,7 +32,13 @@ class MilestoneProgress:
 
 def milestone_progress_all(items: Sequence[Item], links: Sequence[Link]) -> dict[int, MilestoneProgress]:
     """The progress of every milestone of `items` (every row of the file), by id."""
-    return {item.id: milestone_progress_of(item, items, links) for item in items if item.level is Level.MILESTONE and item.id is not None}
+    tree = RowTree(items, links)
+    found: dict[int, MilestoneProgress] = {}
+    for item in items:
+        if item.level is Level.MILESTONE and item.id is not None:
+            under = tree.under(item)
+            found[item.id] = MilestoneProgress(projects=_count(projects_in(under)), tasks=_count(direct_tasks_in(item, under)))
+    return found
 
 
 def milestone_progress_of(milestone: Item, items: Sequence[Item], links: Sequence[Link]) -> MilestoneProgress:

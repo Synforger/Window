@@ -26,6 +26,25 @@ export function classifyTaskNotification(summary) {
   return 'unknown'
 }
 
+const REASON_KEYS = {
+  agent: 'task_note.woke_agent', bash: 'task_note.woke_command', monitor: 'task_note.woke_monitor',
+  unknown: 'task_note.woke_other',
+}
+// The name a summary puts in quotes: `Background command "<name>" completed (exit code 0)`.
+const NAMED_RE = /^(?:Agent|Background command|Monitor(?: event:)?) \\?"([\s\S]*?)\\?"(?=[^"]*$)/
+
+/**
+ * Why the notice started a turn, as the i18n key and the title of its one line.
+ * @param {string|null|undefined} summary
+ * @param {boolean} failed  the command ended with another exit code than 0
+ * @returns {{ key: string, title: string }}
+ */
+export function wakeReason(summary, failed) {
+  const type = classifyTaskNotification(summary)
+  const key = type === 'bash' && failed ? 'task_note.woke_command_failed' : REASON_KEYS[type]
+  return { key, title: NAMED_RE.exec(summary || '')?.[1] ?? (summary || '') }
+}
+
 /** icon: 型別に card 表示を切り分ける。 error 色は card 側で is-error 上書き。 */
 export function iconForTaskType(type) {
   switch (type) {
