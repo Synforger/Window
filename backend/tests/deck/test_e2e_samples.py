@@ -10,6 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from backend.deck.service import read_service, review_service
+from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.vocabulary import Level
+
 HELPERS = Path(__file__).resolve().parents[3] / "tests" / "e2e" / "helpers"
 TAB, OTHER_TAB = "ses_sample000001", "ses_sample000002"
 #: What each loader takes after the file of its notebook.
@@ -38,3 +42,15 @@ def test_a_sample_goes_into_a_new_notebook(name: str, tmp_path: Path, monkeypatc
     monkeypatch.setattr(sys, "path", list(sys.path))  # each loader puts the repository on the path for itself
     loader = runpy.run_path(str(HELPERS / name))
     assert loader["main"]([str(tmp_path / "sample.sqlite3"), *ARGUMENTS[name]]) == 0
+
+
+def test_the_long_sample_holds_what_the_screens_over_it_draw(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The scenario that no screen lets its content out of its frame reads these: news of a row done (read at the time now, so it must not age out), a milestone and rows in the run."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    loader = runpy.run_path(str(HELPERS / "load_long_deck_sample.py"))
+    assert loader["main"]([str(tmp_path / "sample.sqlite3")]) == 0
+    with DeckDatabase.open(tmp_path / "sample.sqlite3") as database:
+        rows = read_service.list_items(database)
+        assert review_service.unseen_done(database), "no news of a row done"
+        assert any(row.level is Level.MILESTONE for row in rows), "no milestone"
+        assert any(row.run_at for row in rows), "no row in the run"

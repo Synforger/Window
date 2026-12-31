@@ -3,10 +3,10 @@
 const num = (value) => parseFloat(value) || 0
 
 /**
- * The height left in `view` (the element that scrolls) for what stands under `head` in `pane`: the view's height less what stands over the pane (its padding and the bars of the seat), the
- * pane's own `head` and the gap under it, and the padding under the pane.
+ * The height left in `view` (the element that scrolls) from where `box` starts down: the view's height less everything that stands over `box` in it (its padding, the bars of the seat and what a
+ * screen says over its own drawing), the gap between the parts `box` lays out, and the padding under the view.
  */
-export function roomUnder(view, pane, head) {
-  const over = pane.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop
-  return view.clientHeight - over - (head?.offsetHeight ?? 0) - num(getComputedStyle(pane).rowGap) - num(getComputedStyle(view).paddingBottom)
+export function roomUnder(view, box) {
+  const over = box.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop
+  return view.clientHeight - over - num(getComputedStyle(box).rowGap) - num(getComputedStyle(view).paddingBottom)
 }
