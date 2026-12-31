@@ -264,6 +264,7 @@ def test_a_press_tells_the_holder_of_a_waiting_row_that_names_no_row_and_nobody(
     item = made(database, project, state=State.WAITING, wait_condition="the file arrives", next_check="2026-12-09")
 
     assert press(database, [item]).calls == (run_service.Call(item, ALPHA_TIER),)
+    assert patrol(database).to_start == ()
 
 
 def test_a_row_whose_label_and_day_alone_were_written_is_told_again_and_then_is_stuck(book, clock) -> None:
@@ -378,3 +379,18 @@ def test_a_press_takes_a_row_worked_on_outside_the_run_only_once_nobody_has_it(b
 
     assert (pressed.started, pressed.calls) == ((item,), (run_service.Call(item, ALPHA_TIER),))
     assert patrol(database) == run_service.Patrolled()
+
+
+def test_a_row_its_holder_took_up_and_put_into_waiting_is_told_nothing(book, clock) -> None:
+    database, project = book
+    item = made(database, project)
+    item_service.start_item(database, ALPHA.with_operator_said("go"), item, "the-conversation")
+    assert read_service.get_item(database, item).run_at is not None
+    item_service.move_state(database, ALPHA, item, State.WAITING,
+                            changes={"wait_condition": "the file arrives", "next_check": "2026-12-09", "hold_reason": "The file is not here yet"})
+
+    for passed in range(4):
+        clock.ahead = run_state.NUDGE_AFTER * passed
+        assert patrol(database) == run_service.Patrolled()
+    assert not run_of(database, item)["stuck"]
+

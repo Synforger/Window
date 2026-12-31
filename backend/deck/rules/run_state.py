@@ -57,7 +57,8 @@ class Trace:
     """What the record of a run row says since the last thing that made it wait ended (or since run was pressed): the line that told its holder to start,
     the one that told it again, the one that found it stuck (each None when there is none), whether a tab wrote on the row after being told, and whether the
     work was taken up at any time since the press; `sign` is the last line that shows the row moving (the press, a telling, a piece of work, a look that
-    found a conversation of it at work)."""
+    found a conversation of it at work); `known` whether a tab wrote on the row since it went into the run, or since the last row it needs was closed, so that its
+    holder has it in view."""
 
     told: Event | None = None
     nudged: Event | None = None
@@ -65,6 +66,7 @@ class Trace:
     worked: bool = False
     taken_up: bool = False
     sign: Event | None = None
+    known: bool = False
 
 
 def holder_of(item: Item) -> str | None:
@@ -209,7 +211,8 @@ def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]
     return Trace(told, nudged, stuck,
                  worked=told is not None and work is not None and work.id > told.id,
                  taken_up=any(line.id > pressed and (line.kind is EventKind.STARTED or _moved_to(line, (State.DOING,))) for line in events),
-                 sign=_last(put_in, told, moved, work))
+                 sign=_last(put_in, told, moved, work),
+                 known=work is not None and work.id > floor)
 
 
 def is_due(line: Event, now: datetime) -> bool:

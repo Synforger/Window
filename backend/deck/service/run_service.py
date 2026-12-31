@@ -321,7 +321,8 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
 
 def patrol(database: DeckDatabase, at_work: AtWork) -> Patrolled:
     """Look at the run rows that nothing in the book holds back: tell the ones to be started that nobody told, tell again the ones left for `NUDGE_AFTER`,
-    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only once it stops moving."""
+    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only once it stops moving. Nor is one its
+    holder wrote on since it went into the run, as a row a tab took up and put into waiting itself."""
     with database.reading() as connection:
         if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
@@ -345,8 +346,9 @@ def patrol(database: DeckDatabase, at_work: AtWork) -> Patrolled:
                     continue
                 left_since = found.sign
             elif found.told is None:
-                board.note(item_id, now, run_state.TOLD)
-                to_start.append(call)
+                if not found.known:
+                    board.note(item_id, now, run_state.TOLD)
+                    to_start.append(call)
                 continue
             elif found.worked:
                 continue

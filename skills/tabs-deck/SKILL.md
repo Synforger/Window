@@ -289,6 +289,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   comes later, as an `unblocked` or `answered` notice that also says to start; an `unblocked` that does not say so only means that work already under way may go on. The press is not a yes to money, to what cannot be undone or to what reaches people: stop there with `tabs deck ask`, as ever.
   `kind="run_nudge"` says a row you were told of is not moving: start it, or write where it stands or why it cannot move (`wait`, `ask`, or `log`), else the operator's screen shows it as stuck and lets them press run on it again, which sends you the start once more. `kind="run_stop"` says they stopped the run (or put a row of it away for someday): bring the rows it names
   as begun to a break, write where each stands (`tabs deck log <id> --what ... --next ...`) and stop; do not start the ones it names as not begun.
+- **Start a row before you open the child tabs for it, and open them before you start another row.** What a child tab uses is counted on the row you had taken up when you opened it.
 - **A row you give to another tier tells that tier's tab** in one line (`<deck-notice kind="assigned" ...>`: read it with `tabs deck show`);
   you are not told of a row you give yourself, and the operator is not told by this. Send a message (`tabs send`) only to carry the operator's own words, to a tier that cannot read the book of the row (it cannot be made its assignee), or when you add
   something to a row its holder was told of already (a change of its fields tells nobody).
