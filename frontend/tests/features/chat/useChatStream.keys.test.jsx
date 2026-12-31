@@ -116,6 +116,33 @@ describe('a stop pressed while the backend restarts', () => {
     expect(state.typed).toEqual(['Escape'])
   })
 
+  it('is one stop when pressed again before its first try failed to be answered', async () => {
+    const state = backend()
+    state.isAway = true
+    const view = mountTab()
+    await press(view)
+    await pass(200)
+    await press(view)
+    state.isAway = false
+    await pass(12_000)
+    expect(state.typed).toEqual(['Escape'])
+  })
+
+  it('is one stop when pressed again while the first is still on its way, and a new one once that ended', async () => {
+    const answers = []
+    apiFetch.mockImplementation((path) => (path === `/pty/${SID}/send`
+      ? new Promise(resolve => { answers.push(() => resolve(json({ ok: true }))) })
+      : Promise.resolve(json({ ok: true }))))
+    const view = mountTab()
+    await press(view)
+    await press(view)
+    expect(answers).toHaveLength(1)
+    await act(async () => { answers[0]() })
+    await pass(0)
+    await press(view)
+    expect(answers).toHaveLength(2)
+  })
+
   it('goes after a message that was made before it and is still waiting', async () => {
     const state = backend()
     state.isAway = true

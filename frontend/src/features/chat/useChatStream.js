@@ -364,9 +364,9 @@ export function useChatStream({
   // Per tab: moves when this screen sends the tab a message and when the stream brings the end of an answer. A key that
   // waits to be posted again belongs to the count it was pressed at.
   const turnCountRef = useRef({})
-  // Per tab: the count at which an Escape is waiting to be posted again. A second press meanwhile is the same stop, and
-  // two Escapes typed together open Claude Code's rewind menu.
-  const waitingEscapeRef = useRef({})
+  // Per tab: the count at which an Escape is on its way, from its press until it ended. A second press meanwhile is the
+  // same stop and is left to the first: two Escapes typed together open Claude Code's rewind menu.
+  const pendingEscapeRef = useRef({})
 
   // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
   // While the backend is away the key is posted again (`postSend.js`), and never at a later answer: it is dropped once
@@ -378,11 +378,13 @@ export function useChatStream({
     const turn = turnCountRef.current[targetSid] || 0
     const isSameTurn = () => (turnCountRef.current[targetSid] || 0) === turn
     const isEscape = body.key === 'Escape'
-    if (isEscape && waitingEscapeRef.current[targetSid] === turn) return true
+    if (isEscape) {
+      if (pendingEscapeRef.current[targetSid] === turn) return true
+      pendingEscapeRef.current[targetSid] = turn
+    }
     const pressedAt = Date.now()
     const earlierSends = sendChainRef.current[targetSid]
     const isStillMeant = async () => {
-      if (isEscape) waitingEscapeRef.current[targetSid] = turn
       await earlierSends // the key goes after the messages made before it
       return isSameTurn() && Date.now() - pressedAt <= KEY_REPOST_LIMIT_MS
     }
@@ -396,7 +398,7 @@ export function useChatStream({
       globalThis.alert?.(tRaw('alert.key_unconfirmed'))
       return false
     } finally {
-      if (isEscape && waitingEscapeRef.current[targetSid] === turn) delete waitingEscapeRef.current[targetSid]
+      if (isEscape && pendingEscapeRef.current[targetSid] === turn) delete pendingEscapeRef.current[targetSid]
     }
     if (response === null) {
       if (isSameTurn()) globalThis.alert?.(tRaw('alert.key_not_sent'))
