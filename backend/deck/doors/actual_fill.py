@@ -9,19 +9,21 @@ was given none for are filled, so a value that was given wins, and each is a lin
 itself; what each filled value is made of by account and day goes with it (`spent_count.py`). A stretch of a tab of the other machine (`<machine>:<tab id>`) is counted by that machine (`actual_peer.py`), and the % of the machines
 add up. When a value cannot be counted (no record, no price table, no yardstick for the account, an answer with no price, a record in the stretch whose parent is
 not known, a machine that does not answer) nothing is written for it and the reason is a code (`actuals_not_filled:<reason>`) that is added to the refusal that
-follows; a tab whose own record is not found has its children left uncounted too. Reads the conversation records and the price table; called by
+follows; a tab whose own record is not found has its children left uncounted too. A count reads a record and the notes of the tabs once (`Reads`), and a
+caller that counts many rows hands the same reads, and the same lines of the book (`BookLines`), to each. Reads the conversation records and the price table; called by
 `routes/deck.py` and `routes/deck_operator.py`, `count_here` by `routes/deck_peer.py`, and the count by machine by
 `doors/running_count.py` and `doors/past_split.py`.
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import MappingProxyType
-from typing import Iterable, Mapping, NamedTuple, Sequence
+from typing import Callable, Iterable, Mapping, NamedTuple, Sequence
 
 from backend._common import config as _config
 from backend.deck.doors import actual_peer, spent_count
@@ -89,6 +91,44 @@ class _Answered(NamedTuple):
     at: datetime
 
 
+class BookLines(NamedTuple):
+    """What the stretches of every row of a book are cut from (`lines_of`): the name of the book, what each tab had in hand
+    and when rows were done."""
+
+    book: str
+    held: list[tab_hands.InHand]
+    done: dict[int, list[datetime]]
+
+
+class _Record(NamedTuple):
+    """What a count takes from one record: the answers with their cost, and of every answer that has a time its message id,
+    the session that made it and the time."""
+
+    costed: tuple[record_cost.Answer, ...]
+    timed: tuple[tuple[object, str, datetime], ...]
+
+
+class Reads(NamedTuple):
+    """The reads a count makes of the records and of the notes of the tabs (`reads_once`), each made when first asked for and
+    kept for as long as this value is."""
+
+    prices: Callable[[], dict | None]
+    tabs: Callable[[], list[tab_records.Held]]
+    noted: Callable[[str], list[Path]]
+    head: Callable[[str], list[Path]]
+    record: Callable[[Path], _Record]
+    first_time: Callable[[Path], datetime | None]
+
+
+def reads_once() -> Reads:
+    """Reads that make each of them once. A look over many rows hands one to every row and drops it at its end."""
+    prices = functools.cache(lambda: record_cost.load_prices(_config.MODEL_PRICES_PATH))
+    tabs = functools.cache(tab_records.held_records)
+    noted = functools.cache(lambda tab: [held.path for held in tabs() if held.tab == tab])
+    return Reads(prices, tabs, noted, functools.cache(lambda tab: head_records(tab, noted(tab))),
+                 functools.cache(lambda record: _read_record(record, prices())), functools.cache(_first_time))
+
+
 def done_with_fill(database: DeckDatabase, writer: Writer, item_id: int, *, evidence: str | None = None, at: str | None = None) -> ChangeResult:
     """Move the row to done, the actuals it was given none for counted first from the records (outside the transaction, so that the
     file is held only for the write) and written in the same transaction as the move: a done that is refused for any reason leaves
@@ -127,15 +167,21 @@ def fill_values(database: DeckDatabase, item_id: int, *, at: str | None = None) 
                 {name: models for name, models in counted.substituted.items() if name in found}, tuple(counted.parts or ()))
 
 
-def spans_of(database: DeckDatabase, item_id: int, end: datetime | None) -> list[WorkSpan]:
-    """The stretches counted for the row `item_id` up to `end`."""
-    if end is None:
-        return []
+def lines_of(database: DeckDatabase) -> BookLines:
+    """The lines of the book as they are now, made into what the stretches are cut from. Reads the whole record of the book."""
     with database.reading() as connection:
         book = book_name_of(connection)
     events = read_service.events_of(database)
-    return actual_span.work_spans(tab_hands.in_hand(events, _local_tab), item_id, end, f"{book}#{item_id}" if book else "",
-                                  tab_hands.done_moments(events))
+    return BookLines(book, tab_hands.in_hand(events, _local_tab), tab_hands.done_moments(events))
+
+
+def spans_of(database: DeckDatabase, item_id: int, end: datetime | None, lines: BookLines | None = None) -> list[WorkSpan]:
+    """The stretches counted for the row `item_id` up to `end`. `lines` is for a caller that asks for many rows; None reads
+    them here."""
+    if end is None:
+        return []
+    lines = lines_of(database) if lines is None else lines
+    return actual_span.work_spans(lines.held, item_id, end, f"{lines.book}#{item_id}" if lines.book else "", lines.done)
 
 
 def _local_tab(tab: str) -> str:
@@ -152,10 +198,12 @@ def _count_on_every_machine(spans: list[WorkSpan], holder: str | None) -> Actual
     return total
 
 
-def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] | None = None) -> list[tuple[str | None, ActualCounted]]:
+def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] | None = None,
+                     reads: Reads | None = None) -> list[tuple[str | None, ActualCounted]]:
     """The stretches of the tabs of each machine counted by that machine: None for this one, whose records are read here.
-    Every value counted comes with its parts. `away` is for a caller that counts many rows in one look: the machines that did
-    not answer are added to it and are not asked again, so that one that sleeps is waited for once."""
+    Every value counted comes with its parts. `away` and `reads` are for a caller that counts many rows in one look: the
+    machines that did not answer are added to `away` and are not asked again, so that one that sleeps is waited for once, and
+    what `reads` has read is not read again."""
     away = set() if away is None else away
     here: list[WorkSpan] = []
     there: dict[str, list[WorkSpan]] = {}
@@ -165,7 +213,7 @@ def count_by_machine(spans: list[WorkSpan], holder: str | None, away: set[str] |
             there.setdefault(machine, []).append(span._replace(tab=tab))
         else:
             here.append(span)
-    found = [(None, _with_stand_ins(count_here(here, holder), here, holder, None))] if here else []
+    found = [(None, _with_stand_ins(count_here(here, holder, reads=reads), here, holder, None))] if here else []
     for machine, theirs in there.items():
         unreachable = actual_peer.unreachable(machine)
         answered = unreachable if machine in away else actual_peer.ask(machine, theirs, holder)
@@ -193,16 +241,17 @@ def _with_stand_ins(counted: ActualCounted, spans: list[WorkSpan], holder: str |
 
 
 def count_here(spans: list[WorkSpan], holder: str | None, *, of_row: list[WorkSpan] | None = None,
-               given: bool = True) -> ActualCounted:
+               given: bool = True, reads: Reads | None = None) -> ActualCounted:
     """What the records of this machine give for the stretches `spans` of its tabs, each by the row's share of it, for a row
     the tier `holder` holds, as % of the windows of this machine's accounts. `of_row` is every stretch of the row on this
     machine when `spans` is a part of them: a child tab uses the time it has the row in hand as its head, not as a child.
     `given` says whether the child tabs opened for the row are counted too. Reads only."""
-    prices = record_cost.load_prices(_config.MODEL_PRICES_PATH)
+    reads = reads_once() if reads is None else reads
+    prices = reads.prices()
     if prices is None:
         return ActualCounted(blocked="no_price_table")
     of_row = spans if of_row is None else of_row
-    costs = _count(spans, of_row, prices, given)
+    costs = _count(spans, of_row, prices, given, reads)
     yardstick = Yardstick.read()
     scales = yardstick.scales_of(holder)
     head_pct = _pct_of(costs, "actual_head_pct", costs.head_cost, scales.head)
@@ -244,22 +293,22 @@ def _unpriced(spent: record_cost.Spent) -> str:
     return f"unpriced_answers:{spent.unpriced}:{','.join(spent.unpriced_models)}"
 
 
-def _count(spans: list[WorkSpan], of_row: list[WorkSpan], prices: dict, given: bool) -> _Costs:
+def _count(spans: list[WorkSpan], of_row: list[WorkSpan], prices: dict, given: bool, reads: Reads) -> _Costs:
     counted = _Costs()
     by_tab: dict[str, list[WorkSpan]] = {}
     for span in spans:
         by_tab.setdefault(span.tab, []).append(span)
     for tab, mine in by_tab.items():
-        _count_tab(counted, tab, mine, of_row, prices)
+        _count_tab(counted, tab, mine, of_row, prices, reads)
     if given and of_row and of_row[0].row:
-        _count_given(counted, of_row, prices)
+        _count_given(counted, of_row, prices, reads)
     return counted
 
 
-def _count_tab(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[WorkSpan], prices: dict) -> None:
+def _count_tab(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[WorkSpan], prices: dict, reads: Reads) -> None:
     """Add what `tab` and the child tabs it opened used in its stretches `mine`, which do not overlap."""
-    head = head_records(tab)
-    counted.missing = counted.missing or any(not path.is_file() for path in tab_records.of(tab))
+    head = reads.head(tab)
+    counted.missing = counted.missing or any(not path.is_file() for path in reads.noted(tab))
     if not head:
         # the tab is not known here, so what it opened is not either: none of the three is a 0
         counted.head_cost = counted.children_cost = counted.hours = None
@@ -268,27 +317,27 @@ def _count_tab(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[Wor
     # a record last written before the first stretch holds nothing of them: the conversations a tab left long ago are not read
     since = min(span.start for span in mine)
     head = [path for path in head if _written_since(path, since)]
-    read = record_cost.answers_within(head, [(span.start, span.end) for span in mine], prices)
+    read = _answers_within(head, [(span.start, span.end) for span in mine], prices, reads)
     weighed = [(found, next(span.share for span in mine if span.start <= found.answer.at < span.end)) for found in read]
     _add_head(counted, weighed)
     if counted.hours is not None:
-        answered = _answers(head)
+        answered = _answers(head, reads)
         times = [answer.at for answer in answered]
         for span in mine:
             counted.hours += actual_span.worked_hours(times, span) * span.share
             counted.work_uses += [spent_count.Use(answered[place].record, answered[place].message_id, answered[place].at,
                                                   answered[place].producer, seconds * span.share)
                                   for place, seconds in actual_span.worked_stretches(times, span)]
-    _count_children(counted, tab, mine, of_row, prices)
+    _count_children(counted, tab, mine, of_row, prices, reads)
 
 
-def _count_children(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[WorkSpan], prices: dict) -> None:
+def _count_children(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: list[WorkSpan], prices: dict, reads: Reads) -> None:
     """Add the row's share of what the child tabs of `tab` opened in its stretches used up to the done. Where the row is
     named, a child tab that keeps rows is left out: it is work of those rows (`_count_given`)."""
-    family = tab_records.descendants_of(tab)
+    family = tab_records.descendants_of(tab, reads.tabs())
     known = {row.tab for row in family}
-    unplaced = {row.path for row in tab_records.unplaced()
-                if row.tab != tab and row.tab not in known and _opened_in([row.path], mine) is not None}
+    unplaced = {row.path for row in tab_records.unplaced(reads.tabs())
+                if row.tab != tab and row.tab not in known and _opened_in([row.path], mine, reads) is not None}
     if unplaced:
         counted.children_cost = None
         counted.why["actual_children_pct"] = f"unplaced_records:{len(unplaced)}"
@@ -298,20 +347,20 @@ def _count_children(counted: _Costs, tab: str, mine: list[WorkSpan], of_row: lis
         if not (row.rows and mine[0].row):
             by_child.setdefault(row.tab, []).append(row.path)
     counted.missing = counted.missing or any(not row.path.is_file() for row in family)
-    opened = {child: span for child, paths in by_child.items() if (span := _opened_in(paths, mine)) is not None}
+    opened = {child: span for child, paths in by_child.items() if (span := _opened_in(paths, mine, reads)) is not None}
     child_of = {path: child for child in opened for path in by_child[child] if path.is_file()}
     window = (min(span.start for span in mine), max(span.children_end for span in mine))
     _add_children(counted, [(found, actual_span.child_share(opened[child_of[found.record]], found.answer.at))
-                            for found in record_cost.answers_within(list(child_of), [window], prices)
+                            for found in _answers_within(list(child_of), [window], prices, reads)
                             if not actual_span.is_head_time(child_of[found.record], found.answer.at, of_row)])
 
 
-def _count_given(counted: _Costs, of_row: list[WorkSpan], prices: dict) -> None:
+def _count_given(counted: _Costs, of_row: list[WorkSpan], prices: dict, reads: Reads) -> None:
     """Add what the child tabs opened for the row used up to the done, shared equally among the rows each was opened for."""
     row = of_row[0].row
     child_of: dict[Path, str] = {}
     share_of: dict[str, float] = {}
-    for held in tab_records.keeping(row):
+    for held in tab_records.keeping(row, reads.tabs()):
         share_of[held.tab] = 1 / len(held.rows)
         if held.path.is_file():
             child_of[held.path] = held.tab
@@ -319,7 +368,7 @@ def _count_given(counted: _Costs, of_row: list[WorkSpan], prices: dict) -> None:
             counted.missing = True
     window = (EVER, max(span.children_end for span in of_row))
     _add_children(counted, [(found, share_of[child_of[found.record]])
-                            for found in record_cost.answers_within(list(child_of), [window], prices)
+                            for found in _answers_within(list(child_of), [window], prices, reads)
                             if not actual_span.is_head_time(child_of[found.record], found.answer.at, of_row)])
 
 
@@ -352,14 +401,14 @@ def _cost_uses(weighed: Sequence[tuple[record_cost.Read, float]]) -> list[spent_
             for (record, answer), share in weighed]
 
 
-def _opened_in(records: list[Path], spans: list[WorkSpan]) -> WorkSpan | None:
+def _opened_in(records: list[Path], spans: list[WorkSpan], reads: Reads) -> WorkSpan | None:
     """The stretch of `spans` the tab that has the records `records` was opened in: the first time of all of them falls in it,
     so that a tab that goes on in a new conversation is not opened again. None for a tab opened outside all of them."""
     held = [record for record in records if record.is_file()]
     since = min(span.start for span in spans)
     if not all(_written_since(record, since) for record in held):  # one left before the first stretch: the tab is older
         return None
-    first = min((moment for record in held if (moment := _first_time(record)) is not None), default=None)
+    first = min((moment for record in held if (moment := reads.first_time(record)) is not None), default=None)
     return None if first is None else next((span for span in spans if span.start <= first < span.end), None)
 
 
@@ -385,27 +434,33 @@ def _first_time(record: Path) -> datetime | None:
     return None
 
 
-def _answers(records: Iterable[Path]) -> list[_Answered]:
+def _read_record(record: Path, prices: dict) -> _Record:
+    costed: list[record_cost.Answer] = []
+    timed: list[tuple[object, str, datetime]] = []
+    for row in record_cost.assistant_rows(record):
+        if (answer := record_cost.answer_of_row(row, prices)) is not None:
+            costed.append(answer)
+        message = row.get("message")
+        if row.get("type") != "assistant" or not isinstance(message, dict):
+            continue
+        moment = parse_time(row.get("timestamp") if isinstance(row.get("timestamp"), str) else None)
+        if moment is not None:
+            timed.append((message.get("id"), str(row.get("session_id") or ""), moment))
+    return _Record(tuple(costed), tuple(timed))
+
+
+def _answers_within(records: list[Path], spans: list[tuple[datetime, datetime]], prices: dict, reads: Reads) -> list[record_cost.Read]:
+    return record_cost.answers_within(records, spans, prices, read=lambda record: reads.record(record).costed)
+
+
+def _answers(records: Iterable[Path], reads: Reads) -> list[_Answered]:
     """The answers the records hold that have a time, each once (a resumed conversation copies lines)."""
-    seen: set[str] = set()
+    seen: set[object] = set()
     found: list[_Answered] = []
     for record in records:
-        try:
-            with record.open(encoding="utf-8", errors="replace") as handle:
-                for line in handle:
-                    if '"assistant"' not in line:
-                        continue
-                    try:
-                        row = json.loads(line)
-                    except ValueError:
-                        continue
-                    message = row.get("message")
-                    if row.get("type") != "assistant" or not isinstance(message, dict) or message.get("id") in seen:
-                        continue
-                    moment = parse_time(row.get("timestamp") if isinstance(row.get("timestamp"), str) else None)
-                    if moment is not None:
-                        seen.add(message.get("id"))
-                        found.append(_Answered(record, str(message.get("id") or ""), str(row.get("session_id") or ""), moment))
-        except OSError:
-            logger.info("record not read for its answers: %s", record, exc_info=True)
+        for message_id, producer, moment in reads.record(record).timed:
+            if message_id in seen:
+                continue
+            seen.add(message_id)
+            found.append(_Answered(record, str(message_id or ""), producer, moment))
     return found
