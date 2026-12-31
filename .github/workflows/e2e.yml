@@ -2,33 +2,100 @@ name: E2E
 
 # The end-to-end scenarios of tests/e2e/ in full, in both Playwright projects (chromium-desktop and webkit-mobile).
 # They are not part of `task ci` and a pull request into the base branch does not run them (scripts/ci/related_tests.py
-# leaves tests/e2e/ out of what it selects). They run only when a version is cut: on the pull request that promotes the
-# base branch into main from a `release/v<version>` branch (titled `release: v<version>`). Any other pull request into
-# main skips the job, and there is no start by hand.
+# leaves tests/e2e/ out of what it selects). They run at two times, and there is no start by hand:
+# - every night, over the newest commit of develop. GitHub runs a schedule from the workflow file of the default branch
+#   (main), so the night starts once this file is on it, and its run is listed as a run of main. A night on which develop
+#   has not moved since an earlier night's run runs no scenario and ends as that run did (see the job `night`).
+# - when a version is cut: on the pull request that promotes the base branch into main from a `release/v<version>` branch
+#   (titled `release: v<version>`). Any other pull request into main skips the jobs.
 # The browser is an axis of the matrix, so each browser's time shows on its own jobs; each of them is split into
 # SHARD_COUNT shards, and a shard that fails keeps its Playwright report and test results as an artifact.
 
 on:
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 19 * * *'   # 04:17 in Japan
 
-# A newer push to the same pull request makes the older run stale.
+# A newer push to the same pull request makes the older run stale. A night's run is on the ref of main and a pull
+# request's on its own merge ref, so neither cancels the other; a second night waits for the first instead of cancelling.
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # The night's run only: the commit of develop to test, and whether a run has covered it before. A run that tests a
+  # commit leaves an artifact named after it. A later night that finds the artifact tests nothing, and fails when that
+  # run failed, so that the newest night stays red until develop moves. A cancelled run covered nothing.
+  night:
+    name: night (the commit to test)
+    if: ${{ github.event_name == 'schedule' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.tip.outputs.commit }}
+      run: ${{ steps.ended.outputs.conclusion == '' || steps.ended.outputs.conclusion == 'cancelled' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read the newest commit of develop
+        id: tip
+        run: |
+          commit="$(gh api "repos/${GITHUB_REPOSITORY}/commits/develop" --jq .sha)"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+      # An artifact uploaded by a pull request from a fork carries the same names, so only this repository's count.
+      - name: Find an earlier run over this commit
+        id: earlier
+        env:
+          ARTIFACT: e2e-night-${{ steps.tip.outputs.commit }}
+        run: |
+          run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${ARTIFACT}" --jq '[.artifacts[] | select(.workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')"
+          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
+      - name: Read how that run ended
+        id: ended
+        if: ${{ steps.earlier.outputs.run_id != '' }}
+        env:
+          RUN_ID: ${{ steps.earlier.outputs.run_id }}
+        run: |
+          conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq .conclusion)"
+          echo "conclusion=${conclusion}" >> "$GITHUB_OUTPUT"
+      - name: Mark this commit as tested
+        if: ${{ steps.ended.outputs.conclusion == '' || steps.ended.outputs.conclusion == 'cancelled' }}
+        env:
+          COMMIT: ${{ steps.tip.outputs.commit }}
+        run: echo "$COMMIT" > tested-commit.txt
+      - name: Keep the mark for later nights
+        if: ${{ steps.ended.outputs.conclusion == '' || steps.ended.outputs.conclusion == 'cancelled' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-night-${{ steps.tip.outputs.commit }}
+          path: tested-commit.txt
+          retention-days: 90
+          overwrite: true   # "Re-run all jobs" uploads the same name again
+      - name: Stay red while the run over this commit is red
+        if: ${{ contains(fromJSON('["failure", "timed_out", "startup_failure"]'), steps.ended.outputs.conclusion) }}
+        env:
+          RUN_ID: ${{ steps.earlier.outputs.run_id }}
+        run: |
+          echo "::error::develop has not moved since run ${RUN_ID}, which failed"
+          exit 1
+
   # Every scenario of the project, split over SHARD_COUNT jobs that each run on a runner of their own (a shard starts
   # its own backend on the port of playwright.config.js, so shards never meet). Playwright splits whole spec files across
   # shards (`fullyParallel: false`). The scenarios under scenarios/live/ need a real speech engine and model and skip
   # themselves without the CPC_E2E_* variables (see voice-conversation.spec.js), so none is left out here.
   e2e:
     name: e2e (${{ matrix.browser }} ${{ matrix.shard }})
-    # Only the promotion pull request of a release (its branch `release/v<version>`), and not in a private copy.
-    if: ${{ !github.event.repository.private && startsWith(github.head_ref, 'release/v') }}
+    needs: night
+    # A night with a commit to test, or the promotion pull request of a release (its branch `release/v<version>`), and
+    # not in a private copy. `!cancelled()` lets the jobs start on a pull request, where `night` is skipped.
+    if: ${{ !cancelled() && !failure() && !github.event.repository.private && (needs.night.outputs.run == 'true' || startsWith(github.head_ref, 'release/v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -48,6 +115,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The night's commit of develop. Empty on a pull request, where checkout takes its own.
+          ref: ${{ needs.night.outputs.commit }}
       - name: Set up the repository's tools and dependencies
         uses: ./.github/actions/setup
         with:

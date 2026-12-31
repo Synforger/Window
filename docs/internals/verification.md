@@ -3,8 +3,12 @@
 `task ci` is the full gate suite (see `CONTRIBUTING.md`). These checks are not part of it, or do not run on
 GitHub Actions:
 
-- **End-to-end scenarios** (`tests/e2e/`): the pull request that promotes `develop` into `main` runs the whole set
-  in chromium and webkit on GitHub's machines (`.github/workflows/e2e.yml`); pull requests into `develop` do not.
+- **End-to-end scenarios** (`tests/e2e/`): `.github/workflows/e2e.yml` runs the whole set in chromium and webkit on
+  GitHub's machines every night at 04:17 Japan time, over the newest commit of `develop`, and on the pull request that
+  promotes `develop` into `main`; pull requests into `develop` do not. A night on which `develop` has not moved since
+  an earlier night's run runs no scenario and ends as that run did, so a red one stays red until `develop` moves. The
+  night's run is a run of `main` in GitHub's lists (a schedule uses the default branch's workflow file), and starts once
+  the file is on that branch.
   On a machine, only the one scenario a red run hit is run again, to mend it (`skills/client-operations/SKILL.md`):
   install with `npm ci` in `tests/e2e/` and build the screen with `task build` first. The scenarios start their
   own backend on a separate tmux socket (`CPC_TMUX_SOCKET`, `cpc-e2e` by default); never point them at a backend
