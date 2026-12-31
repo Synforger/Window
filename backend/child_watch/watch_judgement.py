@@ -20,6 +20,9 @@ API_ERROR = "api_error"
 # The child's claude went away in the middle of its work and the client could not start it again (`backend/lost_resume/`).
 # Only the lost resume tells this one.
 LOST = "lost"
+# The child's new conversation could not be started with the words its last one handed over. Only the lost resume tells
+# this one.
+NOT_STARTED = "new_conversation_failed"
 # The child waits at a permission window that nobody answered for `PERMISSION_WAIT_SEC` (= `permission_window/window_state.py`).
 PERMISSION = "permission"
 

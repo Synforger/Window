@@ -58,7 +58,7 @@ from backend._internal.stop_signal import BackendStopping, is_stopping, until_st
 from backend._common.state import SessionDef, jsonl_event_broadcaster, sessions_meta
 from backend._common.typed_words import is_from_row_screen
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, is_client_message, unwrap_pasted
-from backend.terminal import first_task, input_ready, tab_waking
+from backend.terminal import first_task, input_ready, pane_refusal, tab_waking
 from backend.terminal.first_task import CHILD_START
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.pane_order import deciding_launch, in_typing_order, is_deciding_launch, run_to_end
@@ -235,6 +235,7 @@ async def launch_with_first_message(session_id: str, text: str, send_id: str | N
         runs = await look_until_known(claude_in_pane, session_id)
         if runs is None:        # typed now, the text could land in a shell, or a launch in a running claude
             logger.warning("first message: what the pane runs is not known, nothing typed session=%s", session_id)
+            pane_refusal.note(session_id)
             return {"ok": False, "reason": "not_ready"}
         if runs:
             return None

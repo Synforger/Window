@@ -5,8 +5,10 @@ tmux の口 (`runner._run_tmux`) だけを差し替える。pane の shell の�
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
+import time
 from types import SimpleNamespace
 
 import psutil
@@ -140,6 +142,17 @@ def test_a_message_of_another_tab_is_refused_and_types_nothing(opener, claude, s
         run(am.wake_tab(SID))
     assert (refused.value.status_code, refused.value.detail["code"]) == (409, "agent_message_receiver_not_ready")
     assert opener.keys == []
+
+
+@pytest.mark.parametrize("door", ["the first message", "a message of another tab"])
+def test_a_send_refused_for_an_unknown_pane_is_told_apart_from_other_refusals(opener, claude, door):
+    from backend.terminal import pane_refusal  # noqa: PLC0415
+    opener.silent.update(READS)
+    before = time.monotonic()
+    with contextlib.suppress(HTTPException):
+        run(fm.launch_with_first_message(SID, "hello") if door == "the first message" else am.wake_tab(SID))
+    assert pane_refusal.since(SID, before)
+    assert not pane_refusal.since(SID, time.monotonic() + 1) and not pane_refusal.since("ses_other", before)
 
 
 def test_one_missed_answer_does_not_refuse_a_message(opener, claude):

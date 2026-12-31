@@ -39,3 +39,8 @@ def gave_up_words(mark: LostMark) -> str:
     if mark.sent_count:
         return f"途中で切れて、{mark.sent_count} 回起こしても続きませんでした"
     return f"途中で切れて、{GIVE_UP_SEC // 3600} 時間たっても起こせませんでした"
+
+
+def not_started_words(tries: int) -> str:
+    """The body of the push that tells the operator a tab's new conversation could not be started: one short line."""
+    return f"新しい会話を {tries} 回始めようとして、始められませんでした"

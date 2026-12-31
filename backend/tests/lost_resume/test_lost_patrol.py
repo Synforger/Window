@@ -516,3 +516,105 @@ def test_a_claude_gone_again_before_it_answered_is_told_again(env):
     env.tab.lost = replace(env.tab.lost, sent_at=time.time() - judgement.UNTAKEN_SEC)
     _look()
     assert _told_tabs(env) == [env.tab.id, env.tab.id] and env.tab.lost.sent_count == 2
+
+
+# --- a new conversation that never starts ---
+
+def _owed(env, meta: SessionDef | None = None) -> SessionDef:
+    """The tab left with a new conversation still to be opened, as a rollover cut off half way leaves it."""
+    meta = meta or env.tab
+    meta.new_conversation = NewConversationMark("go on with the plan")
+    state_mod.save_sessions_meta()
+    return meta
+
+
+def _age_the_try(meta: SessionDef) -> None:
+    mark = meta.new_conversation
+    meta.new_conversation = replace(mark, tried_at=mark.tried_at - judgement.UNTAKEN_SEC)
+
+
+def _try_until_given_up(env, meta: SessionDef) -> None:
+    for _ in range(judgement.SEND_LIMIT):
+        _look()
+        _age_the_try(meta)
+    _look()
+
+
+def test_a_new_conversation_that_never_starts_is_tried_three_times_and_told_once(env):
+    meta = _owed(env)
+    _look(first=True)
+    _look()
+    _look()
+    assert len(env.started_anew) == 1                       # not again before three minutes are over
+    _age_the_try(meta)
+    _try_until_given_up(env, meta)
+    _look()
+    assert len(env.started_anew) == judgement.SEND_LIMIT
+    assert [sid for sid, _ in env.pushed] == [meta.id] and "新しい会話" in env.pushed[0][1]
+    assert meta.new_conversation.gave_up and meta.new_conversation.first_message == "go on with the plan"
+
+
+def test_the_tries_of_a_new_conversation_are_counted_over_a_restart_of_the_backend(env, monkeypatch):
+    _owed(env)
+    _look(first=True)
+    for _ in range(judgement.SEND_LIMIT - 1):
+        _look()
+        _age_the_try(env.tab)
+    state_mod.save_sessions_meta()
+    state_mod.sessions_meta.clear()
+    state_mod.sessions_meta.update(state_mod._load_sessions_meta())
+    monkeypatch.setattr(patrol, "_owed_absent", set())
+    meta = state_mod.sessions_meta[env.tab.id]
+    _look(first=True)
+    assert env.pushed == []
+    _look()
+    _age_the_try(meta)
+    _look()
+    assert len(env.started_anew) == judgement.SEND_LIMIT and len(env.pushed) == 1
+
+
+def test_a_new_conversation_tried_for_a_day_is_given_up(env):
+    meta = _owed(env)
+    _look(first=True)
+    _look()
+    mark = meta.new_conversation
+    meta.new_conversation = replace(mark, first_tried_at=mark.first_tried_at - judgement.GIVE_UP_SEC)
+    _look()
+    assert len(env.pushed) == 1 and meta.new_conversation.gave_up
+
+
+def test_the_parent_of_a_child_is_told_of_the_new_conversation_once_it_can_be(env, monkeypatch):
+    env.records[env.tab.id].write_text("")
+    child = state_mod.sessions_meta[_child(env)]
+    _owed(env, child)
+    answers = [False, True]
+
+    async def _tell(meta, mark, reason):
+        env.told.append((meta.id, reason))
+        return answers.pop(0)
+    monkeypatch.setattr(patrol, "tell_parent", _tell)
+    _look(first=True)
+    _try_until_given_up(env, child)
+    assert not child.new_conversation.gave_up
+    _look()
+    _look()
+    assert env.told == [(child.id, "new_conversation_failed")] * 2 and env.pushed == []
+    assert child.new_conversation.gave_up
+
+
+# --- a try that typed nothing because the pane could not be read ---
+
+@pytest.mark.parametrize("is_pane_unknown, counted", [(True, 0), (False, 1)], ids=["pane unknown", "claude not up"])
+def test_a_message_not_typed_for_an_unknown_pane_is_not_counted(env, monkeypatch, is_pane_unknown, counted):
+    async def _send(session_id, text):
+        env.sent.append((session_id, text))
+        if is_pane_unknown:
+            from backend.terminal import pane_refusal  # noqa: PLC0415
+            pane_refusal.note(session_id)
+        return Stage.NOT_TYPED
+    monkeypatch.setattr(patrol, "send_to_tab", _send)
+    _look(first=True)
+    _look()
+    assert env.tab.lost.sent_count == counted and env.tab.lost.sent_at is not None
+    _look()
+    assert len(env.sent) == 1                               # either way the next try waits its three minutes

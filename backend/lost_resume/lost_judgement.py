@@ -1,8 +1,9 @@
 """What the client does about a tab whose claude went away in the middle of its work. Pure: it takes what was read about
 the tab and answers; it reads no file, no process and no state.
 
-Finding (`find`, a tab with no mark) answers `NOTHING`, `MARK` (keep the stop as the tab's `lost` mark) or `START_NEW`
-(the tab was to start a new conversation with a first message: start it with that message).
+Finding (`find`, a tab with no mark) answers `NOTHING`, `MARK` (keep the stop as the tab's `lost` mark), `START_NEW`
+(the tab was to start a new conversation with a first message: start it with that message) or `GIVE_UP_NEW` (it could
+not be started: tell its parent, or the operator).
 
 Delivering (`deliver`, a tab with a mark) answers:
 - `DELIVERED`: the conversation holds the message and something was said after it: the mark and the debts it stands for
@@ -35,6 +36,7 @@ STARTING = "starting"
 NOTHING = "nothing"
 MARK = "mark"
 START_NEW = "start_new"
+GIVE_UP_NEW = "give_up_new"
 DELIVERED = "delivered"
 DROP = "drop"
 GIVE_UP = "give_up"
@@ -64,6 +66,8 @@ class Sighting:
     shell_busy:        a command runs in the pane's shell
     absent_before:     the look before found no claude either
     owes_new_message:  the tab was to start a new conversation with a first message that was not sent
+    new_tries, new_first_tried_at, new_tried_at, new_gave_up:
+                       how often and when that start was set about, and whether it was given up on
     new_conversation:  the tab is marked to start a new conversation (= after a restart of it by the operator)
     asleep, held:      put to sleep; stopped by the account's hold line
     launch_owed:       a move left it without the claude it is owed
@@ -78,6 +82,10 @@ class Sighting:
     shell_busy: bool = False
     absent_before: bool = False
     owes_new_message: bool = False
+    new_tries: int = 0
+    new_first_tried_at: float | None = None
+    new_tried_at: float | None = None
+    new_gave_up: bool = False
     new_conversation: bool = False
     asleep: bool = False
     held: bool = False
@@ -97,12 +105,24 @@ def find(tab: Sighting, given_up: str | None, now: float) -> str:
     if tab.claude != ABSENT or tab.shell_busy:
         return NOTHING
     if tab.owes_new_message:
-        return START_NEW if tab.absent_before and not tab.gated else NOTHING
+        return _find_owed(tab, now)
     if tab.new_conversation or tab.asleep or tab.held or tab.launch_owed or tab.takes_asks or tab.facts is None:
         return NOTHING
     if tab.child and (tab.memo_state in (DONE, STUCK) or not tab.parent_known):
         return NOTHING
     return _find_by_record(tab, tab.facts, given_up, now)
+
+
+def _find_owed(tab: Sighting, now: float) -> str:
+    """`find` for a tab whose new conversation is still to be opened with the words its record keeps. Nothing is typed
+    on the first look without a claude, the tries are apart by `UNTAKEN_SEC`, and they end as those of a message do."""
+    if tab.new_gave_up or not tab.absent_before:
+        return NOTHING
+    on_its_way = tab.new_tried_at is not None and now - tab.new_tried_at < UNTAKEN_SEC
+    day_over = tab.new_first_tried_at is not None and now - tab.new_first_tried_at >= GIVE_UP_SEC
+    if day_over or tab.new_tries >= SEND_LIMIT and not on_its_way:
+        return GIVE_UP_NEW
+    return NOTHING if on_its_way or tab.gated else START_NEW
 
 
 def _find_by_record(tab: Sighting, facts: RecordFacts, given_up: str | None, now: float) -> str:

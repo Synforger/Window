@@ -96,8 +96,11 @@ def see(meta: SessionDef, pane: PaneState | None, now: float) -> Seen:
     if claude != ABSENT:
         return Seen(Sighting(claude=claude, facts=None))
     owed = owed_first_message(meta)
+    tried = meta.new_conversation if owed else None
     held_back = dict(
         owes_new_message=owed, new_conversation=meta.new_conversation is not None,
+        new_tries=tried.tries if tried else 0, new_first_tried_at=tried.first_tried_at if tried else None,
+        new_tried_at=tried.tried_at if tried else None, new_gave_up=bool(tried and tried.gave_up),
         gated=owed and no_account_clear(meta.id),       # starting a new conversation does not look at the line itself
 
         asleep=meta.sleep is not None, held=meta.held_at is not None,

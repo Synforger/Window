@@ -7,7 +7,7 @@ Used by `watch_patrol.py`.
 """
 from __future__ import annotations
 
-from backend.child_watch.watch_judgement import API_ERROR, LIMIT, LOST, PERMISSION
+from backend.child_watch.watch_judgement import API_ERROR, LIMIT, LOST, NOT_STARTED, PERMISSION
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
 from backend.jsonl.jsonl_predicates import client_envelope, plain_attr
 
@@ -22,6 +22,8 @@ _BODY = {
                 "close it."),
     LOST: ("This child's claude went away in the middle of its work and the client could not start it again. Look at "
            "the end of its conversation, then send it a message or close it."),
+    NOT_STARTED: ("The client could not start this child's new conversation with the words its last one handed over. "
+                  "The words are kept: the next message you send it starts that conversation with them. Or close it."),
     PERMISSION: ("This child has waited for five minutes at a permission window that nobody answered. Its turn is open, so "
                  "it is not stopped and will not report: the window is on its screen in the client (answer it there), "
                  "or read the end of its conversation for the call it asks about."),
@@ -32,7 +34,7 @@ _IDLE_BODY = ("This child is waiting for input and has not reported. It stopped 
 
 def child_stopped_envelope(child_id: str, title: str, reason: str) -> str:
     """The message that tells a parent tab its child `child_id` (named `title`) stopped for `reason` (`LIMIT` or
-    `IDLE`, `API_ERROR`, `LOST` or `PERMISSION` of `watch_judgement.py`)."""
+    `IDLE`, `API_ERROR`, `LOST`, `NOT_STARTED` or `PERMISSION` of `watch_judgement.py`)."""
     return client_envelope(OPENING, TAG, _BODY.get(reason, _IDLE_BODY), {"child": child_id, "title": title, "reason": reason})
 
 

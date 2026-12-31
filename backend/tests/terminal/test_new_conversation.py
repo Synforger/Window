@@ -4,6 +4,7 @@ the next one with are not lost."""
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -279,3 +280,15 @@ def test_a_stored_mark_is_read_back(stored, mark_text):
     from backend._common.new_conversation_mark import NewConversationMark
     assert NewConversationMark.from_dict(stored) == NewConversationMark(mark_text)
     assert NewConversationMark.from_dict(None) is None and NewConversationMark.from_dict("x") is None
+
+
+def test_words_given_up_on_still_open_the_conversation_the_next_message_starts(env, monkeypatch):
+    _roll_until_the_backend_goes_down(env, monkeypatch)
+    env.restart_backend()
+    meta = env.state.sessions_meta[env.tab]
+    meta.new_conversation = replace(meta.new_conversation, tries=3, first_tried_at=1.0, tried_at=2.0, gave_up=True)
+    env.state.save_sessions_meta()
+    env.restart_backend()
+    assert env.state.sessions_meta[env.tab].new_conversation.gave_up
+    env.launch("go")
+    assert env.openings == [OPENING] and env.held == ["go"]

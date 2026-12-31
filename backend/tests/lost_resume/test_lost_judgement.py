@@ -93,6 +93,33 @@ def test_the_mark_keeps_what_was_lost():
     assert mark.bookings[0].startswith("ScheduleWakeup ") and mark.bookings[1] == "cron 0 3 * * * (1 回)"
 
 
+# --- a new conversation still to be opened ---
+
+def _owing(**over) -> j.Sighting:
+    return _sighting(**{"owes_new_message": True, "absent_before": True, "facts": None, **over})
+
+
+@pytest.mark.parametrize("over, answer", [
+    pytest.param({}, j.START_NEW, id="never tried"),
+    pytest.param({"absent_before": False}, j.NOTHING, id="first look without a claude"),
+    pytest.param({"new_tries": 1, "new_first_tried_at": NOW - 200, "new_tried_at": NOW - j.UNTAKEN_SEC}, j.START_NEW,
+                 id="tried three minutes ago"),
+    pytest.param({"new_tries": 1, "new_first_tried_at": NOW - 10, "new_tried_at": NOW - 10}, j.NOTHING,
+                 id="tried a moment ago"),
+    pytest.param({"new_tries": 3, "new_first_tried_at": NOW - 900, "new_tried_at": NOW - 10}, j.NOTHING,
+                 id="the last try still on its way"),
+    pytest.param({"new_tries": 3, "new_first_tried_at": NOW - 900, "new_tried_at": NOW - j.UNTAKEN_SEC},
+                 "give_up_new", id="tried three times"),
+    pytest.param({"new_tries": 1, "new_first_tried_at": NOW - j.GIVE_UP_SEC, "new_tried_at": NOW - 10}, "give_up_new",
+                 id="a day since the first try"),
+    pytest.param({"new_tries": 3, "new_first_tried_at": NOW - 900, "new_tried_at": NOW - 900, "new_gave_up": True},
+                 j.NOTHING, id="given up on"),
+    pytest.param({"shell_busy": True}, j.NOTHING, id="a command in the shell"),
+])
+def test_what_is_done_with_a_new_conversation_still_to_be_opened(over, answer):
+    assert j.find(_owing(**over), None, NOW) == answer
+
+
 # --- delivering ---
 
 MARK = LostMark(claude_sid="sid", stop="a1", stopped_at=NOW - 600, found_at=NOW - 500)

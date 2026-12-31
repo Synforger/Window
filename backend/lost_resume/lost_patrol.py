@@ -31,14 +31,15 @@ from backend.account_hold.hold_settings import HoldRule
 from backend.account_hold.hold_settings import read_rules as read_hold_rules
 from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
-from backend.child_watch.watch_judgement import LOST
+from backend.child_watch.watch_judgement import LOST, NOT_STARTED
 from backend.child_watch.watch_patrol import tell_parent
 from backend.lost_resume import lost_sensors
-from backend.lost_resume.lost_envelope import gave_up_words, lost_resume_envelope
+from backend.lost_resume.lost_envelope import gave_up_words, lost_resume_envelope, not_started_words
 from backend.lost_resume.lost_judgement import (
     DELIVERED,
     DROP,
     GIVE_UP,
+    GIVE_UP_NEW,
     GIVE_UP_SEC,
     MARK,
     ABSENT,
@@ -58,6 +59,7 @@ from backend.lost_resume.wake_line import WakeLine
 from backend.push.push import broadcast_push, notification_title_for
 from backend.rollover.rollover import TICK_SEC
 from backend.sleep.sleep_patrol import machine_is_short_of_memory
+from backend.terminal import pane_refusal
 from backend.terminal.new_conversation import start_owed_conversation
 from backend.terminal.pty_discover import PaneState
 from backend.terminal.receipt import Stage
@@ -81,7 +83,7 @@ _owed_absent: set[str] = set()
 
 async def _find(meta: SessionDef, pane: PaneState | None, now: float) -> str | None:
     """Look at a tab with no mark and keep its stop when it was cut off. → `MARK` when it was marked, `START_NEW` when
-    its new conversation is to be started, else None."""
+    its new conversation is to be started, `GIVE_UP_NEW` when that start is over, else None."""
     seen = await asyncio.to_thread(lost_sensors.see, meta, pane, now)
     sighting = replace(seen.sighting, absent_before=meta.id in _owed_absent)
     if sighting.owes_new_message and sighting.claude == ABSENT:
@@ -89,8 +91,8 @@ async def _find(meta: SessionDef, pane: PaneState | None, now: float) -> str | N
     else:
         _owed_absent.discard(meta.id)
     answer = find(sighting, meta.lost_given_up, now)
-    if answer == START_NEW:
-        return START_NEW
+    if answer in (START_NEW, GIVE_UP_NEW):
+        return answer
     if answer != MARK or sessions_meta.get(meta.id) is not meta or meta.lost is not None:
         return None
     meta.lost = mark_of(seen.claude_sid, seen.sighting.facts, now)
@@ -137,7 +139,8 @@ async def _give_up(meta: SessionDef, last_row_at: float | None) -> None:
         if not mine or meta.lost is None:
             return
         mark = meta.lost
-        told = await _report_unstarted(meta, mark, last_row_at)
+        told = await _report_unstarted(meta, "lost", reason=LOST, row_at=last_row_at or mark.stopped_at,
+                                       since=mark.found_at, words=gave_up_words(mark))
         if told is None:
             return
         meta.lost_given_up = mark.stop
@@ -147,24 +150,57 @@ async def _give_up(meta: SessionDef, last_row_at: float | None) -> None:
                 told)
 
 
-async def _report_unstarted(meta: SessionDef, mark: LostMark, last_row_at: float | None) -> str | None:
-    """Say that the tab could not be carried on. → who was told, or None when nothing reached anyone yet. The operator is
-    told for a child whose parent could not be for `GIVE_UP_SEC`. A backend stopped half way does not say it twice: what
-    was about to be sent is written before it is."""
+def _note_try(meta: SessionDef, now: float) -> None:
+    """Count a try to start the tab's new conversation before it is made (write-ahead)."""
+    mark = meta.new_conversation
+    if mark is None:
+        return
+    meta.new_conversation = replace(mark, tries=mark.tries + 1, first_tried_at=mark.first_tried_at or now, tried_at=now)
+    save_sessions_meta()
+
+
+async def _give_up_new(meta: SessionDef) -> None:
+    """Stop trying to start the tab's new conversation, once the parent of a child or the operator was told. The words
+    stay in the record: the next message to the tab opens the conversation with them."""
+    with claimed(meta.id) as mine:
+        mark = meta.new_conversation
+        if not mine or mark is None or mark.gave_up or mark.first_tried_at is None:
+            return
+        told = await _report_unstarted(meta, "new_conversation", reason=NOT_STARTED, row_at=mark.first_tried_at,
+                                       since=mark.first_tried_at, words=not_started_words(mark.tries))
+        if told is None or meta.new_conversation is None:       # heard from meanwhile: the conversation has begun
+            return
+        meta.new_conversation = replace(meta.new_conversation, gave_up=True)
+        save_sessions_meta()
+    logger.info("lost resume: gave up on the new conversation session=%s tries=%d told=%s", meta.id, mark.tries, told)
+
+
+async def _report_unstarted(meta: SessionDef, held_in: str, *, reason: str, row_at: float, since: float,
+                            words: str) -> str | None:
+    """Say that the tab could not be carried on. → who was told, or None when nothing reached anyone yet.
+
+    held_in: the field of the tab that holds the mark given up on (`lost` or `new_conversation`)
+    reason:  why the parent of a child is told it stopped; `row_at` names that stop, so it is told once
+    since:   when the trying began: the operator is told for a child whose parent could not be for `GIVE_UP_SEC` since
+    words:   the body of the push to the operator
+
+    A backend stopped half way does not say it twice: what was about to be sent is written before it is."""
     if meta.child and meta.parent_id in sessions_meta:
-        row_at = last_row_at or mark.stopped_at
         # False also when this stop was told already: `stop_told_at` then holds it
-        if await tell_parent(meta, row_at, LOST) or meta.stop_told_at == row_at:
+        if await tell_parent(meta, row_at, reason) or meta.stop_told_at == row_at:
             return "parent"
-        if time.time() - mark.found_at < GIVE_UP_SEC:
+        if time.time() - since < GIVE_UP_SEC:
             return None
+    mark = getattr(meta, held_in)           # read after the wait: the mark may be gone
+    if mark is None:
+        return None
     if mark.operator_told_at is None:
-        meta.lost = replace(mark, operator_told_at=time.time())
+        setattr(meta, held_in, replace(mark, operator_told_at=time.time()))
         save_sessions_meta()
         try:
-            await broadcast_push(gave_up_words(mark), notification_title_for(meta.id), meta.id)
+            await broadcast_push(words, notification_title_for(meta.id), meta.id)
         except Exception:
-            meta.lost = mark
+            setattr(meta, held_in, mark)
             save_sessions_meta()
             raise
     return "operator"
@@ -172,18 +208,22 @@ async def _report_unstarted(meta: SessionDef, mark: LostMark, last_row_at: float
 
 async def _send(meta: SessionDef) -> Stage | None:
     """Type the message that tells the tab. It is counted in the mark before the typing (write-ahead), so that a backend
-    stopped in the middle does not type it again at once; a message the client's gate refused is not counted.
+    stopped in the middle does not type it again at once; a message the client's gate refused is not counted, nor one
+    not typed because the pane could not be read, so that a loaded machine does not spend the tries on nothing.
     → how the typing went, None when the mark was gone."""
     before = meta.lost
     if before is None:
         return None
     meta.lost = replace(before, sent_at=time.time(), sent_count=before.sent_count + 1)
     save_sessions_meta()
+    started = time.monotonic()
     stage = await send_to_tab(meta.id, lost_resume_envelope(before))
     if meta.lost is None:
         return stage
     if stage is Stage.GATED:
         meta.lost = replace(meta.lost, sent_at=before.sent_at, sent_count=before.sent_count)
+    elif stage is Stage.NOT_TYPED and pane_refusal.since(meta.id, started):
+        meta.lost = replace(meta.lost, sent_at=time.time(), sent_count=before.sent_count)     # the next try still waits
     else:
         meta.lost = replace(meta.lost, sent_at=time.time())       # the time it has to show in counts from here
     save_sessions_meta()
@@ -253,7 +293,10 @@ async def tick(*, first: bool = False) -> dict[str, str]:
                 _wakes.forget(session_id)
                 found = await _find(meta, panes.get(session_id), time.time())
                 if found == START_NEW:
+                    _note_try(meta, time.time())
                     _wakes.start(session_id, start_owed_conversation(session_id))
+                elif found == GIVE_UP_NEW:
+                    await _give_up_new(meta)
                 if found is not None:
                     acted[session_id] = found
                 continue
