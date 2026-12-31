@@ -30,7 +30,7 @@ const ROWS = [
   row(2, 'project', 1, 1, 'Deck core', { owner: TIER_DECK }),
   row(3, 'task', 2, 1, 'Doors for the tabs', { state: 'doing', assignee: TIER_DECK }),
   row(4, 'task', 3, 1, 'Agree to the permission', { assignee: 'operator', due: '2026-12-13', needs_human: true }),
-  row(5, 'task', 2, 2, 'Finished task', { state: 'done', done_at: '2026-12-21T12:01:00+09:00', done_evidence: 'It runs.\n\nclient #7 (abc1234) and `task check` and scripts/x.py', assignee: TIER_DECK }),
+  row(5, 'task', 2, 2, 'Finished task', { state: 'done', done_at: '2026-12-28T12:01:00+09:00', done_evidence: 'It runs.\n\nclient #7 (abc1234) and `task check` and scripts/x.py', assignee: TIER_DECK }),
 ]
 const read = () => act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
 const open = async (id) => {
@@ -40,7 +40,7 @@ const open = async (id) => {
 }
 
 beforeEach(() => {
-  api.fetchRecord.mockResolvedValue({ ok: true, events: [], work_log: [{ at: '2026-12-21T10:00:00+09:00', what: 'Opened client #8', decided: null, next: null, body: null }], notes: [] })
+  api.fetchRecord.mockResolvedValue({ ok: true, events: [], work_log: [{ at: '2026-12-28T10:00:00+09:00', what: 'Opened client #8', decided: null, next: null, body: null }], notes: [] })
   api.fetchQuestionsOf.mockResolvedValue([])
   api.fetchItems.mockResolvedValue({ ok: true, today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] })
   api.fetchOutlook.mockResolvedValue(OUTLOOK_RESPONSE)
@@ -64,7 +64,7 @@ describe('the head of an open sheet', () => {
 
   it('says when a done row was done, in Japan\'s time', async () => {
     await open(5)
-    expect(screen.getByTestId('deck-sheet-state').textContent).toBe('✓ Done 12-21 12:01')
+    expect(screen.getByTestId('deck-sheet-state').textContent).toBe('✓ Done 12-28 12:01')
   })
 
   it('does not say a health nobody derived, and says the situation Deck derives when the row has one', async () => {
@@ -149,7 +149,7 @@ describe('a done row of the table', () => {
     const finished = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '5')
     expect(finished.className).toContain('deck-table-closed')
     expect(within(finished).getByTestId('deck-list-level').textContent).toBe('Task')
-    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('12/21')
+    expect(within(finished).getByTestId('deck-table-state').textContent).toContain('12/28')
     const running = screen.getAllByTestId('deck-table-row').find((node) => node.dataset.rowId === '3')
     expect(running.className).not.toContain('deck-table-closed')
   })

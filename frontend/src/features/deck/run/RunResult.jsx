@@ -2,6 +2,7 @@
 // it. Used by `RunView.jsx`.
 
 import RefLine from '../RefLine.jsx'
+import { evidenceWrittenAt } from '../refs/writtenAt.js'
 import SheetArtifacts from '../SheetArtifacts.jsx'
 import { openRow } from '../sheetState.js'
 import { useRecord } from '../useRecord.js'
@@ -18,7 +19,7 @@ export default function RunResult({ item, t, onClose }) {
         <button type="button" className="deck-choice deck-run-small" onClick={() => openRow(item)} data-testid="deck-run-result-open">{t('deck.run_open')}</button>
         <button type="button" className="deck-choice deck-run-small" onClick={onClose} data-testid="deck-run-result-close">{t('common.close')}</button>
       </div>
-      <p>{first ? <RefLine text={first} /> : t('deck.run_result_none')}</p>
+      <p>{first ? <RefLine text={first} writtenAt={evidenceWrittenAt(item)} /> : t('deck.run_result_none')}</p>
       <SheetArtifacts item={item} record={record} t={t} />
     </div>
   )

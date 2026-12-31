@@ -8,6 +8,7 @@ import { whoText } from '../holderLabel.js'
 import LevelTag from '../LevelTag.jsx'
 import { dayText } from '../listFormat.js'
 import RefLine from '../RefLine.jsx'
+import { rowWrittenAt } from '../refs/writtenAt.js'
 import ThemeCounts from '../ThemeCounts.jsx'
 import { daysBetween } from './pageDays.js'
 import PageHeadEdit from './PageHeadEdit.jsx'
@@ -89,14 +90,14 @@ export default function PageHead({ item, book, today, withAgent, t }) {
               <Fact name="overview" full>
                 {t('deck.page_f_overview')}
                 {item.overview
-                  ? <RefLine text={item.overview} />
+                  ? <RefLine text={item.overview} writtenAt={rowWrittenAt(item)} />
                   : <button type="button" className="deck-page-blank" onClick={() => setIsEditing(true)} data-testid="deck-page-blank-overview"><b>{t('deck.page_overview_blank')}</b> {t('deck.page_overview_blank_why')}</button>}
               </Fact>
             )}
-            {item.level === 'goal' && item.done_condition && <Fact name="done_condition" full>{t('deck.page_f_goal_shape')}<RefLine text={item.done_condition} /></Fact>}
-            {item.level === 'project' && <Fact name="purpose" full>{t('deck.sheet_f_purpose')}{item.purpose ? <RefLine text={item.purpose} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
-            {item.level === 'project' && <Fact name="deliverable" full>{t('deck.sheet_f_deliverable')}{item.deliverable ? <RefLine text={item.deliverable} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
-            {item.level !== 'goal' && <Fact name="done_condition" full>{t('deck.sheet_f_done_condition')}{item.done_condition ? <RefLine text={item.done_condition} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
+            {item.level === 'goal' && item.done_condition && <Fact name="done_condition" full>{t('deck.page_f_goal_shape')}<RefLine text={item.done_condition} writtenAt={rowWrittenAt(item)} /></Fact>}
+            {item.level === 'project' && <Fact name="purpose" full>{t('deck.sheet_f_purpose')}{item.purpose ? <RefLine text={item.purpose} writtenAt={rowWrittenAt(item)} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
+            {item.level === 'project' && <Fact name="deliverable" full>{t('deck.sheet_f_deliverable')}{item.deliverable ? <RefLine text={item.deliverable} writtenAt={rowWrittenAt(item)} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
+            {item.level !== 'goal' && <Fact name="done_condition" full>{t('deck.sheet_f_done_condition')}{item.done_condition ? <RefLine text={item.done_condition} writtenAt={rowWrittenAt(item)} /> : <span className="dim">{t('deck.proposal_none')}</span>}</Fact>}
             {item.due && (
               <Fact name="due">
                 {t(item.level === 'goal' ? 'deck.page_f_goal_due' : 'deck.sheet_f_due')}

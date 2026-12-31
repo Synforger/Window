@@ -3,7 +3,8 @@
 // request or a commit gets its repository from the word written before it (`client #735`, `型 #368 (43e64e0)`: the table
 // of words is in `refRepos.js`), from a list it continues (`型 #397・#398`), or from the repository the caller names as
 // the default; a number whose repository none of these decides stays plain text, so no link goes to a wrong repository.
-// No screen, no request. Used by `RefText.jsx`.
+// So does a number or a hash written before its repository was made again (`rebuilt` of the table), which is why the caller
+// says when the sentence was written. No screen, no request. Used by `RefText.jsx` and `../sheetArtifacts.js`.
 
 import refRepos from './refRepos.js'
 import {
@@ -84,29 +85,44 @@ function repoOf(text, place, previous, config, defaultSlug) {
   return defaultSlug
 }
 
-/** `{ kind: 'pr' | 'commit', ..., slug, url }` for a pull request or commit whose repository is decided, and as plain text when it is not. */
-function withRepository(text, places, config, defaultRepo) {
+/** Whether `slug` was made again after `writtenAt`. A time that is not known reads as before: text is better than a link to another pull request. */
+function isFromBeforeRebuild(slug, writtenAt, config) {
+  const name = Object.keys(config.rebuilt ?? {}).find((key) => config.repos[key]?.toLowerCase() === slug.toLowerCase())
+  if (!name) return false
+  return !(Date.parse(writtenAt) >= Date.parse(config.rebuilt[name]))
+}
+
+/** A span the book wrote in backticks that stays no link. */
+const asCode = ({ start, end, text }) => ({ start, end, kind: 'code', text })
+
+/** `{ kind: 'pr' | 'commit', ..., slug, url }` for a pull request or commit that points at something of now, and as plain text when it does not. */
+function withRepository(text, places, config, { defaultRepo, writtenAt }) {
   const defaultSlug = defaultRepo ? (config.repos[defaultRepo] ?? (defaultRepo.includes('/') ? defaultRepo : null)) : null
   const decided = []
   for (const place of places) {
     if (place.kind !== 'pr' && place.kind !== 'commit') { decided.push(place); continue }
     const slug = place.slug ?? repoOf(text, place, decided.at(-1), config, defaultSlug)
-    if (slug) decided.push({ ...place, slug, url: place.kind === 'pr' ? pullUrl(slug, place.number) : commitUrl(slug, place.hash) })
-    else if (place.quoted) decided.push({ start: place.start, end: place.end, kind: 'code', text: place.text })
+    // One from before a rebuild stays in the list while the others are read, so that a number after it still takes its repository
+    if (slug) decided.push({ ...place, slug, url: place.kind === 'pr' ? pullUrl(slug, place.number) : commitUrl(slug, place.hash), isGone: isFromBeforeRebuild(slug, writtenAt, config) })
+    else if (place.quoted) decided.push(asCode(place))
   }
-  return decided
+  return decided.flatMap(({ isGone, ...place }) => {
+    if (!isGone) return [place]
+    return place.quoted ? [asCode(place)] : []
+  })
 }
 
 /**
  * The parts of a sentence, in order: `{ kind: 'text', text }` and the references `{ kind: 'pr' | 'commit' | 'path' | 'url' | 'command' | 'code' | 'row', text, ... }`
  * (`pr` and `commit` carry `slug` and `url`, `path` carries the path as written, `row` carries `book` and `id`). `defaultRepo` is the name of a
- * repository of the table (or an `owner/repo`) that a number with no repository of its own is read as.
+ * repository of the table (or an `owner/repo`) that a number with no repository of its own is read as; `writtenAt` is when the sentence
+ * was written (ISO 8601).
  * @param {string} text
- * @param {{ config?: { words: Record<string, string>, repos: Record<string, string> }, defaultRepo?: string | null }} [options]
+ * @param {{ config?: { words: Record<string, string>, repos: Record<string, string>, rebuilt?: Record<string, string> }, defaultRepo?: string | null, writtenAt?: string | null }} [options]
  */
-export function readRefs(text, { config = refRepos, defaultRepo = null } = {}) {
+export function readRefs(text, { config = refRepos, defaultRepo = null, writtenAt = null } = {}) {
   if (typeof text !== 'string' || text === '') return []
-  const places = withRepository(text, placesOf(text, config), config, defaultRepo)
+  const places = withRepository(text, placesOf(text, config), config, { defaultRepo, writtenAt })
   const parts = []
   let at = 0
   for (const place of places) {

@@ -11,7 +11,7 @@ export default function RowSummary({ row, t }) {
   return (
     <section className="deck-turn-summary" data-testid="deck-drawer-summary">
       <h4 className="deck-turn-summary-title">{t('deck.turn_sum_title')}</h4>
-      {lines.map((line) => <p key={line.name} className="deck-turn-summary-line" data-testid={`deck-drawer-summary-${line.name}`}><RefLine text={line.text} /></p>)}
+      {lines.map((line) => <p key={line.name} className="deck-turn-summary-line" data-testid={`deck-drawer-summary-${line.name}`}><RefLine text={line.text} writtenAt={row.writtenAt} /></p>)}
     </section>
   )
 }
