@@ -117,6 +117,18 @@ describe('picking rows in the table', () => {
     expect(within(lineOf('Write the dependencies')).getByTestId('deck-run-word').textContent).toBe('running')
   })
 
+  it('says "Stopped" in place of "running" on a stuck row, with its box while rows are picked', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({ 101: { run: started({ stuck: true }), in_hand: false }, 203: { run: started(), in_hand: true } })))
+    await mount()
+    const wordOf = () => within(lineOf('Write the dependencies')).getByTestId('deck-run-word')
+    expect(wordOf().textContent).toBe('Stopped')
+    expect(wordOf().classList.contains('deck-run-word-stuck')).toBe(true)
+    expect(within(lineOf('Look at the certificate')).getByTestId('deck-run-word').textContent).toBe('running')
+    press('deck-run-start')
+    expect(wordOf().textContent).toBe('Stopped')
+    expect(within(lineOf('Write the dependencies')).getByTestId('deck-run-box')).toBeTruthy()
+  })
+
   it('ticks a row set to someday and a provisional one, and says on the button that a row has to be ticked first', async () => {
     api.fetchItems.mockResolvedValue(response(changed({ 201: { state: 'someday' }, 202: { state: 'provisional' } })))
     await mount()

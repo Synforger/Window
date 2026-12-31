@@ -3,21 +3,20 @@
 // make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the numbers beside the name of the view, by `RunTab.jsx`.
 
 import { railsOf } from './railLayout.js'
-import { asksOperator, hasQuestion, isEstimated, isOutsideWait, openNeeds } from './runRows.js'
+import { asksOperator, hasQuestion, isEstimated, openNeeds } from './runRows.js'
 import { estimatedByAccount, spentByAccount } from './tokenSums.js'
 
 /** Whether a row belongs to "Running": started on this machine, not looked at, and not cancelled. */
 export const isRunning = (item) => !!item.run && !item.run.seen && item.state !== 'cancelled' && !item.machine
 
-/** How a started row stands: `done`, `ask` (the operator's turn), `later` (something before it is not done), `outside` (it waits for a person or something outside), `stuck` (it could go and nobody moves it), `doing`, else `ready` (its state is said as it is). */
+/** How a started row stands: `done`, `stuck` (it could go and nobody moves it), `ask` (the operator's turn), `later` (something before it is not done), `doing`, else `ready` (its state is said as it is). */
 function statusOf(row) {
   const { item } = row
   if (item.state === 'done') return 'done'
+  if (item.run.stuck) return 'stuck'
   if (hasQuestion(item)) return 'ask'
   if (openNeeds(row).length > 0) return 'later'
   if (asksOperator(item)) return 'ask'
-  if (isOutsideWait(row)) return 'outside'
-  if (item.run.stuck) return 'stuck'
   return item.state === 'doing' ? 'doing' : 'ready'
 }
 

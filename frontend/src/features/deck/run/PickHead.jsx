@@ -4,7 +4,7 @@
 import { EstimatedTokens } from './RunTokens.jsx'
 import { spanText } from './runText.js'
 
-const WARNINGS = [['asks', 'deck.run_warn_asks'], ['outside', 'deck.run_warn_outside'], ['blocked', 'deck.run_warn_blocked'], ['looped', 'deck.run_warn_looped'], ['unestimated', 'deck.run_warn_unestimated']]
+const WARNINGS = [['asks', 'deck.run_warn_asks'], ['blocked', 'deck.run_warn_blocked'], ['looped', 'deck.run_warn_looped'], ['unestimated', 'deck.run_warn_unestimated']]
 
 /** @param {{ summary: object, outlook: object | null, big: boolean, busy: boolean, t: Function, onBig: () => void, onRun: () => void }} props */
 export default function PickHead({ summary, outlook, big, busy, t, onBig, onRun }) {

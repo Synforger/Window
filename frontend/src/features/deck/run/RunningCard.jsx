@@ -28,7 +28,6 @@ function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
   if (card.status === 'later') return t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
-  if (card.status === 'outside') return t('deck.run_card_outside')
   if (card.status === 'stuck') return t('deck.run_card_stuck')
   if (card.status === 'doing') return doingLine(card.row, who, now, t)
   return t(`deck.state_${card.row.item.state}`)

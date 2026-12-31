@@ -15,15 +15,20 @@ const PICKABLE_STATES = new Set(['todo', 'waiting', 'someday', 'provisional'])
 
 export const isSettled = (item) => item.state === 'done' || item.state === 'cancelled'
 
-/** Whether a row can be picked to run: a task of this machine that has not started and is not running already. */
-export const isPickable = (item) => item.level === 'task' && PICKABLE_STATES.has(item.state) && !item.run && !item.machine
+const isStarted = (item) => !!item.run || item.state === 'doing'
+
+/** Whether a row can be picked to run: a task of this machine that has not started, or one that was started and that nobody has in hand (the backend's `in_hand`). */
+export function isPickable(item) {
+  if (item.level !== 'task' || item.machine || isSettled(item)) return false
+  return isStarted(item) ? item.in_hand === false : PICKABLE_STATES.has(item.state)
+}
 
 /**
  * What a task that was started shows in the place of its box: `run` (it was started by running), `doing` (it is being worked on), null for every other row
- * (one that can be picked, one that is done or cancelled, and a row of another kind or machine).
+ * (one that can be picked, a started one nobody has in hand among them, one that is done or cancelled, and a row of another kind or machine).
  */
 export function startedAs(item) {
-  if (item.level !== 'task' || item.machine || isSettled(item)) return null
+  if (item.level !== 'task' || item.machine || isSettled(item) || item.in_hand === false) return null
   if (item.run) return 'run'
   return item.state === 'doing' ? 'doing' : null
 }
@@ -81,6 +86,3 @@ export function indexRows(books) {
 
 /** What a row still waits for: a row that is done or cancelled holds nothing back, a book only named is waited for as long as it is named. */
 export const openNeeds = (row) => row.needs.filter((need) => !need.item || !isSettled(need.item))
-
-/** Whether a row waits for a person or something outside: it waits, it needs no row (one whose needs are all done may start) and it is not the operator's turn. A start tells no tab about it. */
-export const isOutsideWait = (row) => row.item.state === 'waiting' && row.needs.length === 0 && !asksOperator(row.item)

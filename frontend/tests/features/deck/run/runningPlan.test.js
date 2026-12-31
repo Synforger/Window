@@ -23,7 +23,7 @@ describe('how the started rows stand', () => {
       202: run({}, { state: 'waiting' }),
       205: run(),
     })
-    expect([101, 102, 103, 111, 112, 201, 202, 205].map((id) => statusOf(result, id))).toEqual(['done', 'doing', 'later', 'ask', 'later', 'stuck', 'outside', 'ready'])
+    expect([101, 102, 103, 111, 112, 201, 202, 205].map((id) => statusOf(result, id))).toEqual(['done', 'doing', 'later', 'ask', 'later', 'stuck', 'ready', 'ready'])
     expect(result.counts).toEqual({ total: 8, done: 1, doing: 1, asks: 1, stuck: 1 })
   })
 
@@ -31,7 +31,7 @@ describe('how the started rows stand', () => {
     expect(statusOf(plan({ 103: run({}, { state: 'waiting', waiting_on: 'operator', needs_human: false }) }), 103)).toBe('ask')
   })
 
-  it('takes a waiting row whose needs are all done as one that can go, not as one that waits for something outside', () => {
+  it('takes a waiting row whose needs are all done as one that can go', () => {
     const result = plan({ 101: run({}, { state: 'done' }), 102: run({}, { state: 'waiting' }), 205: run({ stuck: true }, { state: 'waiting' }) })
     expect([statusOf(result, 102), statusOf(result, 205)]).toEqual(['ready', 'stuck'])
   })

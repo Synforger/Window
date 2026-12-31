@@ -1,5 +1,5 @@
 """Put rows into the run (the operator's press, or a tab's add of what was asked for in a conversation) and take them out (`items.run_at`), and keep, as lines of
-the record, when their holders were told to start. Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
+the record, when their holders were told to start. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`). Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
 tell the same row to start twice. Nothing is sent here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py` and
 `service/item_service.py` (a row asked for by the operator goes into the run when it is taken up).
 """
@@ -22,6 +22,12 @@ from backend.deck.store import event_log, item_rows, link_rows, pending_notice_r
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
+
+
+# Whether the tab of this id, or a child of it, is at work now: the light look of the screen and the press.
+AtWork = Callable[[str], bool]
+# What the tab of this id and its children do, read in full: the look of the patrol, which decides whom to tell again.
+TabLook = Callable[[str], run_state.TabWork]
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +63,14 @@ class Stopped:
 
 
 @dataclass(frozen=True, slots=True)
+class _ToRead:
+    """A row being worked on whose tabs the patrol reads: the last line of its record when they were chosen, and those tabs."""
+
+    last_line: int
+    tabs: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class Patrolled:
     to_start: tuple[Call, ...] = ()
     to_nudge: tuple[Call, ...] = ()
@@ -86,7 +100,31 @@ class _Board:
     def trace(self, item: Item) -> run_state.Trace:
         needed = [link.other_id for link in self.links
                   if link.kind is LinkKind.DEPENDS and link.item_id == item.id and link.other_id is not None]
-        return run_state.trace(self.record(item.id or 0), [self.record(other_id) for other_id in needed])
+        return run_state.trace(self.record(item.id or 0), [self.record(other_id) for other_id in needed], doing=item.state is State.DOING)
+
+    def is_at_work(self, item_id: int, at_work: AtWork) -> bool:
+        """Whether a conversation that took the row up, or a child of one, is at work now."""
+        return any(at_work(tab) for tab in run_state.taken_up_by(self.record(item_id)))
+
+    def last_line(self, item_id: int) -> int:
+        return max((line.id for line in self.record(item_id)), default=0)
+
+    def to_read(self, now: datetime) -> dict[int, _ToRead]:
+        """The rows of the run being worked on whose tabs a look could lead to a line for, by number."""
+        found: dict[int, _ToRead] = {}
+        for item_id in sorted(self.shown):
+            item = self.items[item_id]
+            if (item.state is State.DOING and run_state.ready(item, self.links, self.items, run_state.TAB_RUNNABLE_STATES)
+                    and run_state.may_be_told_again(self.trace(item), now)):
+                found[item_id] = _ToRead(self.last_line(item_id), frozenset(run_state.taken_up_by(self.record(item_id))))
+        return found
+
+    def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool]:
+        """`run_state.is_stuck` and `run_state.in_hand` of the row."""
+        found = self.trace(item)
+        working = self.is_at_work(item.id or 0, at_work)
+        stuck = run_state.is_stuck(item, self.links, self.items, found, at_work=working)
+        return stuck, run_state.in_hand(item, found, now, stuck=stuck, at_work=working)
 
     def asked_by_operator(self, item_id: int) -> bool:
         return was_asked_by_operator(self.record(item_id))
@@ -117,10 +155,12 @@ class _Board:
 BringIn = Callable[[sqlite3.Connection, str, Writer, int], Sequence[Notice]]
 
 
-def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring_in: BringIn) -> PutIn:
-    """Put the rows into the run on the operator's press. → the rows put in, the ones refused each with its code, and the holders to tell to start now (the rows
-    whose waits are over; the rest are told when theirs end). A row put away for `someday` and a provisional one are brought in by `bring_in` first."""
+def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring_in: BringIn, at_work: AtWork) -> PutIn:
+    """Put the rows into the run on the operator's press. → the rows put in, the ones refused each with its code, and the holders to tell now (the rows
+    whose waits are over; the rest are told when theirs end). A row put away for `someday` and a provisional one are brought in by `bring_in` first. A row
+    that was started and that nobody has in hand goes in again, and its holder is told once more."""
     now = database.now()
+    moment = parse_time(now)
     refused: list[tuple[int, str]] = []
     notices: list[Notice] = []
     with database.transaction() as connection:
@@ -132,7 +172,10 @@ def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring
                 refused.append((item_id, "not_found"))
                 continue
             back = proposal_rows.live_back_to(connection, item_id) if item.state is State.PROVISIONAL else None
-            code = run_state.press_refusal(item, board.links, State(back) if back else None)
+            # a provisional row is judged as the row the press brings back
+            judged = item.with_changes(state=State(back)) if back else item
+            in_hand = moment is None or board.stuck_and_in_hand(judged, moment, at_work)[1]
+            code = run_state.press_refusal(item, board.links, State(back) if back else None, in_hand=in_hand)
             if code is None and item.state in (State.SOMEDAY, State.PROVISIONAL):
                 connection.execute("SAVEPOINT press_row")
                 try:
@@ -147,7 +190,7 @@ def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring
             else:
                 refused.append((item_id, code))
         # the rows are read again: bringing one in wrote it
-        calls, replacements = _put_in(connection, _Board(connection), now, writer, taken)
+        calls, replacements = _put_in(connection, _Board(connection), now, writer, taken, run_state.TAB_RUNNABLE_STATES)
     return PutIn(tuple(taken), tuple(refused), calls, replacements, tuple(notices))
 
 
@@ -176,7 +219,7 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
             in_run=[item_id for item_id, item in board.items.items() if run_state.is_in_run(item)], stopped=stopped, links=board.links)
         codes.update({item_id: "run_stopped_by_operator" if item_id in stopped else "run_needs_operator_words" for item_id in candidates if item_id not in grounded})
         taken = [item_id for item_id in candidates if item_id in grounded]
-        calls, replacements = _put_in(connection, board, now, writer, taken)
+        calls, replacements = _put_in(connection, board, now, writer, taken, run_state.RUNNABLE_STATES)
     refused = tuple((item_id, code) for item_id, code in codes.items() if code is not None)
     return PutIn(tuple(taken), refused, calls, replacements)
 
@@ -191,15 +234,16 @@ def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer
         board.set_run_at(item, now, writer, now)
 
 
-def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, item_ids: Sequence[int]) -> tuple[tuple[Call, ...], tuple[Notice, ...]]:
-    """Mark the rows run, and write down the telling of the ones that can start now. → the holders of those that are not the writer's own tier, and the stops
+def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, item_ids: Sequence[int],
+            told_in: frozenset[State]) -> tuple[tuple[Call, ...], tuple[Notice, ...]]:
+    """Mark the rows run, and write down the telling of the ones in a state of `told_in` whose waits are over. → the holders of those that are not the writer's own tier, and the stops
     still owed that named one of the rows, written again for the others."""
     for item_id in item_ids:
         board.set_run_at(board.items[item_id], now, writer, now)
     calls: list[Call] = []
     for item_id in item_ids:
         item = board.items[item_id]
-        if run_state.ready(item, board.links, board.items):
+        if run_state.ready(item, board.links, board.items, told_in):
             board.note(item_id, now, run_state.TOLD)
             holder = run_state.holder_of(item) or ""
             if holder != writer.tier:
@@ -298,12 +342,20 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
     return claimed
 
 
-def patrol(database: DeckDatabase) -> Patrolled:
-    """Look at the run rows that can start and have not: tell the ones nobody told, tell again the ones untaken for `NUDGE_AFTER`, and mark stuck the ones
-    still untaken that long after."""
+def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
+    """Look at the run rows that nothing in the book holds back: tell the ones to be started that nobody told, tell again the ones left for `NUDGE_AFTER`,
+    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only `NUDGE_AFTER` after its tabs stopped,
+    and once told, only a tab that answers or has work of its own still to come counts as moving again (a tab that just replied does not). Nor is one its
+    holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself.
+
+    The tabs of the rows being worked on are read with the book free, since that reads processes and conversation records; what was read then decides
+    inside one transaction, and a row written on in between is left to the next look."""
     with database.reading() as connection:
-        if not any(item.run_at is not None and item.state in run_state.RUNNABLE_STATES for item in item_rows.list_all(connection)):
+        if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
+        moment = parse_time(database.now())
+        to_read = _Board(connection).to_read(moment) if moment is not None else {}
+    looks = {tab: look(tab) for tab in sorted({tab for row in to_read.values() for tab in row.tabs})}
     now = database.now()
     moment = parse_time(now)
     to_start: list[Call] = []
@@ -313,17 +365,33 @@ def patrol(database: DeckDatabase) -> Patrolled:
         board = _Board(connection)
         for item_id in sorted(board.shown):
             item = board.items[item_id]
-            if moment is None or not run_state.ready(item, board.links, board.items):
+            if moment is None or not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES):
+                continue
+            read = to_read.get(item_id)
+            if read is not None and read.last_line != board.last_line(item_id):
                 continue
             found = board.trace(item)
             call = Call(item_id, run_state.holder_of(item) or "")
-            if found.told is None:
-                board.note(item_id, now, run_state.TOLD)
-                to_start.append(call)
+            if item.state is State.DOING:
+                if read is None:
+                    continue
+                work = run_state.together(looks[tab] for tab in read.tabs)
+                if work.working or (found.nudged is None and work.recent):
+                    if found.nudged is not None:
+                        board.note(item_id, now, run_state.MOVED)
+                    continue
+                left_since = found.sign
+            elif found.told is None:
+                if not found.known:
+                    board.note(item_id, now, run_state.TOLD)
+                    to_start.append(call)
+                continue
             elif found.worked:
                 continue
-            elif found.nudged is None:
-                if run_state.is_due(found.told, moment):
+            else:
+                left_since = found.told
+            if found.nudged is None:
+                if left_since is not None and run_state.is_due(left_since, moment):
                     board.note(item_id, now, run_state.NUDGED)
                     to_nudge.append(call)
             elif found.stuck is None and run_state.is_due(found.nudged, moment):
@@ -332,20 +400,19 @@ def patrol(database: DeckDatabase) -> Patrolled:
     return Patrolled(tuple(to_start), tuple(to_nudge), tuple(stuck))
 
 
-def run_fields(database: DeckDatabase, item_ids: Sequence[int]) -> dict[int, dict[str, Any] | None]:
-    """The `run` field (`rules/run_state.py` `run_field`) of each row named, by number."""
+def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWork) -> dict[int, dict[str, Any]]:
+    """`{run, in_hand}` of each row named, by number: the `run` field (`rules/run_state.py` `run_field`) and whether somebody has the row in hand."""
     moment: datetime | None = parse_time(database.now())
     if not item_ids or moment is None:
         return {}
     with database.reading() as connection:
         board = _Board(connection)
         seen = seen_lines(event_log.read_review_lines(connection))
-        fields: dict[int, dict[str, Any] | None] = {}
+        fields: dict[int, dict[str, Any]] = {}
         for item_id in item_ids:
             item = board.items.get(item_id)
             if item is None:
                 continue
-            found = board.trace(item)
-            is_stuck = run_state.ready(item, board.links, board.items) and found.stuck is not None and not found.worked
-            fields[item_id] = run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=is_stuck)
+            stuck, in_hand = board.stuck_and_in_hand(item, moment, at_work)
+            fields[item_id] = {"run": run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=stuck), "in_hand": in_hand}
     return fields
