@@ -6508,6 +6508,20 @@ export interface GetDeckOperatorYourTurnResponse {
           state: string
         })[]
     })[]
+  /** the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not */
+  unsent?: ({
+      item: {
+        book: string
+        id: number
+        title: string
+      }
+      talk: number
+      words: string
+      sent_at: string
+      state: "failed" | "unsure"
+      reason: string
+      tab_name: string
+    })[]
   /** the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off) */
   news: ({
       /** the line of the record that moved the row to done: what the operator marks seen (`POST /deck/operator/changes/seen`), as for a change */
@@ -8208,9 +8222,9 @@ export interface PostDeckOperatorItemsBookItemMessageResponse {
   ok: boolean
   /** the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>` */
   tab: string
-  /** true when the tab was stopped by the account hold and the message waits for it; false when it was delivered */
+  /** true only when the words were typed before the answer (see `talk`) and the account hold keeps them for the tab; else false, and the talk says it */
   kept: boolean
-  /** the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one */
+  /** the number of the talk that keeps the words; null only for words the guard keeps out of a book of another machine, which are typed into a tab of this one before the answer */
   talk?: number | null
   /** the name of that tab */
   tab_name: string
@@ -8226,10 +8240,12 @@ export interface GetDeckOperatorItemsBookItemTalksResponse {
       /** as `tab` of `/message` */
       tab: string
       tab_name: string
-      /** elsewhere: the answer is in the tab's conversation and is not copied here */
-      state: "waiting" | "answered" | "elsewhere"
+      /** sending: on the way into the tab; waiting: in the tab, or kept for it; elsewhere: the answer is in the tab's conversation and is not copied here; failed: not delivered; unsure: not known whether it arrived */
+      state: "sending" | "waiting" | "answered" | "elsewhere" | "failed" | "unsure"
       reply?: string | null
       replied_at?: string | null
+      /** of `failed` and `unsure` the code of why (`backend_stopped` for words a stop of the backend cut off); `kept` of a waiting talk kept for a tab that cannot take it yet; else empty */
+      reason?: string
     })[]
 }
 
@@ -8245,6 +8261,16 @@ export interface PostDeckOperatorItemsBookItemTalksRequest {
 export interface PostDeckOperatorItemsBookItemTalksResponse {
   ok: boolean
   talk: number
+}
+
+/** POST /deck/operator/items/{book}/{item}/talks/{talk}/resend response */
+export interface PostDeckOperatorItemsBookItemTalksTalkResendResponse {
+  ok: boolean
+  /** as `tab` of `/message` */
+  tab: string
+  kept: boolean
+  talk: number
+  tab_name: string
 }
 
 /** POST /deck/operator/items/{book}/{item}/talks/deliver request body */

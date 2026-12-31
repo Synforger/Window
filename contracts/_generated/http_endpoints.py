@@ -1859,6 +1859,7 @@ class GetDeckOperatorYourTurnResponse(BaseModel):
     ok: bool
     open: list[dict[str, Any]]  # not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine
     answered: list[dict[str, Any]]  # answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`
+    unsent: Optional[list[dict[str, Any]]] = None  # the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not
     news: list[dict[str, Any]]  # the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off)
     proposals: list[dict[str, Any]]  # what the tabs put forward for the operator to decide: a bundle for each tab and name, with its live entries (a row that is still provisional, a change not decided yet); a bundle with nothing left is not here
     changed_count: int  # how many sittings the changes a tab made on its own and the operator has not seen make (one for each tab and day: the pairs of `writer_id` and the day on this machine of `at` (the time moved to the machine's own zone, as the name of a bundle is) over `GET /deck/operator/changes`)
@@ -2108,8 +2109,8 @@ class PostDeckOperatorItemsBookItemMessageResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     tab: str  # the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>`
-    kept: bool  # true when the tab was stopped by the account hold and the message waits for it; false when it was delivered
-    talk: Optional[int] = None  # the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one
+    kept: bool  # true only when the words were typed before the answer (see `talk`) and the account hold keeps them for the tab; else false, and the talk says it
+    talk: Optional[int] = None  # the number of the talk that keeps the words; null only for words the guard keeps out of a book of another machine, which are typed into a tab of this one before the answer
     tab_name: str  # the name of that tab
 
 
@@ -2131,6 +2132,16 @@ class PostDeckOperatorItemsBookItemTalksResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     talk: int
+
+
+class PostDeckOperatorItemsBookItemTalksTalkResendResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/{talk}/resend response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    tab: str  # as `tab` of `/message`
+    kept: bool
+    talk: int
+    tab_name: str
 
 
 class PostDeckOperatorItemsBookItemTalksDeliverRequest(BaseModel):
@@ -2880,6 +2891,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/deck/operator/items/{book}/{item}/message"): "operator",
     ("main", "GET", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/resend"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/deliver"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/reply"): "operator",
     ("main", "POST", "/deck/operator/proposals/{book}/{proposal}/conversation"): "operator",

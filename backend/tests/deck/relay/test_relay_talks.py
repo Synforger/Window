@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from fastapi import HTTPException
 
 from backend.deck.doors import talk_replies
 from backend.deck.store import talk_waits
@@ -50,7 +51,9 @@ def _talks(env, row: int, machine: str = "company") -> list[dict]:
 
 
 def _send(env, row: int, machine: str = "company", text: str = WORDS):
-    return _on(env, machine, lambda: env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": text}))
+    sent = _on(env, machine, lambda: env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": text}))
+    env.machines.flush()
+    return sent
 
 
 def _turn(env, machine: str, tab: str, answer: str) -> None:
@@ -113,6 +116,47 @@ def test_a_machine_that_does_not_answer_refuses_the_words_and_no_other_tab_gets_
     assert (refused.status_code, refused.json()["detail"]["code"]) == (503, "deck_tab_unreachable"), refused.text
     assert two.machines.delivered == []
     two.machines.down.clear()
+
+
+@pytest.mark.parametrize("screen", ["company", "home"])
+def test_a_machine_that_falls_silent_while_the_words_are_typed_leaves_them_unsure_at_the_keeper_and_they_are_sent_again_once(two, screen, monkeypatch):
+    row = _task(two, "company:ses_client")
+    two.records.open("ses_client")
+    carry_on = two.machines.call
+
+    def call(url: str, payload: dict | None, timeout: float) -> tuple[int, dict]:
+        body = payload.get("body") if payload else None
+        if isinstance(body, dict) and str(payload.get("path", "")).endswith("/talks/deliver") and body.get("words") is not None:
+            raise TimeoutError("sent, and no answer")
+        return carry_on(url, payload, timeout)
+
+    monkeypatch.setattr(peer_call, "_call_peer", call)
+    assert _send(two, row, "home").status_code == 200
+    [talk] = _talks(two, row, "home")
+    assert (talk["state"], talk["reason"], talk["words"]) == ("unsure", "deck_tab_unreachable", WORDS)
+    unsent = _on(two, "home", lambda: two.screen.get("/deck/operator/your-turn").json()["unsent"])
+    assert [(line["words"], line["state"]) for line in unsent] == [(WORDS, "unsure")]
+    monkeypatch.setattr(peer_call, "_call_peer", carry_on)
+    two.machines.forget_health()
+
+    def again():
+        answer = _on(two, screen, lambda: two.screen.post(f"/deck/operator/items/personal/{row}/talks/{talk['id']}/resend"))
+        two.machines.flush()
+        return answer
+
+    assert again().status_code == 200
+    refused = again()
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "deck_talk_not_unsent")
+    assert [(where, to) for where, to, _ in two.machines.delivered] == [("company", "ses_client")]
+    assert _talks(two, row, "home")[0]["state"] == "waiting"
+
+
+def test_words_that_did_not_get_through_at_the_other_machine_stand_in_the_your_turn_of_the_screen_that_reads_that_book(two, monkeypatch):
+    row = _task(two, "ses_far")
+    two.machines.env.fail["ses_far"] = HTTPException(409, {"code": "agent_message_receiver_not_ready", "message": "no"})
+    assert _send(two, row, "company").status_code == 200
+    unsent = two.screen.get("/deck/operator/your-turn").json()["unsent"]
+    assert [(line["item"]["book"], line["words"], line["state"]) for line in unsent] == [("personal", WORDS, "failed")]
 
 
 def test_an_answer_is_judged_by_the_machine_of_the_tab_before_it_crosses(two):

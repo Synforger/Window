@@ -9,10 +9,10 @@ import { render, cleanup, fireEvent, screen, act, waitFor } from '@testing-libra
 
 const api = vi.hoisted(() => ({
   fetchYourTurn: vi.fn(), postAnswer: vi.fn(), postConfirm: vi.fn(), postOpenTab: vi.fn(), postOpenRowConversation: vi.fn(), postDecideProposal: vi.fn(), postConfirmEntry: vi.fn(), postOpenProposalConversation: vi.fn(), postWithdrawProposal: vi.fn(),
-  fetchChanges: vi.fn(), postSeenChanges: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), postReorder: vi.fn(), fetchItems: vi.fn(), postRowMessage: vi.fn(),
+  fetchChanges: vi.fn(), postSeenChanges: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), postReorder: vi.fn(), fetchItems: vi.fn(), postRowMessage: vi.fn(), postRowResend: vi.fn(),
 }))
 vi.mock('../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
-vi.mock('../../../src/features/deck/sheetSend.js', () => ({ postRowMessage: api.postRowMessage }))
+vi.mock('../../../src/features/deck/sheetSend.js', () => ({ postRowMessage: api.postRowMessage, postRowResend: api.postRowResend }))
 // A pane has no width under jsdom: the table is laid in columns (with its line of column names) or as cards as the test says.
 const wide = vi.hoisted(() => ({ value: false }))
 const widthAsks = vi.hoisted(() => ({ widths: [] }))
@@ -20,7 +20,7 @@ vi.mock('../../../src/_common/useIsWide.js', () => ({ useIsWide: (_ref, minWidth
 
 import YourTurn from '../../../src/features/deck/YourTurn.jsx'
 import { DeckApiError } from '../../../src/features/deck/deckApi.js'
-import { applyDeckFrame, resetDeck } from '../../../src/features/deck/deckState.js'
+import { applyDeckFrame, resetDeck, restoreDeck } from '../../../src/features/deck/deckState.js'
 import { getSnapshot as getPrefills } from '../../../src/state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { getSnapshot as getUiSnapshot, setOverlay } from '../../../src/state/ui.js'
@@ -70,6 +70,41 @@ async function show() {
   render(<YourTurn />)
   await screen.findByTestId('deck-group-open')
 }
+
+describe('the words that did not reach a tab', () => {
+  const unsent = { item: { book: 'personal', id: 31, title: 'Sign the app' }, talk: 9, words: 'the whole\nsentence', sent_at: '2026-12-13T09:00:00+09:00', state: 'failed', reason: 'deck_no_conversation', tab_name: 'Deck tab' }
+
+  it('stand whole over the groups with their row and why, whatever group is shown, and are sent again when asked', async () => {
+    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, unsent: [unsent] })
+    api.postRowResend.mockResolvedValue({ ok: true, talk: 9 })
+    await show()
+    const block = screen.getByTestId('deck-unsent')
+    expect(block.textContent).toContain('Words not delivered (1)')
+    expect(screen.getByTestId('deck-unsent-title').textContent).toBe('Sign the app')
+    expect(screen.getByTestId('deck-unsent-words').textContent).toBe('the whole\nsentence')
+    expect(screen.getByTestId('deck-talk-unsent').textContent).toContain('Not delivered: there was no tab to take it')
+    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, unsent: [] })
+    await act(async () => fireEvent.click(screen.getByTestId('deck-talk-resend')))
+    expect(api.postRowResend).toHaveBeenCalledWith({ book: 'personal', id: 31, talk: 9 })
+    await waitFor(() => expect(screen.queryByTestId('deck-unsent')).toBeNull())
+  })
+
+  it('are none in a picture kept on the device before there were any, which is shown and read over', async () => {
+    const books = Promise.withResolvers()
+    api.fetchYourTurn.mockReturnValue(books.promise)
+    act(() => restoreDeck({ turn: { open: [], answered: [], proposals: [], news: [] }, peers: { machines: [], down: {} }, kinds: {}, changes: [] }))
+    render(<YourTurn />)
+    await screen.findByTestId('deck-empty')
+    expect(screen.queryByTestId('deck-unsent')).toBeNull()
+    await act(async () => books.resolve({ ...SAMPLE_RESPONSE, unsent: [unsent] }))
+    expect((await screen.findByTestId('deck-unsent-title')).textContent).toBe('Sign the app')
+  })
+
+  it('take no room when there are none', async () => {
+    await show()
+    expect(screen.queryByTestId('deck-unsent')).toBeNull()
+  })
+})
 
 describe('the rows', () => {
   it('shows each row shut, with the PJ it belongs to as a tag, its state and its due day, and nothing of its drawer', async () => {

@@ -1,4 +1,4 @@
-"""Stand-ins for the backend's door: one that answers `/healthz` with 200, one that takes a connection and never answers, and a port nobody listens on."""
+"""Stand-ins for the backend's door: one that answers `/healthz` with a status, one that takes a connection and never answers, and a port nobody listens on."""
 from __future__ import annotations
 
 import socket
@@ -9,8 +9,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
 class _HealthzHandler(BaseHTTPRequestHandler):
+    status = 200
+
     def do_GET(self) -> None:  # noqa: N802 (name set by http.server)
-        self.send_response(200)
+        self.send_response(self.status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(b'{"ok": true}')
@@ -20,9 +22,10 @@ class _HealthzHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def answering_backend() -> Iterator[str]:
-    """The `/healthz` address of a server that answers 200."""
-    server = HTTPServer(("127.0.0.1", 0), _HealthzHandler)
+def answering_backend(status: int = 200) -> Iterator[str]:
+    """The `/healthz` address of a server that answers `status`."""
+    handler = type("_Handler", (_HealthzHandler,), {"status": status})
+    server = HTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

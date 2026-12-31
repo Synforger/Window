@@ -12,7 +12,9 @@ import { call, postJson } from './deckApi.js'
  * @property {'sheet' | 'chat'} via
  * @property {string} tab
  * @property {string | null} tab_name
- * @property {'waiting' | 'answered' | 'elsewhere'} state `elsewhere`: the answer is not copied here, it is in the conversation of the tab
+ * @property {'sending' | 'waiting' | 'answered' | 'elsewhere' | 'failed' | 'unsure'} state `sending`: on the way into the tab; `elsewhere`: the answer is not copied here, it is in the
+ *   conversation of the tab; `failed`: not delivered; `unsure`: it is not known whether it arrived
+ * @property {string} [reason] of `failed` and `unsure`, why (the code of the refusal); `kept` of a waiting line kept for a tab that cannot take it yet
  * @property {string | null} reply
  * @property {string | null} replied_at
  */

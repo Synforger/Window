@@ -9,9 +9,10 @@ import { createCacheWarmFilter } from './cacheWarm.js'
 import { holdUserBubble } from './holdUserBubble.js'
 import { failUserBubble } from './failUserBubble.js'
 import { logSendFailed } from './sendFailedLog.js'
-import { postSend } from './postSend.js'
+import { NOT_THROUGH_STATUSES, postSend } from './postSend.js'
 import { currentDraft } from './draftSource.js'
 import { markDraftVoice } from '../../state/draftVoice.js'
+import { holdPendingSend } from '../../state/pendingSends.js'
 import { PEER_UNCONFIRMED_CODE, peerErrorCode, peerErrorText, peerOfTab, peerRefusal } from '../../_common/peerTab.js'
 import { ideWindow } from '../ide/index.js'
 import { fetchHistory, ingestHistory, removeSavedMessages } from './historyCatchUp.js'
@@ -28,6 +29,10 @@ import {
 import { tRaw } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
 import { recordChatTalk } from '../deck/recordChatTalk.js'
+
+// How long after the press a key may still be posted again: the waits of `postSend.js` are 10 s, and the rest is room
+// for the tries themselves and for a message that goes first.
+const KEY_REPOST_LIMIT_MS = 15_000
 
 // session_id → JSONL byte offset は transport (= transport/unified.ts, sse.ts) が持ち、 タブ切替 /
 // リロードを跨いで「ここまで読んだ」 を保持して接続時に `?from=<sid>:<offset>,...` で渡す
@@ -225,6 +230,8 @@ export function useChatStream({
         warmFiltersRef.current.set(curSid, keepsWarm)
       }
       if (!keepsWarm(event)) return
+      // the end of an answer as it happens, not one read back from the history
+      if (event.type === 'result' && !fromHistory) turnCountRef.current[curSid] = (turnCountRef.current[curSid] || 0) + 1
       observeVoiceEvent(curSid, event, { history: fromHistory })
       if (event.type === 'user_message') {
         buffer.cancelAndFlush(curSid)
@@ -350,29 +357,68 @@ export function useChatStream({
     }
   }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
-  // → false when a peer tab's machine refused it (the sentence is shown); any other failure is kept to the screen
-  const sendToPty = useCallback(async (targetSid, body) => {
-    try {
-      const response = await apiFetch(`/pty/${encodeURIComponent(targetSid)}/send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const refusal = await peerRefusal(targetSid, response)
-      if (refusal !== null) {
-        globalThis.alert?.(refusal)
-        return false
-      }
-    } catch { /* 送信失敗は握りつぶす (= 次操作で復帰) */ }
-    return true
-  }, [])
-
   // Sends of one tab go to the backend one after another, in the order they were made. The bubble of each appears at
   // once; only the POST waits for the earlier ones (which wait up to 4 s for the backend to see the text in the
   // conversation), so the texts reach the conversation in order. A send made while an earlier one was in flight used
   // to be dropped with the input already cleared, and the text was lost.
   const sendChainRef = useRef({})
+  // Per tab: moves when this screen sends the tab a message and when the stream brings the end of an answer. A key that
+  // waits to be posted again belongs to the count it was pressed at.
+  const turnCountRef = useRef({})
+  // Per tab: the count at which an Escape is on its way, from its press until it ended. A second press meanwhile is the
+  // same stop and is left to the first: two Escapes typed together open Claude Code's rewind menu.
+  const pendingEscapeRef = useRef({})
+
+  // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
+  // While the backend is away the key is posted again (`postSend.js`), and never at a later answer: it is dropped once
+  // this screen sent the tab a message or the answer ended, and after `KEY_REPOST_LIMIT_MS` however long the page slept.
+  // No `Idempotency-Key` goes with a key: the backend keeps one only for a text with Enter, and would give it to the next
+  // prompt of the record (`send_dedup.bind_jsonl_uuid`), which an answer to a question does not write.
+  // → false when it did not go (a sentence says so, unless the conversation had moved on)
+  const sendToPty = useCallback(async (targetSid, body) => {
+    const turn = turnCountRef.current[targetSid] || 0
+    const isSameTurn = () => (turnCountRef.current[targetSid] || 0) === turn
+    const isEscape = body.key === 'Escape'
+    if (isEscape) {
+      if (pendingEscapeRef.current[targetSid] === turn) return true
+      pendingEscapeRef.current[targetSid] = turn
+    }
+    const pressedAt = Date.now()
+    const earlierSends = sendChainRef.current[targetSid]
+    const isStillMeant = async () => {
+      await earlierSends // the key goes after the messages made before it
+      return isSameTurn() && Date.now() - pressedAt <= KEY_REPOST_LIMIT_MS
+    }
+    const endPending = holdPendingSend()
+    let response
+    try {
+      response = await postSend(`/pty/${encodeURIComponent(targetSid)}/send`, {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }, { isRepeatSafe: false, isStillMeant })
+    } catch {
+      globalThis.alert?.(tRaw('alert.key_unconfirmed'))
+      return false
+    } finally {
+      if (isEscape && pendingEscapeRef.current[targetSid] === turn) delete pendingEscapeRef.current[targetSid]
+      endPending()
+    }
+    if (response === null) {
+      if (isSameTurn()) globalThis.alert?.(tRaw('alert.key_not_sent'))
+      return false
+    }
+    const refusal = await peerRefusal(targetSid, response)
+    if (refusal !== null) {
+      globalThis.alert?.(refusal)
+      return false
+    }
+    if (!response.ok) {
+      globalThis.alert?.(tRaw(NOT_THROUGH_STATUSES.has(response.status) ? 'alert.key_not_sent' : 'alert.key_unconfirmed'))
+      return false
+    }
+    return true
+  }, [])
+
   // The attachments an earlier send of the tab is still carrying (= cleared only when its upload ends): a later send
   // made meanwhile does not send them again.
   const carriedFilesRef = useRef({})
@@ -391,6 +437,7 @@ export function useChatStream({
     const done = new Promise(resolve => { release = resolve })
     sendChainRef.current[to] = earlier.then(() => done)
     let carrying = []
+    let endPending = null
     try {
     // ChatInput が内部 state で打鍵を抱えるようになったので、 送信時には override (= 直近の
     // localText) を優先する。 タブ切替で flush 済の draft を後追い送信するケース等は引数なしで
@@ -399,6 +446,8 @@ export function useChatStream({
     const carried = carriedFilesRef.current[to] || []
     const files = (attachments[to] || []).filter(f => !carried.includes(f))
     if (!text && files.length === 0) return
+    turnCountRef.current[to] = (turnCountRef.current[to] || 0) + 1
+    endPending = holdPendingSend() // from here: a send that waits behind an earlier one would be lost too
     if (files.length > 0) {
       carrying = files
       carriedFilesRef.current[to] = [...carried, ...files]
@@ -627,6 +676,7 @@ export function useChatStream({
         carriedFilesRef.current[to] = (carriedFilesRef.current[to] || []).filter(f => !carrying.includes(f))
       }
       release()
+      endPending?.()
     }
   }, [sid, input, attachments, setInput, setMessages, clearAttachments, scrollToBottom, isAtBottomRef, setLoading, onSendFailed])
 
@@ -698,17 +748,23 @@ export function useChatStream({
       setLoading(prev => ({ ...prev, [targetSid]: false }))
       optimisticRef.current[targetSid] = null
     }
-    if (isFree) {
-      // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
-      // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
-      // (= 自由記述が届かない原因)。 先に "Type something"(= 選択肢数+1 番) を選んで
-      // 自由入力モードに入れてから、 テキスト + Enter を送る。
-      const typeNum = String((optionCount || 0) + 1)
-      if (!await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })) return notTaken()
-      await new Promise(r => setTimeout(r, 150))
-      if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
-    } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
-      return notTaken()
+    // the number and the words are one answer: a reload between the two would lose the second
+    const endPending = holdPendingSend()
+    try {
+      if (isFree) {
+        // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
+        // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
+        // (= 自由記述が届かない原因)。 先に "Type something"(= 選択肢数+1 番) を選んで
+        // 自由入力モードに入れてから、 テキスト + Enter を送る。
+        const typeNum = String((optionCount || 0) + 1)
+        if (!await sendToPty(targetSid, { text: typeNum, enter: false, answers_choice: true })) return notTaken()
+        await new Promise(r => setTimeout(r, 150))
+        if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
+      } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
+        return notTaken()
+      }
+    } finally {
+      endPending()
     }
     setMessages(prev => {
       const cur = prev[targetSid] || []

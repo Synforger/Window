@@ -55,6 +55,19 @@ def test_a_silence_shorter_than_the_stall_wakes_nothing(launchctl, state_file, c
     assert json.loads(state_file.read_text())["stalled_since"] == START
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1 and "no answer" in lines[0] and LABEL in lines[0]
+    why = f"silent for {TEST_TIMEOUT_SEC:g}s" if url_kind == "silent" else "connection refused"
+    assert f"({why}), counting from now" in lines[0]
+
+
+@pytest.mark.parametrize("status", [204, 503])
+def test_an_answer_that_is_not_200_is_said_to_be_one_and_wakes_the_job_as_a_silence_does(
+        launchctl, state_file, capsys, status):
+    with answering_backend(status) as url:
+        transitions = [look(url, launchctl, state_file, START + seconds) for seconds in (0, STALL_SEC)]
+    assert transitions == [Transition.STOPPED, Transition.KICK]
+    lines = capsys.readouterr().out.splitlines()
+    assert f"(answered {status}, not 200), counting from now" in lines[0]
+    assert f"(last: answered {status}, not 200)" in lines[1]
 
 
 def test_a_silence_of_the_stall_wakes_the_job_once(launchctl, state_file, capsys):
@@ -65,7 +78,8 @@ def test_a_silence_of_the_stall_wakes_the_job_once(launchctl, state_file, capsys
     assert launchctl.calls() == [["print", f"gui/{uid}/{LABEL}"], ["kickstart", "-k", f"gui/{uid}/{LABEL}"]]
     assert json.loads(state_file.read_text()) == {"kicked_at": START + 180}
     out = capsys.readouterr().out.splitlines()
-    assert len(out) == 2 and "no answer for 180s" in out[1] and "kickstart -k" in out[1]
+    assert len(out) == 2 and f"no answer for 180s (last: silent for {TEST_TIMEOUT_SEC:g}s)" in out[1]
+    assert "kickstart -k" in out[1]
 
 
 def test_a_job_launchd_does_not_know_is_loaded_again(launchctl, state_file, capsys):

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // What the entry of the screen tells the update check to wait for: the screen is not reloaded to a new build while the
-// input-only listening may hold words, and is while it only waits for speech.
+// input-only listening may hold words, and is while it only waits for speech. A part that did not arrive while the
+// server is away does not reload it either.
 import { describe, it, expect, vi } from 'vitest'
 
 let unsent   // what main.jsx hands to the update check
@@ -11,6 +12,8 @@ vi.mock('../src/App.jsx', () => ({ default: () => null }))
 vi.mock('../src/features/terminal/Terminal.jsx', () => ({ default: () => null }))
 vi.mock('../src/layout/ErrorBoundary.jsx', () => ({ default: () => null }))
 vi.mock('../src/transport/lifecycle.ts', () => ({ installListeners: () => {} }))
+const hardRefreshAppShell = vi.fn()
+vi.mock('../src/_common/appRefresh.js', () => ({ hardRefreshAppShell: () => hardRefreshAppShell() }))
 vi.mock('../src/transport/http.ts', () => ({
   apiFetch: async (path, opts) => ({
     ok: true,
@@ -33,8 +36,41 @@ vi.mock('../src/features/voice/conversation.js', () => ({
 await import('../src/main.jsx')
 const { startVoiceInput, stopVoiceInput } = await import('../src/features/voice/voiceInput.js')
 const { getSnapshot: inputOf } = await import('../src/state/voiceInput.js')
+const { holdPendingSend } = await import('../src/state/pendingSends.js')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('the reload to a new build and a send with no answer yet', () => {
+  it('waits while the send waits, and moves once it ended', async () => {
+    const { installUpdateChecks } = await vi.importActual('../src/_common/appUpdate.js')
+    document.head.innerHTML = '<script type="module" src="/assets/index-old.js"></script>'
+    const reload = vi.fn()
+    const win = Object.assign(new EventTarget(), {
+      location: { reload }, sessionStorage: window.sessionStorage, setInterval: () => 0,
+    })
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden', querySelector: (q) => document.querySelector(q) })
+    const served = '<script type="module" src="/assets/index-new.js"></script>'
+    const end = holdPendingSend()
+    installUpdateChecks({
+      win, doc, nav: {}, unsent, send: () => {}, http: { apiFetch: async () => ({ ok: true, text: async () => served }) },
+    })
+    await settle()
+    expect(reload).not.toHaveBeenCalled()
+    end()
+    expect(reload).toHaveBeenCalledTimes(1)
+    document.head.innerHTML = ''
+  })
+})
+
+describe('a part that did not arrive while the server is away', () => {
+  it('does not reload the screen over the proxy\'s error page', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 502 }))
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+    await settle()
+    expect(hardRefreshAppShell).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('the reload to a new build and the input-only listening', () => {
   it('waits while words may be on their way, not while the microphone is only left on, and is told of each change', async () => {
