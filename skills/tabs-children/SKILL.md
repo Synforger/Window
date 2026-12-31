@@ -63,7 +63,10 @@ answer and names the reason when the child cannot sleep (a scheduled wake-up, a 
 child still counts towards `child_sessions_max` when one is set.
 
 `tabs children` prints, per child: its id, the state in its memo (`作業中` / `完了` / `詰まり`), what its Claude is doing,
-and its title. The Claude column has five words: `作業中` (answering), `裏の仕事待ち` (not answering, but waiting for a
+and its title. A child whose task has not reached its terminal ends the line with `← 頼みが渡っていない` and the command
+that sends it (`tabs send <child> <task file>`); `tabs new` says the same when it could not hand the task over. A restart
+of the backend during `tabs new` needs nothing from you: it asks again until the child has its task, for up to a minute.
+The Claude column has five words: `作業中` (answering), `裏の仕事待ち` (not answering, but waiting for a
 command it started in the background, a wake-up, a cron job or a tool result: it goes on by itself when that ends),
 `入力待ち` (at a break, waiting for a message), `眠り` (asleep) and `Claude なし`. A child whose memo still says `作業中`
 while its Claude is `入力待ち` ends the line with `← 報告なしで止まっている`, and `--summary` counts such children as

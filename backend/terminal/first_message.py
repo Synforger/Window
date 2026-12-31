@@ -45,7 +45,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 import uuid
 from collections import deque
 from collections.abc import Callable
@@ -58,7 +57,8 @@ from backend._common import child_role
 from backend._internal.stop_signal import BackendStopping, is_stopping, until_stop
 from backend._common.state import SessionDef, jsonl_event_broadcaster, sessions_meta
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, is_client_message, unwrap_pasted
-from backend.terminal import input_ready, tab_waking
+from backend.terminal import first_task, input_ready, tab_waking
+from backend.terminal.first_task import CHILD_START
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.pane_order import deciding_launch, in_typing_order, is_deciding_launch, run_to_end
 from backend.terminal.pty_discover import claude_in_pane, register_claude_when_ready, scan_panes
@@ -78,9 +78,6 @@ logger = logging.getLogger(__name__)
 # launcher が claude を起動するまでの上限 (= binding 登録の探索)。 封筒で起動した後に本文を打つ前の待ちにも使う
 # (= launcher は起動の前にエージェントを pull するので、 送信口の待ちの上限より長くかかる)。
 LAUNCH_DISCOVER_SEC = 60.0
-
-# The block a child tab's first message carries its tier in (= written by `tabs new`, read by the launcher).
-CHILD_START = re.compile(r"^<child-start>$", re.M)
 
 # What `pty_send` answers when the backend stops at the end of a launch's typing: the launch is typed, and the text that
 # was to be kept for it is not (= told to the screen as it is, and `deliver_to_woken` raises `BackendStopping`).
@@ -289,6 +286,7 @@ async def _type_launch(session_id: str, command: str, held: _Held | None) -> _La
     input_ready.note_launch_typed(session_id, command)
     asyncio.create_task(register_claude_when_ready(session_id, max_wait=LAUNCH_DISCOVER_SEC))
     if held is None:
+        first_task.settle(session_id)   # the command carries the text: a child's task is with its claude now
         return _LaunchTyped()
     if is_stopping():
         return _LaunchTyped(stopped=True)
@@ -461,8 +459,12 @@ async def _type_held(session_id: str) -> None:
         typing = _typing_held.set(True)
         try:
             taken = await receipt.deliver_to_woken(session_id, item.text, send_id=item.send_id, sender=item.sender_tab)
-        except (receipt.StoppedBeforeTyping, BackendStopping):
+        except receipt.StoppedBeforeTyping:
             return      # the sender that waits is told by the stop; the screen of a message handed to the typing is not
+        except BackendStopping:
+            # typed, and the stop came before its row showed: a child's task must not be handed over a second time
+            first_task.settle_by_message(session_id, item.text, item.sender_tab)
+            return
         except Exception:
             # The tab may have been closed meanwhile; the next held message is still tried.
             logger.exception("a held message could not be typed session=%s", session_id)
@@ -474,6 +476,8 @@ async def _type_held(session_id: str) -> None:
         elif taken is None or not taken.stage:
             logger.error("a held message was not taken session=%s", session_id)
             _tell_not_taken(session_id, item)
+        else:
+            first_task.settle_by_message(session_id, item.text, item.sender_tab)
     if not is_stopping():
         _held.pop(session_id, None)
 
@@ -500,6 +504,8 @@ async def _send_held_again(session_id: str, routes) -> None:
             return
         else:
             _held[session_id].remove(item)
+            if result.get("ok") and not result.get("held"):
+                first_task.settle_by_message(session_id, item.text, item.sender_tab)
         if result.get("held"):
             _moved_to_window.append(item.hold_id)
         elif not result.get("ok"):

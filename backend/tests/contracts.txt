@@ -141,6 +141,7 @@ backend/terminal/tier.py | backend/tests/tier_tabs/test_tier_forms.py | Only an 
 
 # --- command line ---
 backend/cli/child_start.py | backend/tests/cli/test_child_start.py | The `<child-start>` block carries the tier, model and effort, and a value that could break the block is refused.
+backend/cli/child_open.py | backend/tests/cli/test_child_open.py | `tabs new` asks a backend that is away or stopping for a bounded time, keeps the child it was told of, takes a refusal at once, and names the next step.
 backend/cli/body_file.py | backend/tests/cli/test_body_file.py | A body file of `tabs` or `cpc retier` is read as UTF-8 in one way, and one that is missing or is not UTF-8 is refused in one sentence (the path and the reason, or the byte) that each command says in its own way, never as a traceback.
 backend/cli/tabs.py | backend/tests/cli/test_tabs_body_file.py | `tabs send` refuses a body file it cannot read with `agent_message_body_unreadable` and sends nothing, and `new` and `report` refuse theirs without a traceback.
 backend/cli/retier.py | backend/tests/cli/test_retier.py | `cpc retier` moves every tier the client holds for one agent by a map file (tabs, records, tickets, page boxes, favorites and the rows of the configuration), leaves other agents' rows, changes nothing on a second run, copies each file before writing it and prints counts without any tier.
@@ -153,6 +154,7 @@ backend/cli/claude_launcher.py | backend/tests/cli/test_claude_launcher.py | The
 backend/cli/tab_state.py | backend/tests/cli/test_tab_state.py | `tabs list` shows one state word for a tab, the same for tabs of this and another machine.
 bin/tabs | backend/tests/cli/test_tabs_where.py | `tabs` finds the agent folder and the place of its marks from the option, the variable and the root, and the shim hands everything to the script.
 bin/tabs | backend/tests/cli/test_tabs_children.py | `tabs` opens a child tab with its task kept in a note, lists the children by state, reports, closes, sleeps and renames them, and says why whenever it refuses or fails.
+bin/tabs | backend/tests/cli/test_tabs_new_restart.py | `tabs new` asks again with the same request across a restart of the backend and names the command that hands over a task that did not arrive, and `tabs children` marks such a child.
 bin/tabs | backend/tests/cli/test_tabs_child_rollover.py | A child rolls over only after it wrote what the next conversation continues from, and a journal is committed first.
 bin/tabs | backend/tests/cli/test_tabs_listing.py | `tabs list` shows the tier tabs, the tabs of another machine and a sleeping tab with their state.
 bin/tabs | backend/tests/cli/test_tabs_outward_names.py | `tabs send` sends a message to a tab named by its outward name, an id as it is, and says whether a message was delivered, kept or refused.
@@ -341,6 +343,7 @@ GET /machine-load | backend/tests/routes/test_machine_load_routes.py | The load 
 backend/routes/chat.py | backend/tests/routes/test_chat_routes.py | Session doors answer 404 for an unknown tab, and the overview and the account and agent lists show what is configured and running.
 backend/_internal/stop_signal.py | backend/tests/routes/test_checks_end_at_stop.py | A stop ends running check commands with their processes and closes the ticket stream quietly.
 POST /sessions/{id}/children | backend/tests/routes/test_child_sessions.py | A tab can open a child that starts with the parent's message, within the limit, from this machine only.
+POST /sessions/{id}/children | backend/tests/routes/test_child_start_restart.py | A stop of the backend before, after or during the opening of a child leaves one child that gets its task once.
 POST /sessions/{id}/children | backend/tests/routes/test_child_account.py | A child starts on the account named, chosen by its parent or given by the table, never just its parent's, and reaches another machine only when its parent's account may too.
 GET /sessions/{id}/child-account | backend/tests/routes/test_child_account.py | The answer names the account a child opened the same way runs on, and asking opens and writes nothing.
 POST /debug/e2e/seed | backend/tests/routes/test_debug_e2e.py | Seeding a tab again leaves nothing of the earlier seed.
@@ -541,6 +544,7 @@ backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snaps
 backend/tests/terminal/private_tmux.py | backend/tests/terminal/test_private_tmux.py | A test's own tmux server is ended and its socket file removed however slow tmux answers, and one that does not end makes the test red.
 backend/terminal/control_mode.py | backend/tests/terminal/test_control_mode.py | Terminal output received from tmux control mode is decoded byte for byte, and a runaway line cannot grow without bound.
 backend/terminal/first_message.py | backend/tests/terminal/test_first_message_once.py | A message to a tab without claude reaches the new conversation exactly once.
+backend/terminal/first_task.py | backend/tests/terminal/test_first_task.py | A child's mark of a task not handed over comes off only when the task or a message of its parent goes into its terminal.
 backend/terminal/input_ready.py | backend/tests/terminal/test_input_ready.py | A text sent while claude starts is held until claude can take it.
 backend/terminal/first_message.py | backend/tests/terminal/test_launch_in_flight.py | One launch runs per tab, and messages arriving during a slow start are typed in order once claude is up.
 backend/terminal/first_message.py | backend/tests/terminal/test_launch_hold_stop.py | A stop of the backend gives back what a launch holds: the screens of the messages not yet typed are told before their stream ends, and the other tab that sent one is told whether anything was typed; how many were dropped is written, without their words.

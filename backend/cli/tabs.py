@@ -159,6 +159,7 @@ from backend.cli import remote_run as remote_run_command  # noqa: E402
 from backend.cli import peer_update as peer_update_command  # noqa: E402
 from backend.cli import rename as rename_command  # noqa: E402
 from backend.cli import tab_status as tab_status_command  # noqa: E402
+from backend.cli import child_open  # noqa: E402
 from backend.cli import child_start  # noqa: E402
 from backend.cli import deck as deck_command  # noqa: E402
 from backend.cli import ticket as ticket_command  # noqa: E402
@@ -604,6 +605,9 @@ CLAUDE_NONE = "Claude なし"
 #: 作業中のメモのまま入力待ちの子 (= 報告せずに止まった) の印。 `--summary` ではこの子の数を `静か` と数える (= 起動の検査の形)
 QUIET = "静か"
 STOPPED_MARK = "← 報告なしで止まっている"
+#: A child whose task has not reached its terminal (`terminal/first_task.py`): its mark, and its word in `--summary`
+OWED_MARK = "← 頼みが渡っていない (tabs send {} <本文の file>)"
+OWED = "未達"
 #: 子のタブのメモの引き継ぎの節 (= `CARRY`。 子が自分の入れ替えの前に書き、 起き直した子が読む) が空の時の中身
 CARRY_EMPTY = "(まだ無し)"
 
@@ -670,17 +674,19 @@ def new_child(title: str, file: Path, settings: dict[str, str] | None = None, ac
     if not task:
         return fail(f"{file} が空です")
     text = child_start.child_start_text(tier, settings or {}, task)
-    form = {"text": text, "title": title, **({"account": account} if account else {})}
-    status, body = call(f"/sessions/{urllib.parse.quote(me)}/children", form)
+    form = {"text": text, "title": title, "request_id": uuid.uuid4().hex, **({"account": account} if account else {})}
+    status, body = child_open.open_child(lambda: call(f"/sessions/{urllib.parse.quote(me)}/children", form))
     if status != 200 or not isinstance(body, dict) or not body.get("id"):
-        return fail(f"子のタブを立てられません {refused(status, body)}")
+        fail(f"子のタブを立てられません {refused(status, body)}")
+        return fail(child_open.next_step(None, str(file))) if status == 0 or status >= 500 else 1
     child = body["id"]
     note = child_note(tier, child)
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(f"# {title}\n\n- 親のタブ: {me}\n- 状態: {WORKING}\n- 階層: {tier}\n\n"
                     f"{HANDED}\n\n{task}\n\n{CARRY}\n\n{CARRY_EMPTY}\n", encoding="utf-8")
-    started = "" if body.get("started") else " (= 最初の発話を渡せていません。 子のタブを開いて確かめてください)"
-    print(f"立てました: {child} ({title}){started}{child_start.account_lines(body)}\n  メモ: {note}")
+    missed = child_open.missed_line(body, str(file))
+    missed = f"\n  {missed}" if missed else ""
+    print(f"立てました: {child} ({title}){missed}{child_start.account_lines(body)}\n  メモ: {note}")
     return 0
 
 
@@ -739,14 +745,18 @@ def children(summary: bool) -> int:
             for t in found]
     # メモは作業中なのに claude が区切りで入力を待っている子 (= 報告せずに止まった。 止まった子の見回りと同じ判定。
     # 裏のコマンドの終わりを待つ子は、 終われば claude が自分で起きるので数えない)
-    stopped = {t["id"] for t, state, word in rows if state == WORKING and word == CLAUDE_WAITING}
+    owed = {t["id"] for t, _, _ in rows if t.get("task_owed")}
+    stopped = {t["id"] for t, state, word in rows if state == WORKING and word == CLAUDE_WAITING} - owed
     if summary:
         counts = {name: sum(1 for _, state, _ in rows if state == name) for name in (WORKING, *STATES.values())}
         counts[QUIET] = len(stopped)
+        if owed:
+            counts[OWED] = len(owed)
         print(f"children: {len(found)}" + (" (" + " / ".join(f"{k} {v}" for k, v in counts.items()) + ")" if found else ""))
         return 0
     for tab, state, word in rows:
-        print("  ".join([tab["id"], state, word, tab.get("title") or "", STOPPED_MARK if tab["id"] in stopped else ""]).rstrip())
+        mark = (OWED_MARK.format(tab["id"]) if tab["id"] in owed else STOPPED_MARK if tab["id"] in stopped else "")
+        print("  ".join([tab["id"], state, word, tab.get("title") or "", mark]).rstrip())
     return 0
 
 
