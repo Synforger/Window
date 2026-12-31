@@ -1,6 +1,7 @@
 """Whether the wait of a row has ended: every row it needs is closed, what it says it waits for is one of those rows, and it was not put to wait again after
-that row closed. Also whether the operator answered one of the needed rows after the line to it was drawn, which is what sends the row into the run. The one
-place both are judged, for the write that closes a row and for the patrol. Pure. Used by `service/wait_release_service.py`.
+that row closed. A row with no line waits by its words alone, which name a row only by a number with its book in front, or by `waiting_on` being one number.
+Also which answer of the operator's and which row of the run the row follows, which is what sends it into the run. The one place these are judged, for the
+write that closes a row and for the patrol. Pure. Used by `service/wait_release_service.py` and `service/run_service.py`.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.prerequisites import holds_back
-from backend.deck.rules.wait_lines import names_other_book, rows_named, tabs_named, tiers_named
+from backend.deck.rules.wait_lines import names_other_book, rows_named, rows_named_with_book, sole_row, tabs_named, tiers_named
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
@@ -36,39 +37,74 @@ def needed_lines(item: Item, links: Sequence[Link]) -> list[Link]:
     return [link for link in links if link.kind is LinkKind.DEPENDS and link.item_id == item.id]
 
 
-def may_have_ended(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
-    """Whether `item` is a waiting task with a `depends` line and none of them unmet, as far as the rows alone say (no record is read)."""
-    return (item.state is State.WAITING and item.level is Level.TASK and bool(needed_lines(item, links))
-            and not holds_back(item, links, items_by_id))
+def rows_in_words(item: Item, book: str) -> list[int]:
+    """The rows the words of a wait name, for a row that has no line: by a number with the book in front, in whom it waits on or in its condition, or by
+    whom it waits on being one number. A bare number in a sentence names none: it is as often the number of a pull request."""
+    waiting_on = item.waiting_on or ""
+    found = [*rows_named_with_book(waiting_on, book), *rows_named_with_book(item.wait_condition or "", book)]
+    if (alone := sole_row(waiting_on)) is not None:
+        found.append(alone)
+    return [number for number in dict.fromkeys(found) if number != item.id]
+
+
+def may_have_ended(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], book: str) -> bool:
+    """Whether `item` is a waiting task whose `depends` lines are all met, or one with no line whose words name a row, as far as the rows alone say (no
+    record is read)."""
+    if item.state is not State.WAITING or item.level is not Level.TASK:
+        return False
+    if needed_lines(item, links):
+        return not holds_back(item, links, items_by_id)
+    return bool(rows_in_words(item, book))
 
 
 def ended_by(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], records: Mapping[int, Sequence[Event]], book: str) -> list[int]:
-    """The numbers of the rows whose closing ended the wait of `item`, empty while it still waits. `records` holds the record of the row and of every row it
-    needs. A wait on a tier, on a number or in the words of the condition alone must point at a needed row; anything else it names that can be told apart
-    (another row, another tier, a tab, a row of another book) keeps it."""
-    if not may_have_ended(item, links, items_by_id):
+    """The numbers of the rows whose closing ended the wait of `item`, empty while it still waits. `records` holds the record of the row and of every row
+    it needs or names. A wait on a tier, on a number or in the words of the condition alone must point at a needed row; anything else it names that can be
+    told apart (an open row, another tier, a tab, a row of another book) keeps it."""
+    if not may_have_ended(item, links, items_by_id, book):
+        return []
+    named = rows_in_words(item, book)
+    if any(not _is_closed(items_by_id.get(number)) for number in named):
         return []
     needed = [link.other_id for link in needed_lines(item, links) if link.other_id is not None]
-    found = _pointed_at(item, needed, items_by_id, book)
+    found = _pointed_at(item, needed, items_by_id, book) if needed else _pointed_at_by_words(item, named, items_by_id, book)
     if not found or _written_again(records.get(item.id or 0, ()), [records.get(number, ()) for number in found]):
         return []
     return found
 
 
-def answer_of(item: Item, links: Sequence[Link], records: Mapping[int, Sequence[Event]]) -> Answer | None:
-    """The newest answer of the operator's among the rows `item` needs: on each, the last line that wrote an answer, when the operator wrote it or a tab did on
-    their words, it did not take the answer away, and it is newer than the line to that row."""
+def lines_drawn(item: Item, links: Sequence[Link], records: Mapping[int, Sequence[Event]], book: str) -> list[tuple[int, str]]:
+    """The rows `item` waits for, each with when it was tied to it: the time of the line, or for a row with no line when its wait was last written."""
+    if lines := needed_lines(item, links):
+        return [(link.other_id, link.created_at) for link in lines if link.other_id is not None]
+    written = next((line.at for line in reversed(records.get(item.id or 0, ())) if _says_the_wait(line)), "")
+    return [(number, written) for number in rows_in_words(item, book)]
+
+
+def answer_of(tied: Sequence[tuple[int, str]], records: Mapping[int, Sequence[Event]]) -> Answer | None:
+    """The newest answer of the operator's among the rows of `tied` (`lines_drawn`): on each, the last line that wrote an answer, when the operator wrote
+    it or a tab did on their words, it did not take the answer away, and it is newer than the tie to that row."""
     found: list[tuple[int, Answer]] = []
-    for link in needed_lines(item, links):
-        line = next((event for event in reversed(records.get(link.other_id or 0, ())) if event.kind is EventKind.ANSWERED), None)
+    for number, tied_at in tied:
+        line = next((event for event in reversed(records.get(number, ())) if event.kind is EventKind.ANSWERED), None)
         if line is None:
             continue
         written = (line.payload.get("answer") or {}).get("to")
         said = line.payload.get("operator_said")
-        drawn, answered = parse_time(link.created_at), parse_time(line.at)
+        drawn, answered = parse_time(tied_at), parse_time(line.at)
         if written and (said or line.writer_kind is WriterKind.HUMAN) and drawn is not None and answered is not None and answered > drawn:
             found.append((line.id, Answer(line.item_id, str(said or written), line.at)))
     return max(found, key=lambda one: one[0])[1] if found else None
+
+
+def followed_row(item: Item, ended: Sequence[int], items_by_id: Mapping[int, Item]) -> int | None:
+    """The row of `ended` that `item` follows in the run: one that is in the run and stands under the same parent; None when there is none."""
+    return next((number for number in ended if (row := items_by_id.get(number)) is not None and row.run_at is not None
+                 and row.parent_id is not None and row.parent_id == item.parent_id), None)
+
+
+def _is_closed(row: Item | None) -> bool:
+    return row is not None and row.state in CLOSED_STATES
 
 
 def _pointed_at(item: Item, needed: Sequence[int], items_by_id: Mapping[int, Item], book: str) -> list[int]:
@@ -81,13 +117,29 @@ def _pointed_at(item: Item, needed: Sequence[int], items_by_id: Mapping[int, Ite
     numbers = rows_named(waiting_on, book)
     if tabs_named(waiting_on) or names_other_book(waiting_on, book):
         return []
-    if any((row := items_by_id.get(number)) is None or row.state not in CLOSED_STATES for number in numbers):
+    if any(not _is_closed(items_by_id.get(number)) for number in numbers):
         return []
     tiers = tiers_named(waiting_on)
     holders = {number: items_by_id[number].assignee for number in needed}
     if any(not any(_is_the_tier(word, holder) for holder in holders.values()) for word in tiers):
         return []
     return [number for number in needed if number in numbers or any(_is_the_tier(word, holders[number]) for word in tiers)]
+
+
+def _pointed_at_by_words(item: Item, named: Sequence[int], items_by_id: Mapping[int, Item], book: str) -> list[int]:
+    """`named` (`rows_in_words`, all closed) for a row with no line, unless whom it waits on is somebody else: it is empty, or names one of those rows or
+    the tier that holds one, and no tier, tab or book besides."""
+    waiting_on = (item.waiting_on or "").strip()
+    if not waiting_on:
+        return list(named)
+    if tabs_named(waiting_on) or names_other_book(waiting_on, book):
+        return []
+    tiers = tiers_named(waiting_on)
+    holders = [items_by_id[number].assignee for number in named]
+    if any(not any(_is_the_tier(word, holder) for holder in holders) for word in tiers):
+        return []
+    names_a_row = bool(rows_named_with_book(waiting_on, book)) or sole_row(waiting_on) is not None
+    return list(named) if names_a_row or tiers else []
 
 
 def _is_the_tier(word: str, holder: str | None) -> bool:

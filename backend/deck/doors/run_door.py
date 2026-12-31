@@ -2,14 +2,14 @@
 called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them; the patrol also takes off
 the waits that have ended and finds the held rows),
 the `run` and `in_hand` fields of the rows the screen reads, whether a tab is at work, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
-add to the run, which tells through `tell_put_in`) and `check_loop.py`.
+add to the run, which tells through `tell_put_in`, and a tab's close of a row, through `tell_closed`) and `check_loop.py`.
 """
 from __future__ import annotations
 
 import asyncio
 import functools
 import logging
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from fastapi import HTTPException
 
@@ -22,7 +22,9 @@ from backend.deck.notice import Notice
 from backend.deck.relay.relay_call import BOOK, RelayCall
 from backend.deck.relay.relay_send import carry
 from backend.deck.rules import run_state
-from backend.deck.service import press_service, run_service, wait_release_service
+from backend.deck.rules.notices import is_release
+from backend.deck.service import press_service, read_service, run_service, wait_release_service
+from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind, State
@@ -105,6 +107,23 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
         started += answer.get("started", [])
         refused += answer.get("refused", [])
     return {"ok": True, "started": started, "refused": refused}
+
+
+def tell_closed(book: str, database: DeckDatabase, result: ChangeResult, *, tier: str | None, is_the_writers: Callable[[Notice], bool]) -> dict[str, Any]:
+    """Tell what a tab's close of a row owes, and say in the answer of the close which rows come next. → `{told, started_next, candidates}`. A row of the
+    writer's own tier that the answer names is not told to it a second time. When nothing starts, the rows of that tier left beside the closed one are
+    named as what it may go on with; they are not started."""
+    claimed = run_service.claim_starts(database, result.notices)
+    started = [notice for notice in claimed if run_state.has_start_mark(notice)]
+    said = {notice.item_id for notice in started if notice.to == tier}
+    # a wait Deck took off is news to the tab that closed the row too, unless the answer names the row as started
+    owed = [notice for notice in claimed if notice.item_id not in said and (is_release(notice) or not is_the_writers(notice))]
+    told = notice_sender.tell_claimed(book, database, owed)
+    rows = [(notice, read_service.get_item(database, notice.item_id)) for notice in started]
+    beside = [] if started or tier is None else run_service.left_beside(database, result.item.id or 0, tier)
+    return {"told": told,
+            "started_next": [{"id": row.id, "title": row.title, "mine": notice.to == tier} for notice, row in rows if row is not None],
+            "candidates": [{"id": row.id, "title": row.title} for row in beside]}
 
 
 async def tell_put_in(book: str, database: DeckDatabase, put_in: run_service.PutIn) -> None:

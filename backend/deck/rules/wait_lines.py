@@ -21,6 +21,7 @@ from backend.deck.writer import Writer
 
 # `#12` or `<book>#12`; not the `#12` of another word (`owner/repo#12`).
 _ROW_NUMBER = re.compile(r"(?<![A-Za-z0-9_/.\-])([A-Za-z0-9_\-]*)#(\d+)")
+_SOLE_ROW = re.compile(r"#(\d+)")
 # What stands before a number that is no row of a book.
 _NOT_A_ROW = re.compile(r"(?:\bPR|\bMR|pull request|\bissue)\s*$", re.IGNORECASE)
 # A tier id (with its agent, or `tiers/...` alone) and a tab id, either with a machine's name in front.
@@ -73,6 +74,18 @@ def rows_named(text: str, book: str) -> list[int]:
 def names_other_book(text: str, book: str) -> bool:
     """Whether `text` names a row of a book other than `book`."""
     return any(match.group(1) not in ("", book) and not _NOT_A_ROW.search(text[:match.start()]) for match in _ROW_NUMBER.finditer(text))
+
+
+def rows_named_with_book(text: str, book: str) -> list[int]:
+    """The numbers of the rows of `book` that `text` names with the book in front (`<book>#12`), each once, as they come."""
+    found = [int(match.group(2)) for match in _ROW_NUMBER.finditer(text) if book and match.group(1) == book]
+    return list(dict.fromkeys(found))
+
+
+def sole_row(text: str) -> int | None:
+    """The number when `text` is one row number and nothing else (`#12`), else None."""
+    match = _SOLE_ROW.fullmatch(text.strip())
+    return int(match.group(1)) if match else None
 
 
 def tiers_named(text: str) -> list[str]:

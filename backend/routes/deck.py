@@ -39,6 +39,7 @@ from backend.deck.relay.relay_route import RelayRequired, RelayRoute
 from backend.deck.relay.relayed_caller import RAN, RelayedCaller, relayed_caller_of
 from backend.deck.relay.said_words import checked_words
 from backend.deck.item import Item
+from backend.deck.notice import Notice
 from backend.deck.proposal import ProposalWords
 from backend.deck.wait_ask import WaitAsk
 from backend.deck.writer import Writer
@@ -136,9 +137,12 @@ async def _write(book: BookDeclaration, text: str, work: Callable[[], Result]) -
 
 def _tell(caller: Caller, book: BookDeclaration, database: DeckDatabase, result: ChangeResult | proposal_service.Decision | proposal_service.Withdrawal) -> list[str]:
     """Tell the tabs a write names, except the writing tab itself (it knows). → whom (`to` of each notice)."""
-    others = tuple(notice for notice in result.notices
-                   if (notice_sender.tab_for(notice.to) or notice_heir.tab_in_hand(database, notice)) != caller.tab_id)
+    others = tuple(notice for notice in result.notices if not _is_to_the_writer(caller, database, notice))
     return notice_sender.tell(book.name, database, others)
+
+
+def _is_to_the_writer(caller: Caller, database: DeckDatabase, notice: Notice) -> bool:
+    return (notice_sender.tab_for(notice.to) or notice_heir.tab_in_hand(database, notice)) == caller.tab_id
 
 
 # --- reading ---
@@ -471,8 +475,12 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckItems
     result = await _write(declaration, judged_text(waits, body.reason, body.evidence, said, body.no_row, parties=database.parties), work)
     asked_open = [{"id": row.id, "title": row.title} for row in result.asked_open]
     logged = State(body.to) is State.DONE and await asyncio.to_thread(work_door.note_done, database, declaration, item, body.evidence)
-    return {"ok": True, "item": await _in_thread(_row, declaration, database, item),
-            "told": _tell(caller, declaration, database, result), "log_written": logged, "asked_open": asked_open}
+    if State(body.to) in CLOSED_STATES:
+        said = run_door.tell_closed(declaration.name, database, result, tier=caller.writer.tier,
+                                    is_the_writers=lambda notice: _is_to_the_writer(caller, database, notice))
+    else:
+        said = {"told": _tell(caller, declaration, database, result)}
+    return {"ok": True, "item": await _in_thread(_row, declaration, database, item), **said, "log_written": logged, "asked_open": asked_open}
 
 
 @router.post("/deck/items/{book}/{item}/start")

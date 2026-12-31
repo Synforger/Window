@@ -33,6 +33,8 @@ NUDGED = "nudged"
 STUCK = "stuck"
 # The key of the line by which Deck takes a wait off a row: what the holder wrote before it was about that wait, not about the work.
 RELEASED_KEY = "wait_released"
+# The key the same line also carries when the row had no line to what it waited for.
+BY_WORDS_KEY = "wait_by_words"
 # A look found a conversation of a row being worked on at work again, after the row had been told again: the telling starts over.
 MOVED = "moved"
 
@@ -52,6 +54,8 @@ _WATCHING = ";watching"
 # What keeps the two lists of a stop apart in the detail of its notice.
 _STOP_SEPARATOR = ";"
 _NUMBER_SEPARATOR = ","
+# What a list of rows in a detail is followed by when more is said about them (`rules/notices.py` `freed_together`).
+_PART_MARK = "\x1e"
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +246,9 @@ def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]
     put_in = put_in_line(events)
     pressed = put_in.id if put_in else 0
     released = max((line.id for line in events if RELEASED_KEY in line.payload), default=0)
-    floor = max([pressed, *(line.id for record in prerequisite_events for line in record if _moved_to(line, CLOSED_STATES))])
+    # a wait by words alone has no prerequisite whose closing could be read: its release is where what made the row wait ended
+    by_words = max((line.id for line in events if BY_WORDS_KEY in line.payload), default=0)
+    floor = max([pressed, by_words, *(line.id for record in prerequisite_events for line in record if _moved_to(line, CLOSED_STATES))])
     told = _latest(events, TOLD, floor)
     moved = _latest(events, MOVED, floor)
     work = _last(*(line for line in events if _is_work(line)))
@@ -329,7 +335,8 @@ def numbers_detail(item_ids: Sequence[int]) -> str:
 
 
 def numbers_of(detail: str) -> list[int]:
-    return [int(word) for word in detail.split(_NUMBER_SEPARATOR) if word.isdigit()]
+    """The rows a detail lists: what stands before the first mark."""
+    return [int(word) for word in detail.partition(_PART_MARK)[0].split(_NUMBER_SEPARATOR) if word.isdigit()]
 
 
 def blocked_detail(item_ids: Sequence[int], *, holds: bool) -> str:

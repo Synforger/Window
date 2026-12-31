@@ -1,7 +1,7 @@
 """Why a row was put into the run: the reason the line that writes `run_at` keeps (`REASON_KEY` of its payload), and the shape the screens and
-`tabs deck show` read it in. There are five forms: the operator pressed run on the screen, a request of theirs in a conversation (their words, as the
+`tabs deck show` read it in. There are six forms: the operator pressed run on the screen, a request of theirs in a conversation (their words, as the
 backend read them from its record; never the text a tab wrote), a row they made or gave on the screen that a tab put in with no words, a row
-needed first by a row in the run, and a row Deck put in because the operator answered what it waited on. A line written before the reason was kept has none. Pure. Used by `service/run_service.py` and
+needed first by a row in the run, a row Deck put in because the operator answered what it waited on, and a row Deck put in because the row of the run before it was closed. A line written before the reason was kept has none. Pure. Used by `service/run_service.py` and
 `service/row_origin_service.py`.
 """
 from __future__ import annotations
@@ -19,6 +19,8 @@ TALK = "talk"
 GIVEN = "given"
 NEEDED = "needed"
 ANSWERED = "answered"
+AFTER_DONE = "after_done"
+AFTER_CANCEL = "after_cancel"
 # Only read: a row put in before the reason was kept.
 UNKNOWN = "unknown"
 
@@ -48,6 +50,11 @@ def by_answer(item_id: int, words: str, at: str) -> dict[str, Any]:
     return {"kind": ANSWERED, "item": item_id, "words": words, "at": at}
 
 
+def by_closed(item_id: int, *, cancelled: bool, at: str) -> dict[str, Any]:
+    """The reason of a row Deck puts in because the row `item_id`, of the run and under the same parent, was done or cancelled."""
+    return {"kind": AFTER_CANCEL if cancelled else AFTER_DONE, "item": item_id, "at": at}
+
+
 def form_of(reason: Mapping[str, Any] | None) -> str:
     return str(reason.get("kind") or UNKNOWN) if reason else UNKNOWN
 
@@ -60,8 +67,8 @@ def shown_words(text: str) -> str:
 
 def shown_reason(reason: Mapping[str, Any] | None, run_at: str, title_of: Callable[[int], str | None]) -> dict[str, Any]:
     """`{kind, at, words, item_id, title}` of a row in the run, every key always there. `at` is when the run was pressed, the words were said, the row
-    was given or the answer written (None when that was not read); `item_id` and `title` name the row that needs this one first, or the row the
-    operator answered."""
+    was given or the answer written (None when that was not read); `item_id` and `title` name the row that needs this one first, the row the
+    operator answered or the row it follows."""
     form = form_of(reason)
     kept: Mapping[str, Any] = reason or {}
     found: dict[str, Any] = {"kind": form, "at": kept.get("at"), "words": None, "item_id": None, "title": None}
@@ -69,6 +76,6 @@ def shown_reason(reason: Mapping[str, Any] | None, run_at: str, title_of: Callab
         found["at"] = run_at
     elif form in (TALK, ANSWERED):
         found["words"] = shown_words(str(kept.get("words") or ""))
-    if form in (NEEDED, ANSWERED) and isinstance(number := kept.get("item"), int):
+    if form in (NEEDED, ANSWERED, AFTER_DONE, AFTER_CANCEL) and isinstance(number := kept.get("item"), int):
         found["item_id"], found["title"] = number, title_of(number)
     return found

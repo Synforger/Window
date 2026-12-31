@@ -33,7 +33,7 @@ from backend.deck.pending_notice import PendingNotice
 from backend.deck.rules import resend_rules, run_reason, run_state
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.notice_rules import RESULT_KINDS, rows_of, stale_reason
-from backend.deck.rules.notices import is_release, release_of
+from backend.deck.rules.notices import freed_together, is_release, release_of, together_of
 from backend.deck.service import pending_notice_service, read_service, row_origin_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -83,6 +83,8 @@ RUN_ROWS_BY_FORM = {
     run_reason.GIVEN: "操作者が画面で渡し、 タブが実行中に入れた行",
     run_reason.NEEDED: "実行中の行に先に要るので入った行",
     run_reason.ANSWERED: "待っていた先の行に操作者の答えが入り、 実行中に入った行",
+    run_reason.AFTER_DONE: "手前の行が済んで実行中に入った行",
+    run_reason.AFTER_CANCEL: "手前の行が取りやめになって実行中に入った行",
     run_reason.UNKNOWN: RUN_ROWS,
 }
 # What stands before the start of a row whose wait ended on a row the operator answered: the answer may say not to go on.
@@ -92,6 +94,9 @@ ANSWERED_HINT = " (先に始まったきっかけの行を `tabs deck show <番�
 # What an `unblocked` says of a wait Deck took off its row.
 RELEASED_SENTENCE = ("Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました。 Deck が待ちを外して未着手へ戻しました。 "
                      "消した待ちの文は `tabs deck record {item} --book {book}` で読めます。 まだ待つ相手が居るなら、 待ちに戻してください")
+# The same, said once for several rows.
+RELEASED_TOGETHER = ("Deck が待ちを外した行の、 消した待ちの文は `tabs deck record <番号> --book {book}` で読めます。 "
+                     "まだ待つ相手が居るなら、 待ちに戻してください")
 # Where the tab reads the words of a request.
 TALK_WORDS_HINT = " (頼みの言葉は `tabs deck show <番号> --book {book}` の「始まったきっかけ」で読めます)"
 # What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
@@ -173,6 +178,28 @@ def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
+def _together_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
+    """The message of the rows of one tier that one close freed: the ones to start, by the way each came into the run, then the ones only told."""
+    together = together_of(notice)
+    assert together is not None
+    started, back, released, answered = together
+    lines = [f"Deck の行が待っていた行は、 全部済か取りやめになりました (帳面 {book})"]
+    if started:
+        lines += [f"実行中の行です。 始めてください: {_numbers(started)}", *_rows_by_form(started, book, forms),
+                  *(READ_ANSWER.format(answered=number, book=book) for number in answered),
+                  f"着手してください (`tabs deck start <番号> --book {book}`)"]
+        if len(started) > 1:
+            lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
+        lines.append(RUN_LIMITS)
+    if back:
+        lines.append(f"次の行は、 進めていた仕事なら続けてよい状態です (まだ始めていない行なら、 始める合図ではありません): {_numbers(back)}")
+    if released:
+        lines.append(RELEASED_TOGETHER.format(book=book))
+    body = "。 ".join(lines)
+    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
+            f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+
+
 def _blocked_text(notice: Notice, book: str) -> str:
     """The message of rows of the run held back by a row that nobody moves: the rows by number alone."""
     blocker, held = f"#{notice.item_id}", _numbers(run_state.blocked_numbers(notice.detail))
@@ -194,6 +221,8 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
+    if together_of(notice) is not None:
+        return _together_text(notice, book, forms)
     if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
         return _run_text(notice, book, forms)
     if notice.kind is NoticeKind.RUN_BLOCKED:
@@ -210,12 +239,12 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         sentence += FREED_SENTENCE.format(rows=freed)
     if released:
         sentence = RELEASED_SENTENCE.format(item=notice.item_id, book=book)
-        if answered is not None:
-            sentence += f"。 {READ_ANSWER.format(answered=answered, book=book)}"
+    elif starts and notice.kind is NoticeKind.UNBLOCKED:
+        sentence = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book)
+    if answered is not None:
+        sentence += f"。 {READ_ANSWER.format(answered=answered, book=book)}"
     if starts:
-        said = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book) if notice.kind is NoticeKind.UNBLOCKED else sentence
-        said = sentence if released else said
-        sentence = f"{said}。 {RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)])}"
+        sentence = f"{sentence}。 {RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)])}"
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
         return _block(notice, book, f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます")
     return _block(notice, book, f"{sentence}。 中身は `tabs deck show {notice.item_id} --book {book}` で読めます")
@@ -314,7 +343,12 @@ async def _placed_holder(book: str, tier_id: str) -> str | None:
 def tell(book: str, database: DeckDatabase, notices: Sequence[Notice]) -> list[str]:
     """Keep the notices as owed and send each in the background (a send may wake a tab, which takes a while). → who they name
     (the `to` of each). Called from the event loop."""
-    kept = pending_notice_service.keep_notices(database, _one_message_for_a_press(run_service.claim_starts(database, notices)))
+    return tell_claimed(book, database, run_service.claim_starts(database, notices))
+
+
+def tell_claimed(book: str, database: DeckDatabase, claimed: Sequence[Notice]) -> list[str]:
+    """`tell` for notices that already hold what the run adds to them (`run_service.claim_starts`)."""
+    kept = pending_notice_service.keep_notices(database, _one_message_for_a_tier(_one_message_for_a_press(claimed)))
     for pending in kept:
         task = asyncio.get_running_loop().create_task(send_one(book, database, pending))
         _tasks.add(task)
@@ -335,6 +369,19 @@ def _one_message_for_a_press(notices: Sequence[Notice]) -> list[Notice]:
         rows = ", ".join(str(notice.item_id) for notice in freed)
         folded = [replace(did, detail=f"{did.detail}{FREED_BREAK}{rows}") if notice is did else notice for notice in folded if notice not in freed]
     return folded
+
+
+def _one_message_for_a_tier(notices: Sequence[Notice]) -> list[Notice]:
+    """The notices with the `unblocked` ones one write owes the same tier said as one, however many rows it freed (`freed_together`)."""
+    freed: dict[str, list[Notice]] = {}
+    for notice in notices:
+        if notice.kind is NoticeKind.UNBLOCKED:
+            freed.setdefault(notice.to, []).append(notice)
+    several = {to: group for to, group in freed.items() if len(group) > 1}
+    merged = [notice for notice in notices if not (notice.kind is NoticeKind.UNBLOCKED and notice.to in several)]
+    for group in several.values():
+        merged.append(freed_together([run_state.without_start_mark(notice) for notice in group], [run_state.has_start_mark(notice) for notice in group]))
+    return merged
 
 
 async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *, unreachable: set[str] | None = None) -> bool:

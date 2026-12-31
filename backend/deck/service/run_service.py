@@ -2,7 +2,7 @@
 the record, when their holders were told to start. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`). Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
 tell the same row to start twice. The patrol also finds the rows of the run held back by a row that nobody moves (`rules/held_rows.py`). Nothing is sent
 here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py`, `service/item_service.py` (a row asked for by the
-operator goes into the run when it is taken up) and `service/wait_release_service.py` (a row whose wait ended goes in).
+operator goes into the run when it is taken up) and `service/wait_release_service.py` (a row freed by the closing of others goes in).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
-from backend.deck.rules import held_rows, run_reason, run_state
+from backend.deck.rules import ended_waits, held_rows, run_reason, run_state
 from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
@@ -23,7 +23,7 @@ from backend.deck.rules.ended_waits import Answer
 from backend.deck.rules.notices import is_release
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import CLOSED_STATES, EventKind, LinkKind, NoticeKind, State
+from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
 
 
@@ -293,20 +293,43 @@ def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer
         board.set_run_at(item, now, writer, now, run_reason.by_tab(board.record(item_id), carried=None, needed_by=None))
 
 
-def add_released_within(connection: sqlite3.Connection, now: str, item_id: int, answer: Answer | None) -> None:
-    """Put a row whose wait Deck just took off into the run, inside the transaction that did: a row of a tier that the operator asked for, or whose wait was
-    on a row they answered (`answer`), and that they did not stop. Its holder is told by the notice of the end of the wait (`claim_starts`)."""
+# A row Deck frees: its number, the rows whose closing freed it, and the answer of the operator's on one of them (None when there is none).
+Freed = tuple[int, Sequence[int], Answer | None]
+
+
+def add_freed_within(connection: sqlite3.Connection, now: str, freed: Sequence[Freed]) -> None:
+    """Put the rows the closing of others freed into the run, inside the transaction that freed them: a row of a tier that the operator asked for, whose
+    wait was on a row they answered, or that follows a row of the run under the same parent, and that they neither stopped nor are asked about. Its
+    holder is told by the notice of the end of the wait (`claim_starts`)."""
+    if not freed:
+        return
     board = _Board(connection)
-    item = board.items.get(item_id)
-    if item is None or run_state.holder_of(item) is None or run_state.refusal(item, board.links) is not None or board.stopped_by_operator(item_id):
-        return
-    if board.asked_by_operator(item_id):
-        reason = run_reason.by_tab(board.record(item_id), carried=None, needed_by=None)
-    elif answer is not None:
-        reason = run_reason.by_answer(answer.item_id, answer.words, answer.at)
-    else:
-        return
-    board.set_run_at(item, now, CHECK_WRITER, now, reason)
+    for item_id, ended, answer in freed:
+        item = board.items.get(item_id)
+        if (item is None or run_state.holder_of(item) is None or run_state.waits_on_the_operator(item)
+                or run_state.refusal(item, board.links) is not None or board.stopped_by_operator(item_id)):
+            continue
+        if board.asked_by_operator(item_id):
+            reason = run_reason.by_tab(board.record(item_id), carried=None, needed_by=None)
+        elif answer is not None:
+            reason = run_reason.by_answer(answer.item_id, answer.words, answer.at)
+        elif (before := ended_waits.followed_row(item, ended, board.items)) is not None:
+            reason = run_reason.by_closed(before, cancelled=board.items[before].state is State.CANCELLED, at=now)
+        else:
+            continue
+        board.set_run_at(item, now, CHECK_WRITER, now, reason)
+
+
+def left_beside(database: DeckDatabase, closed_id: int, tier: str) -> list[Item]:
+    """The rows of `tier` that are not taken up and need nothing more, under the same parent as the row `closed_id`: what its holder may go on with."""
+    with database.reading() as connection:
+        board = _Board(connection)
+        closed = board.items.get(closed_id)
+        if closed is None or closed.parent_id is None:
+            return []
+        return [item for number, item in sorted(board.items.items())
+                if number in board.shown and number != closed_id and item.parent_id == closed.parent_id and item.level is Level.TASK
+                and item.state is State.TODO and item.assignee == tier and not held_rows.open_needs(number, board.needs, board.items)]
 
 
 def still_held(database: DeckDatabase, blocker: int, item_ids: Sequence[int]) -> list[int]:
