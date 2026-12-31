@@ -1,6 +1,6 @@
 """Helpers of the tests of the talks of a row: the rows of a tab's conversation record written by the test, the `Stop` hook of a turn
-run through its own handler, and the wait for what the hook leaves to the background. Used by `test_talks.py`, `test_talk_turn.py`
-and the tests of the talks between two machines."""
+run through its own handler, and the waits for what the hook and the doors of the sheet leave to the background. Used by `test_talks.py`,
+`test_talk_turn.py`, `test_talk_outbox.py` and the tests of the talks between two machines."""
 from __future__ import annotations
 
 import itertools
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.deck.doors import notice_sender, talk_delivery, talk_record, talk_replies
+from backend.deck.doors import notice_sender, talk_delivery, talk_outbox, talk_record, talk_replies
 from backend.routes import hooks
 from backend.tests.deck.deck_env import deck_env  # noqa: F401
 
@@ -95,7 +95,13 @@ def records(deck_env, monkeypatch) -> Records:
     monkeypatch.setattr(hooks, "foreign_prose", lambda text, language: False)
     monkeypatch.setattr(talk_replies, "foreign_prose", lambda text, language: False)
     talk_replies.forget_in_flight()
+    talk_outbox.forget_on_way()
     return Records(deck_env.root, monkeypatch)
+
+
+def settle(env) -> None:
+    """Wait for the deliveries the doors of the sheet left in the background."""
+    env.client.portal.call(talk_outbox.settled)
 
 
 def stop(env, tab: str, text: str) -> dict:

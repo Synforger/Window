@@ -1,0 +1,12 @@
+/* Words that did not reach a tab: the line that says why with "send again" (TalkUnsent.jsx, in the talk of a sheet and in "your turn"), and the block of them at the top of
+   "your turn" (UnsentWords.jsx). */
+.deck-talk-unsent { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
+.deck-talk-unsent p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.deck-talk-unsent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.deck-unsent { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--red, #e5534b); border-radius: 8px; }
+.deck-unsent h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.deck-unsent ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.deck-unsent li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.deck-unsent-title { align-self: flex-start; max-width: 100%; padding: 0; background: none; border: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.deck-unsent-words { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.deck-unsent .deck-talk-meta { font-size: 11px; color: var(--dim, #8a8f98); font-variant-numeric: tabular-nums; }

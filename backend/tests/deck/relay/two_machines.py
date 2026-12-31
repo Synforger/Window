@@ -2,19 +2,21 @@
 `personal` book in a file. The app is the same for both: a call from one to the other (`peers/peer_call.py`, replaced here) switches the configuration to the machine it goes to,
 runs the call from the sender's address, and switches back, so each machine reads its own declarations and writes its own file. `machines` starts as the company
 (`deck_env`'s clients are the company's tabs and screen); `machines.machines.use("home")` makes the same clients the home machine's. The two share their tabs and their
-data folder until a test gives each its own (`split`). What was typed into a tab, and on which machine, is `delivered`.
+data folder until a test gives each its own (`split`). What was typed into a tab, and on which machine, is `delivered`. The words of the sheet are typed after the door has answered: they
+wait in `pending`, each with the machine whose backend would type them, until `flush` runs them as that machine.
 """
 from __future__ import annotations
 
 import urllib.error
 from types import SimpleNamespace
+from typing import Coroutine
 
 import pytest
 from starlette.testclient import TestClient
 
 from backend._common import paths
 from backend._common.state import SessionDef
-from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_folders, tier_holder, tier_sight
+from backend.deck.doors import notice_sender, tab_opener, talk_delivery, talk_outbox, tier_folders, tier_holder, tier_sight
 from backend.peers import peer_call, peer_health, peer_health_store
 from backend.tests.deck.deck_env import AGENT, TABS, deck_env  # noqa: F401
 from backend.routes import agent_messages
@@ -44,6 +46,7 @@ class Machines:
         #: The tabs of each machine once they are apart (`split`), and `(machine, tab, text)` of everything typed.
         self.tabs: dict[str, dict[str, SessionDef]] | None = None
         self.delivered: list[tuple[str, str, str]] = []
+        self.pending: list[tuple[str, Coroutine]] = []
         declared = {"company": {"personal": f"personal peer:home {env.root / 'state'} -\n", "company": f"company {env.root / 'firm' / 'company.sqlite'} {env.root / 'firm'} company\n"},
                     "home": {"personal": f"personal {env.root / 'home' / 'personal.sqlite'} {env.root / 'home'} -\n"}}
         for name, books in declared.items():
@@ -100,6 +103,21 @@ class Machines:
             self.use(sender)
         return answer.status_code, answer.json() if answer.content else {}
 
+    def flush(self) -> None:
+        """Run the deliveries the doors left, each as the machine that left it."""
+        while self.pending:
+            machine, work = self.pending.pop(0)
+            before = self.now
+            self.use(machine)
+
+            async def run() -> None:
+                await work
+
+            try:
+                self.env.client.portal.call(run)
+            finally:
+                self.use(before)
+
     def forget_health(self) -> None:
         """Forget which machines did not answer, as the watch does when one is back."""
         for name in URLS:
@@ -113,6 +131,8 @@ class Machines:
 def machines(deck_env, monkeypatch):
     """The company's tabs and screen (`deck_env.client`, `.screen`) with the `personal` book at `home`; the operator's last words a tab's write rests on are `go ahead`."""
     made = Machines(deck_env, monkeypatch)
+    talk_outbox.forget_on_way()
+    monkeypatch.setattr(talk_outbox, "_spawn", lambda work: made.pending.append((made.now, work)))
     monkeypatch.setattr(peer_call, "_call_peer", made.call)
     monkeypatch.setattr(peer_health, "tailnet_peers", SimpleNamespace(peer_status=lambda address: made.last_seen.get(address, {"online": None, "last_seen": None})))
     woken: list[str] = []

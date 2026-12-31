@@ -12,7 +12,7 @@ from backend.deck.service import talk_service
 from backend.deck.store import talk_waits
 from backend.routes import hooks
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
-from backend.tests.deck.talk_env import (interrupted, records, said, stop, sweep, tool_call, tool_result,  # noqa: F401
+from backend.tests.deck.talk_env import (interrupted, records, said, settle, stop, sweep, tool_call, tool_result,  # noqa: F401
                                          queued, user)
 
 WORDS = "what is this about"
@@ -32,6 +32,7 @@ def _send(env, records, row: int, text: str = WORDS) -> dict:
     records.open("ses_client")
     sent = env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": text})
     assert sent.status_code == 200, sent.text
+    settle(env)
     return sent.json()
 
 
@@ -65,14 +66,16 @@ def test_words_sent_from_the_sheet_are_kept_and_the_answer_of_the_turn_that_read
     assert _talks(deck_env, row)[0]["reply"] == "it is the map"
 
 
-def test_talks_are_listed_oldest_first_and_only_a_task_or_a_request_has_them(deck_env, records):
+def test_talks_are_listed_oldest_first_and_a_row_of_any_level_keeps_the_words_of_the_sheet(deck_env, records):
     row = _task(deck_env)
     _send(deck_env, records, row, "first")
     _send(deck_env, records, row, "second")
     assert [talk["words"] for talk in _talks(deck_env, row)] == ["first", "second"]
     project = next(item["id"] for book in deck_env.screen.get("/deck/operator/items").json()["books"] for item in book["items"] if item["level"] == "project")
     sent = deck_env.screen.post(f"/deck/operator/items/personal/{project}/message", json={"text": "x"})
-    assert sent.status_code == 200 and sent.json()["talk"] is None and _talks(deck_env, project) == []
+    assert sent.status_code == 200 and sent.json()["talk"]
+    settle(deck_env)
+    assert [(talk["words"], talk["state"]) for talk in _talks(deck_env, project)] == [("x", "waiting")]
     kept = deck_env.screen.post(f"/deck/operator/items/personal/{project}/talks", json={"text": "x", "tab": "ses_client"})
     assert (kept.status_code, kept.json()["detail"]["code"]) == (409, "deck_no_talks")
     assert deck_env.screen.get("/deck/operator/items/personal/999/talks").json()["detail"]["code"] == "deck_not_found"
@@ -205,27 +208,6 @@ def test_a_wait_outlives_a_restart_and_one_whose_judgement_the_restart_cut_is_gi
     assert _talks(deck_env, cut)[0]["state"] == "elsewhere" and talk_waits.all_waits() == []
 
 
-def test_words_that_were_not_delivered_leave_no_talk_and_words_that_may_have_been_do(deck_env, records, monkeypatch):
-    from fastapi import HTTPException  # noqa: PLC0415
-
-    row = _task(deck_env)
-    records.open("ses_client")
-
-    async def refused(tab_id, text):
-        raise HTTPException(409, {"code": "agent_message_receiver_not_ready", "message": "no"})
-
-    monkeypatch.setattr(talk_delivery, "deliver_or_keep", refused)
-    sent = deck_env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": WORDS})
-    assert sent.status_code == 409 and _talks(deck_env, row) == [] and talk_waits.all_waits() == []
-
-    async def unconfirmed(tab_id, text):
-        raise HTTPException(500, {"code": "agent_message_unconfirmed", "message": "maybe"})
-
-    monkeypatch.setattr(talk_delivery, "deliver_or_keep", unconfirmed)
-    assert deck_env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": WORDS}).status_code == 500
-    assert [talk["state"] for talk in _talks(deck_env, row)] == ["waiting"]
-
-
 # --- the look of the patrol ---
 
 
@@ -317,7 +299,7 @@ def test_a_talk_whose_wait_was_lost_is_answered_elsewhere_once_it_is_too_old(dec
 def test_the_talks_are_written_off_the_event_loop(deck_env, records, monkeypatch):
     row = _task(deck_env)
     on_loop: list[tuple[str, bool]] = []
-    for name in ("keep", "place", "drop", "finish"):
+    for name in ("keep", "place", "drop", "finish", "arrive"):
         write = getattr(talk_service, name)
 
         def spy(*args, _write=write, _name=name, **kwargs):
@@ -327,7 +309,7 @@ def test_the_talks_are_written_off_the_event_loop(deck_env, records, monkeypatch
         monkeypatch.setattr(talk_service, name, spy)
     _send(deck_env, records, row)
     assert _keep(deck_env, row).status_code == 200
-    assert {name for name, _ in on_loop} >= {"keep", "place"} and not any(found for _, found in on_loop)
+    assert {name for name, _ in on_loop} >= {"keep", "place", "arrive"} and not any(found for _, found in on_loop)
 
 
 # --- words sent in the chat ---

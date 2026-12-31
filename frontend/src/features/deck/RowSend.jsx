@@ -1,5 +1,6 @@
 // The one line that writes the tab holding a row: the words go to it as the operator's own (`sheetSend.js`), with what came of it said under the line (sent, kept for a tab that cannot take it yet, or the
-// words of the refusal). Used by the foot of the open sheet of a row (`SheetTalk.jsx`) and by the row of a question of "your turn", which says it in the same words.
+// words of the refusal). Used by the foot of the open sheet of a row (`SheetTalk.jsx`) and by the row of a question of "your turn", which says it in the same words; `TalkUnsent.jsx`
+// says a refusal to send again in the words of this file.
 
 import { useState } from 'react'
 import { DeckApiError } from './deckApi.js'
@@ -20,6 +21,12 @@ const reasonOf = (refusal) => {
   if (refusal.params.reason) return [refusal.params.reason, ...(refusal.params.hits ?? [])].join('\n')
   // a failure with no sentence of its own carries its code as the message
   return refusal.message === refusal.code ? '' : refusal.message
+}
+
+/** A refusal of a door that sends words, in the operator's words. */
+export function refusalWords(caught, t) {
+  const refusal = caught instanceof DeckApiError ? caught : new DeckApiError('network', '', 0)
+  return failedWords({ code: codeOf(refusal), reason: reasonOf(refusal) }, t)
 }
 
 // What is said under the line after a send: the name of the tab the words went to, when the backend gives one.
@@ -47,8 +54,7 @@ export default function RowSend({ item, t, testId, onSent }) {
       setOutcome({ ok: true, kept: sent.kept, tabName: sent.tab_name })
       onSent?.(sent, text)
     } catch (caught) {
-      const refusal = caught instanceof DeckApiError ? caught : new DeckApiError('network', '', 0)
-      setOutcome({ ok: false, code: codeOf(refusal), reason: reasonOf(refusal) })
+      setOutcome({ ok: false, words: refusalWords(caught, t) })
     } finally {
       setIsSending(false)
     }
@@ -61,7 +67,7 @@ export default function RowSend({ item, t, testId, onSent }) {
         <button type="submit" className="deck-choice deck-row-submit" disabled={isSending || !text.trim()} data-testid={`${testId}-send`}>{t('deck.sheet_talk_send')}</button>
       </form>
       {outcome?.ok && <p className="dim deck-row-send-note" role="status" data-testid={`${testId}-sent`}>{sentWords(outcome, t)}</p>}
-      {outcome && !outcome.ok && <p className="deck-sheet-failed deck-row-send-note" role="alert" data-testid={`${testId}-failed`}>{failedWords(outcome, t)}</p>}
+      {outcome && !outcome.ok && <p className="deck-sheet-failed deck-row-send-note" role="alert" data-testid={`${testId}-failed`}>{outcome.words}</p>}
     </>
   )
 }

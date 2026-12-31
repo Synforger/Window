@@ -14,13 +14,14 @@ from backend._common.errors import raise_error
 from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import talk_record, talk_replies
+from backend.deck.doors.talk_outbox import may_have_arrived
 from backend.deck.doors.tier_holder import holder_tab, named_tab
 from backend.deck.store import talk_waits
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.talk_waits import TalkWait
 from backend.deck.talk import TalkVia
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, agent_envelope
-from backend.routes.agent_messages import UNCONFIRMED_CODE, deliver_or_keep
+from backend.routes.agent_messages import deliver_or_keep
 
 # The name and the reply address the envelope of the operator's words carries: Deck is the sender, and there is no tab to answer to (the tab answers in its own conversation).
 SENDER_TITLE = "Deck"
@@ -45,12 +46,6 @@ def _envelope(place: BookDeclaration, item_id: int, title: str, words: str) -> s
     about = (f"Deck の行 {item_id}『{title}』(帳面 {place.name}) の 1 枚から、 操作者が書いて送りました。 操作者の言葉は <operator-said> の中です。 "
              f"行の中身は `tabs deck show {item_id} --book {place.name}` で読めます")
     return agent_envelope(AGENT_MESSAGE_OPENING, SENDER_TITLE, SENDER_SESSION, about, operator_said=words)
-
-
-def may_have_arrived(error: HTTPException) -> bool:
-    """Whether the words of a delivery that failed may be in the tab all the same."""
-    detail = error.detail if isinstance(error.detail, dict) else {}
-    return detail.get("code") == UNCONFIRMED_CODE or bool((detail.get("params") or {}).get("sent"))
 
 
 def _book_for_delivery(book: str, machine: str) -> tuple[BookDeclaration, str | None]:

@@ -203,11 +203,13 @@ def merge_own_your_turn(own: dict, answers: list[dict]) -> dict:
     """This machine's "your turn" with the rows of the books the other machine keeps (`answers`: that machine's own "your turn" of those books): the rows are this machine's own
     (no mark of a machine, so the screen reads and writes them as the rows kept here), in the one order of the rows kept here."""
     opened, answered, proposals = list(own["open"]), list(own["answered"]), list(own["proposals"])
+    unsent = list(own.get("unsent") or [])
     for answer in answers:
         opened += answer.get("open") or []
         answered += answer.get("answered") or []
         proposals += answer.get("proposals") or []
-    return {**own, **_in_order(opened, answered, proposals)}
+        unsent += answer.get("unsent") or []
+    return {**own, **_in_order(opened, answered, proposals), "unsent": sorted(unsent, key=lambda line: line["sent_at"], reverse=True)}
 
 
 def _book_of(machine: str, book: object) -> dict | None:

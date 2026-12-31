@@ -293,7 +293,7 @@ async def post_open_row_conversation(request: Request, book: str, item: int) -> 
 @router.post("/deck/operator/items/{book}/{item}/message")
 async def post_row_message(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemMessageRequest) -> dict:
     """Send what the operator wrote in the open sheet of a row to the tab of the row, as the operator's words (`talk_sending.send`; the machine that
-    keeps the book chooses the tab). The guard closes this prefix to the tabs, so no tab can send words as the operator's. `deck_message_empty` (400),
+    keeps the book chooses the tab, and answers once it has kept the words; they are typed after that). The guard closes this prefix to the tabs, so no tab can send words as the operator's. `deck_message_empty` (400),
     `deck_row_gone` (404), `deck_no_conversation` (409), `deck_tab_unreachable` (503), the guard's refusal of words that would cross (403)."""
     _from_the_operators_screen(request)
     if (remote := read_declarations().find_remote(book)) is not None:
@@ -325,6 +325,16 @@ async def post_talk(request: Request, book: str, item: int, body: PostDeckOperat
         raise RelayRequired(remote)
     declaration, database = await asyncio.to_thread(_written_book, book)
     return await talk_sending.record_chat(declaration, database, item, body.text, body.tab, _screen_of(request))
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/{talk}/resend")
+async def post_talk_resend(request: Request, book: str, item: int, talk: int) -> dict:
+    """Send once more the words of a talk that did not get through, when the operator asks (`talk_sending.send_again`)."""
+    _from_the_operators_screen(request)
+    if (remote := read_declarations().find_remote(book)) is not None:
+        raise RelayRequired(remote)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    return await talk_sending.send_again(declaration, database, item, talk, _screen_of(request))
 
 
 @router.post("/deck/operator/items/{book}/{item}/talks/deliver")

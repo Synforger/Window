@@ -1,4 +1,4 @@
-// The talk of the row of an open sheet: read when the sheet opens, and read again every few seconds only while a line of it waits for its answer. Nothing is read
+// The talk of the row of an open sheet: read when the sheet opens, and read again every few seconds only while a line of it is on its way or waits for its answer. Nothing is read
 // once the sheet is shut. Used by `SheetTalk.jsx`.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -45,7 +45,7 @@ export function useRowTalks(row) {
     }
   }, [reload])
 
-  const isWaiting = !!talks?.some((talk) => talk.state === 'waiting')
+  const isWaiting = !!talks?.some((talk) => talk.state === 'sending' || talk.state === 'waiting')
   useEffect(() => {
     if (!isWaiting) return undefined
     let stopped = false
