@@ -70,17 +70,18 @@ async def continue_account(account: str) -> Continued:
 
 
 def release_tab(meta: SessionDef) -> None:
-    """Take the marks off a stopped tab that had nothing left to do: it sleeps on and is sent nothing."""
+    """Take the marks off a stopped tab that needs no message of the hold: it sleeps on and is sent nothing here."""
     meta.held_at = None
     meta.hold_asked_at = None
     save_sessions_meta()
-    logger.info("account hold: released without a message session=%s (nothing was left to do)", meta.id)
+    logger.info("account hold: released without a message session=%s cut_off=%d", meta.id, meta.lost is not None)
 
 
 async def continue_tab(session_id: str, account: str, *, stopped: bool = True) -> bool:
     """Carry one tab on: send the message that asks it to carry on when the client owes it one, or only release it
-    when it was stopped with nothing left to do. `account` is the account the message names (= where the tab runs
-    now); `stopped` is False for a tab that was asked to come to a break and then not stopped. True when the tab took the
+    when it was stopped with nothing left to do or is still to be told it was cut off (`lost_resume/`, whose message
+    carries it on). `account` is the account the message names (= where the tab runs now); `stopped` is False for a tab
+    that was asked to come to a break and then not stopped. True when the tab took the
     message, was released, or was continued by someone else meanwhile; False when it is being worked on by another
     feature or did not take the message (the marks stay, so the next call tries again)."""
     with claimed(session_id) as mine:
@@ -89,7 +90,7 @@ async def continue_tab(session_id: str, account: str, *, stopped: bool = True) -
             return False
         if stopped and live.held_at is None:
             return True                                              # continued meanwhile by the patrol or the operator
-        if not live.owes_carry_on:
+        if not live.owes_carry_on or live.lost is not None:
             release_tab(live)
             return True
         if not (await send_to_tab(session_id, continue_envelope(account, stopped=stopped))).counts_as_sent:

@@ -15,7 +15,8 @@ from starlette.testclient import TestClient
 import backend._common.config as config_mod
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, is_agent_message
 from backend.routes import child_sessions as cs
-from backend._common.state import SessionDef
+from backend._common.lost_mark import LostMark
+from backend._common.state import SessionDef, SleepMark
 
 AGENTS = {"agent_a": {"cwd": "/tmp", "display_name": "A", "child_agent": "agent_sub"},
           "agent_b": {"cwd": "/tmp", "display_name": "B", "child_agent": "agent_gone"},
@@ -264,6 +265,15 @@ def test_a_parent_puts_its_own_child_to_sleep(family):
         r = client.post("/sessions/ses_p/children/ses_c/sleep")
     assert r.status_code == 200 and r.json() == {"ok": True, "already": False}
     assert family.children == ["ses_c"]
+
+
+def test_a_child_already_asleep_is_not_carried_on_once_its_parent_puts_it_to_sleep(family, isolated_state):
+    child = isolated_state.sessions_meta["ses_c"]
+    child.sleep = SleepMark(claude_sid="c", record="/r", slept_at=1)
+    child.lost = LostMark(claude_sid="c", stop="u1", stopped_at=1.0, found_at=2.0)
+    with _client() as client:
+        r = client.post("/sessions/ses_p/children/ses_c/sleep")
+    assert r.json() == {"ok": True, "already": True} and child.lost is None and family.children == []
 
 
 def test_a_tab_cannot_put_another_tab_s_child_to_sleep(family):

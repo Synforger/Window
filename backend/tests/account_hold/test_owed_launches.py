@@ -14,6 +14,7 @@ import backend.account_hold.hold_resume as hold_resume
 import backend.account_hold.new_conversation_account as new_conversation
 import backend.routes.agent_messages as agent_messages
 import backend.routes.hooks as hooks
+from backend._common.lost_mark import LostMark
 from backend._common.state import SleepMark, sessions_meta
 from backend.account_hold.hold_envelope import continue_envelope
 from backend.account_hold.hold_settings import read_rules
@@ -89,6 +90,13 @@ def test_a_tab_owed_a_message_to_carry_on_is_opened_by_it_and_is_sent_it_once(ow
     _look(3)
     assert owed.sent == [(owed.other.id, continue_envelope("work", stopped=False))]
     assert owed.opened == [] and owed.other.owes_carry_on is False
+
+
+def test_a_tab_still_to_be_told_it_was_cut_off_is_opened_and_nothing_is_typed_to_it(owed):
+    owed.leave(owed.other, debt=True)
+    owed.other.lost = LostMark(claude_sid="c1", stop="u1", stopped_at=1.0, found_at=2.0)
+    _look(3)
+    assert owed.opened == [owed.other.id] and owed.sent == [] and owed.other.launch_owed is False
 
 
 def test_a_tab_the_operator_ended_after_its_claude_had_started_is_not_woken(owed):

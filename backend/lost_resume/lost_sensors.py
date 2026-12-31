@@ -132,12 +132,13 @@ def _fresh_record(session_id: str, claude: str, now: float) -> Path | None:
 
 
 def with_sleep(tab: Delivery, meta: SessionDef) -> Delivery:
-    """`tab` with what the tab's record says of its sleep. Read on the event loop, where the account hold marks a tab it
-    put to sleep in the same step as the sleep ends; a tab falling asleep reads as one that is not known."""
+    """`tab` with what the tab's record says of its sleep: whether the account hold stopped it, which only the operator or
+    the hold's patrol ends. A sleep alone says nothing of why, so a sleeping tab with a mark is woken like any other (a
+    sleep by hand takes the mark off itself, `sleep/sleeper.py`). Read on the event loop, where the hold marks a tab in
+    the same step as its sleep ends; a tab falling asleep reads as one that is not known."""
     if is_falling_asleep(meta.id):
         return replace(tab, claude=UNKNOWN)
-    held = meta.held_at is not None
-    return replace(tab, asleep=meta.sleep is not None and not held, held=held)
+    return replace(tab, held=meta.held_at is not None)
 
 
 def delivery_of(meta: SessionDef, mark: LostMark, pane: PaneState | None, *, found_this_look: bool, rows: list[dict],

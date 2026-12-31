@@ -1,6 +1,7 @@
 """The line of tabs waiting to have their claude started, and the starts under way: up to `WAKE_SLOTS` run at once, and
 the next of the line is started as soon as one ends, without waiting for a look. A tab whose start came to nothing
-leaves the line and stands behind the others at the next look; the children of a tab join in once its claude is up.
+leaves the line and stands behind the others at the next look; the children of a tab join in once its claude is up, or
+once a start of it came to nothing (there is then nothing to wait for: a child's report wakes its parent).
 
 Used by `lost_patrol.py`; the order is `lost_judgement.wake_order`.
 """
@@ -27,7 +28,7 @@ class WakeLine:
         self._short_of_memory = short_of_memory
         self._running: dict[str, asyncio.Task] = {}
         self._waiting: tuple[Waking, ...] = ()
-        # The tabs with a mark whose claude is not up: their children come after them.
+        # The tabs with a mark whose claude is not up: their children come after them, until a start of one fails.
         self._to_come: set[str] = set()
         # When a start of a tab last came to nothing.
         self._missed_at: dict[str, float] = {}
@@ -47,14 +48,13 @@ class WakeLine:
     def stop_filling(self) -> None:
         """Start nothing from the line until it is offered again (= a look is reading the tabs anew)."""
         self._waiting = ()
-        self._to_come.clear()
 
     def offer(self, waiting: tuple[Waking, ...], to_come: set[str],
               start_of: Callable[[str], Coroutine[object, object, bool] | None]) -> None:
         """Take the line a look found and fill the free slots. `to_come` are the marked tabs whose claude is not up;
         `start_of` gives the work that starts a tab, None when it is no longer to be started."""
         self._waiting = tuple(replace(tab, missed_at=self._missed_at.get(tab.session_id, 0.0)) for tab in waiting)
-        self._to_come |= to_come            # with those whose start failed while the look was reading
+        self._to_come = set(to_come)
         self._start_of = start_of
         self._fill()
 
@@ -69,8 +69,9 @@ class WakeLine:
             task.cancel()
 
     def _fill(self) -> None:
+        to_come = (self._to_come | set(self._running)) - set(self._missed_at)
         for session_id in wake_order(self._waiting, being_woken=len(self._running),
-                                     parents_to_come=frozenset(self._to_come | set(self._running)),
+                                     parents_to_come=frozenset(to_come),
                                      short_of_memory=self._short_of_memory()):
             self._waiting = tuple(tab for tab in self._waiting if tab.session_id != session_id)
             if session_id in self._running:
@@ -90,6 +91,5 @@ class WakeLine:
             self._to_come.discard(session_id)
             self._missed_at.pop(session_id, None)
         else:
-            self._to_come.add(session_id)
             self._missed_at[session_id] = time.time()
         self._fill()

@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import backend.account_hold.hold_continue as hold_continue
+import backend.account_hold.hold_resume as hold_resume
 import backend.lost_resume.lost_patrol as patrol
 import backend.lost_resume.lost_sensors as sensors
 from backend._common import state as state_mod
@@ -24,7 +26,7 @@ from backend.sleep.sleep_judgement import SleepFacts
 from backend.terminal.pty_discover import ClaudeLook, PaneState
 from backend.terminal.receipt import Stage
 from backend.tests.async_run import run
-from backend.tests.limit_samples import iso, message_row
+from backend.tests.limit_samples import iso, message_row, use_accounts
 
 ABSENT = PaneState(has_session=False, runs_claude=False)
 RUNS = PaneState(has_session=True, runs_claude=True)
@@ -116,8 +118,14 @@ def _look(*, first: bool = False) -> dict[str, str]:
 
 async def _to_the_end() -> None:
     """Wait for every task but this one, those the ending ones start too."""
-    while others := asyncio.all_tasks() - {asyncio.current_task()}:
-        await asyncio.wait(others)
+    idle = 0
+    while idle < 3:             # what runs when a task ends comes a turn of the loop later, and may start another
+        await asyncio.sleep(0)
+        if others := asyncio.all_tasks() - {asyncio.current_task()}:
+            await asyncio.wait(others)
+            idle = 0
+        else:
+            idle += 1
 
 
 def _told_tabs(env) -> list[str]:
@@ -237,13 +245,16 @@ def test_a_child_is_started_as_soon_as_its_parent_is_up_and_not_before(env, monk
     assert order == [f"start {env.tab.id}", f"up {env.tab.id}", f"start {child}", f"up {child}"]
 
 
-def test_a_child_waits_while_its_parent_could_not_be_started(env):
+@pytest.mark.parametrize("why", ["not moved", "not typed"])
+def test_a_parent_that_could_not_be_started_does_not_hold_its_child(env, why):
     child = _child(env)
-    env.stage = Stage.NOT_TYPED
+    if why == "not moved":
+        env.unmovable.add(env.tab.id)
+    else:
+        env.stage = Stage.NOT_TYPED
     _look(first=True)
     _look()
-    _look()
-    assert child not in _told_tabs(env)
+    assert child in _told_tabs(env)
 
 
 def test_the_next_tab_is_started_as_soon_as_a_start_ends(env, monkeypatch):
@@ -293,7 +304,7 @@ def test_tabs_that_cannot_be_moved_do_not_keep_the_others_from_starting(env):
     assert env.moves[0][0] == env.tab.id                    # those that could not be started go behind
 
 
-def test_a_tab_put_to_sleep_while_it_stood_in_the_line_is_not_moved_or_started(env, monkeypatch):
+def test_a_tab_stopped_at_a_line_while_it_stood_in_the_line_is_not_moved_or_started(env, monkeypatch):
     others = _more_tabs(env, judgement.WAKE_SLOTS)
     for n, session_id in enumerate(others):
         _cut_off(env.records[session_id], env.now + 10 + n)          # they stand ahead of the first tab
@@ -301,11 +312,41 @@ def test_a_tab_put_to_sleep_while_it_stood_in_the_line_is_not_moved_or_started(e
 
     async def _send(session_id, text):
         env.sent.append((session_id, text))
-        env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
+        _stop_at_a_line(env, env.tab)
         return Stage.DELIVERED
     monkeypatch.setattr(patrol, "send_to_tab", _send)
     _look()
     assert env.tab.id not in _told_tabs(env) and env.tab.id not in [sid for sid, _ in env.moves]
+
+
+def _stop_at_a_line(env, meta: SessionDef) -> None:
+    """The tab as the account hold leaves it: asleep, marked, and owed a message to carry on."""
+    meta.sleep = SleepMark(claude_sid=meta.id, record=str(env.records[meta.id]), slept_at=int(env.now))
+    meta.held_at, meta.owes_carry_on = env.now, True
+
+
+@pytest.mark.parametrize("who", ["patrol", "screen"])
+def test_a_tab_stopped_at_a_line_and_continued_is_told_once(env, monkeypatch, who):
+    use_accounts(monkeypatch, {"personal": {"display_name": "Personal", "env": {}}})
+    env.tab.account_id = "personal"
+
+    async def _send(session_id, text, **_):
+        env.sent.append((session_id, text))
+        return Stage.DELIVERED
+    monkeypatch.setattr(hold_continue, "send_to_tab", _send)
+    monkeypatch.setattr(hold_continue, "read_all_rate_limits_tail", lambda: [])
+    _look(first=True)
+    _stop_at_a_line(env, env.tab)
+    _look()
+    assert env.sent == []
+    if who == "patrol":
+        run(hold_resume.resume_on_home([], {}, time.time()))
+    else:
+        run(hold_continue.continue_account("personal"))
+    assert env.tab.held_at is None and env.tab.sleep is not None
+    _look()
+    _look()
+    assert [lost_stop_told(text) for _, text in env.sent] == ["r1"]
 
 
 def test_a_send_that_takes_long_does_not_hold_the_look(env, monkeypatch):
@@ -331,13 +372,6 @@ def test_a_send_that_takes_long_does_not_hold_the_look(env, monkeypatch):
         return told
     assert run(_once()) == sorted([env.tab.id, other])
     assert len(env.sent) == 2
-
-
-def test_a_tab_put_to_sleep_by_hand_is_not_woken(env):
-    _look(first=True)
-    env.tab.sleep = SleepMark(claude_sid=env.tab.id, record=str(env.records[env.tab.id]), slept_at=int(env.now))
-    assert _look() == {env.tab.id: judgement.DROP}
-    assert env.tab.lost is None and env.sent == []
 
 
 def test_a_tab_the_account_hold_stopped_is_left_stopped(env):

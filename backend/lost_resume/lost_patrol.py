@@ -281,8 +281,8 @@ async def tick(*, first: bool = False) -> dict[str, str]:
 
     def _start_of(session_id: str) -> Coroutine[object, object, bool] | None:
         meta = sessions_meta.get(session_id)
-        # read again: a tab may have been put to sleep while it stood in the line
-        if meta is None or meta.lost is None or meta.sleep is not None:
+        # read again: the tab may have been put to sleep by hand or stopped at a line while it stood in the line
+        if meta is None or meta.lost is None or meta.held_at is not None:
             return None
         return _wake_and_send(meta, rows, hold_rules)
 

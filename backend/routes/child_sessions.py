@@ -73,7 +73,7 @@ from backend._common.state import (
     sessions_meta,
     sessions_overview,
 )
-from backend.sleep.sleeper import sleep_now
+from backend.sleep.sleeper import forget_cut_off_stop, sleep_now
 from backend.terminal import first_task
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
@@ -323,6 +323,7 @@ async def post_child_sleep(request: Request, session_id: str, child_id: str) -> 
         raise_error(404, "child_session_not_a_child", f"{child_id} は {session_id} の子のタブではありません",
                     session=session_id, child=child_id)
     if sessions_meta[child_id].sleep is not None:
+        forget_cut_off_stop(child_id)
         return {"ok": True, "already": True}
     reasons = await sleep_now(child_id)
     if reasons:

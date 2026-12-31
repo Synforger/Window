@@ -7,8 +7,8 @@ Finding (`find`, a tab with no mark) answers `NOTHING`, `MARK` (keep the stop as
 Delivering (`deliver`, a tab with a mark) answers:
 - `DELIVERED`: the conversation holds the message and something was said after it: the mark and the debts it stands for
                are over. A claude that went away before it said anything is told again, and counted.
-- `DROP`:      the stop no longer stands (the conversation was replaced, the operator ended it, a child reported, the
-               tab was put to sleep by hand) or was misread (a claude was there all along): forget the mark.
+- `DROP`:      the stop no longer stands (the conversation was replaced, the operator ended it, a child reported) or was
+               misread (a claude was there all along): forget the mark.
 - `GIVE_UP`:   the tab could not be told: tell its parent, or the operator.
 - `WAIT`:      not now.
 - `WAKE`:      start the tab's claude and send the message (`wake_order` says which tabs get to start).
@@ -161,7 +161,6 @@ class Delivery:
     shell_busy:        a command runs in the pane's shell
     gated:             the account it is on and the one it would move to are both at their line
     at_break:          the claude that runs is at a break
-    asleep:            put to sleep by its parent or the operator
     held:              stopped by the account's hold line, until the operator continues it
     """
     claude: str
@@ -175,7 +174,6 @@ class Delivery:
     shell_busy: bool = False
     gated: bool = False
     at_break: bool = False
-    asleep: bool = False
     held: bool = False
 
 
@@ -186,7 +184,7 @@ def deliver(tab: Delivery, mark: LostMark, now: float) -> str:
     said_since = facts.last_said is not None and facts.last_said.uuid != mark.stop
     if facts.told_of_stop == mark.stop and said_since:
         return DELIVERED
-    if tab.claude_sid != mark.claude_sid or facts.stopped_by_hand or tab.reported or tab.asleep:
+    if tab.claude_sid != mark.claude_sid or facts.stopped_by_hand or tab.reported:
         return DROP
     if tab.claude == PRESENT and 0 < tab.claude_started_at < mark.found_at:
         return DROP

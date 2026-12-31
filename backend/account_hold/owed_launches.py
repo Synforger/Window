@@ -54,7 +54,7 @@ async def _open(session_id: str, rows: list[dict], hold_rules: dict[str, HoldRul
     from backend.routes.agent_messages import wake_tab  # noqa: PLC0415
     meta = sessions_meta[session_id]
     runs_on = None
-    if meta.owes_carry_on:
+    if meta.owes_carry_on and meta.lost is None:        # a cut-off tab is told by `lost_resume/`, once it is up
         runs_on = await asyncio.to_thread(account_to_run_on, meta, rows, hold_rules, now)
         if runs_on is None:
             return None

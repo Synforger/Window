@@ -117,6 +117,16 @@ async def put_to_sleep(session_id: str, minutes: int, *, reported: bool = False,
                                 reported=reported, pressure=pressure)
 
 
+def forget_cut_off_stop(session_id: str) -> None:
+    """A tab put to sleep by hand is left asleep: the mark of a stop it was still to be told of (`lost_resume/`) goes."""
+    meta = sessions_meta.get(session_id)
+    if meta is None or meta.lost is None:
+        return
+    meta.lost = None
+    save_sessions_meta()
+    logger.info("sleep: a cut-off tab is left asleep session=%s", session_id)
+
+
 async def sleep_now(session_id: str) -> tuple[str, ...]:
     """Put the tab's claude to sleep now, for its parent: without waiting for the quiet minutes, and waiting up to
     `PASSING_WAIT_SEC` for the conditions that pass by themselves. → the conditions that kept it awake; empty when it
@@ -125,6 +135,8 @@ async def sleep_now(session_id: str) -> tuple[str, ...]:
     deadline = loop.time() + PASSING_WAIT_SEC
     while True:
         reasons = await _sleep(session_id, 0, by_hand=True)
+        if not reasons:
+            forget_cut_off_stop(session_id)
         if not reasons or not PASSING.issuperset(reasons) or loop.time() >= deadline:
             return reasons
         await asyncio.sleep(PASSING_LOOK_SEC)
