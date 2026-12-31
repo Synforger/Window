@@ -29,6 +29,9 @@ const CALENDAR_TIMEOUT_MS = 20_000
 // and the claude of the tab starts in the background. The usual 10 seconds cut a press off while the backend went on: the screen said it could not connect
 // and the press came to nothing, so these wait longer.
 const OPEN_TIMEOUT_MS = 30_000
+// The reads that ask the other machine too: the backend waits 10 seconds for it (`PEER_LIST_TIMEOUT_SEC` of `backend/peers/peer_call.py`) and then says it does
+// not answer. The usual 10 seconds cut the read off just before that answer.
+const PEER_READ_TIMEOUT_MS = 20_000
 // A decision carried to the other machine waits for that machine to write it (the backend gives it up after 30 seconds).
 const PEER_DECIDE_TIMEOUT_MS = 40_000
 
@@ -48,13 +51,14 @@ export class DeckApiError extends Error {
   }
 }
 
-/** The one call of every door below; `pages/pageApi.js` and `sheetSend.js` call their doors with it too. */
+/** The one call of every door below; `pages/pageApi.js` and `sheetSend.js` call their doors with it too. An `AbortError` leaves it only when the caller
+ * cancelled (`options.signal`): a call cut off by its time limit is a failure like any other. */
 export async function call(path, options = {}) {
   let response
   try {
     response = await apiFetch(path, options)
   } catch (error) {
-    if (error?.name === 'AbortError') throw error
+    if (error?.name === 'AbortError' && options.signal?.aborted) throw error
     throw new DeckApiError('network', '', 0)
   }
   const body = await response.json().catch(() => null)
@@ -83,8 +87,10 @@ export const postJson = (body) => ({
  * @returns {Promise<YourTurnResponse>}
  */
 export function fetchYourTurn(books, signal, { here = false } = {}) {
-  return call(`/deck/operator/your-turn${readQuery(books, here)}`, { signal })
+  return call(`/deck/operator/your-turn${readQuery(books, here)}`, readOptions(signal, here))
 }
+
+const readOptions = (signal, here) => (here ? { signal } : { signal, timeoutMs: PEER_READ_TIMEOUT_MS })
 
 function readQuery(books, here) {
   const parts = [...(books ? [`book=${encodeURIComponent(books.join(','))}`] : []), ...(here ? ['here=true'] : [])]
@@ -206,7 +212,7 @@ export function postSeenChanges({ book, eventIds, decision, note, label }) {
  * @returns {Promise<ItemsResponse>}
  */
 export function fetchItems(books, signal, { here = false } = {}) {
-  return call(`/deck/operator/items${readQuery(books, here)}`, { signal })
+  return call(`/deck/operator/items${readQuery(books, here)}`, readOptions(signal, here))
 }
 
 /**
@@ -215,7 +221,7 @@ export function fetchItems(books, signal, { here = false } = {}) {
  * @returns {Promise<OutlookResponse>}
  */
 export function fetchOutlook(signal) {
-  return call('/deck/operator/outlook', { signal })
+  return call('/deck/operator/outlook', readOptions(signal, false))
 }
 
 /**
