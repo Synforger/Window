@@ -2,17 +2,18 @@
 still owed. A held row is a task of the run with a `depends` line that is not met: not taken up, waiting without its holder having put it there since it went
 into the run, or being worked on. The row that holds it is found by going down its lines through every row that itself needs another, to the first one that no
 pass of the patrol moves: one that waits, is put away or provisional, is not taken up outside the run, or is being worked on outside the run. A row that waits
-for the operator is already on their screen and is not one. What Deck wrote about it, as lines of the record of the held row, is read here too. Pure. Used by
+for the operator is already on their screen and is not one. Also which rows a row of the run needs that are drawn into the run. What Deck wrote about a held row, as lines of its record, is read here too. Pure. Used by
 `service/run_service.py`.
 """
 from __future__ import annotations
 
-from typing import Mapping, Sequence
+from datetime import datetime
+from typing import Callable, Collection, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.link import Link
-from backend.deck.rules import run_state
+from backend.deck.rules import nudge_clock, run_state
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
@@ -73,12 +74,34 @@ def holders_below(item_id: int, needs: Needs, items_by_id: Mapping[int, Item]) -
     return sorted(found)
 
 
-def put_to_wait_by_holder(item: Item, record: Sequence[Event]) -> bool:
-    """Whether the row waits and a tab put it to wait, or said why, since it last went into the run."""
+def drawn_in(items_by_id: Mapping[int, Item], needs: Needs, shown: Collection[int], is_stopped: Callable[[int], bool]) -> list[int]:
+    """The rows to draw into the run: not in it, not taken up or being worked on, of a tier, and needed first, directly or through others, by a row of the
+    run. A row the operator holds or took out (`is_stopped`) is not drawn, and nothing is drawn through it. A row that waits is not drawn, though what it
+    needs is; nothing is drawn through a row put away or provisional."""
+    seen = {number for number in shown if run_state.is_in_run(items_by_id[number]) and needs.get(number) and not is_stopped(number)}
+    pending = list(seen)
+    found: list[int] = []
+    while pending:
+        for number in needs.get(pending.pop(), ()):
+            row = items_by_id.get(number)
+            if number in seen or row is None:
+                continue
+            seen.add(number)
+            if row.level is not Level.TASK or row.state in CLOSED_STATES or row.state in (State.SOMEDAY, State.PROVISIONAL) or is_stopped(number):
+                continue
+            if (number in shown and row.run_at is None and row.state in (State.TODO, State.DOING) and run_state.holder_of(row) is not None
+                    and not run_state.waits_on_the_operator(row)):
+                found.append(number)
+            pending.append(number)
+    return sorted(found)
+
+
+def put_to_wait_by_holder(item: Item, record: Sequence[Event], now: datetime) -> bool:
+    """Whether the row waits and a tab put it to wait, or said why, since it last went into the run and within `nudge_clock.MARK_LASTS`."""
     if item.state is not State.WAITING:
         return False
     put_in = last_put_in(record)
-    return any(line.id > put_in and line.writer_kind is WriterKind.TAB and line.writer_id != CHECK_WRITER_ID
+    return any(line.id > put_in and not nudge_clock.is_older(line, nudge_clock.MARK_LASTS, now) and line.writer_kind is WriterKind.TAB and line.writer_id != CHECK_WRITER_ID
                and ((line.kind is EventKind.STATE_CHANGED and line.payload.get("to") == State.WAITING.value)
                     or (line.kind is EventKind.FIELDS_CHANGED and any(name in line.payload for name in _HOLDER_WAIT_FIELDS)))
                for line in record)
@@ -98,7 +121,12 @@ def last_move(row: Item, record: Sequence[Event]) -> Event | None:
                  or (line.kind is not EventKind.PATROLLED and any(name in line.payload for name in _MOVE_FIELDS))), None)
 
 
+def marks(record: Sequence[Event], word: str, blocker: int, after: int) -> list[Event]:
+    """The lines Deck wrote with `word` about `blocker` on the held row, newer than the line `after`, oldest first."""
+    return [line for line in run_state.said_of_run(record, word, after) if line.payload.get(BLOCKER_KEY) == blocker]
+
+
 def mark(record: Sequence[Event], word: str, blocker: int, after: int) -> Event | None:
-    """The line Deck wrote with `word` about `blocker` on the held row, newer than the line `after`."""
-    return next((line for line in reversed(record) if line.id > after and line.kind is EventKind.PATROLLED
-                 and line.payload.get(run_state.RUN_KEY) == word and line.payload.get(BLOCKER_KEY) == blocker), None)
+    """The last of `marks`, None when there is none."""
+    found = marks(record, word, blocker, after)
+    return found[-1] if found else None

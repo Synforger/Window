@@ -2,6 +2,7 @@
 same row twice), a tier with no tab gets one, a tab of the other machine is told there, a book kept on the other machine is written there, and a stop is said."""
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -9,10 +10,11 @@ import pytest
 from backend.deck.doors import notice_sender, run_door
 from backend.deck.doors.notice_relay import notice_carry
 from backend.deck.notice import Notice
-from backend.deck.rules import run_state
+from backend.deck.rules import nudge_clock, run_state
 from backend.deck.vocabulary import NoticeKind
 from backend.sleep.record_facts import RecordFacts
 from backend.sleep.sleep_judgement import SleepFacts
+from backend.tab_work import work_sensors
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER, DECK_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
@@ -67,7 +69,7 @@ def test_each_holding_tier_gets_one_notice_and_the_next_rows_are_told_when_their
     assert settled()
     (tab, text), = told(deck_env, "run_start")
     assert tab == "ses_deck" and f"#{one}、 #{two}" in text and "子のタブに 1 本ずつ" in text and "問いで止まって" in text and f"#{after}" not in text
-    assert all(rows_of(deck_env)[item]["run"] == {"at": rows_of(deck_env)[item]["run_at"], "done_event_id": None, "seen": False, "stuck": False, "blocker": None}
+    assert all(rows_of(deck_env)[item]["run"] == {"at": rows_of(deck_env)[item]["run_at"], "done_event_id": None, "seen": False, "stuck": False, "blocker": None, "stop": None}
                for item in (one, two, after, by_hand))
 
     finish(deck_env, one)
@@ -151,11 +153,17 @@ def test_a_stop_tells_the_holder_to_stop_the_row_it_began_and_not_to_begin_the_o
     assert rows_of(deck_env)[begun]["run"] is None
 
 
+def told_again_at_once(monkeypatch) -> None:
+    """The first telling again and the red mark come with no wait, the telling after them an hour later."""
+    monkeypatch.setattr(nudge_clock, "INTERVALS", (timedelta(), *nudge_clock.INTERVALS[1:]))
+    monkeypatch.setattr(nudge_clock, "STUCK_AFTER", timedelta())
+
+
 def test_the_patrol_tells_again_a_row_left_untaken(deck_env, monkeypatch):
     ids = make_tree(deck_env)
     press(deck_env, ids["task"])
     assert settled()
-    monkeypatch.setattr(run_state, "NUDGE_AFTER", run_state.NUDGE_AFTER * 0)
+    told_again_at_once(monkeypatch)
 
     assert deck_env.screen.portal.call(run_door.look_in_books) == 1
 
@@ -191,10 +199,15 @@ def test_a_row_being_worked_on_is_in_hand_while_its_tab_or_a_child_of_it_is_at_w
 ])
 def test_the_patrol_reads_of_a_tab_whether_it_works_and_whether_it_just_did(monkeypatch, facts, working, recent):
     read = SleepFacts(**{"claude_running": True, "record_found": True, **facts})
-    monkeypatch.setattr(run_door, "sessions_meta", {"ses_deck": SimpleNamespace(child=False, parent_id=None, sleep=None)})
-    monkeypatch.setattr(run_door, "gather", lambda tab_id, minutes, read_all: read)
+    monkeypatch.setattr(work_sensors, "sessions_meta", {"ses_deck": SimpleNamespace(child=False, parent_id=None, sleep=None)})
+    monkeypatch.setattr(work_sensors, "gather", lambda tab_id, minutes, read_all: read)
 
     assert run_door.read_tab_work("ses_deck") == run_state.TabWork(working=working, recent=recent)
+
+
+def test_a_tab_of_another_machine_is_read_as_unknown_and_not_as_stopped():
+    assert run_door.read_tab_work("elsewhere:ses_far") == run_state.TabWork(unknown=True)
+    assert run_door.stop_of_tab("elsewhere:ses_far") is None
 
 
 def test_one_patrol_reads_each_tab_once_and_a_sleeping_or_unknown_one_not_at_all(monkeypatch):
@@ -209,7 +222,8 @@ def test_one_patrol_reads_each_tab_once_and_a_sleeping_or_unknown_one_not_at_all
                           foreign_processes=("zsh",) if tab_id == "ses_child" else ())
 
     monkeypatch.setattr(run_door, "sessions_meta", tabs)
-    monkeypatch.setattr(run_door, "gather", gathered)
+    monkeypatch.setattr(work_sensors, "sessions_meta", tabs)
+    monkeypatch.setattr(work_sensors, "gather", gathered)
     look = run_door.patrol_look()
 
     assert look("ses_deck").working and look("ses_deck").working and not look("ses_elsewhere").working
@@ -222,6 +236,7 @@ def test_the_patrol_tells_again_a_row_being_worked_on_that_no_tab_moves(deck_env
     started = deck_env.client.post(f"/deck/items/personal/{ids['task']}/start", json={"tab": "ses_deck", "session_id": "the-conversation"})
     assert started.status_code == 200 and settled()
     monkeypatch.setattr(run_state, "NUDGE_AFTER", run_state.NUDGE_AFTER * 0)
+    told_again_at_once(monkeypatch)
 
     assert deck_env.screen.portal.call(run_door.look_in_books) == 1
 

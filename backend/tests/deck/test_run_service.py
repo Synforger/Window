@@ -152,7 +152,8 @@ def test_a_cancelled_wait_leaves_the_row_to_be_told_by_the_patrol(book) -> None:
     first = made(database, project)
     second = made(database, project, BETA_TIER, needs=(first,))
     press(database, [second])
-    assert patrol(database).to_start == ()
+    # the row it needs first goes into the run and its holder is told
+    assert patrol(database).to_start == (run_service.Call(first, ALPHA_TIER),)
 
     item_service.move_state(database, HUMAN, first, State.CANCELLED, reason="not needed")
 
@@ -393,18 +394,16 @@ def test_a_press_takes_a_row_worked_on_outside_the_run_only_once_nobody_has_it(b
     assert patrol(database) == run_service.Patrolled()
 
 
-def test_a_row_its_holder_took_up_and_put_into_waiting_is_told_nothing(book, clock) -> None:
+def test_a_row_its_holder_took_up_cannot_be_put_into_waiting_by_it(book) -> None:
     database, project = book
     item = made(database, project)
     item_service.start_item(database, ALPHA.with_operator_said("go"), item, "the-conversation")
     assert read_service.get_item(database, item).run_at is not None
-    item_service.move_state(database, ALPHA, item, State.WAITING,
-                            changes={"wait_condition": "the file arrives", "next_check": "2026-12-09", "hold_reason": "The file is not here yet"})
+    with pytest.raises(Refused) as refused:
+        item_service.move_state(database, ALPHA, item, State.WAITING,
+                                changes={"wait_condition": "the file arrives", "next_check": "2026-12-09", "hold_reason": "The file is not here yet"})
 
-    for passed in range(4):
-        clock.ahead = run_state.NUDGE_AFTER * passed
-        assert patrol(database) == run_service.Patrolled()
-    assert not run_of(database, item)["stuck"]
+    assert list(refused.value.codes) == ["run_row_cannot_wait"] and read_service.get_item(database, item).state is State.DOING
 
 
 def test_a_tab_that_stopped_after_a_long_piece_of_work_is_not_told_again_before_twenty_quiet_minutes(book, clock) -> None:
@@ -416,13 +415,16 @@ def test_a_tab_that_stopped_after_a_long_piece_of_work_is_not_told_again_before_
     assert patrol_seeing(database).to_nudge == (run_service.Call(item, ALPHA_TIER),)
 
 
-def test_a_tab_that_waits_for_work_of_its_own_is_never_told_again(book, clock) -> None:
+def test_a_tab_at_work_is_told_of_a_row_only_once_nothing_was_written_on_it_for_two_hours(book, clock) -> None:
     database, project = book
     item = begun(database, project)
 
-    for passed in range(1, 8):
+    for passed in range(1, 6):
         clock.ahead = run_state.NUDGE_AFTER * passed
         assert patrol_seeing(database, working=True) == run_service.Patrolled()
+    clock.ahead = run_state.NUDGE_AFTER * 7
+    assert patrol_seeing(database, working=True) == run_service.Patrolled(to_nudge=(run_service.Call(item, ALPHA_TIER),))
+    assert patrol_seeing(database, working=True) == run_service.Patrolled()
     assert not run_of(database, item)["stuck"]
 
 

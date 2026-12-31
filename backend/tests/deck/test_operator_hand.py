@@ -255,7 +255,8 @@ def test_putting_a_running_row_away_takes_it_out_of_the_run_and_only_the_operato
         assert w.tab_move(item, "doing").status_code == 200
         assert deck_env.client.post(f"/deck/items/{BOOK}/run", json={"tab": "ses_deck", "items": [item], "operator_said": True}).status_code == 200
     stops = lambda: [text for _, text in deck_env.typed if 'kind="run_stop"' in text]  # noqa: E731
-    assert w.tab_move(second, "todo").status_code == 200 and w.tab_move(second, "someday").status_code == 200
+    assert w.tab_move(second, "todo").status_code == 200
+    assert w.tab_move(second, "someday").status_code == 400 and w.tab_move(second, "someday", operator_said=True).status_code == 200
     assert w.read(second)["run_at"] is None and stops() == []
     w.moved(w.task, "someday")
     assert w.read(w.task)["run_at"] is None and wait_for(lambda: len(stops()) == 1)

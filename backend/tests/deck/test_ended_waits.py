@@ -7,7 +7,7 @@ import pytest
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, deck_env  # noqa: F401
 from backend.tests.deck.run_look_env import (
     NEXT_CHECK, QUESTION, change, close, cut, later, move, pass_minutes, patrol, press, record_of, row_of, screen_row, settled, stop, tab_line, tab_row, told,
-    wait, world,  # noqa: F401
+    wait, waited_while_running, world,  # noqa: F401
 )
 
 START = "実行中の行です。 始めてください"
@@ -231,7 +231,8 @@ def test_a_row_told_to_start_before_its_wait_is_taken_off_is_not_told_twice_and_
     row = screen_row(world, "In the run")
     press(world, row)
     link = tab_line(world, row, second, hold_reason="The second comes first")
-    wait(world, row, waiting_on=f"#{first}", depends=[first])
+    tab_line(world, row, first, hold_reason="The first comes first too")
+    waited_while_running(world, row, waiting_on=f"#{first}")
     close(world, first)
     cut(world, link)
     assert sum(START in text for _, text in told(world, "unblocked", row)) == 1
@@ -242,6 +243,7 @@ def test_a_row_told_to_start_before_its_wait_is_taken_off_is_not_told_twice_and_
     assert released(world, row)
     assert sum(START in text for _, text in told(world, "unblocked", row)) == 1 and any(BACK in text for _, text in told(world, "unblocked", row))
     later(world)
-    assert told(world, "run_nudge", row) and len(told(world, "run_start", row)) == 1  # the one of the press
+    # one message names the rows of the tier, the drawn-in ones with it
+    assert any(f"#{row}" in text for _, text in told(world, "run_nudge")) and len(told(world, "run_start", row)) == 1  # the one of the press
     later(world)
     assert row_of(world, row)["run"]["stuck"]

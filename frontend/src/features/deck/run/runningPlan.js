@@ -21,9 +21,10 @@ function statusOf(row) {
   return item.state === 'doing' ? 'doing' : 'ready'
 }
 
-/** The row that holds a stuck row back, when the backend says it is stuck for that (`run.blocker`): `{ title }`, the title null for a row not read. */
+/** The row that holds a stuck row back, when the backend says it is stuck for that (`run.blocker`): `{ title }`, the title null for a row not read. A row
+ * whose tab cannot go on (`run.stop`) says that instead. */
 function heldUpBy(index, { item }) {
-  if (!item.run.stuck || !item.run.blocker) return null
+  if (!item.run.stuck || !item.run.blocker || item.run.stop) return null
   return { title: index.get(rowKey({ book: item.book, id: item.run.blocker }))?.item.title ?? null }
 }
 

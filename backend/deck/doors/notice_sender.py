@@ -88,16 +88,25 @@ RUN_ROWS_BY_FORM = {
     run_reason.AFTER_CANCEL: "手前の行が取りやめになって実行中に入った行",
     run_reason.UNKNOWN: RUN_ROWS,
 }
+# What a row of the run takes to be put to wait: a tab cannot do it on its own (`rules/state_moves.py` `run_wait_problems`).
+WAIT_ON_WORDS = ("実行中の行は、 操作者の言葉を添えた時 (`--operator-quote \"<原文>\"`) だけ通ります。 "
+                 "言葉がこの会話の記録に無ければ `tabs deck ask` で問い直してください")
 # What stands before the start of a row whose wait ended on a row the operator answered: the answer may say not to go on.
-READ_ANSWER = "先に `tabs deck show {answered} --book {book}` で答えを読み、 進めない答えなら始めずに、 待ちか取りやめにして理由を書いてください"
+READ_ANSWER = ("先に `tabs deck show {answered} --book {book}` で答えを読み、 進めない答えなら始めずに、 待ちか取りやめにして理由を書いてください "
+               "(" + WAIT_ON_WORDS + ")")
 # The same for a start that names the rows alone, whose answer is found through how each went in.
-ANSWERED_HINT = " (先に始まったきっかけの行を `tabs deck show <番号> --book {book}` で読み、 進めない答えなら始めずに、 待ちか取りやめにして理由を書いてください)"
+ANSWERED_HINT = (" (先に始まったきっかけの行を `tabs deck show <番号> --book {book}` で読み、 進めない答えなら始めずに、 待ちか取りやめにして理由を書いてください。 "
+                 + WAIT_ON_WORDS + ")")
+# What a row of the run that cannot go on is left to do.
+IN_RUN_NO_WAIT = ("実行中の行は待ちに出来ません。 残りが在るなら続け、 待つだけの分は実行中でない別の行に分けてこの行を済にするか、 "
+                  "`tabs deck ask` で操作者に問うてください")
+# What a wait Deck took off a row outside the run may be followed by.
+WAIT_AGAIN = "まだ待つ相手が居るなら、 待ちに戻してください"
 # What an `unblocked` says of a wait Deck took off its row.
 RELEASED_SENTENCE = ("Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました。 Deck が待ちを外して未着手へ戻しました。 "
-                     "消した待ちの文は `tabs deck record {item} --book {book}` で読めます。 まだ待つ相手が居るなら、 待ちに戻してください")
+                     "消した待ちの文は `tabs deck record {item} --book {book}` で読めます。 {then}")
 # The same, said once for several rows.
-RELEASED_TOGETHER = ("Deck が待ちを外した行の、 消した待ちの文は `tabs deck record <番号> --book {book}` で読めます。 "
-                     "まだ待つ相手が居るなら、 待ちに戻してください")
+RELEASED_TOGETHER = "Deck が待ちを外した行の、 消した待ちの文は `tabs deck record <番号> --book {book}` で読めます。 {then}"
 # Where the tab reads the words of a request.
 TALK_WORDS_HINT = " (頼みの言葉は `tabs deck show <番号> --book {book}` の「始まったきっかけ」で読めます)"
 # What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
@@ -178,6 +187,8 @@ def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
         lines = [*head, *_rows_by_form(numbers, book, forms), f"着手してください (`tabs deck start <番号> --book {book}`)"]
         if len(numbers) > 1:
             lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
+        if notice.kind is NoticeKind.RUN_NUDGE:
+            lines += ["手が別の行で塞がっているなら、 子のタブに渡してください (`tabs new --row <番号>`)", IN_RUN_NO_WAIT]
         lines.append(f"名指した行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
     body = "。 ".join(lines)
     return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
@@ -199,7 +210,8 @@ def _together_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     if back:
         lines.append(f"次の行は、 進めていた仕事なら続けてよい状態です (まだ始めていない行なら、 始める合図ではありません): {_numbers(back)}")
     if released:
-        lines.append(RELEASED_TOGETHER.format(book=book))
+        then = " ".join(filter(None, (WAIT_AGAIN if back else "", IN_RUN_NO_WAIT if started else "")))
+        lines.append(RELEASED_TOGETHER.format(book=book, then=then))
     body = "。 ".join(lines)
     return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
@@ -212,7 +224,7 @@ def _blocked_text(notice: Notice, book: str) -> str:
             f"{blocker} を持っているなら: 残りが見るだけ・待つだけなら、 その分を別の行に分けて、 この行を済にしてください。 "
             f"止められた行を持っているなら: 先の行が無くても始められるなら、 線を外して着手してください (`tabs deck unlink <線の番号> --book {book}`。 "
             f"線の番号は `tabs deck show <番号> --book {book}` で読めます)。 "
-            "どちらも無理なら、 止められた行に待つ理由を書いてください (`tabs deck wait <番号> --next-check <日> --hold-reason \"<理由>\"`)。 "
+            f"どちらも無理なら、 `tabs deck ask` で操作者に問うてください。 {IN_RUN_NO_WAIT}。 "
             f"中身は `tabs deck show <番号> --book {book}` で読めます"))
 
 
@@ -242,7 +254,7 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
     if freed:
         sentence += FREED_SENTENCE.format(rows=freed)
     if released:
-        sentence = RELEASED_SENTENCE.format(item=notice.item_id, book=book)
+        sentence = RELEASED_SENTENCE.format(item=notice.item_id, book=book, then=IN_RUN_NO_WAIT if starts else WAIT_AGAIN)
     elif starts and notice.kind is NoticeKind.UNBLOCKED:
         sentence = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book)
     if answered is not None:
@@ -388,14 +400,25 @@ def _one_message_for_a_tier(notices: Sequence[Notice]) -> list[Notice]:
     return merged
 
 
-async def is_held(tab_id: str) -> bool:
-    """Whether the account hold keeps the tab of this machine asleep now, no account being clear for it to run on: nothing is sent to it then."""
+def _any_line() -> bool:
+    """Whether any account has a line: with none, nothing can be held."""
     from backend.account_fallback import fallback_settings  # noqa: PLC0415 (the account hold imports the fallback, which sends through the message route)
-    from backend.account_hold import hold_mail, hold_settings  # noqa: PLC0415
-    # With no line on any account nothing can be held, and nothing is waited for between here and the typing.
-    if not hold_settings.read_rules() and not fallback_settings.read_rules():
+    from backend.account_hold import hold_settings  # noqa: PLC0415
+    return bool(hold_settings.read_rules() or fallback_settings.read_rules())
+
+
+def held_now(tab_id: str) -> bool:
+    """Whether the account hold keeps the tab of this machine asleep now, no account being clear for it to run on: nothing is sent to it then. Blocking."""
+    from backend.account_hold import hold_mail  # noqa: PLC0415 (as for `_any_line`)
+    return _any_line() and hold_mail.no_account_clear(tab_id)
+
+
+async def is_held(tab_id: str) -> bool:
+    """`held_now` on the event loop."""
+    # With no line on any account nothing is waited for between here and the typing.
+    if not _any_line():
         return False
-    return await asyncio.to_thread(hold_mail.no_account_clear, tab_id)
+    return await asyncio.to_thread(held_now, tab_id)
 
 
 async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *, unreachable: set[str] | None = None,
