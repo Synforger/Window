@@ -21,9 +21,11 @@ from backend.deck.vocabulary import Level, Mark
 
 
 def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[Mark] = (), rank: int | None = None,
-             done_at: str | None = None, *, today: date | None = None, waits_on_line: bool = False) -> dict[str, Any]:
+             done_at: str | None = None, *, today: date | None = None, waits_on_line: bool = False,
+             holder_accounts: HolderAccounts | None = None) -> dict[str, Any]:
     """The row with every field, and the book, labels, marks, place in the one order and the time the record moved it into done. `hold_reason` is given only
-    while the row is held back on `today` (the day of this machine when left out); `waits_on_line` says that a `depends` line of the row is not met."""
+    while the row is held back on `today` (the day of this machine when left out); `waits_on_line` says that a `depends` line of the row is not met.
+    `holder_accounts` is the table of accounts by tier for a caller that says many rows (read here when left out)."""
     values: dict[str, Any] = {name: getattr(item, name) for name in FIELD_NAMES}
     for name, value in values.items():
         if isinstance(value, Enum):
@@ -33,16 +35,16 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
     values["outcomes"] = list(item.outcomes)
     values["look_at"] = list(item.look_at)
     if item.level is Level.TASK:
-        values["accounts"] = accounts_json(item.assignee)
+        values["accounts"] = accounts_json(item.assignee, holder_accounts)
     return {**values, "book": book, "labels": list(labels), "marks": [mark.value for mark in marks], "rank": rank,
             "done_at": done_at}
 
 
-def accounts_json(assignee: str | None) -> dict[str, str | None]:
+def accounts_json(assignee: str | None, holder_accounts: HolderAccounts | None = None) -> dict[str, str | None]:
     """The accounts the tier `assignee` works on: its tab's (`head`) and its child tabs' (`child`); both null when no tier holds the row."""
     if assignee is None or split_tier_id(assignee) is None:
         return {"head": None, "child": None}
-    head, child = HolderAccounts.read().of(assignee)
+    head, child = (holder_accounts or HolderAccounts.read()).of(assignee)
     return {"head": head, "child": child}
 
 
