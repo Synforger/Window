@@ -2,7 +2,8 @@
 `show_tabs` has its tab list read (at the start, every `LIST_EVERY_SEC` and when the tabs it streams change) and one
 stream without a conversation held open for their status and overview. With no screen, nothing is asked of any machine;
 what was read last stays, and the rows are kept in a file (`row_store.py`) so that a restart still has them, with the
-tabs pinned on this screen and the tabs made from it. Used by the list, the stream, the voice doors, `peer_gate.py` and `pin_here.py`.
+tabs pinned on this screen and the tabs made from it. Used by the list, the stream, the voice doors, `peer_gate.py` and
+`pin_here.py`.
 
 Changed on the event loop only; each value a worker thread reads is replaced whole.
 """

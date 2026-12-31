@@ -1,6 +1,7 @@
 """The one place a request for a tab of another machine is told apart, before it reaches a router: passed on, answered
 here or refused, by the table of `door_table.py`. A request that names no such tab goes through untouched after one
-look. Installed by `backend/main.py` inside the other middleware, so that the origin table, the operator's doors and the
+look. The doors of a new tab name the machine instead (`?peer=`) and are told apart here too. Installed by
+`backend/main.py` inside the other middleware, so that the origin table, the operator's doors and the
 compression see these requests as they see any other.
 """
 from __future__ import annotations
