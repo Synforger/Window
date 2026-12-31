@@ -29,6 +29,11 @@ export function takeAgentNames(response) {
   if (isRecord(response.peer_machine_names)) machineShown = tableOf(response.peer_machine_names)
 }
 
+/** The tables held now, in the shape of an answer that carries them, so that `takeAgentNames` takes them back. */
+export function agentNamesAsAnswer() {
+  return { agents: own, peer_agents: theirs, machine: ownMachine, machine_display_name: ownMachineShown, peer_machine_names: machineShown }
+}
+
 /** Forget every table (a test starts from the same place). */
 export function resetAgentNames() {
   own = {}

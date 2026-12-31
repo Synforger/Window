@@ -1,9 +1,10 @@
 // Reads "your turn" into the state: every book the first time, afterwards only the books whose revision changed since the
-// picture was read. The screen calls it again whenever the revisions change.
+// picture was read. The screen calls it again whenever the revisions change. This machine's books are read first and put in; when
+// there is another machine to ask, its rows are read after, so they never hold this machine's back.
 
 import { fetchYourTurn } from './deckApi.js'
-import { applyRead, applyReadFailure, getSnapshot } from './deckState.js'
-import { booksToRead } from './yourTurnData.js'
+import { applyRead, applyReadFailure, applyReadHere, getSnapshot } from './deckState.js'
+import { booksToRead, elsewhereOf } from './yourTurnData.js'
 
 /**
  * @param {{ signal?: AbortSignal, fetcher?: typeof fetchYourTurn, all?: boolean }} [options] `all` reads every book (and the other machines' rows) whatever the revisions say
@@ -14,7 +15,12 @@ export async function readYourTurn({ signal, fetcher = fetchYourTurn, all = fals
   const books = loaded && !all ? booksToRead(revisions, readRevisions) : null
   if (books !== null && books.length === 0) return false
   try {
-    const response = await fetcher(books, signal)
+    let response = await fetcher(books, signal, { here: true })
+    const elsewhere = elsewhereOf(response)
+    if (elsewhere) {
+      applyReadHere(books, revisions, response, elsewhere)
+      response = await fetcher(books, signal)
+    }
     applyRead(books, revisions, response)
     return true
   } catch (error) {

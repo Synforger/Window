@@ -13,7 +13,7 @@ number `12` (its book is `--book`, else this tab's own). A `personal#12` whose b
 
 Put in Deck what does not end in this turn, or involves someone else (another tab, the operator, a person). What ends in the
 turn stays in the journal. **A request is a task, assigned to the one who is asked** (`tabs deck add task <title> --assignee <tab>
---needed-by <your task> --done-condition "..." --no-depends`) with a one-line `tabs send` that names its number (the assignee is not told by the row); `--needed-by`
+--needed-by <your task> --done-condition "..." --no-depends`). The row tells the tab of its assignee by itself, so no `tabs send` goes with it (when one does: below); `--needed-by`
 puts it beside your task and makes yours depend on it, so yours cannot be taken up until it is closed. Something the operator does or checks with their own hands is a
 task assigned to `operator` (below). A question for the operator is kept on the task it is a decision of (below).
 
@@ -285,7 +285,8 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   `kind="run_nudge"` says a row you were told to start is still untaken: start it, or write why it cannot move (`wait`, `ask`, or `log`), else the operator's screen shows it as stuck. `kind="run_stop"` says they stopped the run: bring the rows it names
   as begun to a break, write where each stands (`tabs deck log <id> --what ... --next ...`) and stop; do not start the ones it names as not begun.
 - **A row you give to another tier tells that tier's tab** in one line (`<deck-notice kind="assigned" ...>`: read it with `tabs deck show`);
-  you are not told of a row you give yourself, and the operator is not told by this.
+  you are not told of a row you give yourself, and the operator is not told by this. Send a message (`tabs send`) only to carry the operator's own words, to a tier that cannot read the book of the row (it cannot be made its assignee), or when you add
+  something to a row its holder was told of already (a change of its fields tells nobody).
 - **A question about what reaches people or outside, cannot be undone, money, keys or sudo (box 3) is always put with `--box3`.** The question
   then needs a human answer: the operator's screen closes it, or you with `answer --operator-quote <their words>`; `answer` without
   the quote is refused.

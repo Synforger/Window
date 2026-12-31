@@ -13,7 +13,8 @@ export function useYourTurn() {
   const revisionKey = JSON.stringify(snapshot.revisions)
   useEffect(() => {
     const controller = new AbortController()
-    readYourTurn({ signal: controller.signal })
+    // a picture from before the screen was opened is read again in full: the day, the tabs and the other machines change no revision
+    readYourTurn({ signal: controller.signal, all: getSnapshot().stale })
     readChanges({ signal: controller.signal })
     return () => controller.abort()
   }, [revisionKey, retry])

@@ -70,6 +70,17 @@ export function kindsOf(response, known = {}) {
   return Object.fromEntries(Object.entries(given).filter(([, kind]) => kind === 'company' || kind === 'personal'))
 }
 
+/**
+ * What an answer of this machine's books alone leaves to be read: the other machines that would be asked (`machines`) and the books
+ * this machine declares as kept on one of them (`books`). Null when there is nothing left (also from a backend that does not say).
+ * @returns {{ machines: string[], books: string[] } | null}
+ */
+export function elsewhereOf(response) {
+  const names = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === 'string') : [])
+  const machines = names(response?.elsewhere?.machines)
+  return machines.length > 0 ? { machines, books: names(response.elsewhere.books) } : null
+}
+
 /** The books whose revision differs from the one last read (all books of `revisions` when nothing was read yet). */
 export function booksToRead(revisions, readRevisions) {
   return Object.keys(revisions).filter((book) => revisions[book] !== readRevisions[book])
@@ -78,15 +89,18 @@ export function booksToRead(revisions, readRevisions) {
 /**
  * Put a read into the picture. `books` is the list that was asked for, or null when every book was: the rows of those
  * books are replaced by the ones read, and the rows of the other books stay as they were.
+ * `elsewhere` (`elsewhereOf`) says the answer is of this machine's books alone: what the other machines gave stays until it is read.
  * @param {YourTurn} turn
  * @param {string[] | null} books
  * @param {YourTurnResponse} response
+ * @param {{ machines: string[], books: string[] } | null} [elsewhere]
  * @returns {YourTurn}
  */
-export function mergeRead(turn, books, response) {
-  // The rows and the proposals of other machines are read again with every answer, so none of them is kept.
-  const keep = (list) => (books === null ? [] : list.filter((entry) => !entry.item.machine && !books.includes(entry.item.book)))
-  const keepBundles = (list) => (books === null ? [] : list.filter((bundle) => !bundle.machine && !books.includes(bundle.book)))
+export function mergeRead(turn, books, response, elsewhere = null) {
+  // The rows and the proposals of other machines come again with every whole answer, so none of them is kept past one.
+  const stays = (machine, book) => (!!elsewhere && (!!machine || elsewhere.books.includes(book))) || (books !== null && !machine && !books.includes(book))
+  const keep = (list) => list.filter((entry) => stays(entry.item.machine, entry.item.book))
+  const keepBundles = (list) => list.filter((bundle) => stays(bundle.machine, bundle.book))
   const open = [...keep(turn.open), ...readableOpen(response.open)].sort(byOrderKey)
   const answered = [...keep(turn.answered), ...readable(response.answered)].sort(newestFirst)
   const proposals = [...keepBundles(turn.proposals), ...readableProposals(response.proposals)].sort(oldestFirst)

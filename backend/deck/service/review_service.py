@@ -16,7 +16,7 @@ from backend.deck.rules.proposal_rules import one_line
 from backend.deck.rules.review_lines import unseen_lines
 from backend.deck.store import event_log, item_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import EventKind, NoticeKind
+from backend.deck.vocabulary import EventKind, NoticeKind, State
 from backend.deck.writer import Writer
 
 
@@ -32,7 +32,10 @@ def unseen_done_within(connection: sqlite3.Connection, now: str) -> list[Event]:
     asked = [item for item in item_rows.list_all(connection) if is_asked_for_and_done(item)]
     if stamp is None or not asked:
         return []
-    return done_news(asked, {item.id or 0: event_log.read(connection, item.id) for item in asked}, seen_lines(event_log.read_review_lines(connection)), stamp)
+    closes: dict[int, list[Event]] = {}
+    for line in event_log.read_moves(connection, [item.id or 0 for item in asked], State.DONE):
+        closes.setdefault(line.item_id, []).append(line)
+    return done_news(asked, closes, seen_lines(event_log.read_review_lines(connection)), stamp)
 
 
 def unseen_done(database: DeckDatabase) -> list[Event]:

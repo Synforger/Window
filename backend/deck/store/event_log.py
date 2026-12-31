@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from backend.deck.event import Event
 from backend.deck.rules.party_form import PartyForm
@@ -33,6 +33,25 @@ def read(connection: sqlite3.Connection, item_id: int | None = None) -> list[Eve
     """The lines of the row `item_id` (of every row for `None`), oldest first."""
     rows = connection.execute(f"{_SELECT} WHERE item_id = ? ORDER BY id", (item_id,)) if item_id is not None \
         else connection.execute(f"{_SELECT} ORDER BY id")
+    return [_event(row, parties_of(connection)) for row in rows]
+
+
+def read_of_rows(connection: sqlite3.Connection, item_ids: Collection[int]) -> list[Event]:
+    """The lines of the rows `item_ids`, oldest first."""
+    rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(sorted(item_ids)),))
+    return [_event(row, parties_of(connection)) for row in rows]
+
+
+def read_moves(connection: sqlite3.Connection, item_ids: Collection[int], to: State) -> list[Event]:
+    """The lines that moved one of the rows `item_ids` into the state `to`, oldest first."""
+    rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT value FROM json_each(?)) AND kind = ? AND json_extract(payload, '$.to') = ? ORDER BY id",
+                              (json.dumps(sorted(item_ids)), EventKind.STATE_CHANGED.value, to.value))
+    return [_event(row, parties_of(connection)) for row in rows]
+
+
+def read_of_kind(connection: sqlite3.Connection, kind: EventKind) -> list[Event]:
+    """The lines of one kind, of every row, oldest first."""
+    rows = connection.execute(f"{_SELECT} WHERE kind = ? ORDER BY id", (kind.value,))
     return [_event(row, parties_of(connection)) for row in rows]
 
 
