@@ -111,8 +111,8 @@ async def start(writer: Writer, rows: Sequence[Row], *, carried_book: str | None
 
 def tell_closed(book: str, database: DeckDatabase, result: ChangeResult, *, tier: str | None, is_the_writers: Callable[[Notice], bool]) -> dict[str, Any]:
     """Tell what a tab's close of a row owes, and say in the answer of the close which rows come next. → `{told, started_next, candidates}`. A row of the
-    writer's own tier that the answer names is not told to it a second time. When nothing starts, the rows of that tier left beside the closed one are
-    named as what it may go on with; they are not started."""
+    writer's own tier that the answer names is not told to it a second time. A row of the writer's that the close freed and did not start is named as what
+    it may go on with, wherever it sits, for no notice tells the writer of it; when nothing starts, the rows of its tier left beside the closed one are too."""
     claimed = run_service.claim_starts(database, result.notices)
     started = [notice for notice in claimed if run_state.has_start_mark(notice)]
     said = {notice.item_id for notice in started if notice.to == tier}
@@ -120,10 +120,12 @@ def tell_closed(book: str, database: DeckDatabase, result: ChangeResult, *, tier
     owed = [notice for notice in claimed if notice.item_id not in said and (is_release(notice) or not is_the_writers(notice))]
     told = notice_sender.tell_claimed(book, database, owed)
     rows = [(notice, read_service.get_item(database, notice.item_id)) for notice in started]
+    kept_back = [notice.item_id for notice in claimed if notice.kind is NoticeKind.UNBLOCKED and notice not in started and notice not in owed]
+    freed = [row for number in kept_back if (row := read_service.get_item(database, number)) is not None and row.state is State.TODO]
     beside = [] if started or tier is None else run_service.left_beside(database, result.item.id or 0, tier)
     return {"told": told,
             "started_next": [{"id": row.id, "title": row.title, "mine": notice.to == tier} for notice, row in rows if row is not None],
-            "candidates": [{"id": row.id, "title": row.title} for row in beside]}
+            "candidates": [{"id": row.id, "title": row.title} for row in (*freed, *(row for row in beside if row.id not in kept_back))]}
 
 
 async def tell_put_in(book: str, database: DeckDatabase, put_in: run_service.PutIn) -> None:

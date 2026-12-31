@@ -2901,7 +2901,7 @@ endpoints:
         asked_open: { type: array, description: "for a cancel: the open rows that were made for this row (`needed_by`, the do of an answer), which stay as they are", items: { type: object, properties: { id: { type: integer }, title: { type: string } }, required: [id, title] } }
         log_written: { type: boolean, description: "for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder, which is done only for a row that has one" }
         started_next: { type: array, description: "for a move to done or cancelled: the rows this write told to start; `mine` is a row of the writing tab's own tier, which gets no other notice for it", items: { type: object, properties: { id: { type: integer }, title: { type: string }, mine: { type: boolean } }, required: [id, title, mine] } }
-        candidates: { type: array, description: "for a move to done or cancelled that started nothing: the rows of the writing tab's tier not taken up and needing nothing, under the same parent as the closed row; nothing starts them", items: { type: object, properties: { id: { type: integer }, title: { type: string } }, required: [id, title] } }
+        candidates: { type: array, description: "for a move to done or cancelled: the rows of the writing tab this write freed and did not start, under any parent (no other notice tells of them), and, when it started nothing, the rows of its tier not taken up and needing nothing under the same parent as the closed row; nothing starts them", items: { type: object, properties: { id: { type: integer }, title: { type: string } }, required: [id, title] } }
       required: [ok, item, told]
     response_kind: json
     auth: localhost

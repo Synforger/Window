@@ -661,6 +661,14 @@ def test_a_log_on_a_row_with_no_folder_names_the_row_and_not_an_empty_path() -> 
     assert wrote_text({"ok": True, "work_path": "work/408-rebuild", "item": row}, "置き場を用意しました").startswith("置き場を用意しました: work/408-rebuild")
 
 
+def test_a_close_names_the_rows_it_freed_also_when_it_started_others() -> None:
+    from backend.cli.deck_text import wrote_text  # noqa: PLC0415
+    row = {"book": "personal", "id": 12, "level": "task", "state": "done", "assignee": "me", "title": "Front"}
+    said = wrote_text({"ok": True, "item": row, "started_next": [{"id": 13, "title": "Theirs", "mine": False}],
+                       "candidates": [{"id": 14, "title": "Mine elsewhere"}]}, "済にしました")
+    assert "次に始まった行:\n  #13 Theirs\n続きの候補 (始めていません):\n  #14 Mine elsewhere" in said
+
+
 def test_a_log_entry_carries_the_time_it_is_given() -> None:
     made = plan_of("log", ["12", "--what", "done later", "--at", "2026-12-20T09:15:00+09:00"], "ses_a", "conv-1")
     assert made.body["at"] == "2026-12-20T09:15:00+09:00" and made.body["what"] == "done later"

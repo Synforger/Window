@@ -71,15 +71,21 @@ def test_closing_the_front_of_a_chain_starts_the_next_row_and_closing_that_one_t
     assert started(world, last) and starts(world, last) == ["ses_deck"]
 
 
-def test_a_row_of_another_parent_that_nobody_asked_for_is_only_told(world):
-    front = front_in_run(world)
-    other_parent = world.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "operator_said": True, "fields": {
-        "level": "project", "for_whom": "the team", "origin": "https://example.test/talk", "parent_id": row_of(world, world.project)["parent_id"],
+def row_elsewhere(env, title: str, assignee: str, needs: tuple[int, ...]) -> int:
+    """A task of `assignee` under another project than the one of the other rows."""
+    other_parent = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "operator_said": True, "fields": {
+        "level": "project", "for_whom": "the team", "origin": "https://example.test/talk", "parent_id": row_of(env, env.project)["parent_id"],
         "title": "Another project", "owner": "me", "deliverable": "a repo", "done_condition": "merged", "purpose": "to ship",
         "start_planned": "2099-12-01", "due": "2099-12-25"}}).json()["item"]["id"]
-    world.project, kept = other_parent, world.project
-    row = tab_row(world, "Elsewhere", CLIENT_TIER_ID, needs=(front,))
-    world.project = kept
+    env.project, kept = other_parent, env.project
+    row = tab_row(env, title, assignee, needs=needs)
+    env.project = kept
+    return row
+
+
+def test_a_row_of_another_parent_that_nobody_asked_for_is_only_told(world):
+    front = front_in_run(world)
+    row = row_elsewhere(world, "Elsewhere", CLIENT_TIER_ID, (front,))
 
     finish(world, front)
     patrol(world)
@@ -233,3 +239,25 @@ def test_a_close_that_starts_nothing_names_the_rows_left_beside_it(world):
     assert answer["started_next"] == []
     assert beside in [row["id"] for row in answer["candidates"]] and all(row["title"] != "Theirs beside" for row in answer["candidates"])
     assert row_of(world, beside)["run"] is None
+
+
+def test_a_row_of_the_closing_tab_that_was_freed_and_not_started_is_named_wherever_it_sits(world):
+    front = front_in_run(world)
+    elsewhere = row_elsewhere(world, "Mine elsewhere", DECK_TIER_ID, (front,))
+    theirs = tab_row(world, "Their next", CLIENT_TIER_ID, needs=(front,))
+    world.typed.clear()
+
+    answer = finish(world, front)
+
+    assert [row["id"] for row in answer["started_next"]] == [theirs]
+    assert answer["candidates"] == [{"id": elsewhere, "title": "Mine elsewhere"}]
+    assert row_of(world, elsewhere)["run"] is None and [tab for tab, _ in world.typed] == ["ses_client"]
+
+
+def test_a_freed_row_that_also_sits_beside_the_closed_one_is_named_once(world):
+    front = screen_row(world, "Not in the run")
+    behind = tab_row(world, "Behind", needs=(front,))
+
+    answer = finish(world, front)
+
+    assert answer["started_next"] == [] and [row["id"] for row in answer["candidates"]].count(behind) == 1

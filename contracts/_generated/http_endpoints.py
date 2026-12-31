@@ -1198,7 +1198,7 @@ class PostDeckItemsBookItemStateResponse(BaseModel):
     asked_open: Optional[list[dict[str, Any]]] = None  # for a cancel: the open rows that were made for this row (`needed_by`, the do of an answer), which stay as they are
     log_written: Optional[bool] = None  # for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder, which is done only for a row that has one
     started_next: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled: the rows this write told to start; `mine` is a row of the writing tab's own tier, which gets no other notice for it
-    candidates: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled that started nothing: the rows of the writing tab's tier not taken up and needing nothing, under the same parent as the closed row; nothing starts them
+    candidates: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled: the rows of the writing tab this write freed and did not start, under any parent (no other notice tells of them), and, when it started nothing, the rows of its tier not taken up and needing nothing under the same parent as the closed row; nothing starts them
 
 
 class PostDeckItemsBookItemStartRequest(BaseModel):
