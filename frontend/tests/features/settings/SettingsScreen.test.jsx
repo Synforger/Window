@@ -112,7 +112,8 @@ describe('the screen', () => {
     await screen.findByTestId('settings-machine')
     installUpdateChecks({ win, doc, nav: { serviceWorker }, send: () => {} })
     act(() => { serviceWorker.dispatchEvent(new Event('controllerchange')) })
-    expect(screen.getByTestId('new-build').textContent).toBe('新しい版あり')
+    // The section may be drawn a moment before it listens for the news, so the button is waited for.
+    expect((await screen.findByTestId('new-build')).textContent).toBe('新しい版あり')
     expect(win.location.reload).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('new-build'))
     expect(win.location.reload).toHaveBeenCalledTimes(1)
