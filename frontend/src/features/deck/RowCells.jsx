@@ -8,7 +8,7 @@ import { machineLabel } from './agentNames.js'
 import { holderText } from './holderLabel.js'
 import { isClosed } from './boardData.js'
 import CardSide from './table/CardSide.jsx'
-import CardParents from './table/CardParents.jsx'
+import CardPlaces from './table/CardPlaces.jsx'
 import { cardColumns, lateDays, partsNamed } from './table/cardLines.js'
 import { PlacesCell } from './table/KindCells.jsx'
 import { useLine, useTableBook } from './table/TableContext.js'
@@ -112,7 +112,7 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
     <>
       <CardSide state={state} due={due === '' ? null : due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        <CardParents parts={parts} kind={partKind} t={t} />
+        <CardPlaces places={parts} kind={partKind} testId="deck-card-parent" t={t} />
         {oneRow && <span className="deck-card-kind">{t(`deck.list_level_${row.level}`)}</span>}
         {shown.first.map(cellOf)}
         {shown.rest.map(cellOf)}

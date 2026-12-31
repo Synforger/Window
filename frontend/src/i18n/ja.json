@@ -745,7 +745,7 @@
   "deck.card_done": "✓ 済",
   "deck.card_late": "遅れ {count} 日",
   "deck.card_waiting_on": "→ {who}",
-  "deck.card_parent_join": "、",
+  "deck.card_place_join": "、",
   "deck.card_progress_project": "{done}/{total}",
   "deck.card_progress_milestone": "PJ {done}/{total}",
   "deck.card_progress_milestone_tasks": "タスク {done}/{total}",

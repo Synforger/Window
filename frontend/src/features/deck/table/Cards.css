@@ -10,6 +10,7 @@
 .deck-table-narrow .deck-table-row > .deck-table-name { grid-column: 2; grid-row: 1; font-size: 14px; }
 .deck-table-narrow .deck-table-row > .deck-card-side { grid-column: 3; grid-row: 1 / span 2; align-self: center; max-width: 96px; margin-left: 8px; }
 .deck-table-narrow .deck-table-row > .deck-card-sub { grid-column: 2; grid-row: 2; }
+.deck-table-narrow .deck-table-row, .deck-table-narrow .deck-table-row .deck-table-cell { line-height: 1.35; }
 /* a card says its state at the right and its kind under the title, so neither the state's mark nor the level's tag stands before the title */
 .deck-table-narrow .deck-table-row:not(.deck-table-heading-row) > .deck-table-mark:not(.deck-run-cell), .deck-table-narrow .deck-table-row:not(.deck-table-heading-row) > .deck-table-name > .deck-level { display: none; }
 
@@ -30,20 +31,19 @@
 .deck-table-narrow .deck-card-sub > .deck-table-cell { flex: 0 0 auto; }
 .deck-card-sub:empty, .deck-table-narrow .deck-card-sub > :empty, .deck-table-narrow .deck-card-side > :empty, .deck-table-narrow .deck-card-sub > .deck-table-cell > .deck-table-meter { display: none; }
 .deck-table-narrow .deck-card-sub > :not(:empty, .deck-places-mark, .deck-turn-go)::after { content: '·'; position: absolute; top: 0; left: -10px; }
-/* the mark of several places and the boxes of the places have frames of their own: no dot follows them */
+/* the mark of several places has a frame of its own: no dot follows it */
 .deck-table-narrow .deck-card-sub > .deck-places-mark { margin-right: -8px; }
-.deck-table-narrow .deck-card-sub > .deck-places-mark + ::after, .deck-table-narrow .deck-card-sub > .deck-table-places:not(:empty) + ::after { content: none; }
+.deck-table-narrow .deck-card-sub > .deck-places-mark + ::after { content: none; }
 /* a value that does not say by itself what it counts keeps the name of its column */
 .deck-table-narrow .deck-card-sub > [data-named]:not(:empty)::before { content: attr(data-label) " "; font-size: 10px; }
 /* the counts of a progress stand on the line with the other facts */
 .deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span:not(.deck-table-meter) { display: inline; }
 .deck-table-narrow .deck-card-sub > .deck-table-cell[data-column="progress"] > span + span:not(.deck-table-meter) { margin-left: 6px; }
-.deck-card-parent { display: inline-block; max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.deck-card-place { display: inline-block; max-width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
 .deck-card-sub .deck-tag { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
-.deck-table-narrow .deck-table-places { flex-direction: row; flex-wrap: wrap; align-items: baseline; max-width: 100%; }
 .deck-table-narrow .deck-card-sub > .deck-turn-go { flex-basis: calc(100% - 16px); }
 
-.deck-table-narrow .deck-table-heading-row { padding: 10px 0 4px; background: none; border-bottom: 2px solid currentColor; }
+.deck-table-narrow .deck-table-heading-row { padding: 6px 0 4px; background: none; border-bottom: 2px solid currentColor; }
 .deck-table-narrow .deck-table-heading-row::before { content: none; }
 .deck-table-narrow .deck-table-heading-row-theme { color: var(--deck-level-goal); }
 .deck-table-narrow .deck-table-heading-row-milestone { color: var(--deck-level-milestone); }
@@ -51,6 +51,8 @@
 .deck-table-narrow .deck-table-heading-row > .deck-table-name { align-items: center; font-size: 13px; }
 .deck-table-narrow .deck-table-heading-row > .deck-table-mark { align-self: center; }
 .deck-table-narrow .deck-table-heading-row .deck-level { padding: 0; font-size: inherit; color: inherit; background: none; }
+/* the button that closes a heading's row stays as large to press; it reaches into the room above and under the words and does not make the heading taller */
+.deck-table-narrow .deck-table-heading-row .deck-goal-close { margin: -5px 0 -4px; }
 /* rows under no heading, after the rows of the themes */
 .deck-table-narrow .deck-card-apart { margin-top: 10px; border-top: 2px solid var(--dim, #8a8f98); }
 .deck-table-narrow .deck-table-below-list { padding-left: 24px; }

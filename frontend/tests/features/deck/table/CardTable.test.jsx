@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // The table drawn as cards (a narrow screen): the cards are headed by theme when the face chose no heading, without changing what the face holds; the hand's order keeps its handle and draws no heading; the state and
-// the day stand in a column at the right, a late row saying by how many days; the line under a title says its facts in one order with the counts alone, names every theme of a row in two as words, and does not say again
-// the row a heading over it has said.
+// the day stand in a column at the right, a late row saying by how many days; the line under a title says its facts in one order with the counts alone, names every theme of a row in two as words, says the places of a column as
+// words too, counts nothing a second time, and does not say again the row a heading over it has said.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, screen, act, within } from '@testing-library/react'
 
@@ -134,5 +134,31 @@ describe('the line under the title of a card', () => {
     expect(lineOf('Deck table').firstElementChild.textContent).toBe('Platform, Upkeep')
     expect(within(lineOf('Deck table')).getAllByTestId('deck-card-parent').map((node) => node.tagName)).toEqual(['BUTTON', 'BUTTON'])
     expect(lineOf('Deck table').querySelector('[data-column="theme"]')).toBeNull()
+  })
+})
+
+describe('what a card does not say twice, and how it says places', () => {
+  const cellOf = (title, column) => lineOf(title).querySelector(`[data-column="${column}"]`)
+
+  it('leaves the column of a count out where the progress has counted it, and shows it when the progress is taken away', async () => {
+    await mount({ rowKind: 'project', columns: ['task', 'progress'] })
+    expect(cellOf('Deck table', 'task')).toBeNull()
+    cleanup()
+    await mount({ rowKind: 'project', columns: ['task'] })
+    expect(cellOf('Deck table', 'task').textContent).toContain('3')
+    cleanup()
+    await mount({ rowKind: 'milestone', columns: ['project', 'task', 'progress'] })
+    expect([cellOf('Beta', 'project'), cellOf('Beta', 'task')]).toEqual([null, null])
+    cleanup()
+    await mount({ rowKind: 'milestone', columns: ['project', 'task'] })
+    expect([cellOf('Beta', 'project'), cellOf('Beta', 'task')].map((cell) => cell !== null)).toEqual([true, true])
+  })
+
+  it('says the places of a column of a kind above the row as words, each pressed, with no boxes', async () => {
+    await mount({ tableSort: [{ column: 'hand', direction: 'asc' }] })
+    // the task is a part of its PJ, so the themes of that PJ are a column and not the parent
+    expect(cellOf('Plain task', 'theme').textContent).toBe('Platform, Upkeep')
+    expect(within(cellOf('Plain task', 'theme')).getAllByTestId('deck-table-chip').map((node) => node.tagName)).toEqual(['BUTTON', 'BUTTON'])
+    expect(rowsOf('Plain task')[0].querySelector('.deck-box')).toBeNull()
   })
 })

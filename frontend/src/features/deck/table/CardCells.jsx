@@ -9,8 +9,8 @@ import { whoText } from '../holderLabel.js'
 import { dayText } from '../listFormat.js'
 import { milestoneLeftText } from '../milestoneData.js'
 import CardSide from './CardSide.jsx'
-import CardParents from './CardParents.jsx'
-import { cardColumns, lateDays, partsNamed } from './cardLines.js'
+import CardPlaces from './CardPlaces.jsx'
+import { cardColumns, countedKinds, lateDays, partsNamed } from './cardLines.js'
 import PlacesMark from './PlacesMark.jsx'
 import RowCell from './RowCell.jsx'
 import { useLine, useTableBook } from './TableContext.js'
@@ -62,11 +62,12 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
   const parentKind = row.parent ? KIND_OF_LEVEL[row.parent.level] : null
   const parts = heading ? [] : partsNamed(row.parent, row.places[parentKind] ?? [], { named: said, listed: columns.includes(parentKind), keyOf })
   const told = new Set([...(said ?? []), ...parts.map(keyOf)])
-  // a column of the places says nothing when the headings and the parent have said them all, and a count of a kind nothing when there is none
+  // a column of the places says nothing when the headings and the parent have said them all, and a count of a kind nothing when there is none or the progress has counted it
+  const counted = countedKinds(row, columns)
   const says = (column) => {
     if (SIDE_COLUMNS.has(column)) return column === 'state' && row.kind === 'theme'
     if (PLACE_KINDS.has(column) && isAbove(column, row.kind)) return row.places[column].some((place) => !told.has(keyOf(place)))
-    return !KIND_COLUMNS.has(column) || (row.below[column]?.length ?? 0) > 0
+    return !KIND_COLUMNS.has(column) || (!counted.has(column) && (row.below[column]?.length ?? 0) > 0)
   }
   const waiting = item.state === 'waiting' && item.waiting_on ? whoText(item.waiting_on, { t, withAgent, machine: item.machine || null }) : ''
   const { situation } = item
@@ -77,7 +78,7 @@ export default function CardCells({ row, columns, places = 1, openKind, onToggle
     <>
       <CardSide state={side.state} due={side.due} t={t} />
       <div className="deck-table-cell deck-card-sub" data-column="card-sub">
-        <CardParents parts={parts} kind={parentKind} t={t} />
+        <CardPlaces places={parts} kind={parentKind} testId="deck-card-parent" t={t} />
         <PlacesMark count={places} />
         {!heading && <span className="deck-card-kind">{t(`deck.list_level_${item.level}`)}</span>}
         {shown.first.map(cell)}

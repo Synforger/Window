@@ -2,7 +2,7 @@
 // `TableBody.jsx`, `CardCells.jsx`, `../turn/TurnTable.jsx` and `../RowCells.jsx`. No screen, no request.
 
 import { daysBetween } from '../pages/pageDays.js'
-import { THEME } from './rowRelations.js'
+import { MILESTONE, PROJECT, TASK, THEME } from './rowRelations.js'
 import { HAND } from './viewShape.js'
 
 /** The headings cards stand under when the face chose none. One value, so that what reads it is not rebuilt at every draw. */
@@ -55,6 +55,20 @@ const SAID_FIRST = ['progress', 'assignee']
 
 /** The columns of that line cut in two: `first` in the order of a card, `rest` in the order of the face. */
 export const cardColumns = (columns) => ({ first: SAID_FIRST.filter((column) => columns.includes(column)), rest: columns.filter((column) => !SAID_FIRST.includes(column)) })
+
+/**
+ * The kinds of rows under a row that its progress has counted on a card, so that their own columns do not count them again: a PJ counts its tasks, a milestone its PJs and the tasks straight under it. None when
+ * the face took the progress away, or for a row the progress says nothing of.
+ * @param {{ kind: string, progress: { total: number, tasks?: { total: number } } | null }} row
+ * @param {string[]} columns the columns the face shows
+ * @returns {Set<string>}
+ */
+export function countedKinds({ kind, progress }, columns) {
+  if (!columns.includes('progress') || !progress) return new Set()
+  if (kind === PROJECT) return new Set(progress.total > 0 ? [TASK] : [])
+  if (kind !== MILESTONE) return new Set()
+  return new Set([...(progress.total > 0 ? [PROJECT] : []), ...(progress.tasks?.total > 0 ? [TASK] : [])])
+}
 
 /** How many days past its day a row is that the backend marks as late; 0 for one that is not, or whose days cannot be counted. */
 export function lateDays(dueMark, due, today) {
