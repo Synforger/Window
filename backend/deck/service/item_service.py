@@ -28,7 +28,6 @@ from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.run_state import stop_notices
-from backend.deck.rules.said_evidence import evidence_with_said
 from backend.deck.rules.spent_part import SpentPart
 from backend.deck.rules.state_moves import back_problems, leaves_the_run, move_problems, run_wait_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
