@@ -2,6 +2,8 @@
 // touched it, how things stand now, what each candidate would do, and the recommendation with its reason. Every part comes from the row
 // (`yourTurnRow.js`); a question asked before there was a form has none of them and draws nothing here (its drawer is as it was). Used by `RowDrawer.jsx`.
 
+import RefLine from './RefLine.jsx'
+
 function Part({ name, title, children }) {
   return (
     <section className="deck-turn-form-part" data-testid={`deck-form-${name}`}>
@@ -16,15 +18,15 @@ export default function RowForm({ row, t }) {
   if (!row.hasForm) return null
   return (
     <div className="deck-turn-form" data-testid="deck-row-form">
-      {row.sinceLast && <Part name="since-last" title={t('deck.turn_f_since_last')}><p className="deck-turn-form-text">{row.sinceLast}</p></Part>}
-      {row.nowState && <Part name="now" title={t('deck.turn_f_now')}><p className="deck-turn-form-text">{row.nowState}</p></Part>}
+      {row.sinceLast && <Part name="since-last" title={t('deck.turn_f_since_last')}><p className="deck-turn-form-text"><RefLine text={row.sinceLast} /></p></Part>}
+      {row.nowState && <Part name="now" title={t('deck.turn_f_now')}><p className="deck-turn-form-text"><RefLine text={row.nowState} /></p></Part>}
       {row.candidates.length > 0 && (
         <Part name="outcomes" title={t('deck.turn_f_outcomes')}>
           <ul className="deck-turn-form-outcomes">
             {row.candidates.map((candidate, place) => (
               <li key={candidate} className={candidate === row.recommendation ? 'deck-turn-form-recommended' : undefined} data-testid="deck-form-outcome">
                 <span className="deck-turn-candidate">{candidate}</span>
-                {row.outcomes[place] && <span className="deck-turn-form-text">{row.outcomes[place]}</span>}
+                {row.outcomes[place] && <span className="deck-turn-form-text"><RefLine text={row.outcomes[place]} /></span>}
               </li>
             ))}
           </ul>
@@ -33,7 +35,7 @@ export default function RowForm({ row, t }) {
       {(row.recommendation || row.conclusion) && (
         <Part name="recommendation" title={t('deck.turn_f_recommendation')}>
           {row.recommendation && <p className="deck-turn-form-text deck-turn-form-pick">{row.recommendation}</p>}
-          {row.conclusion && <p className="deck-turn-form-text">{row.conclusion}</p>}
+          {row.conclusion && <p className="deck-turn-form-text"><RefLine text={row.conclusion} /></p>}
         </Part>
       )}
     </div>

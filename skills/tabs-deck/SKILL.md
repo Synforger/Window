@@ -28,7 +28,7 @@ tabs deck add <goal|project|task> <title> --parent N --assignee me --done-condit
                                        [--depends N[,N] | --no-depends] [--needed-by N]    (a task says what it needs first: below)
                                        a theme is `goal` here: `tabs deck add goal <title> --overview "<what is in it and what it aims at>" --done-condition "<the state it aims at>"`;
                                        `tabs deck set <theme id> --overview "..."` mends the overview (a theme takes no `--due` or `--deadline`; `--summary` is a proposal's sentence, not the theme's overview)
-tabs deck set <id> --<field> <value> ... [--depends N[,N] | --no-depends]
+tabs deck set <id> --<field> <value> ... [--see "<title>: <path or URL>" ...] [--depends N[,N] | --no-depends]
 tabs deck start <id> [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
                                        take it up: it becomes `doing` and this conversation is written down (the actuals are counted from here)
 tabs deck run <id>... [--operator-said | --operator-quote <words>]
@@ -50,7 +50,7 @@ tabs deck log <id> --what "..." [--decided "..."] [--next "..."] [--at <ISO 8601
                                        what you give to `--decided` shows as a decision on the timeline of the project and the theme above it (below)
                                        a theme has no folder: a tab of the tier that owns it writes, and the entry is kept in the row's record
 tabs deck ask <question> --under <task id> --due D --since-last S --now N --outcome "<candidate>: <what happens>" (once for each candidate)
-                  --recommendation R --conclusion C --candidates a,b [--rewrite] [--box3]
+                  --recommendation R --conclusion C --candidates a,b --see "<title>: <path or URL>" (once for each) | --no-see [--rewrite] [--box3]
                                        put a question to the operator on the task: the task waits on them (below). All four things the operator reads are required
                                        (what happened since they last touched it, how it stands now, what each candidate would do, your recommendation and why)
 tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <words>] [--operator-does "<what they do>" --due D --done-condition C [--check "<kind> ..."]]
@@ -133,6 +133,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   (`P3-76`) or the name of a slip (`company-261212-28`)**: the title and the four fields are refused when one is in them (`unreadable_words:<field>:<words>`, which names the words found).
   Say what the thing is instead. A day (`12-20`), a time, a version (`v1.12.0`) and a port are fine. On the operator's screen Deck puts above them, under the title, what the operator
   last said about this (read from the record, not by you): "前回: 12/20 に『…』".
+  **Give the operator the thing to read (`--see "<title>: <path or URL>"`, once for each).** The plan, the table or the picture the question is about stands as a button at the top of the card, and one press opens it over the screen. The title is
+  in the operator's words ("週次の改善の計画書"), the path starts at `~/` and must be there. `ask` with none is refused (`look_at_missing`); `--no-see` says there is nothing to open. `add` and `set` take `--see` for any row (a do, a task with a plan); a `set`
+  writes the whole list again. A path or a URL inside the four texts can be pressed too.
   A question that was asked before the form (the operator still waits for it) stays as it is and is listed under `決まりに合わない行` of `tabs deck mine` with `(問い)`: write it again with
   `tabs deck ask <title> --under <id> --rewrite ...` (the same options; the operator's wait goes on, and only the tab that asked it, its tier or the operator may).
   The operator answers on the screen, or in this tab's chat; when they tell you the answer in the chat, write it with `tabs deck answer <task id> ...`.

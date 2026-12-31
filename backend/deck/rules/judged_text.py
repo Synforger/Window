@@ -19,7 +19,7 @@ TEXT_FIELDS = (
 # The fields that hold a tier id, which the book keeps in its own form.
 TIER_FIELDS = ("owner", "assignee")
 # The fields that hold a list of texts.
-LIST_FIELDS = ("candidates", "outcomes")
+LIST_FIELDS = ("candidates", "outcomes", "look_at")
 SEPARATOR = "\n\n"
 # The done condition of the question a moved ticket is made into (`deck/ticket_move/row_draft.py`): the client's own words.
 ASK_DONE_CONDITION = "Deck のこの行に操作者が答えを書いた"
