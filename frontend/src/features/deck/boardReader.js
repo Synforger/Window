@@ -2,7 +2,8 @@
 // `readBoard` again whenever a revision of the deck channel changes.
 
 import { fetchItems, fetchOutlook, postReorder } from './deckApi.js'
-import { applyBoardFailure, applyBoardRead, applyReordered, isNewBoardRead, startBoardRead } from './boardState.js'
+import { applyBoardFailure, applyBoardHere, applyBoardRead, applyReordered, isNewBoardRead, startBoardRead } from './boardState.js'
+import { elsewhereOf } from './yourTurnData.js'
 
 /**
  * Read every book's rows and the outlook. The rows are what the screens need: when they cannot be read the failure is kept and the
@@ -13,15 +14,25 @@ import { applyBoardFailure, applyBoardRead, applyReordered, isNewBoardRead, star
  */
 export async function readBoard({ signal, itemsFetcher = fetchItems, outlookFetcher = fetchOutlook } = {}) {
   const read = startBoardRead()
-  const [items, outlook] = await Promise.allSettled([itemsFetcher(null, signal), outlookFetcher(signal)])
-  if (items.status === 'rejected') {
-    if (items.reason?.name === 'AbortError' || !isNewBoardRead(read)) return false
-    applyBoardFailure(items.reason?.code || 'unknown')
+  const outlookAsked = Promise.allSettled([outlookFetcher(signal)])
+  let items
+  try {
+    items = await itemsFetcher(null, signal, { here: true })
+    const elsewhere = elsewhereOf(items)
+    if (elsewhere) {
+      // this machine's rows first: another machine that is slow to answer does not hold them back
+      if (isNewBoardRead(read)) applyBoardHere(items, elsewhere, read)
+      items = await itemsFetcher(null, signal)
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError' || !isNewBoardRead(read)) return false
+    applyBoardFailure(error?.code || 'unknown')
     return false
   }
+  const [outlook] = await outlookAsked
   if (outlook.status === 'rejected' && outlook.reason?.name === 'AbortError') return false
   if (!isNewBoardRead(read)) return false
-  applyBoardRead({ items: items.value, outlook: outlook.status === 'fulfilled' ? outlook.value : undefined }, read)
+  applyBoardRead({ items, outlook: outlook.status === 'fulfilled' ? outlook.value : undefined }, read)
   return true
 }
 

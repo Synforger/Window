@@ -16,6 +16,8 @@ import { getSnapshot, subscribe } from './deckState.js'
 import { TURN_QUESTIONS, useSeats } from './seatState.js'
 import DeckSheet from './DeckSheet.jsx'
 import PaneNav from './PaneNav.jsx'
+import Refreshing from './Refreshing.jsx'
+import { useKeptPicture } from './useKeptPicture.js'
 import { PANE_VIEWS } from './paneViews.js'
 import PageHost from './pages/PageHost.jsx'
 import { closePage, followHash, getSnapshot as getPage, subscribe as subscribePage } from './pages/pageState.js'
@@ -28,6 +30,7 @@ const SIDE_BY_SIDE_PX = 720
 export default function DeckScreen() {
   const t = useT()
   const { pane, choose } = useSeats()
+  useKeptPicture()
   const { count } = useSyncExternalStore(subscribe, getSnapshot)
   const screenRef = useRef(null)
   const viewRef = useRef(null)
@@ -48,6 +51,7 @@ export default function DeckScreen() {
 
   return (
     <div className="deck-screen" ref={screenRef} data-testid="deck-screen">
+      <Refreshing pane={pane} t={t} />
       <div className={`deck-columns${isWide ? ' deck-columns-side' : ''}`}>
         {isWide && nav}
         <div className="deck-view" ref={viewRef}>{onRowPage ? <PageHost /> : View && <View />}</div>
