@@ -24,7 +24,7 @@ RESTORED_FIELDS = ("notify_mode", "created_at", "list_in_other", "landed_at", "t
 
 def records_of(tab_ids: list[str]) -> list[dict]:
     """The records of the tabs (a tab that is no longer listed is left out), as `GET /sessions` shows them."""
-    return [state.sessions_meta[tab_id].to_dict() for tab_id in tab_ids if tab_id in state.sessions_meta]
+    return [state.sessions_meta[tab_id].to_row() for tab_id in tab_ids if tab_id in state.sessions_meta]
 
 
 async def close_tabs(tab_ids: list[str]) -> None:

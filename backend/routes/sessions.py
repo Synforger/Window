@@ -88,10 +88,7 @@ def _requested_list_folder(value: object) -> str | None:
 def session_row(meta: SessionDef) -> dict:
     """A tab as the screen lists it: the stored definition plus the tier its agent started in
     (= `null` when that is not known; never a guessed value) and where the operator pinned it (`pin`, `pin_folder`)."""
-    row = {**meta.to_dict(), "tier": tab_tier(meta.id), **list_pins.fields_of(meta.id)}
-    # The words a new conversation is to open with are kept on disk for this machine: no list carries them.
-    del row["new_conversation"]
-    return row
+    return {**meta.to_row(), "tier": tab_tier(meta.id), **list_pins.fields_of(meta.id)}
 
 
 # --- セッション CRUD ---

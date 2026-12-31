@@ -373,6 +373,13 @@ class SessionDef:
             "deck_rows": list(self.deck_rows),
         }
 
+    def to_row(self) -> dict:
+        """`to_dict` for whoever is shown the tab (a list, an answer, the record of a closed tier): without the words a
+        new conversation is to open with, which are kept on disk for this machine only."""
+        row = self.to_dict()
+        del row["new_conversation"]
+        return row
+
 
 def _optional_str(value: object) -> str | None:
     """A stored text, None when the entry holds none or something else."""

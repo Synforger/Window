@@ -77,7 +77,7 @@ async def start_owed_conversation(session_id: str) -> bool:
         return False
     if not input_ready.is_ready(session_id) or input_ready.launching(session_id):
         return False
-    if await asyncio.to_thread(claude_in_pane, session_id):
+    if await asyncio.to_thread(claude_in_pane, session_id) is not False:     # also when that is not known
         return False
     if not uses_launcher(session_id):
         # this agent's claude is started by itself; without one the words would be typed into a shell

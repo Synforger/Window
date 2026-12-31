@@ -222,7 +222,7 @@ async def post_child_session(
                                     open_request=request_id, task_owed=True, deck_rows=deck_rows)
         started = not meta.task_owed or meta.id in _kept_for_launch or await _hand_task(meta, session_id, text)
     from backend.account_hold.new_conversation_account import stops_at_once  # noqa: PLC0415
-    return {**meta.to_dict(), "started": started, "stopping": is_stopping(),
+    return {**meta.to_row(), "started": started, "stopping": is_stopping(),
             "stops_at_once": await asyncio.to_thread(stops_at_once, meta.id), "account_override": override_note(chosen)}
 
 

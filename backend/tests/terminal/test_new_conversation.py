@@ -235,13 +235,14 @@ def test_the_patrol_starts_the_owed_conversation_after_the_backend_starts_again(
     assert env.openings == [OPENING]
 
 
-@pytest.mark.parametrize("blocker", ["claude runs", "a restart only", "no tab"])
+@pytest.mark.parametrize("blocker", ["claude runs", "tmux gives no answer", "a restart only", "no tab"])
 def test_nothing_is_started_for_a_tab_that_is_owed_nothing_or_has_a_claude(env, monkeypatch, blocker):
-    monkeypatch.setattr(env.marks, "claude_in_pane", lambda _sid: blocker == "claude runs")
+    monkeypatch.setattr(env.marks, "claude_in_pane",
+                        lambda _sid: None if blocker == "tmux gives no answer" else blocker == "claude runs")
     tab = env.tab
     if blocker == "a restart only":
         _restart_tab(env)
-    elif blocker == "claude runs":
+    elif blocker != "no tab":
         from backend._common.new_conversation_mark import NewConversationMark
         env.state.sessions_meta[tab].new_conversation = NewConversationMark(OPENING)
     else:
@@ -265,7 +266,9 @@ def test_the_words_owed_are_on_disk_and_in_no_list_or_log(env, monkeypatch, capl
     _roll_until_the_backend_goes_down(env, monkeypatch)
     env.restart_backend()
     env.launch("go")
-    assert "new_conversation" not in env.sessions.session_row(env.state.sessions_meta[env.tab])
+    from backend.tier_close.tab_closer import records_of
+    for shown in (env.sessions.session_row(env.state.sessions_meta[env.tab]), *records_of([env.tab])):
+        assert "new_conversation" not in shown
     assert "handover words" not in caplog.text
 
 
