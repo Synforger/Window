@@ -20,7 +20,7 @@ from backend.jsonl.jsonl_tail import rows_backward
 # A row whose line is shorter than this (in characters) is not kept. Measured: at this length keeping a row costs 3% of
 # parsing it, and parsing a shorter one takes under 0.1 ms; below it the cost of keeping shows in a first read.
 KEEP_ROW_CHARS_MIN = 32 * 1024
-# What all records together may keep. Measured on synthetic records: a window with 22 image rows keeps about 20 KB, so
+# What all records together may keep. Measured on synthetic records: a window with 22 image rows keeps about 16 KB, so
 # this holds the windows of far more tabs than are open, with room for long rows whose events stay long.
 TOTAL_BYTES_LIMIT = 8 * 1024 * 1024
 # A row whose events are larger than this is read again each time: after the tool results are cut short, what stays
