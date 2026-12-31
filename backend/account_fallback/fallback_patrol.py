@@ -19,6 +19,9 @@ finds it answering. A look that was asked for moves what can move now and asks n
 break, the same look moves it and tells it to carry on; when it ends its answer and still is at none at two looks
 running, it is told to carry on where it is and not asked again for that move.
 
+A tab whose claude could not be read (`claude_unknown`: tmux gave no answer, say) is neither moved nor asked. While
+it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs.
+
 No line moves a tab onto an account at its hold line, and with both accounts at their lines the tab is not asked to
 pause either, and the account hold stops it where it is (`account_hold/`). The setting may send a tab to an account at
 a line: such a tab is not asked, and a carry-on it is owed waits for the hold.
@@ -52,13 +55,15 @@ from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_accounts import apply_again_if_a_tab_was_busy
 from backend.fork.lineage import LineageCut
 from backend.rollover.rollover import TICK_SEC
-from backend.sleep.sleep_judgement import TURN_OPEN
+from backend.sleep.sleep_judgement import CLAUDE_UNKNOWN, TURN_OPEN
 from backend.usage.usage import read_all_rate_limits_tail
 
 logger = logging.getLogger(__name__)
 
 # How many tabs are looked at side by side.
 LOOKS_AT_ONCE = 3
+# How long after a look that could not read a tab's claude the next one is asked for.
+UNKNOWN_LOOK_AGAIN_SEC = 5.0
 
 # The reasons a tab that is wanted elsewhere was last held for, so that the same reasons are logged once.
 _last_blocked: dict[str, tuple[str, ...]] = {}
@@ -77,6 +82,8 @@ _asked_in_vain: dict[str, str] = {}
 _looks = TabLooks(LOOKS_AT_ONCE)
 # The loop of the running patrol and the mark that a look is asked for, None while no patrol runs.
 _asked: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None
+# The look that is to be asked for later, with the loop its timer waits on. None while none waits.
+_later: tuple[asyncio.AbstractEventLoop, asyncio.TimerHandle] | None = None
 
 
 def _accounts_of(session_id: str) -> tuple[str, str] | None:
@@ -346,6 +353,15 @@ async def _look(session_id: str, rows: list[dict], now: float, counts: bool = Tr
             if tab_break.blocked_by:
                 logger.info("account fallback: waits session=%s account=%s reasons=%s", session_id, current,
                             ",".join(tab_break.blocked_by))
+        if CLAUDE_UNKNOWN in tab_break.blocked_by:
+            # nothing was learned about the tab, so what the last look on the interval saw stands
+            if answered_before:
+                _seen_answering.add(session_id)
+            if held_before:
+                _seen_held.add(session_id)
+            if reason is not None:
+                _look_later()
+            return False
         if action is not Move.STAY:
             return await _move(session_id, current, home, rule, action, tab_break, lines, cold, rows, now,
                                by_setting=keep or meta.moves_at_break)
@@ -508,6 +524,28 @@ def request_look() -> None:
         pass                             # benign: the patrol's loop has closed, there is nothing left to wake
 
 
+def _look_later() -> None:
+    """Ask for a look in `UNKNOWN_LOOK_AGAIN_SEC`. One that waits already stands for every tab. Call it on the event
+    loop."""
+    global _later
+    loop = asyncio.get_running_loop()
+    if _later is None or _later[0] is not loop:
+        _later = (loop, loop.call_later(UNKNOWN_LOOK_AGAIN_SEC, _ask_for_the_later_look))
+
+
+def _ask_for_the_later_look() -> None:
+    global _later
+    _later = None
+    request_look()
+
+
+def _drop_the_later_look() -> None:
+    global _later
+    if _later is not None:
+        _later[1].cancel()
+        _later = None
+
+
 async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
     """Look over the tabs every `interval_sec` (= the rollover's interval), and at once when `request_look` asks. A look
     asked for does not put off the next one on the interval. No round waits for the looks at the tabs to end."""
@@ -538,3 +576,4 @@ async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
         raise
     finally:
         _asked = None
+        _drop_the_later_look()

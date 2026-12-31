@@ -509,8 +509,8 @@ LAUNCH_RETRY_LOOK_SEC: float = 1.0
 
 
 # The launch each tab's tmux session has yet to get, by its number. A terminal made with a launch of its own takes a new
-# one, and the removal of the tmux session, or a new session made without a launch, drops it. A terminal that only attaches again to the same tmux session leaves
-# it, so that the launch still goes in.
+# one, and the removal of the tmux session, or a new session made without a launch, drops it. A terminal that only
+# attaches again to the same tmux session leaves it, so that the launch still goes in.
 _launch_to_type: dict[str, int] = {}
 _launch_numbers = itertools.count()
 

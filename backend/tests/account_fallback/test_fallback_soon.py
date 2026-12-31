@@ -12,6 +12,7 @@ import backend.account_fallback.fallback_patrol as patrol
 from backend.account_fallback.tab_looks import TabLooks
 from backend._common.state import register_session
 from backend.accounts.tier_accounts import Applied
+from backend.sleep.sleep_judgement import CLAUDE_UNKNOWN
 from backend.terminal.receipt import Stage
 from backend.tests.account_fallback.conftest import usage_row
 from backend.tests.account_fallback.test_fallback_setting_move import (  # noqa: F401  (= the `tiered` fixture)
@@ -202,6 +203,122 @@ def test_asking_for_a_look_while_the_loop_closes_is_harmless(monkeypatch):
         raise RuntimeError("Event loop is closed")
     monkeypatch.setattr(patrol, "_asked", (SimpleNamespace(call_soon_threadsafe=closed), asyncio.Event()))
     patrol.request_look()
+
+
+# --- a tab whose claude could not be read ---
+
+LATER_SEC = 0.05          # the wait for the look that follows, in place of the patrol's own
+
+
+def _reads(env, monkeypatch) -> list[str]:
+    """The tabs whose break was read, in order."""
+    seen, read = [], patrol.read_tab_break
+
+    def counting(session_id):
+        seen.append(session_id)
+        return read(session_id)
+    monkeypatch.setattr(patrol, "read_tab_break", counting)
+    return seen
+
+
+def test_a_tab_that_could_not_be_read_is_looked_at_again_soon_and_moved(tiered, monkeypatch):
+    own_wait = getattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", None)
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
+    tiered.on("personal")
+    tiered.save("work")
+    tiered.blocked_by = (CLAUDE_UNKNOWN,)
+    reads = _reads(tiered, monkeypatch)
+
+    async def scenario():
+        loop = asyncio.create_task(patrol.fallback_loop(interval_sec=600))
+        await asyncio.sleep(0.01)
+        patrol.request_look()
+        await _until(lambda: reads)
+        assert _pair(tiered) == ("personal", "work")          # not moved on a look that read nothing
+        tiered.blocked_by = ()
+        await _until(lambda: _pair(tiered) == ("work", None))
+        await _end(loop)
+
+    run(scenario())
+    assert own_wait == 5.0
+
+
+def test_one_look_waits_however_many_tabs_could_not_be_read_and_again_until_they_are(tiered, monkeypatch):
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
+    requests = []
+    monkeypatch.setattr(patrol, "request_look", lambda: requests.append(1))
+    for index in range(3):
+        register_session("agent_a", f"unread {index}", account_id="personal")
+    for meta in patrol.sessions_meta.values():
+        meta.account_id, meta.fallback_from, meta.moves_at_break = "personal", "work", True
+    tiered.blocked_by = (CLAUDE_UNKNOWN,)
+    reads = _reads(tiered, monkeypatch)
+
+    async def scenario():
+        await patrol.tick(False)
+        await patrol.tick(False)
+        assert len(reads) >= 6
+        await asyncio.sleep(LATER_SEC * 4)
+        assert len(requests) == 1
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert len(requests) == 2
+
+    run(scenario())
+
+
+def test_no_look_is_asked_for_an_unread_tab_with_no_reason_to_be_elsewhere(tiered, monkeypatch):
+    """A tab moved away for a line goes back once its cache is cold: no reason to hurry, until the setting gives one."""
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
+    requests = []
+    monkeypatch.setattr(patrol, "request_look", lambda: requests.append(1))
+    tiered.tab.account_id, tiered.tab.fallback_from = "personal", "work"
+    tiered.blocked_by = (CLAUDE_UNKNOWN,)
+    reads = _reads(tiered, monkeypatch)
+
+    async def scenario():
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert reads and requests == []
+        tiered.tab.moves_at_break = True
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert requests == [1]
+
+    run(scenario())
+
+
+def test_the_look_that_follows_counts_for_nothing_that_takes_two_looks(tiered, monkeypatch):
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
+    tiered.on("personal")
+    tiered.save("work")
+    tiered.blocked_by = (CLAUDE_UNKNOWN,)
+    reads = _reads(tiered, monkeypatch)
+
+    async def scenario():
+        loop = asyncio.create_task(patrol.fallback_loop(interval_sec=600))
+        await asyncio.sleep(0.01)
+        patrol.request_look()
+        await _until(lambda: reads)
+        tiered.blocked_by = ANSWERING
+        await _until(lambda: len(reads) >= 2)
+        await asyncio.sleep(LATER_SEC)
+        assert _asks(tiered) == [] and tiered.tab.id not in patrol._seen_answering
+        await _end(loop)
+
+    run(scenario())
+
+
+def test_an_unread_look_on_the_interval_keeps_what_the_one_before_saw(tiered):
+    tiered.on("personal")
+    tiered.save("work")
+    for blocked_by in (ANSWERING, (CLAUDE_UNKNOWN,)):
+        tiered.blocked_by = blocked_by
+        run(patrol.tick())
+    assert _asks(tiered) == []
+    tiered.blocked_by = ANSWERING
+    run(patrol.tick())
+    assert len(_asks(tiered)) == 1
 
 
 def test_stopping_the_patrol_cancels_the_looks_under_way(tiered, monkeypatch):
