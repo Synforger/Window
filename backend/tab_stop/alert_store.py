@@ -34,7 +34,7 @@ def save_memory(memory: Memory) -> None:
 
 
 def load_told_expiry() -> dict[str, str]:
-    """Each login → the mark of the end it was warned about."""
+    """Each account → the mark of the end it was warned about."""
     return {key: str(value) for key, value in _load(_EXPIRY_NAME).items()}
 
 
@@ -43,7 +43,7 @@ def save_told_expiry(told: dict[str, str]) -> None:
 
 
 def load_looked() -> dict[str, str]:
-    """Each login → the day its end was last asked about."""
+    """Each account → the day the end of its login was last asked about."""
     return {key: str(value) for key, value in _load(_LOOKED_NAME).items()}
 
 

@@ -59,22 +59,35 @@ def is_due(end: SignInEnd, today: date) -> bool:
     return end.state != BETWEEN or (end.earliest - today).days <= LEAD_DAYS
 
 
-def judge_expiry(ends: Mapping[str, SignInEnd | None], told: Mapping[str, str],
+def judge_expiry(ends: Mapping[str, SignInEnd | None], logins: Mapping[str, str], told: Mapping[str, str],
                  today: date) -> tuple[dict[str, SignInEnd], dict[str, str]]:
-    """The logins to warn about now, and the warnings that hold from now (login → the mark of the end warned about).
-    One warning for one end of one login: a login signed in again names another last day. A login whose line is absent
-    keeps what was told."""
+    """The accounts to warn about now, and the warnings that hold from now (account → the mark of the end warned
+    about). `ends` is each asked account's end, in the order of the settings, and `logins` the login of each account.
+
+    Each account keeps its own stored sign-in, so of one login the account that ends first is warned about, once for
+    each end of the login. A warning is forgotten when its account is signed in again (its end is no longer near), so
+    that the next account of the login to end is warned about then. An account whose line is absent keeps its warning."""
+    held = {account: mark for account, mark in told.items()
+            if ends.get(account) is None or is_due(ends[account], today)}
+    near: dict[str, list[str]] = {}
+    for account, end in ends.items():
+        if end is not None and is_due(end, today):
+            near.setdefault(logins.get(account, account), []).append(account)
     due: dict[str, SignInEnd] = {}
-    held = dict(told)
-    for login, end in ends.items():
-        if end is None:
-            continue
-        if not is_due(end, today):
-            held.pop(login, None)
-            continue
+    for login, accounts in near.items():
+        account = min(accounts, key=lambda name: _order_of(ends[name]))
+        end = ends[account]
         mark = end.latest.isoformat() if end.latest is not None else _UNDATED
-        if held.get(login) == mark or mark == _UNDATED and login in held:
+        told_of_login = {mark_held for name, mark_held in held.items() if logins.get(name, name) == login}
+        if mark in told_of_login and mark != _UNDATED or mark == _UNDATED and account in held:
             continue
-        held[login] = mark
-        due[login] = end
+        held[account] = mark
+        due[account] = end
     return due, held
+
+
+def _order_of(end: SignInEnd) -> tuple[int, date]:
+    """What sorts the ends that are due, the first to end first: a login that may be over, then one that ends any day,
+    then the earliest day."""
+    rank = (MAY_HAVE_ENDED, ANY_DAY, BETWEEN).index(end.state)
+    return rank, end.earliest or end.latest or date.max

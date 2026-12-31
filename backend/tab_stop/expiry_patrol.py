@@ -19,7 +19,6 @@ from backend._internal.check_process import run_check_process
 from backend.rollover.rollover import TICK_SEC
 from backend.tab_stop.alert_store import load_looked, save_looked
 from backend.tab_stop.expiry_alert import tell_expiry
-from backend.tab_stop.tab_login import read_logins
 from backend.terminal.tab_environment import tab_environment
 
 logger = logging.getLogger(__name__)
@@ -33,18 +32,17 @@ _FOLDER_VARIABLE = "CLAUDE_CONFIG_DIR"
 
 
 def _claim_accounts(today: str) -> list[str]:
-    """The accounts to ask about today: one for each login not asked about yet. The day is marked before anything is run
-    (write-ahead), so that a restart, or a command that fails, does not run it again the same day."""
-    logins = read_logins()
+    """The accounts not asked about yet today: each one, since each keeps its own stored sign-in. The day is marked
+    before anything is run (write-ahead), so that a restart, or a command that fails, does not run it again the same
+    day."""
     looked = load_looked()
     claimed: list[str] = []
     for account, settings in config.ACCOUNTS.items():
-        login = logins.get(account, account)
         folder = ((settings or {}).get("env") or {}).get(_FOLDER_VARIABLE)
         # A folder that is not there holds no login, and the command would make it.
-        if looked.get(login) == today or folder and not Path(folder).expanduser().is_dir():
+        if looked.get(account) == today or folder and not Path(folder).expanduser().is_dir():
             continue
-        looked[login] = today
+        looked[account] = today
         claimed.append(account)
     if claimed:
         save_looked(looked)
@@ -82,7 +80,7 @@ async def _status_text(account: str) -> str | None:
 
 
 async def tick(now: float | None = None) -> list[str]:
-    """Ask about the logins not asked about today. → the accounts the operator was warned about."""
+    """Ask about the accounts not asked about today. → the accounts the operator was warned about."""
     now = time.time() if now is None else now
     local = datetime.fromtimestamp(now)
     if local.hour < LOOK_FROM_HOUR:
@@ -96,7 +94,7 @@ async def tick(now: float | None = None) -> list[str]:
 
 
 async def expiry_loop(interval_sec: float = TICK_SEC) -> None:
-    """See every `interval_sec` whether a login is still to be asked about today."""
+    """See every `interval_sec` whether an account is still to be asked about today."""
     logger.info("login expiry loop started (interval=%ds)", interval_sec)
     try:
         while True:

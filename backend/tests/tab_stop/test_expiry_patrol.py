@@ -1,4 +1,4 @@
-"""Once a day the backend asks Claude Code when each stored login ends and warns about one that is near
+"""Once a day the backend asks Claude Code, account by account, when each stored login ends and warns about one that is near
 (`tab_stop/expiry_patrol.py`). Only the start of the command and the push are replaced."""
 from __future__ import annotations
 
@@ -75,11 +75,12 @@ def test_the_account_s_own_folder_is_asked_with_no_api_key(env, monkeypatch):
     assert all(call.timeout_sec > 0 for call in env.runs)
 
 
-def test_accounts_of_one_login_are_asked_once(env, monkeypatch):
+def test_each_account_of_one_login_is_asked_once_a_day(env, monkeypatch):
     env.accounts = {"personal": {"env": {}}, "twin": {"env": {}}}
-    monkeypatch.setattr(patrol, "read_logins", lambda: {"personal": "one", "twin": "one"})
-    run(patrol.tick(at(18)))
-    assert len(env.runs) == 1
+    monkeypatch.setattr("backend.tab_stop.expiry_alert.read_logins", lambda: {"personal": "one", "twin": "one"})
+    run(patrol.tick(at(18, 10)))
+    run(patrol.tick(at(18, 11)))
+    assert len(env.runs) == 2 and len(env.pushed) == 1
 
 
 @pytest.mark.parametrize("answer, exit_code", [
