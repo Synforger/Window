@@ -64,8 +64,8 @@ export function RowDrawer({ row, counterpart, t, isDo = false, children }) {
         <RowForm row={row} t={t} />
         {!isDo && <RowSummary row={row} t={t} />}
         <dl className="deck-turn-fields">
-          {isDo && row.doneCondition && <Field name={t('deck.do_d_done_when')} testid="deck-drawer-done-condition"><RefLine text={row.doneCondition} /></Field>}
-          {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} /></Field>}
+          {isDo && row.doneCondition && <Field name={t('deck.do_d_done_when')} testid="deck-drawer-done-condition"><RefLine text={row.doneCondition} writtenAt={row.writtenAt} /></Field>}
+          {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} writtenAt={row.writtenAt} /></Field>}
           {!row.hasForm && row.candidates.length > 0 && (
             <Field name={t('deck.turn_d_candidates')} testid="deck-drawer-candidates">
               {row.candidates.map((candidate) => (
@@ -75,10 +75,10 @@ export function RowDrawer({ row, counterpart, t, isDo = false, children }) {
           )}
           {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
           {counterpart?.name && <Field name={t(isDo ? 'deck.do_d_made_by' : 'deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
-          {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
+          {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} writtenAt={row.writtenAt} /></Field>}
           <WhyFields row={row} t={t} />
-          {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} /></Field>}
-          {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence"><RefLine text={row.evidence} /></Field>}
+          {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} writtenAt={row.writtenAt} /></Field>}
+          {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence"><RefLine text={row.evidence} writtenAt={row.evidenceWrittenAt} /></Field>}
         </dl>
         {children}
       </div>

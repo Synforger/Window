@@ -28,7 +28,7 @@ export default function SheetQuestions({ item, book, t }) {
               : <span className="deck-page-chip">{t('deck.page_unanswered')}</span>}
             <b>{entry.title}</b>
           </div>
-          {entry.answer && <p><RefLine text={entry.answer} /></p>}
+          {entry.answer && <p><RefLine text={entry.answer} writtenAt={entry.answered_at} /></p>}
         </article>
       ))}
     </section>
