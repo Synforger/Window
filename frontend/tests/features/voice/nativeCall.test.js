@@ -10,6 +10,7 @@ const {
   toggleVoice, toggleMic, closeConversation, observeVoiceEvent, changeVolume, hasAppCall, showCallPicture,
   adoptAppCall, _resetForTest: resetVoice,
 } = await import('../../../src/features/voice/voice.js')
+const { tRaw } = await import('../../../src/i18n/t.js')
 const { getSnapshot: volumeOf, setVoiceVolume } = await import('../../../src/state/voiceVolume.js')
 const { getSnapshot, setVoiceAvailable, setVoiceListen, _resetForTest } = await import('../../../src/state/voice.js')
 
@@ -133,7 +134,7 @@ describe('inside the iPhone app, the app holds the microphone and the voice', ()
     await settle()
     notify({ state: 'error', message: 'microphone denied' })
     expect(getSnapshot().on.ses_a).toBeUndefined()
-    expect(getSnapshot().error.ses_a).toBe('microphone denied')
+    expect(getSnapshot().error.ses_a).toBe(tRaw('voice.mic_denied_app'))
   })
 
   it('keeps the screen conversation for an agent that only speaks', async () => {

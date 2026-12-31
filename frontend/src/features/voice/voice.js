@@ -17,6 +17,19 @@ import { unlockAudio, playSound } from './audio.js'
 import { nativeVoice, createNativeCall } from './nativeCall.js'
 import { getSnapshot as volumeOf, setVoiceVolume } from '../../state/voiceVolume.js'
 import { wakeTab } from '../session-drawer/wakeTab.js'
+import { NOTICE_MS } from './noticeTime.js'
+
+// The tabs whose reason is on the screen, with the timer that takes it away
+const errorTimers = new Map()
+
+// Say in one line above the voice buttons of the tab why its voice failed, for a moment (null takes it away at once).
+function sayVoiceError(sid, reason) {
+  clearTimeout(errorTimers.get(sid))
+  errorTimers.delete(sid)
+  setVoiceError(sid, reason)
+  if (!reason) return
+  errorTimers.set(sid, setTimeout(() => { errorTimers.delete(sid); setVoiceError(sid, null) }, NOTICE_MS))
+}
 
 const base = (sid) => `/sessions/${encodeURIComponent(sid)}/voice`
 
@@ -40,9 +53,9 @@ const player = createPlayer({
   play: (_sid, data) => playSound(data),
   onError: (sid, error) => {
     console.warn('[voice] could not say a reply:', error)
-    setVoiceError(sid, error?.message || String(error))
+    sayVoiceError(sid, error?.message || String(error))
   },
-  onPlayed: (sid) => setVoiceError(sid, null),
+  onPlayed: (sid) => sayVoiceError(sid, null),
   onBusy: (sid, busy) => setVoiceSpeaking(sid, busy),
 })
 
@@ -93,17 +106,17 @@ export function setVoice(sid, on) {
     try {
       unlockAudio()
     } catch (error) {
-      setVoiceError(sid, error?.message || String(error))
+      sayVoiceError(sid, error?.message || String(error))
       return
     }
-    setVoiceError(sid, null)
+    sayVoiceError(sid, null)
     listener.start(sid)
     setVoiceOn(sid, true)
   } else {
     listener.stop(sid)
     player.stop(sid)
     setVoiceOn(sid, false)
-    setVoiceError(sid, null)
+    sayVoiceError(sid, null)
   }
 }
 
@@ -226,7 +239,7 @@ function setSpeech(sid, on) {
   setVoiceQuiet(sid, !on)
   if (call()?.has(sid)) {
     logCall(sid, 'speech', { on })
-    call().setSpeech(sid, on).catch((error) => setVoiceError(sid, error?.message || String(error)))
+    call().setSpeech(sid, on).catch((error) => sayVoiceError(sid, error?.message || String(error)))
   } else if (!on) {
     player.stop(sid)
   }
@@ -277,7 +290,7 @@ export function hasAppCall(sid) {
 // 通話の小窓 (= PiP) を今出す (= 自動で出なかった時。 出せなければ理由を声のボタンの上に出す)。
 export function showCallPicture(sid) {
   if (!hasAppCall(sid)) return
-  call().showPicture(sid).catch((error) => setVoiceError(sid, error?.message || String(error)))
+  call().showPicture(sid).catch((error) => sayVoiceError(sid, error?.message || String(error)))
 }
 
 
@@ -302,7 +315,7 @@ export function toggleMic(sid) {
     setVoicePhase(sid, micWanted.has(sid) ? 'listening' : null)
     logCall(sid, 'mic', { on: micWanted.has(sid), from: 'screen' })
     if (micWanted.has(sid)) wakeTab(sid)
-    call().setMic(sid, micWanted.has(sid)).catch((error) => setVoiceError(sid, error?.message || String(error)))
+    call().setMic(sid, micWanted.has(sid)).catch((error) => sayVoiceError(sid, error?.message || String(error)))
     return
   }
   if (closing) {
@@ -318,7 +331,7 @@ function openMic(sid) {
   wakeTab(sid)
   const entry = { closed: false, handle: null, stream: null, audioContext: null }
   conversations.set(sid, entry)
-  setVoiceError(sid, null)
+  sayVoiceError(sid, null)
   setVoicePhase(sid, 'starting')
   try {
     entry.audioContext = new AudioContext()
@@ -345,7 +358,7 @@ function refuseMic(sid, error) {
 function giveUpMic(sid, reason) {
   if (getSnapshot().quiet[sid]) closeConversation(sid, 'the microphone could not be opened with the voice off')
   else closeMic(sid)
-  setVoiceError(sid, reason)
+  sayVoiceError(sid, reason)
 }
 
 async function open(sid, entry) {
@@ -370,7 +383,7 @@ async function open(sid, entry) {
       } catch (error) {
         if (error?.code === 'voice_conversation_elsewhere') {
           closeConversation(sid, 'another screen opened the conversation')
-          setVoiceError(sid, tRaw('voice.conversation_elsewhere'))
+          sayVoiceError(sid, tRaw('voice.conversation_elsewhere'))
           return ''
         }
         throw error
@@ -393,7 +406,7 @@ async function open(sid, entry) {
     onError: (error) => {
       if (entry.closed) return
       console.warn('[voice] a turn could not be sent:', error)
-      setVoiceError(sid, error?.message || String(error))
+      sayVoiceError(sid, error?.message || String(error))
     },
   })
   if (entry.closed) { await handle.close(); return }
@@ -408,16 +421,20 @@ export function closeConversation(sid, reason = 'closed') {
     call().stop(sid).catch(() => {})
     setVoicePhase(sid, null)
     setVoiceOn(sid, false)
-    setVoiceError(sid, null)
+    sayVoiceError(sid, null)
     return
   }
   closeMic(sid)
   setVoice(sid, false)
 }
 
+// app の通話が 1 度つながったか (= 続けられない error の時に、 始められなかったのか途中で切れたのかを言い分ける)
+let isCallConnected = false
+
 // app の会話を開く (= 声もマイクも app が持ち、 判定から先は backend の中で回る)。
 function openCall(sid) {
-  setVoiceError(sid, null)
+  isCallConnected = false
+  sayVoiceError(sid, null)
   setVoiceOn(sid, true)
   setVoicePhase(sid, micWanted.has(sid) ? 'starting' : null)
   const speech = !getSnapshot().quiet[sid]
@@ -427,7 +444,7 @@ function openCall(sid) {
     .then((other) => { if (other) leaveToOtherCall(sid, other) })
     .catch((error) => {
       closeConversation(sid, 'the app could not start the call')
-      setVoiceError(sid, error?.message || String(error))
+      sayVoiceError(sid, callFailureText(error?.message || String(error)))
     })
 }
 
@@ -461,6 +478,7 @@ export async function adoptAppCall() {
   if (!found || getSnapshot().on[found.sid]) return
   if (found.mic) micWanted.add(found.sid)
   else micWanted.delete(found.sid)
+  isCallConnected = true
   setVoiceQuiet(found.sid, !found.speech)
   setVoiceOn(found.sid, true)
   setVoicePhase(found.sid, found.mic ? 'listening' : null)
@@ -481,13 +499,14 @@ function onNativeMic(sid, on) {
 function onNativeState(sid, state, message, { fatal } = {}) {
   logCall(sid, 'state', { state, ...(message ? { message: String(message).slice(0, 300) } : {}) })
   if (state === 'connected') {
+    isCallConnected = true
     setVoicePhase(sid, micWanted.has(sid) ? 'listening' : null)
   } else if (state === 'error' && !isFatal(fatal, message)) {
     // 1 文を言えなかった等、 通話は続けられる error: 理由だけ出し、 通話は閉じない
-    setVoiceError(sid, errorText(message) || state)
+    sayVoiceError(sid, errorText(message) || state)
   } else if (state === 'error') {
     closeConversation(sid, 'the app reported an error the call cannot go on with')
-    setVoiceError(sid, message || state)
+    sayVoiceError(sid, callFailureText(message))
   } else if (state === 'disconnected' && getSnapshot().on[sid]) {
     // backend が会話を終えた (= 別の画面が会話を開いた / backend が止まった)
     closeConversation(sid, 'the app reported the call disconnected')
@@ -508,6 +527,16 @@ function isFatal(fatal, message) {
   return !/\\?"fatal\\?"\s*:\s*false/.test(String(message || ''))
 }
 
+// 続けられなくなった通話の理由を 1 文で。 app の error は Swift の値を書き出した英語なので画面には出さず (= 中身は
+// logCall が backend の log に残す)、 分かる理由だけを読み分ける: マイクの許可と、 backend が断った時の code (= 答えの
+// 本文が error の文の中に入っている)
+function callFailureText(message) {
+  const text = String(message || '')
+  if (/microphone denied/.test(text)) return tRaw('voice.mic_denied_app')
+  if (/\bvoice_call_unavailable\b/.test(text)) return tRaw('voice.call_parts_missing')
+  return tRaw(isCallConnected ? 'voice.call_lost' : 'voice.call_not_started')
+}
+
 // error の文 (= Pipecat の error の中身の `error` を取り出す。 取り出せなければ渡された文のまま)
 function errorText(message) {
   const found = /\\?"error\\?"\s*:\s*\\?"((?:[^"\\]|\\[^"])*)\\?"/.exec(String(message || ''))
@@ -518,6 +547,9 @@ function errorText(message) {
 export function _resetForTest() {
   micWanted.clear()
   conversations.clear()
+  for (const timer of errorTimers.values()) clearTimeout(timer)
+  errorTimers.clear()
+  isCallConnected = false
   nativeCall = undefined
 }
 
@@ -542,5 +574,5 @@ export function changeVolume(sid, volume) {
   // app にも覚えさせる (= 端末の操作のために通話を外した後、 同じ大きさで掛け直す)
   call().setVolume(sid, volumeOf().volume).catch(() => {})
   apiFetch(`${base(sid)}/call/volume`, { method: 'POST', jsonBody: { volume: volumeOf().volume } })
-    .catch((error) => setVoiceError(sid, error?.message || String(error)))
+    .catch((error) => sayVoiceError(sid, error?.message || String(error)))
 }

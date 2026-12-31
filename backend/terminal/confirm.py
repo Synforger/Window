@@ -7,7 +7,8 @@ pty_routes.py に同居していたが、 純粋な「JSONL カウント + wait�
     1. 送信直前に jsonl_path の現在 file size (= initial_pos) を取る
     2. tmux send-keys が成功したら _confirm_after_send を呼ぶ
     3. initial_pos から差分行だけ tail (= read_complete_lines) で読み、 該当 user 行が +1 されるか
-       を 4s 監視 → 結果を confirmed として返すだけ (= 観測専用)
+       を 4s 監視 → 結果を confirmed として返すだけ (= 観測専用)。 turn の実行中に打った本文は、 claude の
+       queue に積まれた行を見た時点で待ち終える (= confirmed は False のまま)
     4. slash command は、 待つ間にタブの記録が別の file に替わったら、 新しい file を頭から数える
        (= `/clear` は新しい会話を開き、 その `<command-name>` 行は新しい記録の方に書かれる)
 
@@ -294,21 +295,65 @@ def _delivery_counter(text: str):
     return (_count_command_lines if is_slash else _count_user_prompts), is_slash
 
 
-async def _confirm_after_send(session_id, text, jsonl_path, initial_pos, is_slash) -> dict:
+def _prompt_or_queued_counter(text: str, seen_prompt: list[bool]):
+    """A counter of the rows that end the wait for a text typed into a running turn: a prompt row, as
+    `_count_user_prompts` counts it, or the queueing of the text (`_is_queued_text`). `seen_prompt` gets True when a
+    prompt row was among them. Both kinds are read in one pass, so a text that was queued and read between two looks is
+    a prompt, not a queued text."""
+    head = _flat(text)[:TAKEN_HEAD_CHARS]
+
+    def count(path, from_pos: int = 0) -> tuple[int, int]:
+        if not path:
+            return (0, 0)
+        try:
+            lines, end_pos = read_complete_lines(path, from_pos)
+        except OSError:
+            return (0, from_pos)
+        prompts = _count_in_lines(lines, _is_plain_user_prompt)
+        if prompts:
+            seen_prompt.append(True)
+        return (prompts + _count_queued(lines, head), end_pos)
+    return count
+
+
+def _count_queued(lines, head: str) -> int:
+    """How many of the record's `lines` say that a text beginning with `head` was queued."""
+    found = 0
+    for raw in lines:
+        if not head or "queue-operation" not in raw:
+            continue
+        try:
+            d = json.loads(raw)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        found += isinstance(d, dict) and _is_queued_text(d, head)
+    return found
+
+
+async def _confirm_after_send(session_id, text, jsonl_path, initial_pos, is_slash, *, in_a_turn: bool = False) -> dict:
     """送信直後の到達確認 (= text 経路 / 添付経路 共通、 観測専用)。
 
     initial_pos = 送信直前のファイルサイズ。 そこから新規 user 行 (slash なら
     `<command-name>`、 そうでなければ素プロンプト) が出るかを 4s 監視して confirmed を
     返す。 confirmed=False でも送達失敗とは限らない (= picker 等の対話 UI が開いてる間
     は command 完了行が書かれない)。 介入 (= 再送 / 救済キー) はしない。
+
+    `in_a_turn` (= turn の実行中に打った) の本文は、 claude の queue に積まれた行でも待ち終える。 答えは
+    confirmed=False のまま (= 呼び手はこれを「queue に積まれた」 と読む)。 発話の行は turn の区切りまで書かれず、
+    待っても 4 秒を捨てるだけになる。 静かなタブでも積まれた行は書かれるが、 すぐ発話の行が続くので、 そちらを待つ。
     """
-    counter = _count_command_lines if is_slash else _count_user_prompts
+    seen_prompt: list[bool] = []
+    may_queue = in_a_turn and not is_slash
+    if may_queue:
+        counter = _prompt_or_queued_counter(text, seen_prompt)
+    else:
+        counter = _count_command_lines if is_slash else _count_user_prompts
     follow = (lambda: jsonl_path_for_session(session_id)) if is_slash else None
     try:
         if await until_stop(_wait_count_added(
             counter, jsonl_path, initial_pos, timeout=CONFIRM_TIMEOUT_SEC, follow=follow
         )):
-            return {"ok": True, "confirmed": True}
+            return {"ok": True, "confirmed": bool(seen_prompt) if may_queue else True}
     except BackendStopping:
         # The text was typed with its Enter before this wait began: a backend that stops cannot watch the record on,
         # which is the answer of a wait that ran out (= observation only).

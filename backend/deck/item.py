@@ -30,7 +30,8 @@ class Item:
     `overview` is the overview of a theme (level `goal`): what there is under it and what it was put up to aim at; the screens call it 概要.
     `no_depends` is the writer's word that nothing is needed first (drawing a `depends` line takes it back); `run_at` is when the row was put into the run,
     written by the run of the operator's screen and by a tab's `run` or `start` (`service/run_service.py`). `hold_reason` is why a row the operator asked for
-    is held back: a tab says it with the write that holds the row (`rules/hold_reason.py`)."""
+    is held back: a tab says it with the write that holds the row (`rules/hold_reason.py`). `look_at` is what the operator opens to see what the row is about,
+    each `<title>: <path or URL>` (`rules/look_at.py`)."""
 
     id: int | None = None
     level: Level = Level.TASK
@@ -87,6 +88,7 @@ class Item:
     no_depends: bool = False
     run_at: str | None = None
     hold_reason: str | None = None
+    look_at: tuple[str, ...] = ()
 
     @property
     def is_operators_task(self) -> bool:

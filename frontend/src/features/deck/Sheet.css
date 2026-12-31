@@ -2,6 +2,8 @@
    up and down inside, and what is pressed to open it (a title, a card, an event) is a plain button that reads as the text it stands in.
    It stands over the whole window, the clock and the notch included, so its head and its foot keep clear of the safe areas (the head, which holds the ×, under the band at the top; the foot above the home bar). */
 .deck-sheet-overlay { position: fixed; inset: 0; z-index: 120; display: flex; justify-content: flex-end; background: rgba(0, 0, 0, .5); }
+/* A document opened from a sheet (what the row is about, a path in its sentences) comes in front of the sheet, whole: the input field it stops above in a chat is not there. */
+body:has(.deck-sheet-overlay) .modal-overlay-preview { z-index: 130; bottom: 0; left: 0; }
 .deck-sheet {
   display: flex; flex-direction: column; width: min(520px, 100%); max-width: 100%; height: 100%; box-sizing: border-box; padding-right: env(safe-area-inset-right);
   background: var(--surface, #202024); border-left: 1px solid var(--border, #333); font-size: 13px;

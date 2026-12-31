@@ -64,6 +64,8 @@
 .deck-turn-summary-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--dim, #8a8f98); }
 .deck-turn-summary-line { margin: 0; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
 .deck-turn-touch { font-style: italic; }
+.deck-look-at { display: flex; flex-wrap: wrap; gap: 6px; }
+.deck-look-at-open { min-height: 36px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: transparent; color: var(--accent); font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .deck-turn-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .deck-turn-form-part { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; box-sizing: border-box; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface-2, rgba(255, 255, 255, 0.04)); }
 .deck-turn-form-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--dim, #8a8f98); }

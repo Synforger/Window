@@ -3,6 +3,7 @@
 
 import { dayText } from './listFormat.js'
 import { touchIsKnown, touchOf } from './lastTouch.js'
+import { lookAtOf } from './lookAt.js'
 import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 
@@ -91,6 +92,8 @@ export function rowOf(entry, today = null) {
     // nests the steps under their level's line and draws the title innermost.
     way: wayOf(path),
     title: item.title,
+    // What the operator opens to see what the row is about (a plan, a page), and the tab whose machine the paths are read on.
+    lookAt: lookAtOf(item),
     conclusion: clean(item.conclusion),
     // What a task asks: its `wait_condition` is the question, and `title` stays the task's own. A row of another level says what it waits for instead.
     question: item.level === 'task' ? clean(item.wait_condition) : '',
