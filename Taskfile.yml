@@ -378,12 +378,6 @@ tasks:
       - task: install:frontend:if-needed
       - uv run python -m scripts.ci.run_lint frontend
 
-  lint:fix:
-    desc: Lint and autoformat with black (backend) + ESLint (frontend)
-    cmds:
-      - uv run python -m black backend
-      - cd frontend && pnpm run lint
-
   anon:scan:
     desc: Full-tree anonymity scan (= pre-commit hook と同じ scanner、 全 file)
     cmds:
