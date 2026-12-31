@@ -3177,7 +3177,7 @@ export interface PostDeckItemsBookItemStateResponse {
       title: string
       mine: boolean
     })[]
-  /** for a move to done or cancelled that started nothing: the rows of the writing tab's tier not taken up and needing nothing, under the same parent as the closed row; nothing starts them */
+  /** for a move to done or cancelled: the rows of the writing tab this write freed and did not start, under any parent (no other notice tells of them), and, when it started nothing, the rows of its tier not taken up and needing nothing under the same parent as the closed row; nothing starts them */
   candidates?: ({
       id: number
       title: string
