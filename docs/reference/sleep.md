@@ -43,13 +43,13 @@
 |---|---|
 | そのタブで Claude が動いている | `claude_not_running` |
 | Claude が端末の入力を受けられる状態にある (起動の途中ではない) | `starting` |
-| Claude が返事を作っていない。返事の後ろに、まだ処理されていない発話も積まれていない | `turn_open` |
+| Claude が返事を作っていない。返事の後ろに、まだ処理されていない発話も積まれていない。起こし直す前の Claude が残した返事中の印 (記録が今の起動より前の道具の呼び出しで終わり、端末に回る表示も、今の Claude への発話も無い) は数えない | `turn_open` |
 | そのタブの会話の記録が見つかる | `no_record` |
 | 会話の記録と、その会話の子の Agent の記録 (記録と同じ名前の folder の `subagents/`) のどちらにも、`minutes` 分のあいだ新しい行が無い。行の新しさは、行が持つ時刻 (`timestamp`) で測る | `not_quiet` |
 | Claude のすぐ下に、命令を走らせている shell も `caffeinate` も無い | `processes_running` |
 | `ScheduleWakeup` で起きる予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `wakeup_scheduled` |
 | `CronCreate` で作った予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `cron_scheduled` |
-| 会話の最後の行が、結果のまだ無い道具の呼び出しではない (人の答えや許可を待っていない) | `awaiting_tool_result` |
+| 会話の最後の行が、結果のまだ無い道具の呼び出しではない (人の答えや許可を待っていない)。今の Claude の起動より前の呼び出しは、結果が来ないので数えない | `awaiting_tool_result` |
 | 承認の窓 (実行してよいかの問い) を開いて、 人の答えを待っていない ([permission-window.md](permission-window.md)) | `permission_open` |
 | 声の通話中ではない | `voice_call` |
 | 自動の入れ替えの途中 (締めを頼んだ後、新しい会話が起動するまで) ではない。頼みの期限切れ ([rollover.md](rollover.md#締めの手が止まった時)) は途中と数えない | `rolling_over` |

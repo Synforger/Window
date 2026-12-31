@@ -1,12 +1,12 @@
 """`tabs list` and `tabs send` with the outward names a guard gives to hidden tabs."""
-import importlib.util
 import json
 import os
 import re
 
 import pytest
 
-from backend.tests.cli.tabs_harness import HIDDEN_TABS, Tabs, backend, tabs  # noqa: F401 (= the fixtures)
+import backend.cli.guard_questions as guard_questions
+from backend.tests.cli.tabs_harness import Tabs, backend, tabs  # noqa: F401 (= the fixtures)
 
 
 # --- 外向きの名前 (= 番人が見せてよいと答えた、 伏せたタブの階層の名前) ---------------------------------------------
@@ -20,6 +20,13 @@ from pathlib import Path
 here = Path(__file__).parent
 with (here / "calls.log").open("a", encoding="utf-8") as log:
     log.write(json.dumps(sys.argv[1:]) + "\\n")
+# 秘密の境界の中の folder は、 このタブに見せてよい folder に入れない
+if "--shown-folders" in sys.argv:
+    secret = [Path(root) for root in json.loads((here / "secret.json").read_text(encoding="utf-8"))]
+    for line in sys.stdin.read().splitlines():
+        if not any(root == Path(line) or root in Path(line).parents for root in secret):
+            print(line)
+    sys.exit(0)
 if "--roles" not in sys.argv:
     sys.exit(2)
 config = json.loads((here / "roles.json").read_text(encoding="utf-8"))
@@ -31,20 +38,6 @@ for name, folder in config["roles"].items():
 if config.get("junk"):
     print("a line without a tab")
 '''
-
-# 番人の境界の照合の作り物: 秘密の境界の中で働くタブを、 このタブの知らない境界のタブにする
-FAKE_SCAN = '''
-from pathlib import Path
-
-
-def load_areas():
-    return {"secret": [Path(root) for root in %r]}
-
-
-def unknown_areas(read, areas):
-    return ["secret"]
-'''
-
 
 class OutwardNamesWorld:
     """外向きの名前の試験の舞台: 見る側のタブ (= 動いている claude 付き) と、 秘密の境界の folder 2 つ、 見える folder 2 つ。"""
@@ -60,9 +53,7 @@ class OutwardNamesWorld:
             "tmux": "pwa-ses_parent:0", "sessionId": "viewer-conv", "pid": os.getpid(), "cwd": str(tabs.agent), "status": "idle"}),
             encoding="utf-8")
         self.guard = tabs.home / ".git-hooks/agent-hooks/claude-code"
-        scanners = tabs.home / ".git-hooks/scanners"
-        scanners.mkdir(parents=True)
-        (scanners / "corpus-scan.py").write_text(FAKE_SCAN % [str(self.folder["B"]), str(self.folder["C"])], encoding="utf-8")
+        self.install_guard({})
         self.put()
 
     def put(self, *rows: dict) -> None:
@@ -76,6 +67,11 @@ class OutwardNamesWorld:
         self.guard.mkdir(parents=True, exist_ok=True)
         (self.guard / "peers.py").write_text(FAKE_GUARD, encoding="utf-8")
         (self.guard / "roles.json").write_text(json.dumps({"roles": roles, **config}), encoding="utf-8")
+        secret = [str(self.folder[name].resolve()) for name in ("B", "C")]
+        (self.guard / "secret.json").write_text(json.dumps(secret), encoding="utf-8")
+
+    def remove_guard(self) -> None:
+        (self.guard / "peers.py").unlink()
 
     def asked(self) -> list[list[str]]:
         log = self.guard / "calls.log"
@@ -109,6 +105,14 @@ def test_the_listing_names_a_hidden_tab_by_its_outward_name_only_when_its_folder
     assert lines["ses_open"][1:] == ["tiers/Open", "口座=personal", "未起動", "境界=なし", "Open"]
     # the guard is asked once, with the viewer's folder and claude session
     assert world.roles_asked() == [["--roles", "--folder", str(world.tabs.agent), "--session", "viewer-conv"]]
+
+
+def test_the_listing_asks_the_guard_about_the_folders_of_all_tabs_in_one_question(world):
+    world.put({"id": "ses_b", "title": "client B", "tier_tab": "tiers/B"},
+              {"id": "ses_c", "title": "client C", "tier_tab": "tiers/C"},
+              {"id": "ses_open", "title": "Open", "tier_tab": "tiers/Open"})
+    listed(world.tabs)
+    assert [call for call in world.asked() if "--shown-folders" in call] == [["--to", "viewer-conv", "--shown-folders"]]
 
 
 def test_the_listing_keeps_a_running_tab_in_the_folder_the_backend_remembers_when_its_conversation_names_a_gone_one(world):
@@ -163,7 +167,9 @@ def test_the_listing_compares_the_outward_name_folder_by_its_real_path(world):
 @pytest.mark.parametrize("guard", ["missing", "old", "failing", "junk"])
 def test_without_an_answer_from_the_guard_the_listing_stays_as_it_was(world, guard):
     world.put({"id": "ses_b", "title": "client B", "tier_tab": "tiers/B"})
-    if guard == "old":
+    if guard == "missing":
+        world.remove_guard()
+    elif guard == "old":
         world.install_guard({}, exit_code=2)
     elif guard == "failing":
         world.install_guard({"role-b": str(world.folder["B"])}, exit_code=1)
@@ -173,28 +179,19 @@ def test_without_an_answer_from_the_guard_the_listing_stays_as_it_was(world, gua
     assert lines["ses_b"][1:] == ["別の境界", "口座=personal", "未起動", "境界=なし", "(別の境界のタブ)"]
 
 
-def load_hidden_tabs_module():
-    spec = importlib.util.spec_from_file_location("hidden_tabs_outward_names", HIDDEN_TABS)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_a_guard_that_does_not_answer_in_time_gives_no_outward_names(world, monkeypatch):
     world.install_guard({"role-b": str(world.folder["B"])}, sleep_sec=30)
-    monkeypatch.setenv("HOME", str(world.tabs.home))
-    module = load_hidden_tabs_module()
-    monkeypatch.setattr(module, "OUTWARD_NAMES_TIMEOUT_SEC", 1)
-    assert module.ask_outward_names(world.tabs.agent, "viewer-conv") == {}
+    monkeypatch.setattr(guard_questions, "PEERS", world.guard / "peers.py")
+    monkeypatch.setattr(guard_questions, "OUTWARD_NAMES_TIMEOUT_SEC", 1)
+    assert guard_questions.ask_outward_names(world.tabs.agent, "viewer-conv") == {}
 
 
 def test_the_outward_names_come_back_by_name_with_real_folders_and_without_a_session_when_it_is_unknown(world, monkeypatch):
     world.install_guard({"role-b": str(world.folder["B"])}, junk=True)
-    monkeypatch.setenv("HOME", str(world.tabs.home))
-    module = load_hidden_tabs_module()
-    assert module.ask_outward_names(world.tabs.agent, None) == {"role-b": str(world.folder["B"])}
+    monkeypatch.setattr(guard_questions, "PEERS", world.guard / "peers.py")
+    assert guard_questions.ask_outward_names(world.tabs.agent, None) == {"role-b": str(world.folder["B"])}
     assert world.roles_asked() == [["--roles", "--folder", str(world.tabs.agent)]]
-    assert module.ask_outward_names(None, "viewer-conv") == {}
+    assert guard_questions.ask_outward_names(None, "viewer-conv") == {}
 
 
 def sent_to(tabs: Tabs) -> list[str]:

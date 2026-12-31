@@ -6,7 +6,7 @@ the backend runs. The guard is never run here: its file is read.
 from __future__ import annotations
 
 from backend._common.typed_words import reads_row_line
-from backend.cli.hidden_tabs import PEERS
+from backend.cli.guard_questions import PEERS
 
 #: The guard's file that judges an order, beside the one the client asks about tabs
 GUARD_ORDER = PEERS.with_name("order.py")

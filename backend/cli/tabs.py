@@ -171,8 +171,9 @@ from backend.cli.backend_port import backend_port  # noqa: E402
 from backend.cli.peer_tab_lines import peer_tab_lines  # noqa: E402
 from backend.cli.claude_sessions import running_claudes as running, status_of  # noqa: E402
 from backend.cli.tab_state import state_word  # noqa: E402
+from backend.cli.guard_questions import ask_outward_names  # noqa: E402
 from backend.cli.hidden_tabs import (  # noqa: E402
-    HIDDEN, MARKS, OTHER_AGENT, PEERS, Place, Sight, ask_outward_names, hidden_name, read_areas, visible)
+    HIDDEN, MARKS, OTHER_AGENT, Place, Sight, hidden_name, read_areas)
 from backend.usage import cost_command as usage_cost_command  # noqa: E402
 
 HOME = Path.home()
@@ -343,6 +344,7 @@ def hidden_tab_names(tab_ids: set[str]) -> dict[str, str | None] | None:
     sight = Sight(seen.mine)
     places = {tab["id"]: place_of(launch, tab, seen.live.get(tab["id"]), seen.my_agent, seen.asleep.get(tab["id"]) or {})
               for tab in judged}
+    sight.prefetch_folders(place.folder for place in places.values())
     sight.prefetch(places[tab["id"]].conversation for tab in judged
                    if sight.asks_guard(places[tab["id"]], is_self=is_own_tab(tab, seen)))
     for tab in judged:
@@ -373,6 +375,7 @@ def listing() -> int:
     places = {tab["id"]: place_of(launch, tab, live.get(tab["id"]), seen.my_agent, seen.asleep.get(tab["id"]) or {})
               for tab in seen.tabs if tab.get("kind") != API_KIND}
     # Ask the guard about every tab it decides on before the first line is printed: one by one costs a wait per tab.
+    sight.prefetch_folders(place.folder for place in places.values())
     sight.prefetch(places[tab["id"]].conversation for tab in seen.tabs
                    if tab["id"] in places and sight.asks_guard(places[tab["id"]], is_self=is_own_tab(tab, seen)))
     for tab in seen.tabs:
@@ -477,8 +480,10 @@ def outward_receiver(to: str) -> tuple[str, tuple[str, str] | None]:
     there = [tab for tab in tabs if same_folder(places[tab["id"]].folder, folder)]
     if not there:
         return to, ("agent_message_unknown_receiver", f"その名前のタブが見つかりません: {to}")
-    named = [tab["id"] for tab in tabs
-             if tab.get("title") == to and tab not in there and visible(mine, places[tab["id"]])]
+    namesakes = [tab for tab in tabs if tab.get("title") == to and tab not in there]
+    sight = Sight(mine)
+    sight.prefetch_folders(places[tab["id"]].folder for tab in namesakes)
+    named = [tab["id"] for tab in namesakes if sight.visible(places[tab["id"]])]
     if named:
         return to, ("agent_message_ambiguous_receiver",
                     f"外向きの名前と同じ名前のタブがあります。 id で指定してください: {', '.join([tab['id'] for tab in there] + named)}")
