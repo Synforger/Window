@@ -49,10 +49,11 @@ npm test
 
 ### Runs in CI
 
-The full set runs on GitHub as the workflow `.github/workflows/e2e.yml`, in both projects: every night at 04:17 Japan
-time over the newest commit of the base branch (a night with no new commit runs nothing and ends as the earlier run
+The full set runs on GitHub as the workflow `.github/workflows/e2e.yml`, in both projects: every night
+over the newest commit of the base branch (a night with no new commit runs nothing and ends as the earlier run
 over that commit did), and on the pull request that promotes the base branch into `main` from a `release/v<version>`
-branch. Any other pull request into `main` skips it, and it is not started by hand. The browser is an axis of
+branch. Any other pull request into `main` skips it. The night's run is started by `.github/workflows/nightly.yml`
+(see `docs/internals/verification.md`), and people and tabs do not start it by hand. The browser is an axis of
 the matrix, so the jobs `e2e (chromium <shard>)` and `e2e (webkit <shard>)` each show their own time; every project is
 split over 4 shards, each on a runner of its own, and a shard that fails keeps its Playwright report and test results as
 the artifact `playwright-report-<project>-<shard>` for 14 days. A pull request into the base branch and a push do not run
