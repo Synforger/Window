@@ -203,6 +203,14 @@ describe('the cells of the places', () => {
     expect(row.querySelector('[data-column="project"]')).toBeNull()
     expect(row.querySelector('[data-column="tab"]').getAttribute('data-label')).toBe('Counterpart tab')
   })
+
+  it('say on a card by how many days the day of the answer is past, which the backend marks on no row of this screen', async () => {
+    wide.value = false
+    const late = entryOf(WRITE_TABLE)
+    api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, answered: [], proposals: [], open: [{ ...late, item: { ...late.item, marks: [], due: '2026-12-20', question_due: '2026-12-10' } }] })
+    await show()
+    expect(rowOf('Write the table').querySelector('[data-testid="deck-row-state"]').textContent).toBe('2 d late')
+  })
 })
 
 describe('the face of the table', () => {

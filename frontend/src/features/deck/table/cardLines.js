@@ -70,8 +70,8 @@ export function countedKinds({ kind, progress }, columns) {
   return new Set([...(progress.total > 0 ? [PROJECT] : []), ...(progress.tasks?.total > 0 ? [TASK] : [])])
 }
 
-/** How many days past its day a row is that the backend marks as late; 0 for one that is not, or whose days cannot be counted. */
-export function lateDays(dueMark, due, today) {
-  if (dueMark !== 'late' || !due || !today) return 0
+/** How many days past the day a card shows an open row is; 0 for one that is not, or whose days cannot be counted. The day alone says it: the rows of "your turn" come with no marks. */
+export function lateDays(due, today) {
+  if (!due || !today) return 0
   return Math.max(0, daysBetween(due, today) ?? 0)
 }

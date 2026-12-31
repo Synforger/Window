@@ -95,7 +95,7 @@ export default function RowCells({ row, columns, places, counterpart, t, onGo, b
   const parts = partKind ? partsNamed(places[partKind][0], places[partKind], { named: line?.said, listed: columns.includes(partKind), keyOf }) : []
   const told = new Set([...(line?.said ?? []), ...parts.map(keyOf)])
   // the word of its own a row is given (answered, a reply came) is said as it is; else a late row says by how many days
-  const late = stateKey || isClosed(row) ? 0 : lateDays(row.dueMark, line?.row?.item.due, today)
+  const late = stateKey || isClosed(row) ? 0 : lateDays(line?.row?.item.due, today)
   const tone = late ? 'late' : row.state === 'waiting' ? 'wait' : isClosed(row) ? 'done' : 'open'
   const state = columns.includes('state') ? (
     <>

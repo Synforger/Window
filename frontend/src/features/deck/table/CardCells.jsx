@@ -29,7 +29,7 @@ function useStanding(row, columns) {
   const { item, state } = row
   const info = describeRow(item)
   const closed = isClosed(item)
-  const late = closed ? 0 : lateDays(info.dueMark, info.due, today)
+  const late = closed ? 0 : lateDays(info.due, today)
   const word = late ? t('deck.card_late', { count: late }) : item.state === 'done' ? t('deck.card_done') : t(state === 'done_ready' ? 'deck.state_done_ready' : `deck.state_${state}`)
   const tone = late ? 'late' : state === 'waiting' ? 'wait' : closed ? 'done' : 'open'
   const day = item.state === 'done' ? dayText(doneDayOf(item), today) : !closed && info.due ? dayText(info.due, today) : ''
