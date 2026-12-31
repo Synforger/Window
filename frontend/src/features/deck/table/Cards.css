@@ -1,7 +1,7 @@
 /* The rows of a table drawn as cards (`deck-table-narrow`), for the task table (TableView.jsx) and "your turn" (../turn/TurnTable.jsx): no box round the table, a thin line between the rows, and each row a grid of
    the handle or the box, then the title over one line of facts, then how the row stands over its day at the right (CardCells.jsx, CardSide.jsx). The rows head by their theme, milestone or PJ in that level's colour. */
 .deck-table-frame:has(> .deck-table-narrow) { background: none; border: 0; border-radius: 0; }
-.deck-table-narrow .deck-table-row { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 0; padding: 7px 0 7px 12px; border-top: 0; border-left: 0; border-bottom: 1px solid var(--border, #333); }
+.deck-table-narrow .deck-table-row { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 0; padding: 7px 0 7px 16px; border-top: 0; border-left: 0; border-bottom: 1px solid var(--border, #333); }
 /* the line of the row's kind, short of the lines between the rows */
 .deck-table-narrow .deck-table-row::before { content: ''; position: absolute; top: 7px; bottom: 7px; left: 0; width: 4px; border-radius: 2px; background: var(--deck-table-line, transparent); }
 .deck-table-narrow .deck-table-row > * { grid-column: 2 / -1; min-width: 0; }

@@ -42,7 +42,7 @@
   /* The space between a tag (level, state, tier, label) and the word or tag beside it, wherever a row, a heading or a card sets them in a line: one value, so that no part sets its own. */
   --deck-tag-gap: 8px;
   /* The width of each column at the right of a task row. */
-  --deck-col-state: 76px; --deck-col-due: 90px; --deck-col-deadline: 76px; --deck-col-marks: 160px; --deck-col-tier: 116px;
+  --deck-col-state: 76px; --deck-col-due: 108px; --deck-col-deadline: 76px; --deck-col-marks: 160px; --deck-col-tier: 116px;
   /* The list's own width, not the screen's, decides when the columns go to two lines (see `@container` below). */
   container-type: inline-size;
 }
@@ -119,6 +119,8 @@
     flex: 1 1 100%; margin-left: 0; grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas: "state due deadline" "marks marks tier";
   }
+  /* a third of a narrow list is less than a due day of another year takes on one line */
+  .deck-task-right .deck-col-due { white-space: normal; }
 }
 /* In a proposal's drawer the columns are the same and a sixth holds the row's done condition (on a narrow drawer it stands under the rest). */
 .deck-col-condition { grid-area: condition; }
