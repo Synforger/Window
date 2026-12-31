@@ -6,6 +6,7 @@ The table is written and applied for real, and the move is the real one (the fix
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 
@@ -407,6 +408,84 @@ def test_a_tab_that_was_busy_when_the_setting_was_written_takes_it_at_the_next_l
         assert tiered.save("work").busy == 1
     assert _pair(tiered) == ("personal", None)
     assert _look() == [[tiered.tab.id]] and _pair(tiered) == ("work", None)
+
+
+# --- the three choices of the settings screen ---
+
+def _choose(env, monkeypatch, only: str | None) -> None:
+    """Choose for the tier as its card of the screen does: the row stays on work, and `only` names the account the tabs
+    and their children are kept on (None = "default")."""
+    row = {"label": "C", "parent": "work", "child": "work", "only": {"parent": only, "child": only} if only else {}}
+    merged = {**config.get_config(), "tier_accounts": {"tiers": {MARK: row}}}
+
+    def get_config() -> dict:
+        return merged
+    get_config.cache_clear = lambda: None
+    monkeypatch.setattr(config, "get_config", get_config)
+    tier_accounts.apply_to_tabs()
+
+
+def _start_on(env, monkeypatch, runs_on: str, before: str | None) -> None:
+    """The tab runs on `runs_on`, which is what the choice `before` gives it."""
+    env.on(runs_on)
+    _choose(env, monkeypatch, before)
+    assert _pair(env) == (runs_on, None)
+
+
+def _carried_on(env) -> bool:
+    """Whether the tab resumes a record that holds its conversation from the beginning."""
+    [record] = [path for folder in (env.work_dir, env.src.parent)
+                for path in folder.glob(f"{env.tab.resume_session_id}.jsonl")]
+
+    def ids(path):
+        return [row["uuid"] for line in path.read_text().splitlines() if "uuid" in (row := json.loads(line))]
+    return bool(ids(record)) and ids(record) == ids(env.src)[:len(ids(record))]
+
+
+# (the account the tab runs on, the choice before, the choice made, the account it ends on)
+CHOICES = [
+    pytest.param("work", None, "personal", "personal", id="personal-only"),
+    pytest.param("personal", "personal", "work", "work", id="work-only"),
+    pytest.param("personal", "personal", None, "work", id="default"),
+]
+
+
+@pytest.mark.parametrize("runs_on, before, after, ends_on", CHOICES)
+def test_a_sleeping_tab_sleeps_on_after_the_choice_and_wakes_on_the_account_chosen(
+        tiered, monkeypatch, runs_on, before, after, ends_on):
+    _start_on(tiered, monkeypatch, runs_on, before)
+    tiered.tab.sleep = SleepMark(claude_sid="OLD", record=str(tiered.src), slept_at=int(time.time()),
+                                 account_id=runs_on)
+    _choose(tiered, monkeypatch, after)
+    assert _look(2) == [[], []] and tiered.tab.sleep is not None and tiered.events == []
+    assert run(patrol.move_before_wake(tiered.tab.id)) is True
+    assert _pair(tiered) == (ends_on, None) and tiered.tab.moves_at_break is False
+    assert _carried_on(tiered) and tiered.sent == []
+
+
+@pytest.mark.parametrize("runs_on, before, after, ends_on", CHOICES)
+def test_a_child_tab_moves_at_the_next_break_to_the_account_chosen(
+        tiered, monkeypatch, isolated_state, runs_on, before, after, ends_on):
+    opener = isolated_state.register_session(tiered.tab.agent_id, title="opener")      # in no tier: the table leaves it
+    tiered.tab.child, tiered.tab.parent_id, tiered.tab.parent_home = True, opener.id, "work"
+    _start_on(tiered, monkeypatch, runs_on, before)
+    _choose(tiered, monkeypatch, after)
+    assert _look() == [[tiered.tab.id]] and _pair(tiered) == (ends_on, None)
+    assert _carried_on(tiered) and tiered.sent == []
+
+
+@pytest.mark.parametrize("answering", [False, True], ids=["quiet", "answering"])
+def test_a_tab_chosen_to_be_on_the_personal_account_only_moves_there_at_its_break(tiered, monkeypatch, answering):
+    _start_on(tiered, monkeypatch, "work", None)
+    _choose(tiered, monkeypatch, "personal")
+    if answering:
+        tiered.blocked_by = ANSWERING
+        assert _look(2) == [[], []]
+        assert _texts(tiered) == [envelope.setting_pause_envelope("work", "personal", "Personal")]
+        tiered.blocked_by = ()
+    assert _look() == [[tiered.tab.id]] and _pair(tiered) == ("personal", None)
+    assert _carried_on(tiered)
+    assert _texts(tiered)[1:] == ([envelope.carry_on_envelope("work", "personal", envelope.PAUSE)] if answering else [])
 
 
 # --- the judgement ---
