@@ -35,7 +35,7 @@ class GetSessionsResponseItem(BaseModel):
     kind: Optional[Literal["api"]] = None  # api = a tab with no Claude Code whose conversation a program outside the client writes to a record file and the client only shows (id api_<name>, account_id = its wallet, tier null, never asleep). A Claude tab's row has no kind
     context_tokens: Optional[int] = None  # API tabs only: how much of the context the conversation holds. A tab of api_tabs counts it from its record (= input_tokens + cache_read_input_tokens + cache_creation_input_tokens of the last answer that carries a usage); a tab an api_tab_sources file lists has the amount its program wrote (0 right after the program rolled the conversation over). null when there is none, never 0 for none
     context_window: Optional[int] = None  # API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none
-    peer: Optional[str] = None  # a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer
+    peer: Optional[str] = None  # a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are its place in this machine's list (the other machine's pins do not count), and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer
 
 
 class GetSessionsOverviewResponse(BaseModel):
@@ -141,6 +141,14 @@ class GetAgentsResponseItem(BaseModel):
     list_folder: Optional[str] = None
     offered_for_new_tab: Optional[bool] = None
     asked_by_program: Optional[bool] = None
+
+
+class GetPeerTabsAgentsResponseItem(BaseModel):
+    """GET /peer-tabs/agents response[i]"""
+    model_config = ConfigDict(extra="forbid")
+    peer: str  # the machine's name in agent_message_peers
+    agent_id: str  # show_tabs.agent, the agent of that machine the new tab is of
+    display_name: str  # the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say
 
 
 class GetAccountsResponseItem(BaseModel):
@@ -2719,6 +2727,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/sessions/{sid}/seen"): "operator",
     ("main", "POST", "/sessions/{sid}/wake"): "operator",
     ("main", "GET", "/agents"): "both",
+    ("main", "GET", "/peer-tabs/agents"): "operator",
     ("main", "GET", "/accounts"): "operator",
     ("main", "POST", "/accounts/{account}/continue"): "operator",
     ("main", "GET", "/capacity"): "agent",

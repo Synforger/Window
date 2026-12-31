@@ -33,6 +33,6 @@ export const VIEW = {
   child_sessions_max: 5,
   child_usage_line_pct: 1,
   notification_title: '通知',
-  machine: { version: '1.11.1', backend_started_at: 1_900_000_000, loop_stall: null },
+  machine: { backend_started_at: 1_900_000_000, loop_stall: null },
   limits: LIMITS,
 }

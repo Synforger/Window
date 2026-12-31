@@ -27,6 +27,9 @@
 // 移り待ちの画面が移るのは、 裏へ回った時 (= visibilitychange で hidden になった時) と、 裏で移れずに前面へ
 // 戻った時 (= visibilitychange か cpc:fg) のどちらかで、 記録の `update:reload` の `when` が
 // `hidden` / `foreground` / `boot` でどれかを表す。
+// While a screen waits, the settings screen says so and offers the move (`moveToNewBuild`). That press is the
+// operator's: it moves at once, with something unsent on the screen too, like the button that updates the app, and is
+// recorded as `when: pressed`.
 // 移る時は 1 回だけ読み込み直して新しい build の画面へ移る。
 // 会話は保存済みで、 打ちかけの入力は頁を離れる時に保存される (= features/chat/useChatStorage.js)
 // ので、 読み込み直しでは消えない。 消えるのは、 選んだだけでまだ送っていない添付 (= 選び直しになる) と
@@ -58,6 +61,29 @@ export const CONNECTED_CHECK_GAP_MS = 5_000
 // The type of the message that tells the service worker "this screen moves itself to a new build" (public/sw.js reads
 // the same value).
 export const SELF_UPDATING_MESSAGE = 'self-updating'
+
+// The move a waiting screen offers; null while no screen waits.
+let waitingMove = null
+const waitingListeners = new Set()
+
+function setWaitingMove(move) {
+  waitingMove = move
+  for (const listener of [...waitingListeners]) listener()
+}
+
+export function isNewBuildWaiting() {
+  return waitingMove !== null
+}
+
+export function subscribeNewBuildWaiting(listener) {
+  waitingListeners.add(listener)
+  return () => waitingListeners.delete(listener)
+}
+
+// Moves the waiting screen to the new build now. Does nothing while none waits.
+export function moveToNewBuild() {
+  waitingMove?.()
+}
 
 // この画面が動かしている build (= 読み込んだ入口の script の、 中身から決まる名前の部分)。
 export function runningBuildId(doc = document) {
@@ -164,14 +190,17 @@ export function installUpdateChecks({
     }
     pending = { to }
     send({ stage: 'update:pending', from: running, to, container })
+    setWaitingMove(() => { if (!reloading) reload('pressed') })
   }
 
   const reload = (when) => {
     const { to } = pending
-    if (to && !saveReloadedTo(win, to)) {
+    // A move that cannot be remembered is refused, or every start would reload again; a press is one move.
+    if (to && !saveReloadedTo(win, to) && when !== 'pressed') {
       send({ stage: 'update:held', from: running, to })
       refusedBuild = to
       pending = null
+      setWaitingMove(null)
       return
     }
     reloading = true
@@ -252,4 +281,7 @@ export function installUpdateChecks({
 }
 
 // test 用: 配線を付け直せるようにする
-export function _resetForTest() { installed = false }
+export function _resetForTest() {
+  installed = false
+  setWaitingMove(null)
+}

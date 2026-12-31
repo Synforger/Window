@@ -145,15 +145,13 @@ test.describe('regression: an open screen moves to a newly deployed build', () =
     await expect(page.locator('.drawer-global-menu')).toBeVisible({ timeout: 10_000 })
   })
 
-  test('the settings screen shows which build the screen is running', async ({ page, request }) => {
+  test('the settings screen shows when the build it is running was committed', async ({ page, request }) => {
     await seedSession(request, 'e2e-chat-golden')
     await openClient(page, { sid: SID })
-    const entry = await runningBuild(page)
-    const id = /index-(.+)\.js$/.exec(entry)[1]
 
     await page.locator('.hamburger').click()
     await page.locator('.drawer-global-menu').click()
     await page.locator('[data-testid=open-settings]').click()
-    await expect(page.locator('[data-testid=running-build]')).toHaveText(`build ${id}`)
+    await expect(page.locator('[data-testid=settings-version]')).toHaveText(/^\d{1,2}\/\d{1,2} \d{2}:\d{2}$/)
   })
 })

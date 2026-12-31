@@ -4,6 +4,7 @@
 
 import { originOf } from './originView.js'
 import RefLine from './RefLine.jsx'
+import { RowTabContext, tabOfAnotherMachine } from './refs/rowTab.js'
 import RowForm from './RowForm.jsx'
 import RowSummary from './RowSummary.jsx'
 
@@ -58,26 +59,28 @@ function WhyFields({ row, t }) {
 export function RowDrawer({ row, counterpart, t, children }) {
   const days = [row.due && t('deck.list_due', { date: row.due }), row.deadline && `${t('deck.list_deadline', { date: row.deadline })}${row.deadlineWith ? ` (${row.deadlineWith})` : ''}`].filter(Boolean)
   return (
-    <div className="deck-turn-drawer" data-testid="deck-row-drawer">
-      <RowForm row={row} t={t} />
-      <RowSummary row={row} t={t} />
-      <dl className="deck-turn-fields">
-        {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} /></Field>}
-        {!row.hasForm && row.candidates.length > 0 && (
-          <Field name={t('deck.turn_d_candidates')} testid="deck-drawer-candidates">
-            {row.candidates.map((candidate) => (
-              <span key={candidate} className={`deck-turn-candidate${candidate === row.recommendation ? ' deck-turn-candidate-recommended' : ''}`}>{candidate}</span>
-            ))}
-          </Field>
-        )}
-        {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
-        {counterpart?.name && <Field name={t('deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
-        {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
-        <WhyFields row={row} t={t} />
-        {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} /></Field>}
-        {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence"><RefLine text={row.evidence} /></Field>}
-      </dl>
-      {children}
-    </div>
+    <RowTabContext.Provider value={tabOfAnotherMachine(row)}>
+      <div className="deck-turn-drawer" data-testid="deck-row-drawer">
+        <RowForm row={row} t={t} />
+        <RowSummary row={row} t={t} />
+        <dl className="deck-turn-fields">
+          {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} /></Field>}
+          {!row.hasForm && row.candidates.length > 0 && (
+            <Field name={t('deck.turn_d_candidates')} testid="deck-drawer-candidates">
+              {row.candidates.map((candidate) => (
+                <span key={candidate} className={`deck-turn-candidate${candidate === row.recommendation ? ' deck-turn-candidate-recommended' : ''}`}>{candidate}</span>
+              ))}
+            </Field>
+          )}
+          {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
+          {counterpart?.name && <Field name={t('deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
+          {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
+          <WhyFields row={row} t={t} />
+          {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} /></Field>}
+          {row.evidence && <Field name={t('deck.turn_d_evidence')} testid="deck-drawer-evidence"><RefLine text={row.evidence} /></Field>}
+        </dl>
+        {children}
+      </div>
+    </RowTabContext.Provider>
   )
 }

@@ -502,6 +502,7 @@
   "settings.notification.title_hint": "Blank: the default (Notification). A title for one agent is set in the configuration file",
   "settings.machine.title": "This machine",
   "settings.machine.version": "Running version",
+  "settings.machine.new_version": "New version available",
   "settings.machine.started_at": "Backend started",
   "settings.machine.stall": "Last stall record",
   "settings.machine.stall_none": "None",

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // A peer tab (a tab of another machine) in the conversation list: the same tree, rows and menu as a tab of this machine,
-// with the accounts of its own machine. What differs is the mark of its machine not answering, and the pins, which are
-// this machine's own order.
+// with the accounts of its own machine. What differs is the mark of its machine not answering. Its pins are places in
+// this machine's list.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, renderHook, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 
@@ -13,17 +13,20 @@ const overview = vi.hoisted(() => ({ handler: null }))
 vi.mock('../../../src/transport/select.ts', () => ({
   overviewSse: { subscribe: (handler) => { overview.handler = handler; return () => {} } },
 }))
-const server = vi.hoisted(() => ({ rows: [], asked: [], farAccounts: [], refusal: null }))
+const server = vi.hoisted(() => ({ rows: [], asked: [], farAccounts: [], refusal: null, choices: [], sent: [] }))
 vi.mock('../../../src/_common/api.js', () => ({
   apiFetch: (path, options) => {
     server.asked.push([options?.method ?? 'GET', path])
+    if (options?.body) server.sent.push([path, options.body])
     if (server.refusal && options?.method) {
       const answer = { ok: false, status: 503, json: async () => ({ detail: server.refusal }) }
       return Promise.resolve({ ...answer, clone: () => answer })
     }
     const body = path === '/sessions?peers=1' ? server.rows
       : path === '/accounts' ? ACCOUNTS
-        : path.startsWith('/accounts?session_id=') ? server.farAccounts : []
+        : path.startsWith('/accounts?') ? server.farAccounts
+          : path === '/peer-tabs/agents' ? server.choices
+            : path === '/sessions?peer=home' ? row('ses_new', 'Far new', { peer: 'home', account_id: 'far' }) : []
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   },
 }))
@@ -83,6 +86,8 @@ beforeEach(() => {
   server.asked = []
   server.farAccounts = ACCOUNTS
   server.refusal = null
+  server.choices = []
+  server.sent = []
   vi.stubGlobal('alert', vi.fn())
   setLang('en')
   setActiveId('ses_head')
@@ -142,7 +147,7 @@ describe('a tree of peer tabs', () => {
 })
 
 describe('the menu of a peer tab', () => {
-  it('has every entry of a tab of this machine but the pins of the folder', async () => {
+  it('has every entry of a tab of this machine', async () => {
     const view = await openList([HERE, ...FAR])
     fireEvent.click(view.getByTestId('session-fold'))
     const popup = await menuOf(view, 'ses_far')
@@ -150,7 +155,24 @@ describe('the menu of a peer tab', () => {
     for (const id of ['session-account-pin-toggle', 'session-list-other-toggle', 'session-tier-close']) {
       expect(popup.querySelector(`[data-testid="${id}"]`)).not.toBeNull()
     }
-    expect(popup.querySelector('[data-testid="session-pin-add"]')).toBeNull()
+  })
+
+  it('pins it to its folder of this list, on the door of any tab', async () => {
+    const plain = row('ses_far_more', 'Far notes', { account_id: 'far', peer: 'home' })
+    const view = await openList([HERE, ...FAR, plain])
+    fireEvent.click(view.getByTestId('session-fold'))
+    const popup = await menuOf(view, 'ses_far_more')
+    fireEvent.click(popup.querySelector('[data-testid="session-pin-add"]'))
+    await waitFor(() => expect(server.asked).toContainEqual(['POST', '/sessions/ses_far_more/pin']))
+  })
+
+  it('pins neither the tab of a tier nor a fork, as for a tab of this machine', async () => {
+    const view = await openList([HERE, ...FAR])
+    fireEvent.click(view.getByTestId('session-fold'))
+    expect((await menuOf(view, 'ses_far')).querySelector('[data-testid="session-pin-add"]')).toBeNull()
+    fireEvent.click(menuButtonOf(view.container, 'ses_far'))
+    fireEvent.click(rowOf(view.container, 'ses_far').querySelector('[data-testid="session-forks-fold"]'))
+    expect((await menuOf(view, 'ses_far_fork')).querySelector('[data-testid="session-pin-add"]')).toBeNull()
   })
 
   it('names, moves and pins by the accounts of its own machine', async () => {
@@ -221,5 +243,55 @@ describe('a peer tab whose machine does not answer', () => {
     await act(async () => overview.handler(snapshot(false)))
     await waitFor(() => expect(said()).toBeNull())
     expect(getSnapshot().sessions.find(s => s.id === 'ses_far').unreachable).toBe(false)
+  })
+})
+
+describe('a new tab on another machine', () => {
+  const CHOICE = { peer: 'home', agent_id: 'agent_home', display_name: 'Home one' }
+
+  async function pickIt(view) {
+    fireEvent.click(view.getByTestId('new-session-button'))
+    fireEvent.click(await view.findByText('Home one (home)'))
+  }
+
+  it('is offered in the picker after this machine\'s agents, and made there on the accounts of that machine', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = FAR_ACCOUNTS
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    fireEvent.click(await view.findByRole('button', { name: 'Far two' }))
+    await waitFor(() => expect(getSnapshot().activeId).toBe('ses_new'))
+    expect(server.asked).toContainEqual(['GET', '/accounts?peer=home'])
+    expect(server.sent).toContainEqual(['/sessions?peer=home', JSON.stringify({ agent_id: 'agent_home', account_id: 'far2' })])
+    expect(server.asked.filter(([method, path]) => method === 'POST' && path === '/sessions')).toEqual([])
+  })
+
+  it('is made on that machine\'s own default when it offers one account or none can be read', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = { detail: 'no' }
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    await waitFor(() => expect(getSnapshot().activeId).toBe('ses_new'))
+    expect(server.sent).toContainEqual(['/sessions?peer=home', JSON.stringify({ agent_id: 'agent_home' })])
+  })
+
+  it('says why when that machine cannot be reached', async () => {
+    server.choices = [CHOICE]
+    server.refusal = { code: 'peer_tab_unreachable', message: 'x', params: { peer: 'home' } }
+    server.farAccounts = { detail: server.refusal }
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    expect(alert.mock.calls[0][0]).toContain('Cannot reach the home machine. Nothing was delivered')
+  })
+
+  it('is not made when the picker is left before the accounts have come', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = new Promise(() => {})
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    fireEvent.click(view.getByText('Back'))
+    expect(await view.findByText('Home one (home)')).not.toBeNull()
+    expect(server.asked.filter(([method]) => method === 'POST')).toEqual([])
   })
 })

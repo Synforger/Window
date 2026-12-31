@@ -21,10 +21,10 @@ the record holds text it wrote after the operator's newest words.
   (`terminal/routes.py`), which Claude Code writes to the record only at the next end of a tool, until a row of the
   operator or of an interrupt (which drops the queue) is newer than them.
 - The answer in the turn in hand (`answer_in`): the text blocks of the conversation's own assistant rows after the
-  operator's newest prompt, whatever their `stop_reason`. Thinking and tool calls are not text (the screen draws no
-  thinking, and words written before a tool can be recorded as thinking), and the rows of an API error, a sub-agent and
-  `<synthetic>` are not the conversation's own. It counts only when the caller says it answered: what the text says is
-  not judged.
+  operator's newest prompt, whatever their `stop_reason`. Thinking and tool calls are not text: words written before a
+  tool can be recorded as thinking, which the screen shows in a thinking box and not as a reply, and which the voice
+  does not read. The rows of an API error, a sub-agent and `<synthetic>` are not the conversation's own. It counts only
+  when the caller says it answered: what the text says is not judged.
 
 The prompts are read only from the record of the conversation that asks (the id `tabs rollover` sends): right after a
 launch or `/clear` the tab's record may still be an older one, whose prompts this conversation never saw.

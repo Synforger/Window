@@ -151,13 +151,14 @@ export function hasServerRows() {
 // 以下、 mutation API は module-level の純関数 (= component instance に依存しない)。
 // hook から useCallback でラップして返すが、 import して直呼出する path も許可する。
 
-export async function createSession(agentId, accountId, title) {
+// `peer` = the tab is made on that machine (`PeerNewTab.jsx`), as `agentId` of it.
+export async function createSession(agentId, accountId, title, peer) {
   const body = { agent_id: agentId }
   if (accountId) body.account_id = accountId
   if (title) body.title = title
   let meta
   try {
-    const res = await apiFetch(`/sessions`, {
+    const res = await apiFetch(peer ? `/sessions?peer=${encodeURIComponent(peer)}` : `/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

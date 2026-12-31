@@ -34,8 +34,7 @@ function parentPath(p) {
 // initialPath = `ui.overlays.treeOpen` を subscribe、
 // onOpenFile = path 末尾 '/' 判定で `setOverlay('treeOpen', path)` / `setOverlay('previewPath', path)` 切替 (= 旧 AppShell handleOpenPath 移送)、
 // onClose = `setOverlay('treeOpen', null)` 直呼出。
-// With `ui.overlays.treeTab` the folders are those of that peer tab's machine. The favorites are a list of paths of this
-// machine, so that tree shows none and marks none.
+// With `ui.overlays.treeTab` the folders, and the favorites, are those of that peer tab's machine.
 export default function FileTreePanel() {
   const ui = useSyncExternalStore(subscribeUi, getUiSnapshot)
   const initialPath = ui.overlays.treeOpen
@@ -55,7 +54,7 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [favs, setFavs] = useState(() => loadFavs())
+  const [favs, setFavs] = useState(() => loadFavs(tabId))
   // The favorites section is open or shut per window (`windowGet`). Builds before kept it as a bare 0 / 1 (0 = shut) or
   // as a boolean, so all of them are read; nothing kept means open.
   const [favsOpen, setFavsOpen] = useState(() => {
@@ -110,11 +109,11 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
     if (parent && parent !== currentPath) loadDir(parent)
   }
 
-  useEffect(() => subscribeFavs(setFavs), [])
+  useEffect(() => subscribeFavs(setFavs, tabId), [tabId])
 
   const isFav = (path) => favs.some(f => f.path === path)
-  const toggleFav = (path, is_dir, name) => setFavs(toggleFavStore(path, is_dir, name))
-  const removeFav = (path) => setFavs(removeFavStore(path))
+  const toggleFav = (path, is_dir, name) => setFavs(toggleFavStore(path, is_dir, name, tabId))
+  const removeFav = (path) => setFavs(removeFavStore(path, tabId))
 
   const openFav = (fav) => {
     if (fav.is_dir) {
@@ -127,7 +126,6 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
 
   const displayPath = shortenHomePath(currentPath)
   const currentIsFav = isFav(currentPath)
-  const marksFavorites = tabId === null
 
   return (
     <div className="tree-overlay" onClick={onClose} data-testid="file-tree-modal">
@@ -141,17 +139,15 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
             >←</button>
             <span className="tree-path">{displayPath}</span>
           </div>
-          {marksFavorites && (
-            <button
-              className={`tree-fav-toggle ${currentIsFav ? 'on' : ''}`}
-              onClick={() => toggleFav(currentPath, true, displayPath.split('/').filter(Boolean).pop() || currentPath)}
-              title={currentIsFav ? t('file_preview.favorite_remove') : t('file_preview.favorite_add')}
-              aria-label="favorite-current"
-            >{currentIsFav ? '★' : '☆'}</button>
-          )}
+          <button
+            className={`tree-fav-toggle ${currentIsFav ? 'on' : ''}`}
+            onClick={() => toggleFav(currentPath, true, displayPath.split('/').filter(Boolean).pop() || currentPath)}
+            title={currentIsFav ? t('file_preview.favorite_remove') : t('file_preview.favorite_add')}
+            aria-label="favorite-current"
+          >{currentIsFav ? '★' : '☆'}</button>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
-        {marksFavorites && favs.length > 0 && (
+        {favs.length > 0 && (
           <div className={`tree-favs ${favsOpen ? 'open' : 'closed'}`}>
             <button
               type="button"
@@ -199,13 +195,11 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
               >
                 <span className="tree-icon">{entry.is_dir ? '📁' : '📄'}</span>
                 <span className="tree-name">{entry.name}</span>
-                {marksFavorites && (
-                  <button
-                    className={`tree-fav-row ${favored ? 'on' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); toggleFav(entry.path, entry.is_dir, entry.name) }}
-                    aria-label="favorite-entry"
-                  >{favored ? '★' : '☆'}</button>
-                )}
+                <button
+                  className={`tree-fav-row ${favored ? 'on' : ''}`}
+                  onClick={(e) => { e.stopPropagation(); toggleFav(entry.path, entry.is_dir, entry.name) }}
+                  aria-label="favorite-entry"
+                >{favored ? '★' : '☆'}</button>
               </div>
             )
           })}

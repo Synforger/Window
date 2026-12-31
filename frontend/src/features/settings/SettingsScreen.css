@@ -266,11 +266,6 @@
   padding: 10px 12px;
   font-size: 13px;
 }
-.settings-build {
-  margin-left: 8px;
-  font-size: 11px;
-  opacity: 0.55;
-}
 .settings-fact {
   display: flex;
   justify-content: space-between;

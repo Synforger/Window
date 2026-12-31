@@ -216,8 +216,7 @@ const TEXT_EXTENSIONS = new Set([
 
 // W2 Phase E1: OverlayHost 経由 render に対応するため props を全廃 (= props 自己解決契約)。
 // path = `ui.overlays.previewPath` を subscribe、 onClose = `setOverlay('previewPath', null)` 直呼出。
-// `ui.overlays.previewTab` が在る時の path は、 相手のタブの機械の file: 読み・書き直し・保存はその機械へ打つ。 お気に入りは
-// この機械の path の一覧なので出さない。
+// `ui.overlays.previewTab` が在る時の path は、 相手のタブの機械の file: 読み・書き直し・保存・お気に入りはその機械へ打つ。
 // path が null (= 閉) の時は OverlayHost が render しない契約だが、 念のため safety 内部 early return。
 export default function FilePreviewModal() {
   const ui = useSyncExternalStore(subscribeUi, getUiSnapshot)
@@ -277,15 +276,15 @@ function FilePreviewModalBody({ path, tabId, onClose }) {
 
   const { savable, refusal: downloadRefusal, download } = useFileDownload(path, tabId)
 
-  const [favored, setFavored] = useState(() => isFav(path))
+  const [favored, setFavored] = useState(() => isFav(path, tabId))
   useEffect(() => {
-    setFavored(isFav(path))
-    return subscribeFavs(() => setFavored(isFav(path)))
-  }, [path])
+    setFavored(isFav(path, tabId))
+    return subscribeFavs(() => setFavored(isFav(path, tabId)), tabId)
+  }, [path, tabId])
   const handleToggleFav = useCallback(() => {
-    toggleFav(path, false, path.split('/').pop() || path)
-    setFavored(isFav(path))
-  }, [path])
+    toggleFav(path, false, path.split('/').pop() || path, tabId)
+    setFavored(isFav(path, tabId))
+  }, [path, tabId])
 
   // lang が変わった時 (= path 切替) に必要なハイライタを動的 load。 register 済 / eager は即 true。
   useEffect(() => {
@@ -380,7 +379,7 @@ function FilePreviewModalBody({ path, tabId, onClose }) {
         <div className="modal-header">
           <span className="modal-path" data-testid="file-preview-path">{path}</span>
           <div className="modal-actions">
-            {!editMode && !isPeerFile && (
+            {!editMode && (
               <button
                 className={`modal-fav-btn ${favored ? 'on' : ''}`}
                 onClick={handleToggleFav}

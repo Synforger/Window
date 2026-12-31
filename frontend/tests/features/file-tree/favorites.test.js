@@ -3,7 +3,7 @@
 //   - 端末の中に持っていた頃の一覧は、 最初の 1 回で host へ移して消す
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-const host = { list: [], fail: false, calls: [] }
+const host = { list: [], far: [], fail: false, calls: [] }
 const entry = (path) => ({ path, name: path.split('/').pop(), is_dir: false })
 
 vi.mock('../../../src/_common/api.js', () => ({
@@ -11,21 +11,23 @@ vi.mock('../../../src/_common/api.js', () => ({
     const method = options.method || 'GET'
     host.calls.push(`${method} ${path}`)
     if (host.fail) throw new Error('unreachable')
+    const query = new URLSearchParams(path.split('?')[1])
+    // a request that names a tab is one for the other machine's list
+    const at = query.has('session_id') ? 'far' : 'list'
     if (method === 'POST') {
       const { path: p } = JSON.parse(options.body)
-      if (!host.list.includes(p)) host.list.push(p)
+      if (!host[at].includes(p)) host[at].push(p)
     }
-    if (method === 'DELETE') {
-      const p = decodeURIComponent(path.split('path=')[1])
-      host.list = host.list.filter(x => x !== p)
-    }
-    return { ok: true, json: async () => ({ favorites: host.list.map(entry) }) }
+    if (method === 'DELETE') host[at] = host[at].filter(x => x !== query.get('path'))
+    const listed = host[at]
+    return { ok: true, json: async () => ({ favorites: listed.map(entry) }) }
   }),
 }))
 
 import {
   loadFavs, isFav, addFav, removeFav, toggleFav, subscribeFavs, refreshFavs, _resetFavsForTest,
 } from '../../../src/features/file-tree/favorites.js'
+import { setSessions } from '../../../src/state/sessions.js'
 
 const LEGACY_KEY = 'cpc.fileTree.favorites'
 const settle = () => new Promise(r => setTimeout(r, 0))
@@ -42,8 +44,10 @@ function makeStorage() {
 
 beforeEach(() => {
   host.list = []
+  host.far = []
   host.fail = false
   host.calls = []
+  setSessions([{ id: 'ses_far', peer: 'home' }, { id: 'ses_far_too', peer: 'home' }, { id: 'ses_here' }])
   vi.stubGlobal('localStorage', makeStorage())
   _resetFavsForTest()
 })
@@ -150,5 +154,68 @@ describe('favorites', () => {
     await refreshFavs()
     expect(host.list).toEqual(['/home/u/on-device.md'])
     expect(localStorage.getItem(LEGACY_KEY)).toBeNull()
+  })
+})
+
+describe('the favorites of the machine of a peer tab', () => {
+  const paths = (tabId) => loadFavs(tabId).map(f => f.path)
+
+  it('are another list, read and written with the tab\'s id, and neither list takes a line of the other', async () => {
+    host.list = ['/home/u/here.md']
+    host.far = ['/srv/there.md']
+    await refreshFavs()
+    await refreshFavs('ses_far')
+    expect([paths(), paths('ses_far')]).toEqual([['/home/u/here.md'], ['/srv/there.md']])
+    addFav('/srv/new.md', false, 'new.md', 'ses_far')
+    addFav('/home/u/new.md', false, 'new.md')
+    removeFav('/srv/there.md', 'ses_far')
+    await settle()
+    await settle()
+    expect(host.list).toEqual(['/home/u/here.md', '/home/u/new.md'])
+    expect(host.far).toEqual(['/srv/new.md'])
+    expect([paths(), paths('ses_far')]).toEqual([host.list, host.far])
+    expect(host.calls).toContain('POST /favorites?session_id=ses_far')
+    expect(host.calls).toContain('DELETE /favorites?path=%2Fsrv%2Fthere.md&session_id=ses_far')
+    expect(isFav('/srv/new.md')).toBe(false)
+    expect(isFav('/srv/new.md', 'ses_far')).toBe(true)
+  })
+
+  it('are one list for every tab of that machine, and the list of this machine for a tab of this one', async () => {
+    host.list = ['/home/u/here.md']
+    host.far = ['/srv/there.md']
+    await refreshFavs('ses_far')
+    expect(paths('ses_far_too')).toEqual(['/srv/there.md'])
+    await refreshFavs()
+    expect(paths()).toEqual(['/home/u/here.md'])
+    expect(paths('ses_far')).toEqual(['/srv/there.md'])
+  })
+
+  it('tells only the views of that machine', async () => {
+    host.far = ['/srv/there.md']
+    const here = []
+    const far = []
+    subscribeFavs(list => here.push(list.length))
+    await settle()
+    subscribeFavs(list => far.push(list.length), 'ses_far')
+    await settle()
+    expect([here, far]).toEqual([[0], [1]])
+  })
+
+  it('keeps the list this browser once held for this machine, also when a peer tab is read first', async () => {
+    localStorage.setItem(LEGACY_KEY, JSON.stringify([{ path: '/home/u/on-device.md' }]))
+    await refreshFavs('ses_far')
+    expect(host.far).toEqual([])
+    await refreshFavs()
+    expect(host.list).toEqual(['/home/u/on-device.md'])
+  })
+
+  it('takes back a change the other machine did not get', async () => {
+    host.far = ['/srv/there.md']
+    await refreshFavs('ses_far')
+    host.fail = true
+    addFav('/srv/new.md', false, 'new.md', 'ses_far')
+    await settle()
+    await settle()
+    expect(paths('ses_far')).toEqual(['/srv/there.md'])
   })
 })
