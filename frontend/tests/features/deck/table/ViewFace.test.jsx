@@ -52,6 +52,8 @@ const press = (testId) => fireEvent.click(screen.getByTestId(testId))
 const pick = (testId, value) => fireEvent.change(screen.getByTestId(testId), { target: { value } })
 const titles = () => screen.queryAllByTestId('deck-table-row').map((node) => node.querySelector('[data-testid="deck-table-open"]').textContent)
 const ranks = (testId) => screen.getByTestId(testId).querySelectorAll('[data-id]')
+/** The mark of a heading: the way it draws, with the place the column has in the order. */
+const sortMark = (node) => `${node.querySelector('svg').dataset.direction}${node.textContent.match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]*$/)[0]}`
 
 // an order of two columns the table has headings for
 const BY_STATE = [{ column: 'state', direction: 'asc' }, { column: 'due', direction: 'asc' }]
@@ -115,10 +117,10 @@ describe('the face of the table', () => {
     act(() => chooseDisplay({ tableSort: BY_STATE }))
     pick('deck-view-sort-add', 'name')
     expect(getDisplay().tableSort.map((part) => part.column)).toEqual(['state', 'due', 'name'])
-    expect(screen.getByTestId('deck-table-heading-name').textContent).toContain('↑³')
+    expect(sortMark(screen.getByTestId('deck-table-heading-name'))).toBe('asc³')
     fireEvent.click(within(ranks('deck-view-sort')[0]).getByTestId('deck-view-sort-turn'))
     expect(getDisplay().tableSort[0]).toEqual({ column: 'state', direction: 'desc' })
-    expect(screen.getByTestId('deck-table-heading-state').textContent).toContain('↓¹')
+    expect(sortMark(screen.getByTestId('deck-table-heading-state'))).toBe('desc¹')
     const items = ranks('deck-view-sort')
     fireEvent.dragStart(items[2])
     fireEvent.drop(items[0])

@@ -12,6 +12,8 @@ import { useSeats } from './seatState.js'
 
 // From this width of the view the cards stand open; below it each account is a line.
 const CARDS_PX = 640
+// The mark of a plan over what is left, asked for as a sign (U+FE0E): a phone draws the character as a colour picture else.
+const OVER_SIGN = '\u26A0\uFE0E'
 
 function Cell({ label, value, testId }) {
   return (
@@ -23,7 +25,7 @@ function Cell({ label, value, testId }) {
 }
 
 function OverMark({ t }) {
-  return <span className="deck-outlook-over" title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">⚠ {t('deck.outlook_over')}</span>
+  return <span className="deck-outlook-over" title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">{OVER_SIGN} {t('deck.outlook_over')}</span>
 }
 
 function Account({ account, compact, open, onToggle, t }) {
@@ -42,7 +44,7 @@ function Account({ account, compact, open, onToggle, t }) {
               {t('deck.outlook_remaining')} {cells.remaining ?? unknown} · {t('deck.outlook_planned')} {planned}
             </span>
           )}
-          {cells.over && <span className="deck-outlook-over-icon" aria-label={t('deck.outlook_over')} title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">⚠</span>}
+          {cells.over && <span className="deck-outlook-over-icon" aria-label={t('deck.outlook_over')} title={t('deck.outlook_over_hint')} data-testid="deck-outlook-over">{OVER_SIGN}</span>}
           <span className="deck-outlook-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
       ) : (
@@ -103,7 +105,7 @@ export default function OutlookBand({ outlook, failed, t }) {
     <div className="deck-outlook-fold" data-testid="deck-outlook-fold">
       <button type="button" className="deck-outlook-fold-toggle" aria-expanded={outlookOpen} onClick={() => choose({ outlookOpen: !outlookOpen })} data-testid="deck-outlook-fold-toggle">
         <span aria-hidden="true">{outlookOpen ? '▾' : '▸'}</span> {t('deck.outlook_title')}
-        {!outlookOpen && anyOver && <span className="deck-outlook-over" data-testid="deck-outlook-fold-over">⚠ {t('deck.outlook_over')}</span>}
+        {!outlookOpen && anyOver && <span className="deck-outlook-over" data-testid="deck-outlook-fold-over">{OVER_SIGN} {t('deck.outlook_over')}</span>}
       </button>
       {outlookOpen && <Accounts accounts={outlook.accounts} t={t} />}
       {outlookOpen && <OtherMachineRead t={t} />}

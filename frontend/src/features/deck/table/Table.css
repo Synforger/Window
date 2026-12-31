@@ -13,6 +13,7 @@
 .deck-table-heading { padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; }
 button.deck-table-heading { cursor: pointer; }
 .deck-table-heading-sorted { color: var(--text, #e6e6e6); }
+.deck-table-sort-mark { width: .7em; height: .84em; vertical-align: -.06em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .deck-table-row { border-top: 1px solid var(--border, #333); border-left: 4px solid var(--deck-table-line, transparent); }
 .deck-table-head + .deck-table-lined > .deck-table-lined-body > :first-child, .deck-table > .deck-table-lined:first-child > .deck-table-lined-body > :first-child { border-top: 0; }
 

@@ -62,6 +62,8 @@ const titleOf = (node) => node.querySelector('[data-testid="deck-table-open"]').
 const titles = () => screen.getAllByTestId('deck-table-row').map(titleOf)
 const rowOf = (title) => screen.getAllByTestId('deck-table-row').find((node) => titleOf(node) === title)
 const heading = (column) => screen.getByTestId(`deck-table-heading-${column}`)
+/** The mark of a heading: the way it draws, with the place the column has in the order. */
+const sortMark = (node) => `${node.querySelector('svg').dataset.direction}${node.textContent.match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]*$/)[0]}`
 // the innermost box of each place is the place itself; the boxes round it are the way up
 const chipsOf = (title, column) => [...rowOf(title).querySelectorAll(`[data-column="${column}"] .deck-box-leaf > .deck-box-label`)].map((node) => node.textContent)
 const wayOfBox = (cell) => [...cell.querySelectorAll('.deck-box:not(.deck-box-leaf) > .deck-box-label')].map((node) => node.textContent)
@@ -137,11 +139,12 @@ describe('the table of tasks of a book', () => {
     expect(titles()[0]).toBe('Write the table')
     expect(heading('name').getAttribute('aria-sort')).toBe('descending')
     fireEvent.click(heading('due'))
-    expect(heading('due').textContent).toContain('↑¹')
-    expect(heading('name').textContent).toContain('↓²')
+    expect(sortMark(heading('due'))).toBe('asc¹')
+    expect(sortMark(heading('name'))).toBe('desc²')
+    expect(sortMark(heading('theme'))).toBe('none')
     fireEvent.click(heading('theme'))
-    expect(heading('due').textContent).toContain('↑²')
-    expect(heading('name').textContent).toContain('↓³')
+    expect(sortMark(heading('due'))).toBe('asc²')
+    expect(sortMark(heading('name'))).toBe('desc³')
   })
 
   it('shows the done rows where the face says', async () => {
