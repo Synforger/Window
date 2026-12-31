@@ -1,19 +1,25 @@
-// The foot of the open sheet of a row: "Talk ›" (to the conversation of the tab that holds the row, with the field of that conversation already naming the row), the talk of a row
-// that has one (`SheetTalkList.jsx`, as tall as it is and no taller than what leaves the row in sight, `useKeptBody.js`) and, right under it, a field to write in and
-// send, which the tab that holds the row is given as the operator's words (`RowSend.jsx`). Only an open sheet has it; the row in a list or a card is as it was. Used by `ItemSheet.jsx`.
+// The foot of the open sheet of a row: the talk of a row that has one (`SheetTalkList.jsx`, as tall as it is and no taller than what leaves the row in sight, `useKeptBody.js`) and under it the same
+// buttons the row has in "your turn" (`RowActions.jsx`): "Talk ›" (to the conversation of the tab that holds the row, with the field of that conversation already naming the row), "Decide by the
+// recommendation" or "Did it" by what the backend says the row asks, and the field to write in and send. A question shows its recommendation above the button that decides by it. A write reads the board
+// again, so the sheet stays and says the new state. Only an open sheet has it; the row in a list or a card is as it was. Used by `ItemSheet.jsx`.
 
 import { labelOr } from './labelOr.js'
-import RowSend from './RowSend.jsx'
+import { readBoard } from './boardReader.js'
+import RecommendLine from './RecommendLine.jsx'
+import RowActions from './RowActions.jsx'
 import SheetTalkList from './SheetTalkList.jsx'
 import { useGoToConversation } from './useGoToConversation.js'
 import { useKeptBody } from './useKeptBody.js'
 import { useRowTalks } from './useRowTalks.js'
 
-/** @param {{ item: { book: string, id: number, level: string, title: string }, t: Function }} props */
+/** @param {{ item: { book: string, id: number, level: string, title: string, turn_kind?: string | null, recommendation?: string | null }, t: Function }} props */
 export default function SheetTalk({ item, t }) {
   const { go, opening, error } = useGoToConversation(null, { book: item.book, id: item.id }, null, t('deck.talk_prefill_row', { title: item.title }))
   const { talks, failed, add, reload } = useRowTalks({ book: item.book, id: item.id })
   const foot = useKeptBody(talks.length > 0)
+  // A row read from a backend of an earlier version says nothing of what it asks: it has "Talk ›" and the field alone, as it had.
+  const kind = item.turn_kind ?? null
+  const recommendation = (item.recommendation ?? '').trim()
 
   // The line just sent stands in the talk at once; the read after it brings what the backend wrote. A backend that names no line is only read again.
   const sent = (answer, words) => {
@@ -23,13 +29,11 @@ export default function SheetTalk({ item, t }) {
 
   return (
     <footer ref={foot} className="deck-sheet-talk" data-testid="deck-sheet-talk" data-talks={talks.length || undefined}>
-      <div className="deck-sheet-talk-head">
-        <button type="button" className="deck-choice" onClick={go ?? undefined} disabled={!go || opening} data-testid="deck-sheet-talk-go">{t('deck.sheet_talk_go')}</button>
-        <span className="dim">{t('deck.sheet_talk_note')}</span>
-      </div>
+      {talks.length === 0 && <p className="dim" data-testid="deck-sheet-talk-note">{t('deck.sheet_talk_note')}</p>}
       {talks.length > 0 && <SheetTalkList row={{ book: item.book, id: item.id }} talks={talks} onGo={go} opening={opening} onResent={reload} t={t} />}
       {failed && <p className="dim" role="status" data-testid="deck-talk-unread">{t('deck.talk_unread')}</p>}
-      <RowSend item={item} t={t} testId="deck-sheet-talk" onSent={sent} />
+      {kind === 'question' && recommendation && <RecommendLine text={recommendation} t={t} />}
+      <RowActions item={item} kind={kind} recommendation={recommendation} go={go} opening={opening} testIds={{ actions: 'deck-sheet-actions', go: 'deck-sheet-talk-go' }} sendTestId="deck-sheet-talk" onSent={sent} onWritten={readBoard} t={t} />
       {error && <p className="deck-sheet-failed" role="alert" data-testid="deck-sheet-talk-go-failed">{labelOr(t, `deck.sheet_talk_refusal_${error.code}`, t('deck.sheet_talk_go_failed'))}</p>}
     </footer>
   )

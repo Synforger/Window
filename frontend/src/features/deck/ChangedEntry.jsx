@@ -6,7 +6,7 @@ import { applyRevertSteps, markSeen, settledLines } from './changedActions.js'
 import DiffLine from './DiffLine.jsx'
 import LevelTag from './LevelTag.jsx'
 import { canRevert } from './changesTree.js'
-import { errorText } from './YourTurnRow.jsx'
+import { errorText } from './errorText.js'
 
 /** Put the entry back through the operator's own doors, then mark the lines it settles seen (no sentence: the card's head is where the operator writes one). */
 async function putBack(entry) {

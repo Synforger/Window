@@ -1,4 +1,4 @@
-"""Reading a book into the rows the doors answer: every row with its labels, its marks, its why (`rules/why_of.py`), its place in the one order and what a project, a milestone and a theme come to (`doors/progress_view.py`), what it estimated, used and has left by account (`doors/account_tables.py`), the themes and the milestones it sits under (`doors/place_view.py`), the
+"""Reading a book into the rows the doors answer: every row with its labels, its marks, its why (`rules/why_of.py`), its place in the one order and what a project, a milestone and a theme come to (`doors/progress_view.py`), what it estimated, used and has left by account (`doors/account_tables.py`), the themes and the milestones it sits under (`doors/place_view.py`), what it asks of the operator (`turn_kind`, `rules/operator_do.py`), the
 path from the goal to a row, and a row's whole picture (its lines, totals and marks). Reads only. Used by `routes/deck.py`,
 `routes/deck_operator.py` and the pictures of the screens.
 """
@@ -13,6 +13,7 @@ from backend.deck.doors.row_view import follow_json, link_json, row_json, totals
 from backend.deck.item import Item
 from backend.deck.refused import Refused
 from backend.deck.rules.due_follows import EVENT_KIND, Follow, due_kind_of, parse_follow
+from backend.deck.rules.operator_do import turn_kind
 from backend.deck.rules.prerequisites import rows_held_by_lines
 from backend.deck.service import read_service
 from backend.deck.store.deck_database import DeckDatabase
@@ -38,12 +39,13 @@ def read_rows(database: DeckDatabase, book: str, *, with_accounts: bool = True) 
     event_titles = read_service.event_titles(database, [found.target for item in items if isinstance(found := parse_follow(item.due_follows), Follow) and found.kind == EVENT_KIND])
     used = account_uses(database, items) if with_accounts else {}
     behind_lines = rows_held_by_lines(links, by_id)
+    waited_by_id = {item.id: item for item in read_service.list_for_waits(database)}
     return [{**row_json(book, item, labels.get(item.id or 0, ()), marks.get(item.id or 0, ()), ranks.get(item.id),
                         done_times.get(item.id or 0) if item.state is State.DONE else None, today=database.today(),
                         waits_on_line=item.id in behind_lines),
              "why": why_json(item, by_id, company_book=database.is_company), "state_at": state_times.get(item.id or 0),
              "due_kind": due_kind_of(item), "due_follow": follow_json(item, by_id, event_titles), "operator_waits": behind_operator.get(item.id or 0, []),
-             "account_use": used.get(item.id or 0),
+             "account_use": used.get(item.id or 0), "turn_kind": turn_kind(item, links, waited_by_id),
              **progress_fields(item.id or 0, derived, situations, theme_counts, milestone_progress), **place_fields(item, by_id, links)}
             for item in items]
 
