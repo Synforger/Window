@@ -15,8 +15,8 @@ export default function PickHead({ summary, outlook, big, busy, t, onBig, onRun 
       {summary.count > 0 && (
         <>
           <span className="deck-run-fact" data-testid="deck-run-immediate">{t('deck.run_immediate')} <b>{t('deck.run_count', { count: summary.immediate })}</b></span>
-          <span className="deck-run-fact" data-testid="deck-run-hours">{t('deck.run_until_done')} <b>{t('deck.run_about', { value: spanText(summary.hours, t) })}</b></span>
-          <EstimatedTokens tokens={summary.tokens} left={summary.left} outlook={outlook} t={t} />
+          {summary.hours > 0 && <span className="deck-run-fact" data-testid="deck-run-hours">{t('deck.run_until_done')} <b>{t('deck.run_about', { value: spanText(summary.hours, t) })}</b></span>}
+          <EstimatedTokens tokens={summary.tokens} outlook={outlook} t={t} />
         </>
       )}
       <span className="deck-run-acts">

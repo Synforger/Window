@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from backend.deck.event import Event
-from backend.deck.rules.actual_span import StartPoint, WorkSpan, start_points, work_spans, worked_hours
+from backend.deck.rules.actual_span import StartPoint, WorkSpan, is_head_time, start_points, work_spans, worked_hours
 from backend.deck.vocabulary import EventKind, WriterKind
 
 T0 = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
@@ -61,8 +61,20 @@ def test_a_row_taken_up_again_by_the_same_tab_is_counted_in_both_stretches_and_a
     assert spans([point(0, 2)], 1, 40) == []
 
 
+def test_the_children_of_every_stretch_are_counted_up_to_the_done_whatever_cut_the_stretch() -> None:
+    starts = [point(0, 1), point(10, 2), point(25, 1, "tab-b")]
+    assert [(span.end, span.children_end) for span in work_spans(starts, 1, at(40))] == [(at(10), at(40)), (at(40), at(40))]
+
+
+def test_the_time_a_tab_works_the_row_as_its_head_is_known_from_the_stretches_of_the_row() -> None:
+    spans_of_row = work_spans([point(0, 1, "tab-a"), point(30, 1, "tab-b")], 1, at(50))
+    assert is_head_time("tab-b", at(30), spans_of_row) and is_head_time("tab-b", at(49), spans_of_row)
+    assert not is_head_time("tab-b", at(29), spans_of_row) and not is_head_time("tab-b", at(50), spans_of_row)
+    assert not is_head_time("tab-c", at(40), spans_of_row)
+
+
 def test_the_hours_are_the_time_between_the_answers_with_a_long_gap_counted_for_ten_minutes() -> None:
-    span = WorkSpan("tab-a", at(0), at(120))
+    span = WorkSpan("tab-a", at(0), at(120), at(120))
     assert worked_hours([at(3), at(6), at(9)], span) == 9 / 60
     assert worked_hours([at(3), at(60)], span) == (3 + 10) / 60
     assert worked_hours([at(100)], span) == 10 / 60
@@ -70,5 +82,5 @@ def test_the_hours_are_the_time_between_the_answers_with_a_long_gap_counted_for_
 
 
 def test_only_the_answers_inside_the_stretch_are_counted_and_their_order_does_not_matter() -> None:
-    span = WorkSpan("tab-a", at(10), at(30))
+    span = WorkSpan("tab-a", at(10), at(30), at(30))
     assert worked_hours([at(-5), at(15), at(12), at(30), at(31)], span) == (2 + 3) / 60

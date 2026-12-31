@@ -3969,7 +3969,7 @@ endpoints:
       type: object
       properties:
         holder: { type: string, nullable: true, description: "the tier id that holds the row, whose accounts' windows the % is of" }
-        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone" }
+        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string }, children_end: { type: string, description: "up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none)" } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone" }
       required: [holder, spans]
     response:
       type: object

@@ -106,17 +106,22 @@ describe('the heads of running', () => {
     ])
   })
 
-  it('takes what is still to cost off what the window has left, not the whole estimate', () => {
+  it('sets what the window has left beside what is still planned, and takes nothing from either', () => {
     const items = book().items.map((item) => (item.id === 101 ? { ...item, ...used([share('head', 'personal', 0.6)], [share('head', 'personal', 0.4)], [share('head', 'personal', 0.2)]) } : item))
     const { summary } = pickPlan(indexRows([book(items)]), ['personal:101'])
-    render(<EstimatedTokens tokens={summary.tokens} left={summary.left} outlook={OUTLOOK_RESPONSE} t={t} />)
-    expect(screen.getByTestId('deck-run-tokens').textContent).toBe('Tokens (Personal) about 0.60% (left of the 7-day window 62.00% → 61.80%)')
+    render(<EstimatedTokens tokens={summary.tokens} outlook={OUTLOOK_RESPONSE} t={t} />)
+    expect(screen.getByTestId('deck-run-tokens').textContent).toBe('Tokens (Personal) about 0.60% (left of the 7-day window 62.00% · still planned to spend 0.75%)')
   })
 
-  it('says a share that cannot be converted instead of a number, before and after', () => {
-    const unknown = [{ account: 'personal', pct: null }]
-    render(<EstimatedTokens tokens={unknown} left={unknown} outlook={OUTLOOK_RESPONSE} t={t} />)
-    expect(screen.getByTestId('deck-run-tokens').textContent).toBe('Tokens (Personal) cannot convert (left of the 7-day window 62.00% → cannot convert)')
+  it('says a share that cannot be converted instead of a number, and a plan that leaves some out as the band says it', () => {
+    const [first, second] = OUTLOOK_RESPONSE.accounts
+    render(<EstimatedTokens tokens={[{ account: 'personal', pct: null }]} outlook={{ ...OUTLOOK_RESPONSE, accounts: [{ ...first, unknown: true }, second] }} t={t} />)
+    expect(screen.getByTestId('deck-run-tokens').textContent).toBe('Tokens (Personal) cannot convert (left of the 7-day window 62.00% · still planned to spend 0.75% + what cannot be converted)')
+  })
+
+  it('says nothing of the window for an account whose usage is not known', () => {
+    render(<EstimatedTokens tokens={[{ account: 'company', pct: 0.2 }]} outlook={OUTLOOK_RESPONSE} t={t} />)
+    expect(screen.getByTestId('deck-run-tokens').textContent).toBe('Tokens (Company) about 0.20%')
   })
 })
 

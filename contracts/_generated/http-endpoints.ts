@@ -5913,6 +5913,8 @@ export interface PostAgentMessagesDeckActualsRequest {
       tab: string
       start: string
       end: string
+      /** up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none) */
+      children_end?: string
     })[]
 }
 

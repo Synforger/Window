@@ -1,7 +1,8 @@
 """Which stretches of which conversations a row's actuals are counted from, and how many hours of work a conversation shows.
 A row is taken up by a `started` line of its record (the tab that wrote it and the time). A stretch runs from such a line to the
 done, cut where the same tab took up another row, or the same row was taken up again by any tab, so that two rows worked by one tab
-share its cost and the stretches never overlap. The unit is the tab, not one conversation: a tab changes its conversation at a
+share its cost and the stretches never overlap. That cut is for the head's cost and the hours: a child tab opened in a stretch is
+work of that row, so what it uses is counted on to the done (`WorkSpan.children_end`). The unit is the tab, not one conversation: a tab changes its conversation at a
 rollover, so a row may be taken up in one conversation and done in the next. The hours are the time between the answers of the
 tab in the stretch, a long gap counting for no more than `ACTIVE_GAP_MAX_MINUTES`.
 Pure. Used by `doors/actual_fill.py` and `doors/actual_peer.py`.
@@ -29,11 +30,13 @@ class StartPoint(NamedTuple):
 
 
 class WorkSpan(NamedTuple):
-    """The stretch `start` to `end` of the work of `tab`, counted for one row."""
+    """The stretch `start` to `end` of the work of `tab`, counted for one row. The child tabs opened in it are counted up to
+    `children_end`, which the next row taken up by `tab` does not cut."""
 
     tab: str
     start: datetime
     end: datetime
+    children_end: datetime
 
 
 def start_points(events: Sequence[Event]) -> list[StartPoint]:
@@ -57,8 +60,14 @@ def work_spans(starts: Sequence[StartPoint], item_id: int, done_at: datetime) ->
         if point.item_id != item_id or point.at >= done_at:
             continue
         following = [other.at for other in ordered[place + 1:] if other.tab == point.tab or other.item_id == item_id]
-        spans.append(WorkSpan(point.tab, point.at, min([done_at, *following])))
+        spans.append(WorkSpan(point.tab, point.at, min([done_at, *following]), done_at))
     return spans
+
+
+def is_head_time(tab: str, moment: datetime, spans: Sequence[WorkSpan]) -> bool:
+    """Whether `tab` works the row of `spans` as its head at `moment`: a child tab that takes the row over uses that time as
+    the head, so it is not counted as a child's as well."""
+    return any(span.tab == tab and span.start <= moment < span.end for span in spans)
 
 
 def worked_stretches(answer_times: Sequence[datetime], span: WorkSpan) -> list[tuple[int, float]]:
