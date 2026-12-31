@@ -121,7 +121,7 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
     news: list[dict[str, Any]] = []
     changed_count = 0
     for name, database in books:
-        part = kept_picture(name, database, "your_turn", lambda: _of_book(name, database))
+        part = kept_picture(name, database, f"your_turn:{database.is_company}", lambda: _of_book(name, database))
         open_rows += part["open"]
         answered += part["answered"]
         # whether the tab that put a proposal forward is still there is not the book's to say

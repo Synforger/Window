@@ -11,7 +11,7 @@ import pytest
 from backend._common.state import SessionDef
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import book_picture as book_pictures
-from backend.deck.doors import book_reader, deck_wake
+from backend.deck.doors import book_reader, deck_wake, your_turn
 from backend.deck.doors.your_turn import read_your_turn
 from backend.deck.proposal import ProposalWords
 from backend.deck.service import item_service, proposal_service, question_service
@@ -90,6 +90,19 @@ def test_a_change_told_to_the_screens_composes_again(book: tuple[DeckDatabase, d
     deck_wake.changed("personal")
     book_pictures.book_picture(BOOK, database)
     assert composed == ["personal", "personal"]
+
+
+def test_a_book_that_became_a_companys_is_composed_again(book: tuple[DeckDatabase, dict[str, int]], composed: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    database, ids = book
+    question_service.ask_item(database, ALPHA, ids["task"], **ASK)
+    turns: list[str] = []
+    of_book = your_turn._of_book
+    monkeypatch.setattr(your_turn, "_of_book", lambda name, opened: (turns.append(name), of_book(name, opened))[1])
+    for company in (False, True):
+        database.use_company(company)
+        _turn(database)
+        book_pictures.book_picture(BOOK, database)
+    assert turns == composed == ["personal", "personal"]
 
 
 def test_the_turn_of_the_day_is_shown_with_no_write(book: tuple[DeckDatabase, dict[str, int]], clock: _Clock) -> None:
