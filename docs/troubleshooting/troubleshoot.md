@@ -66,7 +66,7 @@ log の folder で、 時刻の幅 (`from` 以上 `to` 未満、 backend の機�
 20 本で、 列は左から「真ん中の値 (ms)・一番遅い値 (ms)・本数・口」。 口の中の id と番号は `*` にまとめる。
 
 ```bash
-cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00' '$NF ~ /^head=/ { at = $1 " " $2; if (at >= from && at < to) { path = $8; sub(/\?.*/, "", path); gsub(/ses_[0-9a-f]+|[0-9a-f]{16,}|\/[0-9]+/, "/*", path); gsub(/\/\/+/, "/", path); print substr($7, 2) " " path, substr($NF, 6) + 0 } }' | sort -k1,2 -k3,3n | awk '{ door = $1 " " $2; value[door, ++count[door]] = $3 } END { for (door in count) printf "%.1f %.1f %d %s\n", value[door, int((count[door] + 1) / 2)], value[door, count[door]], count[door], door }' | sort -k2,2nr | head -20
+cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00' '$NF ~ /^head=/ { at = $1 " " $2; if (at >= from && at < to) { path = $8; sub(/\?.*/, "", path); gsub(/ses_[0-9a-f]+|[0-9a-f]{16,}|\/[0-9a-f]{8,}|\/[0-9]+/, "/*", path); gsub(/\/\/+/, "/", path); print substr($7, 2) " " path, substr($NF, 6) + 0 } }' | sort -k1,2 -k3,3n | awk '{ door = $1 " " $2; value[door, ++count[door]] = $3 } END { for (door in count) printf "%.1f %.1f %d %s\n", value[door, int((count[door] + 1) / 2)], value[door, count[door]], count[door], door }' | sort -k2,2nr | head -20
 ```
 
 値の読み方:
