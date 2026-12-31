@@ -134,6 +134,17 @@ describe('openPath', () => {
     expect(getSnapshot().overlays.previewPath).toBe('~/materials/spec.pdf')
   })
 
+  it('previews an HTML file of a handover folder, where it can be saved, on a computer and on the iPhone home screen', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const onLeave = vi.fn()
+    openPath('~/materials/渡す物/page.html', { onLeave })
+    asIphoneHomeScreen()
+    openPath('~/materials/渡す物/report/REPORT.HTM', { onLeave })
+    expect(open).not.toHaveBeenCalled()
+    expect(onLeave).toHaveBeenCalledTimes(2)
+    expect(getSnapshot().overlays.previewPath).toBe('~/materials/渡す物/report/REPORT.HTM')
+  })
+
   it('opens a folder in the tree', () => {
     openPath('~/pages/deck/')
     expect(getSnapshot().overlays.treeOpen).toBe('~/pages/deck/')
@@ -230,6 +241,8 @@ describe('openLinkedPath', () => {
     expect(getSnapshot().overlays.previewPath).toBe('~/materials/spec.pdf')
     await openLinkedPath('~/materials/渡す物/note.md')
     expect(getSnapshot().overlays.previewPath).toBe('~/materials/渡す物/note.md')
+    await openLinkedPath('~/materials/渡す物/page.html')
+    expect(getSnapshot().overlays.previewPath).toBe('~/materials/渡す物/page.html')
     expect(fetch).not.toHaveBeenCalled()
   })
 })

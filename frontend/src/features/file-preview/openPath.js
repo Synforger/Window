@@ -4,6 +4,8 @@
 // _common/externalBrowser.js (= Mac・PC は新しいタブ、 iPhone の app とホーム画面の PWA は OS へ渡す)。
 // folder は木、 それ以外 (= Markdown・画像・資料の pdf・Office・tif) は client の中のプレビュー。 資料はプレビューの
 // 枠の中で、 backend が頁の画像にして返した頁を見せる。
+// HTML in a handover folder is previewed too, wherever it is pressed: it was put there to be saved, and only the preview
+// has the save button.
 //
 // Links written in the chat and the memo go through `openLinkedPath`: on a computer every path but Markdown and HTML
 // opens on the machine the backend runs on, as a double click in Finder would (= a folder in Finder, a file in its
@@ -14,7 +16,7 @@
 //
 // A path in the reply of a peer tab (= a tab of another machine) names a file of that machine: it is opened as a path of
 // this machine is, read from that machine, except that no OS is asked to open it.
-import { openFileOverlay, setOverlay } from '../../state/ui.js'
+import { openFileOverlay } from '../../state/ui.js'
 import { apiFetch, apiUrl } from '../../_common/api.js'
 import { peerTabId, withPeerTab } from '../../_common/peerTab.js'
 import { openInBrowser } from '../../_common/externalBrowser.js'
@@ -37,7 +39,7 @@ export function isPagePath(path) {
 // onLeave = 木かプレビューへ移る直前に呼ぶ (= メモのように、 同じ場所に重なる物を畳む)。 外のブラウザで開く時は呼ばない。
 // `tabId` = a peer tab (`peerTabId`) whose machine the path is on, null for this machine.
 export function openPath(path, { onLeave, tabId = null } = {}) {
-  if (isHtmlPath(path)) {
+  if (isHtmlPath(path) && !isInHandoverFolder(path)) {
     openInBrowser(apiUrl(withPeerTab(`/file/open?path=${encodeURIComponent(path)}`, tabId)))
     return
   }
@@ -62,8 +64,7 @@ async function openWithOs(path) {
 
 // The backend decides how its OS opens a path (= a folder written without the last `/`, a file that would run
 // something), so it is asked first. HTML and Markdown outside a handover folder are decided here: a browser opens a new
-// tab only within the tap. For the same reason HTML the backend was asked about and did not open goes to the preview,
-// which also offers to save it. `tabId` is the tab whose reply the path was pressed in (none for the memo and Deck).
+// tab only within the tap. `tabId` is the tab whose reply the path was pressed in (none for the memo and Deck).
 export async function openLinkedPath(path, { onLeave, tabId } = {}) {
   const peerId = peerTabId(tabId)
   if (peerId !== null) {
@@ -76,10 +77,5 @@ export async function openLinkedPath(path, { onLeave, tabId } = {}) {
     return
   }
   if (await openWithOs(path)) return
-  if (isHtmlPath(path)) {
-    onLeave?.()
-    setOverlay('previewPath', path)
-    return
-  }
   openPath(path, { onLeave })
 }
