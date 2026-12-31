@@ -108,7 +108,7 @@ export function mergeRead(turn, books, response, elsewhere = null) {
   const answered = [...keep(turn.answered), ...readable(response.answered)].sort(newestFirst)
   const proposals = [...keepBundles(turn.proposals), ...readableProposals(response.proposals)].sort(oldestFirst)
   const news = [...keep(turn.news), ...readableNews(response.news)].sort((a, b) => (b.at || '').localeCompare(a.at || ''))
-  const unsent = [...keep(turn.unsent), ...readableUnsent(response.unsent)].sort((a, b) => (b.sent_at || '').localeCompare(a.sent_at || ''))
+  const unsent = [...keep(turn.unsent ?? []), ...readableUnsent(response.unsent)].sort((a, b) => (b.sent_at || '').localeCompare(a.sent_at || ''))
   return { open, answered, proposals, news, unsent }
 }
 

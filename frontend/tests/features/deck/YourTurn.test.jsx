@@ -20,7 +20,7 @@ vi.mock('../../../src/_common/useIsWide.js', () => ({ useIsWide: (_ref, minWidth
 
 import YourTurn from '../../../src/features/deck/YourTurn.jsx'
 import { DeckApiError } from '../../../src/features/deck/deckApi.js'
-import { applyDeckFrame, resetDeck } from '../../../src/features/deck/deckState.js'
+import { applyDeckFrame, resetDeck, restoreDeck } from '../../../src/features/deck/deckState.js'
 import { getSnapshot as getPrefills } from '../../../src/state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { getSnapshot as getUiSnapshot, setOverlay } from '../../../src/state/ui.js'
@@ -87,6 +87,16 @@ describe('the words that did not reach a tab', () => {
     await act(async () => fireEvent.click(screen.getByTestId('deck-talk-resend')))
     expect(api.postRowResend).toHaveBeenCalledWith({ book: 'personal', id: 31, talk: 9 })
     await waitFor(() => expect(screen.queryByTestId('deck-unsent')).toBeNull())
+  })
+
+  it('are none in a picture kept on the device before there were any, which is shown and read over', async () => {
+    const books = Promise.withResolvers()
+    api.fetchYourTurn.mockReturnValue(books.promise)
+    act(() => restoreDeck({ turn: { open: [], answered: [], proposals: [], news: [] }, peers: { machines: [], down: {} }, kinds: {}, changes: [] }))
+    await show()
+    expect(screen.queryByTestId('deck-unsent')).toBeNull()
+    await act(async () => books.resolve({ ...SAMPLE_RESPONSE, unsent: [unsent] }))
+    expect(screen.getByTestId('deck-unsent-title').textContent).toBe('Sign the app')
   })
 
   it('take no room when there are none', async () => {

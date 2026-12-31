@@ -146,7 +146,8 @@ function TurnPane() {
           </div>
         )}
         <PeerDownNote down={peers.down} t={t} />
-        {turn.unsent.length > 0 && <UnsentWords lines={turn.unsent} t={t} />}
+        {/* a picture kept on the device before there were any has no list of them */}
+        {turn.unsent?.length > 0 && <UnsentWords lines={turn.unsent} t={t} />}
         {!loaded && !readFailure && <span className="dim" data-testid="deck-loading">{t('deck.loading')}</span>}
         {view === TURN_PROPOSALS && (
           <div className="deck-inbox" data-testid="deck-inbox">
