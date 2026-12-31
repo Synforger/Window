@@ -28,6 +28,18 @@ const calendarRow = (scope, title, level) => scope.locator(`[data-testid=deck-ca
 const tableRow = (page, title) => page.locator('[data-testid=deck-table-open]', { hasText: new RegExp(`^${title}$`) }).locator('xpath=ancestor::*[@data-testid="deck-table-row"][1]')
 // The tags in the cell of a column of a row (the PJ a task is in, the theme above it).
 const tagsOf = (row, column) => row.locator(`[data-column=${column}] [data-testid=deck-table-chip]`).allTextContents()
+// Which theme and PJ a task is in, as the table says it. In columns they are the boxes of two cells; on the phone each row is a card (spec R64, client #149): the
+// theme heads the cards under it and the PJ is said in words under the title.
+async function expectPlaces(page, title, theme, project) {
+  const row = tableRow(page, title)
+  if (page.viewportSize().width > PHONE_WIDTH) {
+    expect(await tagsOf(row, 'theme')).toEqual([theme])
+    expect(await tagsOf(row, 'project')).toEqual([project])
+    return
+  }
+  await expect(page.locator('.deck-table-heading-row', { hasText: theme })).toHaveCount(1)
+  await expect(row.locator('[data-testid=deck-card-parent]')).toHaveText([project])
+}
 // The titles of the rows under one parent, from the top: the table gives the rows a parent only while the hand's order is its first order (the rows of a PJ are its tasks).
 const titlesUnder = (page, parentId) => page.locator(`[data-testid=deck-table-row][data-parent="${DECK_BOOK}|${parentId}"]`)
   .evaluateAll((rows) => rows.map((row) => row.querySelector('[data-testid=deck-table-open]').textContent))
@@ -71,9 +83,8 @@ test.describe('Deck screens', () => {
     const task = tableRow(page, 'Tables and rules')
     await expect(task).toHaveCount(1)
     await expect(task).toHaveAttribute('data-level', 'task')
-    expect(await tagsOf(task, 'theme')).toEqual([GOAL])
-    expect(await tagsOf(task, 'project')).toEqual([PROJECT])
-    expect(await tagsOf(tableRow(page, 'Phone signing'), 'project')).toEqual(['Deploy'])
+    await expectPlaces(page, 'Tables and rules', GOAL, PROJECT)
+    await expectPlaces(page, 'Phone signing', GOAL, 'Deploy')
     // a task made for another stands as a row of its own
     await expect(tableRow(page, 'Write the migration')).toHaveAttribute('data-level', 'task')
     // closed rows stay out until asked for (the face's choice of how they show)
