@@ -13,7 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from backend._common.state import sessions_meta
-from backend.cli.hidden_tabs import NOBODY, Place, Sight, ask_outward_names, hidden_name, read_areas
+from backend.cli.guard_questions import ask_outward_names
+from backend.cli.hidden_tabs import NOBODY, Place, Sight, hidden_name, read_areas
 from backend.machine_load.bundle_mask import masked_top
 from backend.terminal.runner import jsonl_path_for_session
 from backend.terminal.tab_memo import tier_folder
@@ -35,13 +36,16 @@ def top_for_nobody(top: list[dict]) -> list[dict]:
 def _masked(top: list[dict], *, mine: str | None, reader: str | None, outward_folder: Path | None) -> list[dict]:
     """`top` as the reader whose claude session is `mine` (tab `reader`, whose tier's folder `outward_folder` the
     guard's outward names are asked for) may read it. One `Sight` judges the whole round, so the guard is asked once
-    per conversation and its boundary table is read once."""
+    per conversation, and once about all the folders of the round."""
     outward: dict[str, str] | None = None
     sight = Sight(mine)
+    places = {entry["tab"]: _place(entry["tab"]) for entry in top if not entry["outside"] and entry["tab"] != reader}
+    sight.prefetch_folders([*(place.folder for place in places.values() if place is not None),
+                            *(entry["cwd"] for entry in top)])
 
     def hidden_name_of(entry: dict) -> str | None:
         nonlocal outward
-        place = _place(entry["tab"])
+        place = places[entry["tab"]]
         if place is not None and sight.is_seen(place, is_self=False):
             return None
         if outward is None:

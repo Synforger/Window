@@ -81,13 +81,15 @@ class ErrorStop:
 class RecordFacts:
     """The state the rows read so far leave behind.
 
-    cron_open:            CronCreate calls not yet matched by a CronDelete; `booked_at` leaves out the ones over
+    cron_open:            CronCreate calls not yet matched by a CronDelete; `without_ended` leaves out the ones over
     wakeup_pending:       a ScheduleWakeup was called after the last user prompt (= nothing delivered it yet) and not
-                          stopped; `booked_at` sets it back once the wake-up is over
+                          stopped; `without_ended` sets it back once the wake-up is over
     wakeup:               the latest ScheduleWakeup, None when its row has no time (= then it is never over)
     cron_jobs:            the jobs behind `cron_open`, as far as they were read
     awaiting_tool_result: the last row of the conversation is a tool call that has no result yet (= claude waits for
-                          an answer, a permission, or a tool that is still running)
+                          an answer, a permission, or a tool that is still running); `without_ended` sets it back when
+                          the claude that made the call has ended
+    awaiting_since:       the time (unix seconds) of that call, None when its row has no time (= then it is waited for)
     limit_stop:           the usage-limit stop the conversation ends in, None when it does not (= a limit row, the
                           API-error row or Claude Code's notice, is forgotten by any prompt or answer after it)
     continuation_owed:    the usage-limit stop whose continuation is still owed, None when there is none. Claude Code
@@ -157,14 +159,18 @@ class RecordFacts:
     warm_stopped: bool = False
     wakeup: Wakeup | None = None
     cron_jobs: tuple[CronJob, ...] = ()
+    awaiting_since: float | None = None
 
-    def booked_at(self, now: float, claude_started_at: float) -> "RecordFacts":
+    def without_ended(self, now: float, claude_started_at: float) -> "RecordFacts":
         """These facts as they stand at `now` for a claude started at `claude_started_at` (unix seconds, 0 when
-        unknown): without the wake-up and the cron jobs that are over (`bookings.py`)."""
+        unknown): without the wake-up and the cron jobs that are over (`bookings.py`), and without the wait for a tool
+        call made before that claude started, whose result never comes."""
         jobs = tuple(job for job in self.cron_jobs if not is_cron_job_over(job, now))
         woken = self.wakeup is not None and is_wakeup_over(self.wakeup, now, claude_started_at)
+        left = self.awaiting_since is not None and self.awaiting_since < claude_started_at
         return dataclasses.replace(self, cron_jobs=jobs, cron_open=self.cron_open - (len(self.cron_jobs) - len(jobs)),
-                                   wakeup_pending=self.wakeup_pending and not woken)
+                                   wakeup_pending=self.wakeup_pending and not woken,
+                                   awaiting_tool_result=self.awaiting_tool_result and not left)
 
     @property
     def stopped_by_limit(self) -> bool:
@@ -426,5 +432,6 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
     names = [call.get("name") or "" for call in calls]
     _note_answer(facts, row, stamp, names)
     facts.awaiting_tool_result = bool(names)
+    facts.awaiting_since = stamp if names else None
     for call in calls:
         _note_booking(facts, row, call, stamp)

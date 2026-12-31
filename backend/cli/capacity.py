@@ -97,6 +97,7 @@ def seen_top(top: list[dict], tab_names: dict[str, str | None] | None, viewer: s
     me, my_parent = os.environ.get("PWA_SID"), os.environ.get("PWA_PARENT_SID")
     unjudged = hidden_name({}, None)
     sight = Sight(viewer)
+    sight.prefetch_folders(entry["cwd"] for entry in top)
 
     def hidden_name_of(entry: dict) -> str | None:
         if tab_names is not None and entry["tab"] in tab_names:

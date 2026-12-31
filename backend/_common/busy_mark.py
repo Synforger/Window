@@ -31,11 +31,13 @@ def lower_busy_at_stop(session_id: str) -> bool:
 
 def raise_busy_at_prompt(session_id: str) -> bool:
     """The `UserPromptSubmit` hook came: the tab's turn begins, so its `busy` goes up as the first row of the turn would
-    raise it (= `user_stopped` is taken back, the queue's count is not touched). → whether the mark changed."""
+    raise it (= `user_stopped` is taken back, the queue's count is not touched) and the time of the prompt is noted.
+    → whether the mark changed."""
     st = stream_states.get(session_id)
     if st is None:
         return False
     changed = not st.busy or st.user_stopped
+    st.prompted_at = time.time()
     st.busy = True
     st.user_stopped = False
     if changed:
