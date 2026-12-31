@@ -169,6 +169,42 @@ def test_two_rows_taken_up_by_one_tab_share_its_cost_by_their_stretches(database
     assert actuals(database, second)[2] == pytest.approx((5 + 10) / 60, abs=1e-4)
 
 
+def test_a_child_opened_for_a_row_is_counted_for_it_up_to_its_done_though_the_tab_went_on_to_the_next_row(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 20)
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (25, DOLLAR)]))
+    tab_records.add("ses_child", records.write("child", [(12, DOLLAR), (30, 2 * DOLLAR), (55, 4 * DOLLAR)], first=10), "tab-alpha")
+    done(database, first)
+    done(database, second)
+    # the child's answers up to the done of the first row (the one at 55 is after it), the head's cut where the second was taken up
+    assert actuals(database, first)[:2] == (1.0, 3.0)
+    assert actuals(database, second)[:2] == (1.0, 0.0)
+
+
+def test_a_child_that_goes_on_in_a_new_conversation_is_not_counted_for_the_row_taken_up_then_as_well(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    first = started(database, ids["project"], "first", 0)
+    second = started(database, ids["project"], "second", 20)
+    tab_records.add("tab-alpha", records.write("sess-a", [(5, DOLLAR), (25, DOLLAR)]))
+    tab_records.add("ses_child", records.write("child", [(12, DOLLAR)], first=10), "tab-alpha")
+    tab_records.add("ses_child", records.write("child-next", [(35, DOLLAR)], first=30), "tab-alpha")
+    done(database, first)
+    done(database, second)
+    assert actuals(database, first)[1] == 2.0 and actuals(database, second)[1] == 0.0
+
+
+def test_a_child_that_takes_its_parents_row_over_is_not_counted_both_as_the_child_and_as_the_head(database: DeckDatabase, records: Records) -> None:
+    ids = build_tree(database)
+    row = started(database, ids["project"], "handed to the child", 0, "sess-a")
+    item_service.start_item(database, tab("beta", "tab-beta"), row, "sess-b", at=iso(30))
+    tab_records.add("tab-alpha", records.write("sess-a", [(10, DOLLAR)]))
+    tab_records.add("tab-beta", records.write("sess-b", [(25, DOLLAR), (35, 2 * DOLLAR)], first=20), "tab-alpha")
+    values = counted(database, row).values
+    # the head: alpha's 1 and beta's 2 after it took the row over; the children: what beta used before that
+    assert (values["actual_head_pct"], values["actual_children_pct"]) == (3.0, 1.0)
+
+
 def test_a_row_taken_up_in_one_conversation_and_done_in_the_next_of_the_same_tab_is_counted_through_both(database: DeckDatabase, records: Records) -> None:
     ids = build_tree(database)
     row = started(database, ids["project"], "through a rollover", 0, "sess-a")

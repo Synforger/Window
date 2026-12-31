@@ -1,6 +1,6 @@
 """Filling the actuals of a row that is being done from the cost records of the conversations it was worked in: the head's %
 is what the conversations of the tab that took the row up cost in the stretch (`rules/actual_span.py`), the children's % what the child
-tabs it opened in the stretch (and theirs) cost, the hours the time that tab answered in it. The cost in dollars is divided by the dollars that
+tabs it opened in the stretch (and theirs) cost up to the done, the hours the time that tab answered in it. The cost in dollars is divided by the dollars that
 make 1% of the window of the account that pays it (`doors/yardstick.py`, the tier that holds the row), so what is written is a % and never dollars. Only the values the done
 was given none for are filled, so a value that was given wins, and each is a line of the record that says it was filled in by
 itself; what each filled value is made of by account and day goes with it (`spent_count.py`). A stretch of a tab of the other machine (`<machine>:<tab id>`) is counted by that machine (`actual_peer.py`), and the % of the machines
@@ -258,15 +258,15 @@ def _count(spans: list[WorkSpan], prices: dict) -> _Costs:
             counted.work_uses += [spent_count.Use(answered[place].record, answered[place].message_id, answered[place].at,
                                                   answered[place].producer, seconds)
                                   for place, seconds in actual_span.worked_stretches(times, span)]
-        _count_children(counted, span, prices)
+        _count_children(counted, span, spans, prices)
     return counted
 
 
-def _count_children(counted: _Costs, span: WorkSpan, prices: dict) -> None:
+def _count_children(counted: _Costs, span: WorkSpan, spans: list[WorkSpan], prices: dict) -> None:
     family = tab_records.descendants_of(span.tab)
     known = {row.tab for row in family}
     unplaced = {row.path for row in tab_records.unplaced()
-                if row.tab != span.tab and row.tab not in known and _created_in(row.path, span)}
+                if row.tab != span.tab and row.tab not in known and _opened_in([row.path], span)}
     if unplaced:
         counted.children_cost = None
         counted.why["actual_children_pct"] = f"unplaced_records:{len(unplaced)}"
@@ -274,9 +274,10 @@ def _count_children(counted: _Costs, span: WorkSpan, prices: dict) -> None:
     by_tab: dict[str, list[Path]] = {}
     for row in family:
         by_tab.setdefault(row.tab, []).append(row.path)
-    included = [path for paths in by_tab.values() if any(_created_in(path, span) for path in paths) for path in paths]
+    tab_of = {path: tab for tab, paths in by_tab.items() if _opened_in(paths, span) for path in paths if path.is_file()}
     counted.missing = counted.missing or any(not row.path.is_file() for row in family)
-    read = record_cost.answers_within([path for path in included if path.is_file()], [(span.start, span.end)], prices)
+    read = [found for found in record_cost.answers_within(list(tab_of), [(span.start, span.children_end)], prices)
+            if not actual_span.is_head_time(tab_of[found.record], found.answer.at, spans)]
     spent = record_cost.add_up(read)
     counted.children_uses += _cost_uses(read)
     if spent.unpriced:
@@ -292,11 +293,13 @@ def _cost_uses(read: list[record_cost.Read]) -> list[spent_count.Use]:
     return [spent_count.Use(record, str(answer.id or ""), answer.at, answer.producer, answer.cost or 0.0) for record, answer in read]
 
 
-def _created_in(record: Path, span: WorkSpan) -> bool:
-    """Whether the first line of `record` that has a time falls in the stretch: the tab was opened in it."""
-    if not _written_since(record, span.start):
+def _opened_in(records: list[Path], span: WorkSpan) -> bool:
+    """Whether the tab that has the records `records` was opened in the stretch: the first time of all of them falls in it, so
+    that a tab that goes on in a new conversation is not opened again."""
+    held = [record for record in records if record.is_file()]
+    if not all(_written_since(record, span.start) for record in held):  # one left before the stretch: the tab is older
         return False
-    first = _first_time(record)
+    first = min((moment for record in held if (moment := _first_time(record)) is not None), default=None)
     return first is not None and span.start <= first < span.end
 
 

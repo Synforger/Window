@@ -169,3 +169,14 @@ def test_the_door_that_counts_answers_the_configured_machine_only_and_returns_no
     assert "records-company" not in answer.text and "head.jsonl" not in answer.text
     broken = TestClient(counting.client.app, client=(ADDRESSES["home"], 50000)).post(ACTUALS_PATH, json={"spans": "all"})
     assert (broken.status_code, broken.json()["detail"]["code"]) == (400, "deck_peer_bad_actuals")
+
+
+@pytest.mark.parametrize(("extra", "children_pct"), [({}, 1.0), ({"children_end": iso(50)}, 3.0)])
+def test_the_door_counts_the_children_up_to_the_time_it_is_told_and_a_version_that_tells_none_up_to_the_end_of_the_stretch(counting, extra, children_pct):
+    counting.write("home", "head", [(5, DOLLAR)], tab="ses_deck")
+    counting.write("home", "child", [(12, DOLLAR), (30, 2 * DOLLAR)], tab="ses_child", parent="ses_deck", first=10)
+    counting.machines.use("home")
+    body = {"holder": None, "spans": [{"tab": "ses_deck", "start": iso(0), "end": iso(20), **extra}]}
+    answer = TestClient(counting.client.app, client=(ADDRESSES["company"], 50000)).post(ACTUALS_PATH, json=body)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["values"]["actual_children_pct"] == children_pct
