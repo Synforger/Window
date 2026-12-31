@@ -12,4 +12,4 @@ lives in `backend/tests/jsonl/`. The ones that are not a backend folder:
 | `contracts/` | the checked-in contracts against the code |
 | `tooling/` | tests of the scripts outside `backend/` (= iPhone crash reports, the privacy check) |
 
-`conftest.py` and the fixtures shared by every folder stay here.
+`conftest.py` and the fixtures shared by every folder stay here, as does `time_limit.py` (how long one test may run).
