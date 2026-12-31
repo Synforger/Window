@@ -55,9 +55,27 @@
 `backend/tab_stop/stop_reason.py` の `stop_of(タブ)` / `stops()` が、止まりの理由と始まりの時刻を返します。
 理由は、上の表の種類と、`usage_limit` (使用量の上限)・`hold_line` ([止める線](account-hold.md)) です。
 
+## ログインが切れる前の知らせ
+
+1 日 1 回 (9 時以降の最初の見回り)、口座ごとに `claude auth status --text` を起こし、`Sign-in …` の行を読みます。
+口座の `env` の `CLAUDE_CONFIG_DIR` を渡し、API の鍵の環境変数は渡しません。認証は設定の folder ごとに別に保存されるので、
+同じログインの口座にも 1 つずつ訊きます。`CLAUDE_CONFIG_DIR` の folder が無い口座は飛ばします。
+
+早い方の日の 3 日前から (`any day now`・`may have ended` の行はすぐ) 知らせます。同じログインの口座が複数あれば、一番早く
+切れる口座の名前と日を出します (切れたかもしれない・いつ切れてもおかしくない口座は、日付の口座より早いと数えます)。
+知らせはログインと期限の組につき 1 回で、登録済みの全部の端末へ送ります。早い方の口座をログインし直した後に、ほかの
+口座の期限が近ければ、それも知らせます。行が無い (API の鍵などの認証) 時は何も知らせません。
+
+命令が無い・失敗した・30 秒で終わらない時は、知らせずに log に 1 行残し、次の日にまた訊きます。命令の出力には口座の
+メールなどが載るので、出力の文は log にも file にも通知にも残しません。残すのは状態と日付だけです
+(`backend/data/login_expiry_looks.json` = 口座ごとの訊いた日、`login_expiry_alerts.json` = 口座ごとの知らせた期限)。
+
 ## 見え方
 
 ```
 tab stop: told the operator session=ses_0123456789ab account=personal kind=login stop=2f6c…
 tab stop: told the sender session=ses_0123456789ab sender=ses_ba9876543210 kind=login
+tab stop: login end account=personal state=between latest=2027-01-22
+tab stop: the end of the login was not read account=personal reason=timed out
+tab stop: warned that a login ends account=personal state=between latest=2027-01-22
 ```

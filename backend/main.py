@@ -129,6 +129,7 @@ import backend.api_tabs as api_tabs  # noqa: E402
 import backend.limit_resume as limit_resume  # noqa: E402
 import backend.error_resume.error_patrol as error_resume  # noqa: E402
 import backend.tab_stop.alert_patrol as tab_stop  # noqa: E402
+import backend.tab_stop.expiry_patrol as login_expiry  # noqa: E402
 import backend.child_watch.watch_patrol as child_watch  # noqa: E402
 import backend.machine_load.load_watch as load_watch  # noqa: E402
 import backend.engine_wake.wake_patrol as engine_wake  # noqa: E402
@@ -378,6 +379,9 @@ async def lifespan(app: FastAPI):
     # and the tab whose message met the stop (= `backend/tab_stop/`).
     tab_stop_task = asyncio.create_task(tab_stop.alert_loop())
 
+    # Once a day, ask Claude Code when each stored login ends and warn before it does (= `backend/tab_stop/`).
+    login_expiry_task = asyncio.create_task(login_expiry.expiry_loop())
+
     # 止まった子: 報告せずに入力待ちで止まった子のタブがあれば、 親のタブへ 1 通知らせる (= `backend/child_watch/`)。
     child_watch_task = asyncio.create_task(child_watch.watch_loop())
 
@@ -489,6 +493,7 @@ async def lifespan(app: FastAPI):
     resume_task.cancel()
     error_resume_task.cancel()
     tab_stop_task.cancel()
+    login_expiry_task.cancel()
     child_watch_task.cancel()
     ticket_relocate_task.cancel()
     ticket_move_task.cancel()
@@ -505,7 +510,7 @@ async def lifespan(app: FastAPI):
     loop_stall_task.cancel()
     served_names_task.cancel()
     for _t in (blocker_monitor_task, uploads_gc_task, maintenance_task, rollover_task, sleep_task, memory_task, warm_task, fallback_task,
-               hold_task, resume_task, error_resume_task, tab_stop_task, child_watch_task, ticket_relocate_task, ticket_move_task, stray_standing_task, child_agent_tiers_task, *deck_tasks, load_watch_task, engine_wake_task, tier_tabs_task, api_tabs_task, peer_task, cli_spool_task, prompt_detector_task,
+               hold_task, resume_task, error_resume_task, tab_stop_task, login_expiry_task, child_watch_task, ticket_relocate_task, ticket_move_task, stray_standing_task, child_agent_tiers_task, *deck_tasks, load_watch_task, engine_wake_task, tier_tabs_task, api_tabs_task, peer_task, cli_spool_task, prompt_detector_task,
                loop_stall_task, served_names_task):
         try:
             await _t

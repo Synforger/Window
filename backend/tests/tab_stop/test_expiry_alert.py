@@ -61,8 +61,44 @@ def test_a_login_signed_in_again_is_warned_about_its_next_end(pushed):
     assert pushed == ["個人: 11/20 から切れます。/login してください", "個人: いつ切れてもおかしくありません。/login してください"]
 
 
-def test_accounts_of_one_login_are_warned_about_once(pushed, monkeypatch):
+# Two accounts of one login: each keeps its own stored sign-in, so each ends on its own day.
+LATER = "Sign-in ends: between 2026-11-20 and 2026-11-23 (2026-11-23T17:04:11.000Z)"
+SOONER = "Sign-in ends: between 2026-11-19 and 2026-11-22 (2026-11-22T17:04:11.000Z)"
+RENEWED = "Sign-in ends: between 2026-12-17 and 2026-12-20 (2026-12-20T17:04:11.000Z)"
+
+
+@pytest.fixture
+def one_login(monkeypatch):
     monkeypatch.setattr("backend.tab_stop.expiry_alert.read_logins", lambda: {"personal": "one", "work": "one"})
-    now = datetime(2026, 11, 18, 12).timestamp()
-    assert run(tell_expiry({"personal": status(BETWEEN_LINE), "work": status(BETWEEN_LINE)}, now)) == ["work"]
-    assert len(pushed) == 1
+    monkeypatch.setattr("backend.tab_stop.expiry_alert.account_name", lambda account: account)
+
+
+def _tell_both(day: int, personal: str, work: str, *, first: str = "personal") -> None:
+    lines = {"personal": status(personal), "work": status(work)}
+    order = sorted(lines, key=lambda account: account != first)
+    run(tell_expiry({account: lines[account] for account in order}, datetime(2026, 11, day, 12).timestamp()))
+
+
+@pytest.mark.parametrize("first", ["personal", "work"])
+def test_the_account_of_a_login_that_ends_first_is_named_once(pushed, one_login, first):
+    for day in (18, 19):
+        _tell_both(day, LATER, SOONER, first=first)
+    assert pushed == ["work: 11/19 から切れます。/login してください"]
+
+
+def test_an_end_that_may_be_past_counts_as_sooner_than_a_day(pushed, one_login):
+    _tell_both(18, SOONER, ENDED_LINE)
+    assert pushed == ["work: いつ切れてもおかしくありません。/login してください"]
+
+
+@pytest.mark.parametrize("other", [LATER, SOONER])
+def test_the_other_account_is_warned_about_after_the_sooner_one_is_signed_in_again(pushed, one_login, other):
+    _tell_both(18, other, SOONER, first="work")
+    _tell_both(19, other, RENEWED, first="work")
+    assert [body.split(":")[0] for body in pushed] == ["work", "personal"]
+
+
+def test_the_same_end_of_two_accounts_is_told_once(pushed, one_login):
+    _tell_both(18, LATER, LATER)
+    run(tell_expiry({"work": status(LATER)}, datetime(2026, 11, 19, 12).timestamp()))
+    assert pushed == ["personal: 11/20 から切れます。/login してください"]
