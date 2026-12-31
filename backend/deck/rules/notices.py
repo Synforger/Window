@@ -1,6 +1,7 @@
 """Whom a write tells: the tab whose row was blocked once the last thing it waited for is done or cancelled, the tab that holds a question
 of the operator's once the operator answers, and the tab of the tier a row was given to. Pure: it names the tab, the mouth sends.
-Used by `service/item_service.py`.
+Also the mark an `unblocked` of a wait Deck took off carries in its detail. Used by `service/item_service.py`, `service/link_service.py`,
+`service/wait_release_service.py`, `service/run_service.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -13,6 +14,27 @@ from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, LinkKind, NoticeKind
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.writer import Writer
+
+
+# The end of the detail of an `unblocked` whose wait Deck took off, before the start mark of a run: the row the operator answered follows it, when one
+# was. It crosses to the other machine with the detail.
+_RELEASED_MARK = "\x1ewait_released"
+
+
+def with_release(notice: Notice, answered: int | None) -> Notice:
+    """`notice` saying that Deck took the wait off its row; `answered` is the row whose answer is to be read before the work begins."""
+    return Notice(notice.kind, notice.to, notice.item_id, f"{notice.detail}{_RELEASED_MARK}{'' if answered is None else f':{answered}'}")
+
+
+def is_release(notice: Notice) -> bool:
+    return _RELEASED_MARK in notice.detail
+
+
+def release_of(notice: Notice) -> tuple[Notice, bool, int | None]:
+    """`notice` without the mark, whether it had one, and the row whose answer is to be read (None when there is none)."""
+    detail, found, rest = notice.detail.partition(_RELEASED_MARK)
+    answered = rest.removeprefix(":")
+    return Notice(notice.kind, notice.to, notice.item_id, detail), bool(found), int(answered) if answered.isdigit() else None
 
 
 def dependents_of(closed_id: int, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Item]:

@@ -34,7 +34,7 @@ from backend.deck.rules.state_moves import back_problems, move_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
 from backend.deck.rules.why_end_rules import done_problems, write_problems
-from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service
+from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
@@ -651,14 +651,16 @@ def _prerequisites_of(connection: sqlite3.Connection, item: Item) -> list[Item]:
 
 
 def _resolve_dependents(connection: sqlite3.Connection, now: str, writer: Writer, closed: Item) -> list[Notice]:
-    """Record on every open row that waited for `closed` (done or cancelled) that the wait is over, and name the tabs whose rows wait for nothing
-    else now."""
+    """Record on every open row that waited for `closed` (done or cancelled) that the wait is over, take the wait off the ones it ends
+    (`wait_release_service.py`), and name the tabs whose rows wait for nothing else now."""
     links = link_rows.list_all(connection)
     by_id = {item.id: item for item in item_rows.list_for_waits(connection)}
-    for dependent in dependents_of(closed.id or 0, links, by_id):
+    dependents = dependents_of(closed.id or 0, links, by_id)
+    for dependent in dependents:
         event_log.append(connection, dependent.id or 0, now, writer, EventKind.DEPENDENCY_RESOLVED,
                          {"prerequisite_id": closed.id, "prerequisite_title": closed.title})
-    return unblocked_notices(closed, links, by_id)
+    released = wait_release_service.release_within(connection, now, {dependent.id or 0 for dependent in dependents})
+    return [*(notice for notice in unblocked_notices(closed, links, by_id) if notice.item_id not in released.rows), *released.notices]
 
 
 def _mend(connection: sqlite3.Connection, now: str, writer: Writer, existing: Item, fields: dict[str, Any]) -> ChangeResult:

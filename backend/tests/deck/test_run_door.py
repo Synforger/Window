@@ -67,7 +67,7 @@ def test_each_holding_tier_gets_one_notice_and_the_next_rows_are_told_when_their
     assert settled()
     (tab, text), = told(deck_env, "run_start")
     assert tab == "ses_deck" and f"#{one}、 #{two}" in text and "子のタブに 1 本ずつ" in text and "問いで止まって" in text and f"#{after}" not in text
-    assert all(rows_of(deck_env)[item]["run"] == {"at": rows_of(deck_env)[item]["run_at"], "done_event_id": None, "seen": False, "stuck": False}
+    assert all(rows_of(deck_env)[item]["run"] == {"at": rows_of(deck_env)[item]["run_at"], "done_event_id": None, "seen": False, "stuck": False, "blocker": None}
                for item in (one, two, after, by_hand))
 
     finish(deck_env, one)

@@ -116,6 +116,10 @@ button.deck-run-card { display: flex; flex-direction: column; cursor: pointer; }
 .deck-run-view .deck-run-card { height: 100px; }
 .deck-run-card > span.deck-run-card-start { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .deck-run-card-ask > span.deck-run-card-start { padding-right: 66px; }
+/* a card that another row holds back names it on up to two lines: the title gives up its second line, and with a reason why it was started keeps one */
+.deck-run-card-held-up b { -webkit-line-clamp: 1; }
+.deck-run-card > span.deck-run-card-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.deck-run-card-held-up.deck-run-card-held > span.deck-run-card-start { -webkit-line-clamp: 1; }
 .deck-run-card-ask > .deck-run-card-hold { padding-right: 66px; }
 .deck-run-card-ask { border-color: #e0b341; background: #2a2617; }
 .deck-run-card-ask > span { color: #e0b341; }

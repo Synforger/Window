@@ -2,6 +2,7 @@
 // whose rows are all done set apart. All the runs are one: a row started later joins the rail of what it waits for. The rows that are joined to nothing
 // make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the numbers beside the name of the view, by `RunTab.jsx`.
 
+import { rowKey } from '../boardData.js'
 import { railsOf } from './railLayout.js'
 import { asksOperator, hasQuestion, isEstimated, openNeeds } from './runRows.js'
 import { estimatedByAccount, spentByAccount } from './tokenSums.js'
@@ -20,11 +21,17 @@ function statusOf(row) {
   return item.state === 'doing' ? 'doing' : 'ready'
 }
 
+/** The row that holds a stuck row back, when the backend says it is stuck for that (`run.blocker`): `{ title }`, the title null for a row not read. */
+function heldUpBy(index, { item }) {
+  if (!item.run.stuck || !item.run.blocker) return null
+  return { title: index.get(rowKey({ book: item.book, id: item.run.blocker }))?.item.title ?? null }
+}
+
 /** @param {Map<string, import('./runRows.js').RunRow>} index every row (`indexRows`) */
 export function runningPlan(index) {
   const members = [...index.values()].filter((row) => isRunning(row.item))
   const isMember = new Set(members.map((row) => row.key))
-  const cards = new Map(members.map((row) => [row.key, { key: row.key, kind: 'run', status: statusOf(row), row, need: null }]))
+  const cards = new Map(members.map((row) => [row.key, { key: row.key, kind: 'run', status: statusOf(row), row, need: null, heldUp: heldUpBy(index, row) }]))
   const needs = new Map()
   for (const row of members) {
     // what runs too is drawn also when it is done, so that the line into the next row stays; what does not run shows only while it is waited for

@@ -1,5 +1,6 @@
 """The mouth of the run: the doors that start and stop it (rows of the books kept here, and of a book kept on the other machine, whose own door is
-called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them),
+called with its rows), the notices a press, a stop and the patrol owe to tabs (one for each holding tier and machine, `doors/notice_sender.py` sends them; the patrol also takes off
+the waits that have ended and finds the held rows),
 the `run` and `in_hand` fields of the rows the screen reads, whether a tab is at work, and the look of the ten-minute patrol (`check_loop.py`). Used by `routes/deck_operator.py`, `routes/deck.py` (a tab's
 add to the run, which tells through `tell_put_in`) and `check_loop.py`.
 """
@@ -21,7 +22,7 @@ from backend.deck.notice import Notice
 from backend.deck.relay.relay_call import BOOK, RelayCall
 from backend.deck.relay.relay_send import carry
 from backend.deck.rules import run_state
-from backend.deck.service import press_service, run_service
+from backend.deck.service import press_service, run_service, wait_release_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind, State
@@ -130,7 +131,8 @@ async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None)
 
 
 async def look_in_books() -> int:
-    """One look of the patrol at the run rows of every book kept here. → how many rows it told, told again or marked stuck."""
+    """One look of the patrol at every book kept here: the waits that have ended are taken off their rows, then the rows of the run are looked at. → how
+    many rows it freed, told, told again or marked stuck, and how many words of held rows it owes."""
     total = 0
     look = patrol_look()
     for declaration in read_declarations().books:
@@ -138,13 +140,17 @@ async def look_in_books() -> int:
             continue
         try:
             database = await asyncio.to_thread(database_of, declaration)
+            freed = await asyncio.to_thread(wait_release_service.release, database)
+            # told before the run is looked at, so that a row freed into the run is written as told and is not told twice
+            notice_sender.tell(declaration.name, database, freed.notices)
             found = await asyncio.to_thread(run_service.patrol, database, look)
             await _tell(declaration.name, database, NoticeKind.RUN_START, found.to_start)
             await _tell(declaration.name, database, NoticeKind.RUN_NUDGE, found.to_nudge)
+            notice_sender.tell(declaration.name, database, found.blocked)
         except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)
             logger.exception("deck run look failed book=%s", declaration.name)
             continue
-        if done := len(found.to_start) + len(found.to_nudge) + len(found.stuck):
+        if done := len(freed.rows) + len(found.to_start) + len(found.to_nudge) + len(found.stuck) + len(found.blocked):
             total += done
             deck_wake.changed(declaration.name)
     return total

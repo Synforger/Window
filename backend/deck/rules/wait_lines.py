@@ -1,9 +1,10 @@
 """A wait a tab writes keeps the line to the row it waits on, so that the row is told when that one is done. A write that puts a row into a wait is refused
 when (a) `waiting_on` or `wait_condition` names an open row of the book by its number (`#12`, `<book>#12`) and there is no `depends` line to it
 (`wait_line_missing:<number>`), or (b) `waiting_on` is another tier or tab and the row has no `depends` line to any open row (`wait_line_missing`).
-Not asked: a wait on the operator, a wait on a person or an outside event, the operator's own write, a row that waits already, a proposal, a write that says
+Also how a sentence names rows, tiers and tabs, which `rules/ended_waits.py` reads
+the same way. Not asked: a wait on the operator, a wait on a person or an outside event, the operator's own write, a row that waits already, a proposal, a write that says
 why there is no row to draw a line to, and a named row no line can reach (another level, or the line would close a loop). Pure. Used by
-`service/wait_line_service.py`.
+`service/wait_line_service.py` and `rules/ended_waits.py`.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ def wait_line_problems(before: Item | None, after: Item, writer: Writer, rows_by
     if writer.is_human or not _is_wait_to_judge(before, after) or not is_blank(no_row):
         return []
     open_named: list[Item] = []
-    for number in _rows_named(f"{after.waiting_on or ''}\n{after.wait_condition or ''}", book):
+    for number in rows_named(f"{after.waiting_on or ''}\n{after.wait_condition or ''}", book):
         row = rows_by_id.get(number)
         if row is not None and number != after.id and row.state not in CLOSED_STATES:
             open_named.append(row)
@@ -62,11 +63,26 @@ def _waits(item: Item) -> bool:
     return item.state is State.WAITING or not is_blank(item.waiting_on)
 
 
-def _rows_named(text: str, book: str) -> list[int]:
+def rows_named(text: str, book: str) -> list[int]:
     """The numbers of the rows of `book` named in `text`, each once, as they come."""
     found = [int(match.group(2)) for match in _ROW_NUMBER.finditer(text)
              if match.group(1) in ("", book) and not _NOT_A_ROW.search(text[:match.start()])]
     return list(dict.fromkeys(found))
+
+
+def names_other_book(text: str, book: str) -> bool:
+    """Whether `text` names a row of a book other than `book`."""
+    return any(match.group(1) not in ("", book) and not _NOT_A_ROW.search(text[:match.start()]) for match in _ROW_NUMBER.finditer(text))
+
+
+def tiers_named(text: str) -> list[str]:
+    """The tier ids written in `text`, as they stand there."""
+    return _TIER_WORD.findall(text)
+
+
+def tabs_named(text: str) -> list[str]:
+    """The tab ids written in `text`."""
+    return _TAB_WORD.findall(text)
 
 
 def _has_open_line(item: Item, rows_by_id: Mapping[int, Item], links: Sequence[Link]) -> bool:
@@ -81,8 +97,8 @@ def _has_open_line(item: Item, rows_by_id: Mapping[int, Item], links: Sequence[L
 
 def _names_another(waiting_on: str, writer: Writer) -> bool:
     """Whether `waiting_on` holds the id of a tier or of a tab that is not the writer's."""
-    tiers = [word for word in _TIER_WORD.findall(waiting_on) if not _is_same(word, writer.tier)]
-    tabs = [word for word in _TAB_WORD.findall(waiting_on) if not _is_same(word, writer.id)]
+    tiers = [word for word in tiers_named(waiting_on) if not _is_same(word, writer.tier)]
+    tabs = [word for word in tabs_named(waiting_on) if not _is_same(word, writer.id)]
     return bool(tiers or tabs)
 
 

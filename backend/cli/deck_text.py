@@ -160,6 +160,9 @@ def _started_words(started: dict[str, Any]) -> str:
     if kind == "needed":
         title = started.get("title")
         return f"『{title}』に先に要る" if title else "ほかの仕事に先に要る"
+    if kind == "answered":
+        row = f"#{started['item_id']}" if started.get("item_id") else "問い"
+        return f"{row} への操作者の答え{at}『{started.get('words')}』"
     return "記録なし"
 
 
