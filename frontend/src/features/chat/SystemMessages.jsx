@@ -137,7 +137,9 @@ export function SystemNoteCard({ msg }) {
   return (
     <div className="message system system-note-card">
       <details>
-        <summary><span className="tool-line tool-system-note">{short}</span></summary>
+        <summary>
+          <span className={`tool-line tool-system-note${msg.subtype === 'scheduled_task_fire' ? ' tool-wake' : ''}`}>{short}</span>
+        </summary>
         <pre className="attachment-body">{[msg.content, msg.prompt].filter(Boolean).join('\n\n') || '(empty)'}</pre>
       </details>
     </div>
