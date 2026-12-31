@@ -5,7 +5,8 @@ Finding (`find`, a tab with no mark) answers `NOTHING`, `MARK` (keep the stop as
 (the tab was to start a new conversation with a first message: start it with that message).
 
 Delivering (`deliver`, a tab with a mark) answers:
-- `DELIVERED`: the conversation holds the message: the mark and the debts it stands for are over.
+- `DELIVERED`: the conversation holds the message and something was said after it: the mark and the debts it stands for
+               are over. A claude that went away before it said anything is told again, and counted.
 - `DROP`:      the stop no longer stands (the conversation was replaced, the operator ended it, a child reported) or was
                misread (a claude was there all along): forget the mark.
 - `GIVE_UP`:   the tab could not be told: tell its parent, or the operator.
@@ -177,7 +178,9 @@ class Delivery:
 def deliver(tab: Delivery, mark: LostMark, now: float) -> str:
     """What to do about a tab with the mark `mark`."""
     facts = tab.facts
-    if facts.told_of_stop == mark.stop:
+    # the message itself is not part of what was said (`RecordFacts.last_said`), so a row after the stop is an answer
+    said_since = facts.last_said is not None and facts.last_said.uuid != mark.stop
+    if facts.told_of_stop == mark.stop and said_since:
         return DELIVERED
     if tab.claude_sid != mark.claude_sid or facts.stopped_by_hand or tab.reported:
         return DROP

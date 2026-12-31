@@ -133,12 +133,19 @@ def test_the_first_look_only_marks_and_the_next_one_starts_the_tab_and_tells_it(
     assert len(env.sent) == 1                                # not again while it may be on its way
 
 
-def test_the_mark_and_the_debts_go_once_the_record_holds_the_message(env):
+def _append(env, row: dict) -> None:
+    with env.records[env.tab.id].open("a") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def test_the_mark_and_the_debts_go_once_the_message_was_answered(env):
     env.tab.owes_carry_on, env.tab.pause_asked_at = True, 1.0
     _look(first=True)
     _look()
-    with env.records[env.tab.id].open("a") as fh:
-        fh.write(json.dumps(message_row("c8", "r1", "user", env.sent[0][1], iso(time.time()))) + "\n")
+    _append(env, message_row("c8", "r1", "user", env.sent[0][1], iso(time.time())))
+    _look()
+    assert env.tab.lost is not None                          # it is in the record, and nothing was said yet
+    _append(env, message_row("a9", "c8", "assistant", [{"type": "text", "text": "carrying on"}], iso(time.time())))
     assert _look() == {env.tab.id: judgement.DELIVERED}
     assert env.tab.lost is None and env.tab.owes_carry_on is False and env.tab.pause_asked_at is None
 
@@ -253,3 +260,12 @@ def test_a_mark_is_dropped_once_the_tab_is_asked_for_a_new_conversation(env):
     env.tab.new_conversation = NewConversationMark(None)
     assert _look() == {env.tab.id: judgement.DROP}
     assert env.tab.lost is None and env.sent == []
+
+
+def test_a_claude_gone_again_before_it_answered_is_told_again(env):
+    _look(first=True)
+    _look()
+    _append(env, message_row("c8", "r1", "user", env.sent[0][1], iso(time.time())))
+    env.tab.lost = replace(env.tab.lost, sent_at=time.time() - judgement.UNTAKEN_SEC)
+    _look()
+    assert _told_tabs(env) == [env.tab.id, env.tab.id] and env.tab.lost.sent_count == 2

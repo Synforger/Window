@@ -103,7 +103,10 @@ def _delivery(**over) -> j.Delivery:
 
 
 @pytest.mark.parametrize("over, mark, answer", [
-    pytest.param({"facts": replace(OPEN, told_of_stop="a1")}, MARK, j.DELIVERED, id="the message is in the record"),
+    pytest.param({"facts": replace(OPEN, told_of_stop="a1", last_said=SaidRow("a2", NOW))}, MARK, j.DELIVERED,
+                 id="the message is in the record and was answered"),
+    pytest.param({"facts": replace(OPEN, told_of_stop="a1")}, replace(MARK, sent_at=NOW - j.UNTAKEN_SEC, sent_count=1),
+                 j.WAKE, id="gone again before it answered"),
     pytest.param({"claude_sid": "other"}, MARK, j.DROP, id="the conversation was replaced"),
     pytest.param({"facts": replace(DONE, stopped_by_hand=True)}, MARK, j.DROP, id="ended by the operator since"),
     pytest.param({"reported": True}, MARK, j.DROP, id="the child reported"),

@@ -414,7 +414,8 @@ def _note_said(facts: RecordFacts, row: dict, stamp: float | None) -> None:
     elif kind == "assistant":
         if message.get("model") == SYNTHETIC_MODEL or row.get("isApiErrorMessage") is True:
             return
-    elif kind != "attachment" or queued_prompt_text(row) is None:
+    elif kind != "attachment" or (queued := queued_prompt_text(row)) is None or \
+            unwrap_pasted(queued).lstrip().startswith(OPENING_AGAIN):
         return
     if facts.warm_turn_open and not facts.warm_broken or says_only_left_behind(row):
         return

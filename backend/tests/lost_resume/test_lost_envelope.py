@@ -71,3 +71,14 @@ def test_words_after_an_interruption_end_the_stop_by_hand():
 def test_the_push_counts_the_tries_and_the_tasks_lost():
     mark = LostMark("sid", "u", 1.0, 2.0, tasks=(LostTask("b1", "bash", "x"),), sent_count=3)
     assert "3 try" in gave_up_words(mark) and "1 background task" in gave_up_words(mark)
+
+
+@pytest.mark.parametrize("row", [
+    pytest.param(_user(lost_resume_envelope(MARK)), id="as a prompt"),
+    pytest.param({"type": "attachment", "attachment": {
+        "type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"},
+        "prompt": lost_resume_envelope(MARK)}}, id="queued while it worked"),
+])
+def test_the_message_is_not_part_of_what_was_said(row):
+    facts = _fold({**_user("go"), "uuid": "u1"}, {**row, "uuid": "c8"})
+    assert facts.last_said.uuid == "u1"
