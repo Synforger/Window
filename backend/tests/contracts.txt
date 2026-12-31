@@ -535,6 +535,7 @@ backend/terminal/confirm.py | backend/tests/terminal/test_confirm_rescue.py | Co
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_taken.py | A typed message counts as taken only when a row, or a queued row, with its own tag line and words appears after the typing: another message's row, the same words from another sender and a person's words do not count.
 backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snapshot.py | A newly attached terminal gets the current screen at its own size first, then only later output.
 backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snapshot_control_mode.py | Behind a real tmux the first screen arrives at the size the terminal asked for.
+backend/tests/terminal/private_tmux.py | backend/tests/terminal/test_private_tmux.py | A test's own tmux server is ended and its socket file removed however slow tmux answers, and one that does not end makes the test red.
 backend/terminal/control_mode.py | backend/tests/terminal/test_control_mode.py | Terminal output received from tmux control mode is decoded byte for byte, and a runaway line cannot grow without bound.
 backend/terminal/first_message.py | backend/tests/terminal/test_first_message_once.py | A message to a tab without claude reaches the new conversation exactly once.
 backend/terminal/input_ready.py | backend/tests/terminal/test_input_ready.py | A text sent while claude starts is held until claude can take it.

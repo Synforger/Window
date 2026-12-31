@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from backend.terminal import runner
+from backend.tests.terminal.private_tmux import REAL_TMUX_TEST_TIMEOUT_SEC, stop_private_tmux
 
 # The pane program: puts the terminal in raw mode (so CR stays CR), says it is ready, records every byte it
 # receives until the input has been quiet for a moment, and ends. A hard limit ends it even if nothing arrives.
@@ -41,6 +42,7 @@ os.rename(out + ".tmp", out)
 READY_TIMEOUT_SEC = 5.0
 RESULT_TIMEOUT_SEC = 6.0
 
+pytestmark = pytest.mark.timeout(REAL_TMUX_TEST_TIMEOUT_SEC)
 needs_tmux = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
 
 
@@ -111,13 +113,15 @@ def test_a_key_name_is_still_passed_as_it_is():
 
 
 @pytest.fixture
-def pane(tmp_path, monkeypatch):
+def pane(tmp_path, monkeypatch, request):
     """A private tmux pane that records what it receives; `received()` waits for the record and returns the bytes."""
     socket_name = f"cpc-send-text-{os.getpid()}-{time.monotonic_ns()}"
     out = tmp_path / "received.hex"
     program = tmp_path / "pane_program.py"
     program.write_text(_PANE_PROGRAM)
     session_id = "send_text"
+    # Before the server starts: a setup that fails below is cleaned up too.
+    request.addfinalizer(lambda: stop_private_tmux(socket_name))
     started = subprocess.run(
         [runner.TMUX_BIN, "-L", socket_name, "-f", "/dev/null", "new-session", "-d",
          "-s", runner._tmux_session_name(session_id), "-x", "120", "-y", "30",
@@ -125,10 +129,6 @@ def pane(tmp_path, monkeypatch):
         capture_output=True, timeout=10,
     )
     assert started.returncode == 0, started.stderr
-    socket_path = subprocess.run(
-        [runner.TMUX_BIN, "-L", socket_name, "display-message", "-p", "#{socket_path}"],
-        capture_output=True, timeout=10, text=True,
-    ).stdout.strip()
     monkeypatch.setattr(runner, "TMUX_SOCKET_NAME", socket_name)
     monkeypatch.setattr(runner, "USE_TMUX_WRAP", True)
     deadline = time.monotonic() + READY_TIMEOUT_SEC
@@ -143,9 +143,7 @@ def pane(tmp_path, monkeypatch):
             time.sleep(0.02)
         return bytes.fromhex(out.read_text())
 
-    yield session_id, received
-    # The server ends with its only pane; tmux leaves the socket file behind.
-    Path(socket_path).unlink(missing_ok=True)
+    return session_id, received
 
 
 @needs_tmux

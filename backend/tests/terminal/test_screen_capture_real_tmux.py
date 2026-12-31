@@ -13,9 +13,11 @@ import subprocess
 import pytest
 
 from backend.terminal import runner
+from backend.tests.terminal.private_tmux import REAL_TMUX_TEST_TIMEOUT_SEC
 from backend.tests.terminal.real_tmux_snapshot import run_scenario
 
-pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+pytestmark = [pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed"),
+              pytest.mark.timeout(REAL_TMUX_TEST_TIMEOUT_SEC)]
 
 ESC = "\x1b"
 

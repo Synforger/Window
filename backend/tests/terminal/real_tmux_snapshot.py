@@ -25,6 +25,7 @@ from pathlib import Path
 from starlette.websockets import WebSocketState
 
 from backend.terminal import connect_snapshot, runner
+from backend.tests.terminal.private_tmux import stop_private_tmux
 from backend.terminal.runner import PtySession
 from backend.terminal.screen_capture import capture_pane_screen
 
@@ -102,15 +103,6 @@ def _tmux(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([*runner.tmux_base_argv(), *args], capture_output=True, timeout=30)
 
 
-def _stop_server() -> None:
-    """Kills the test's tmux server and removes its socket file (kill-server leaves the file behind)."""
-    asked = _tmux("display-message", "-p", "#{socket_path}")
-    _tmux("kill-server")
-    socket_path = asked.stdout.decode().strip()
-    if asked.returncode == 0 and socket_path:
-        Path(socket_path).unlink(missing_ok=True)
-
-
 def _wait_until_drawn() -> None:
     """Waits until two captures a moment apart agree and the pane holds something."""
     deadline = time.monotonic() + PANE_READY_TIMEOUT_SEC
@@ -150,10 +142,10 @@ def run_scenario(name: str, socket_name: str | None = None) -> dict:
             "program_hex": output.hex(), "snapshot_hex": snapshot.hex(),
         }
     finally:
-        _stop_server()
         runner.TMUX_SOCKET_NAME = saved_socket
         if saved_env is not None:
             os.environ["TMUX"] = saved_env
+        stop_private_tmux(socket_name)
 
 
 async def _snapshot(size: tuple[int, int]) -> bytes:

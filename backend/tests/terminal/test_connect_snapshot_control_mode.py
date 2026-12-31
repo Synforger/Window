@@ -10,7 +10,6 @@ import asyncio
 import os
 import shutil
 import sys
-from pathlib import Path
 
 import pytest
 from starlette.websockets import WebSocketState
@@ -18,8 +17,10 @@ from starlette.websockets import WebSocketState
 import backend._common.config as config_mod
 import backend.terminal.connect_snapshot as cs
 from backend.terminal import runner
+from backend.tests.terminal.private_tmux import REAL_TMUX_TEST_TIMEOUT_SEC, stop_private_tmux
 
-pytestmark = pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+pytestmark = [pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed"),
+              pytest.mark.timeout(REAL_TMUX_TEST_TIMEOUT_SEC)]
 
 SESSION_ID = "snapshot-control-mode"
 PROGRAM = (
@@ -56,10 +57,7 @@ def private_tmux(monkeypatch, tmp_path):
     monkeypatch.setattr(runner, "PTY_INITIAL_ARGV", [sys.executable, str(program)])
     monkeypatch.setattr(runner, "tmux_session_env_args", lambda session_id, extra_env: [])
     yield socket_name
-    asked = runner._run_tmux("display-message", "-p", "#{socket_path}")
-    runner._run_tmux("kill-server")
-    if asked is not None and asked.returncode == 0:
-        Path(asked.stdout.decode().strip()).unlink(missing_ok=True)
+    stop_private_tmux(socket_name)
 
 
 def _snapshot_after_resize(rows: int, cols: int) -> bytes:
