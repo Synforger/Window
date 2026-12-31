@@ -4,6 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from backend._common import config as _config
 from backend.main import app
 from backend.peer_tabs import board, row_store
 from backend.tests.async_run import run
@@ -57,6 +58,12 @@ def test_a_machine_that_does_not_answer_is_still_offered_under_this_screens_agen
 def test_a_program_of_this_machine_is_offered_no_other_machine(screen, peers):
     assert TestClient(app).get("/peer-tabs/agents").json() == []
     assert peers.home.doors() == []
+
+
+def test_the_list_can_name_this_machine_by_its_display_name_or_else_its_own(screen, monkeypatch):
+    monkeypatch.setattr(_config, "MACHINE_NAME", "company", raising=False)
+    monkeypatch.setattr(_config, "MACHINE_DISPLAY_NAME", "Company Mac", raising=False)
+    assert screen.get("/peer-tabs/here").json() == {"machine": "company", "display_name": "Company Mac"}
 
 
 def test_a_new_tab_is_made_on_that_machine_as_its_listed_agent(screen, peers):

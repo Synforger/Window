@@ -47,7 +47,7 @@ def open_needs(item_id: int, needs: Needs, items_by_id: Mapping[int, Item]) -> l
 def may_be_held(item: Item, needs: Needs, items_by_id: Mapping[int, Item]) -> bool:
     """Whether `item` is a row of the run of a tier that a line holds back, as far as the rows alone say."""
     return (item.run_at is not None and item.level is Level.TASK and item.state in run_state.TAB_RUNNABLE_STATES
-            and run_state.holder_of(item) is not None and not run_state.waits_on_the_operator(item)
+            and run_state.holder_of(item) is not None and not run_state.waits_on_the_operator(item) and item.wait_until is None
             and bool(open_needs(item.id or 0, needs, items_by_id)))
 
 

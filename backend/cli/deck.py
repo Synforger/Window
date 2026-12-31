@@ -44,6 +44,8 @@
                                              purpose that only says its title, deliverable or done condition again is refused (these refusals are for a tab's writes only: what the operator writes on the screen is not refused) (`purpose_restates:<fields>`), and so is a done
                                              condition that is only a form ("the operator says it is done", "everything below is done": `done_condition_formal`; say what is put where
                                              and who receives it). Rows made before these rules are never refused for them: `mine` lists them under 決まりに合わない行
+                                             A task you give the operator says what happened since they last touched the matter (--since-last) and how it stands now (--now),
+                                             as a question does (`missing_field:since_last|now_state`); `set` mends both.
                                              What the operator does or checks with their own hands is a task assigned to them (--assignee operator, with --due and
                                              --done-condition and no --recommendation or --candidates: `operator_task_takes_no_question`); it takes no estimate, actual
                                              or proof. It is on their your turn under "do" once everything it needs is closed, until they press "did it", the --check holds,
@@ -99,13 +101,18 @@
                                              `evidence_without_place`), only with its three actuals: written before with `actual`, given here, or left out, when
                                              they are counted from the cost records of the tab that took the row up; a row that has a
                                              folder gets the entry `済: <the first line of the proof>` in its `log.md`
-    tabs deck wait <id> --next-check D [--waiting-on W] [--wait-condition C] [--depends N[,N]] [--no-row R]
+    tabs deck wait <id> (--next-check D | --until T|window) [--waiting-on W] [--wait-condition C] [--depends N[,N]] [--no-row R]
                                              put a project or a task to wait: it says on which day it is looked at again (`missing_field:next_check` without it; a question put to the operator
                                              with `ask` has its own day). When the day has passed and the row still waits, its holder is told once for that day and `mine` and `review` mark it
                                              (`next_check_passed`); the day is emptied when the row leaves `waiting`. A row that waits made before the rule is listed under 決まりに合わない行
                                              A wait keeps the line to the row it waits on: `--depends` draws it in the same write. It is refused when an open row named by its
                                              number (`#12`) has no line (`wait_line_missing:12`), or when `--waiting-on` is another tier or tab and there is no line to any open
                                              row (`wait_line_missing`); `--no-row "<why>"` when there is no such row (the reason is kept in the record)
+                                             `--until <time with its offset>` or `--until window` (the reset of the 5 hours or the 7 days of the holder's
+                                             account, the one used the most) makes Deck start the row by itself: the first look after that time takes the
+                                             wait off, puts it into 実行中 and tells the holder once; no `--next-check` is asked and a row of 実行中 may
+                                             wait so, unred and untold. A row outside 実行中 takes a time only as `run` would take it: words of the
+                                             operator's that ask (--operator-quote), or a row they made or gave on the screen (`run_needs_operator_words`)
     tabs deck todo <id> | someday <id> | cancel <id> --reason <text>   move the state
     ... --hold-reason <text>                 on `add`, `set`, `wait`, `someday`, `link ... depends` (and `todo`): why the row is not done now, in a sentence the operator can
                                              read (no number of a row, hash or slip: `unreadable_words:hold_reason:<words>`). A row the operator asked for (their words
@@ -141,10 +148,11 @@
                                              they last touched it, and why it is asked again now: 1 to 3 lines), --now (how things stand now), --outcome (for each candidate,
                                              what they would see happen if they chose it) and --recommendation with --conclusion (what you recommend, and why); a missing one
                                              is refused (`missing_field:<name>`). --rewrite writes a question the task asks now again in this form
-    tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <text|@file>] [--operator-does <title> --due D --done-condition C [--check "<kind> ..."]]
+    tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <text|@file>] [--operator-does <title> --due D --done-condition C [--since-last S --now N] [--check "<kind> ..."]]
                                              write the answer the operator gave you in this conversation; the task goes back to work. With
                                              --operator-does the same write also makes, beside the task and related to it, the do the operator said they will do
-                                             later (a task assigned to the operator, you as its counterpart); it needs --due and --done-condition, and the task does not
+                                             later (a task assigned to the operator, you as its counterpart); it needs --due and --done-condition (--since-last and --now
+                                             left out are those the answered question was asked with), and the task does not
                                              wait for it (draw `link <task> depends <do>` when it must). A question that only a human answers (--box3) takes it only with
                                              --operator-quote <the words they answered with>: Deck finds them in the record of the conversation
                                              (you cannot make them up) and keeps them with the row as the proof. Use it when the operator

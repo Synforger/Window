@@ -252,3 +252,46 @@ describe('the questions and the deliverables of the open sheet', () => {
     expect(screen.queryByTestId('deck-sheet-artifacts')).toBeNull()
   })
 })
+
+describe('the fields under the story', () => {
+  const ASKED = row(6, 'task', 2, 3, 'Choose a key', {
+    state: 'waiting', assignee: TIER_DECK, turn_kind: 'question', waiting_on: 'operator', wait_condition: 'Which key?', recommendation: 'A new one',
+    why: { purpose: 'So the notices arrive', origin: 'https://example.test/thread' }, hold_reason: 'The old key expired',
+    now_line: { kind: 'hold_reason', text: 'The old key expired' }, next_step: 'Make the key', done_condition: 'A notice arrives',
+  })
+  const THEIRS = row(7, 'task', 2, 4, 'Press the button', {
+    assignee: 'operator', turn_kind: 'do', done_condition: 'The key works', asked_words: 'make the key', next_step: 'Press it', now_line: { kind: 'next_step', text: 'Press it' },
+  })
+  const closed = (id, evidence) => row(id, 'task', 2, id, `Closed ${id}`, { state: 'done', done_evidence: evidence, now_line: { kind: 'done_evidence', text: 'It runs.' } })
+  const rows = [...ROWS.slice(0, 2), ASKED, THEIRS, closed(8, 'It runs.'), closed(9, 'It runs.\n\nSeen on the phone.')]
+  const fields = () => [...screen.getByTestId('deck-sheet-fields').querySelectorAll('[data-field]')].map((node) => node.dataset.field)
+  const openOf = async (id) => {
+    render(<DeckSheet />)
+    await act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: rows, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
+    act(() => openRowSheet('personal', id))
+  }
+
+  it('leaves out what the story of a question has said, and who is waited for and what it has not said stay', async () => {
+    await openOf(6)
+    for (const name of ['purpose', 'origin', 'hold_reason', 'recommendation']) expect(fields()).not.toContain(name)
+    for (const name of ['wait', 'next_step', 'done_condition']) expect(fields()).toContain(name)
+    const wait = screen.getByTestId('deck-sheet-fields').querySelector('[data-field="wait"] dd')
+    expect(wait.querySelectorAll('p')).toHaveLength(1)
+    expect(wait.textContent).not.toContain('Which key?')
+  })
+
+  it('leaves out the done condition, the asked words and the next step of a thing the operator does', async () => {
+    await openOf(7)
+    for (const name of ['done_condition', 'asked_words', 'next_step']) expect(fields()).not.toContain(name)
+    expect(fields()).toContain('assignee')
+  })
+
+  it('leaves out the proof of a done row only when the story shows the whole of it', async () => {
+    await openOf(8)
+    expect(fields()).not.toContain('done_evidence')
+    cleanup()
+    act(() => closeSheet())
+    await openOf(9)
+    expect(fields()).toContain('done_evidence')
+  })
+})

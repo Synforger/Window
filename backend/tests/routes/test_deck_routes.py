@@ -13,7 +13,7 @@ from backend.deck.doors import notice_sender, open_books
 from backend.deck.rules.judged_text import ASK_DONE_CONDITION
 from backend.deck.service import calendar_service
 from backend.deck.store.book_declarations import read_declarations
-from backend.tests.deck.builders import ESTIMATES
+from backend.tests.deck.builders import DO_STORY, ESTIMATES
 from backend.tests.deck.deck_env import (CHILD_AGENT, CLIENT_TIER_ID, DECK_TIER_ID, add_child_tab, age_last_tries, ask_decision, deck_env,  # noqa: F401
                                          files_holding, make_do, make_tree, record_commands, wait_for)
 
@@ -921,7 +921,7 @@ def test_a_command_the_operator_ran_goes_with_a_done_alone_and_lets_no_write_of_
 
 def _task_made_for(env, ids: dict[str, int], needed_by: int, title: str, **fields):
     return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "needed_by": needed_by, "fields": {
-        "level": "task", "no_depends": True, "title": title, "assignee": "operator", "done_condition": "done by hand", "due": "2099-12-10", **fields}})
+        "level": "task", "no_depends": True, "title": title, "assignee": "operator", "done_condition": "done by hand", "due": "2099-12-10", **DO_STORY, **fields}})
 
 
 def test_a_row_of_the_old_level_is_refused_naming_the_new_form(deck_env):

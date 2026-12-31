@@ -39,6 +39,7 @@ main /sessions/overview
 main /agents
 main /accounts
 main /peer-tabs/agents
+main /peer-tabs/here
 main /sessions/{session_id}/children
 main /tiers/closed
 main /sessions/{session_id}/child-account
@@ -47,6 +48,7 @@ main /ide/windows/{window}/talker
 main /calendar/events
 main /capacity
 main /machine-load
+main /platform-update
 main /device/catalog
 main /device/screen/settings
 main /device/screen

@@ -21,7 +21,7 @@ const withBody = (method, body) => ({ ...postJson(body), method, timeoutMs: TIME
 
 /** @returns {Promise<{ event: CalendarEvent }>} */
 export function fetchCalendarEvent({ book, id }, signal) {
-  return call(eventPath(book, id), { signal, timeoutMs: TIMEOUT_MS, retry: 0, cache: 'no-store' })
+  return call(eventPath(book, id), { signal, timeoutMs: TIMEOUT_MS, retry: 0, waitsWhileAway: true, cache: 'no-store' })
 }
 
 /**

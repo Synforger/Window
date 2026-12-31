@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { useT } from '../../i18n/t.js'
 import { machineLoadBand } from './machineLoadView.js'
 import { useMachineLoad } from './useMachineLoad.js'
+import '../../_common/FoldingBand.css'
 import './MachineLoadBand.css'
 
 const ICON = '⛔'
@@ -39,24 +40,24 @@ export function MachineLoadBandView({ answer }) {
   const hasBundles = band.bundles.length > 0
   const label = (
     <>
-      <span className="machine-load-icon" aria-hidden="true">{ICON}</span>
-      <span className="machine-load-text">{t(`machine_load.${band.state}`)} {figures}</span>
+      <span className="fold-band-icon" aria-hidden="true">{ICON}</span>
+      <span className="fold-band-text">{t(`machine_load.${band.state}`)} {figures}</span>
     </>
   )
   return (
-    <div className={`machine-load machine-load-${band.state}`} data-testid="machine-load-band" data-state={band.state}
+    <div className={`fold-band machine-load machine-load-${band.state}`} data-testid="machine-load-band" data-state={band.state}
       title={t(`machine_load.${band.state}_meaning`)}>
       {hasBundles ? (
-        <button type="button" className="machine-load-row machine-load-toggle" aria-expanded={isOpen}
+        <button type="button" className="fold-band-row fold-band-toggle machine-load-row" aria-expanded={isOpen}
           aria-controls={listId} onClick={() => setIsOpen((wasOpen) => !wasOpen)}>
           {label}
-          <span className="machine-load-chevron" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+          <span className="fold-band-chevron" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
         </button>
       ) : (
-        <div className="machine-load-row">{label}</div>
+        <div className="fold-band-row machine-load-row">{label}</div>
       )}
       {hasBundles && isOpen ? (
-        <div className="machine-load-bundles" id={listId} data-testid="machine-load-bundles">
+        <div className="fold-band-detail" id={listId} data-testid="machine-load-bundles">
           {band.bundles.map((bundle) => bundleText(t, bundle)).join(' ・ ')}
         </div>
       ) : null}

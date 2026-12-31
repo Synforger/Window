@@ -75,9 +75,10 @@ def of_every_tab() -> dict[str, list[Path]]:
     return {tab: list(paths.values()) for tab, paths in found.items()}
 
 
-def _rows() -> list[Held]:
+def held_records() -> list[Held]:
     """Every line, each (tab, record) once: a line with a parent replaces an earlier one of the same pair that had none. The
-    rows of a tab are those any of its lines names: they are fixed when it is opened."""
+    rows of a tab are those any of its lines names: they are fixed when it is opened. A caller that asks `keeping`,
+    `descendants_of` or `unplaced` many times reads this once and hands it to them as `held`; None reads the file."""
     found: dict[tuple[str, str], Held] = {}
     kept: dict[str, tuple[str, ...]] = {}
     try:
@@ -100,15 +101,15 @@ def _rows() -> list[Held]:
     return [held._replace(rows=kept.get(held.tab, ())) for held in found.values()]
 
 
-def keeping(row: str) -> list[Held]:
+def keeping(row: str, held: Sequence[Held] | None = None) -> list[Held]:
     """The records of the tabs that were opened for the Deck row `row` (`<book>#<number>`), each once."""
-    return [held for held in _rows() if row in held.rows]
+    return [record for record in (held_records() if held is None else held) if row in record.rows]
 
 
-def descendants_of(tab: str) -> list[Held]:
+def descendants_of(tab: str, held: Sequence[Held] | None = None) -> list[Held]:
     """The records of the child tabs of `tab`, of their children and so on, each once, in the order they were first noted. A tab
     is a child of `tab` by the `parent` of a line; a line that has none is not followed (see `unplaced`)."""
-    rows = _rows()
+    rows = held_records() if held is None else held
     family = {tab}
     while True:
         more = {row.tab for row in rows if row.parent in family} - family
@@ -117,7 +118,7 @@ def descendants_of(tab: str) -> list[Held]:
         family |= more
 
 
-def unplaced() -> list[Held]:
+def unplaced(held: Sequence[Held] | None = None) -> list[Held]:
     """The records whose line has no `parent` key: they were noted before the key existed, so whether they belong to a child of
     some tab is not known."""
-    return [row for row in _rows() if row.parent is None]
+    return [row for row in (held_records() if held is None else held) if row.parent is None]

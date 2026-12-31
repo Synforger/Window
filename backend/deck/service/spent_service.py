@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import replace
-from typing import Protocol, Sequence
+from typing import NamedTuple, Protocol, Sequence
 
 from backend.deck.item import Item
 from backend.deck.rules.account_use import Stamp
@@ -70,19 +70,30 @@ def date_first_done(connection: sqlite3.Connection, now: str, item_id: int) -> N
         spent_part_rows.date_assumed(connection, item_id, japan_day(parse_time(now)), japan_hour(parse_time(now)))
 
 
-def recount(database: DeckDatabase, item_id: int, machine: str, parts: Sequence[SpentPart], fields: Sequence[str]) -> bool:
-    """Put what `machine` counts now for a row at work in place of what it counted before, for those of the actual fields
-    `fields` the row holds no value for. No line of the record is written. → whether anything changed."""
+class Recounted(NamedTuple):
+    """What `machine` counts now for the row `item_id`, for its actual fields `fields`."""
+
+    item_id: int
+    machine: str
+    parts: Sequence[SpentPart]
+    fields: Sequence[str]
+
+
+def recount(database: DeckDatabase, counts: Sequence[Recounted]) -> int:
+    """Put what each of `counts` says of a row at work in place of what its machine counted before, for those of its fields
+    the row holds no value for. All of them are one write, and there is none when nothing would change; a row that left work
+    or was given a value since it was counted is judged as it stands at the write. No line of the record is written. → how
+    many rows changed."""
+    with database.reading() as connection:
+        if all(_recounted(connection, count) is None for count in counts):
+            return 0
+    changed: set[int] = set()
     with database.transaction() as connection:
-        item = item_rows.get(connection, item_id)
-        if item is None or item.state is not State.DOING:
-            return False
-        held = spent_part_rows.of_item(connection, item_id)
-        found = recounted(held, machine, parts, [name for name in fields if getattr(item, name) is None])
-        if sorted(found, key=repr) == sorted(held, key=repr):
-            return False
-        spent_part_rows.replace(connection, item_id, found)
-        return True
+        for count in counts:
+            if (found := _recounted(connection, count)) is not None:
+                spent_part_rows.replace(connection, count.item_id, found)
+                changed.add(count.item_id)
+    return len(changed)
 
 
 def split_past(database: DeckDatabase, item_id: int, counted: Sequence[SpentPart], fields: Sequence[str]) -> bool:
@@ -125,6 +136,16 @@ def settle_provisional(database: DeckDatabase, source: MachineScales) -> int:
                 taken += 1
             _settle_row(connection, item_id, stamps.get(item_id, {}), scales)
         return taken
+
+
+def _recounted(connection: sqlite3.Connection, count: Recounted) -> list[SpentPart] | None:
+    """The parts the row holds once `count` is in, None where the row stays as it is."""
+    item = item_rows.get(connection, count.item_id)
+    if item is None or item.state is not State.DOING:
+        return None
+    held = spent_part_rows.of_item(connection, count.item_id)
+    found = recounted(held, count.machine, count.parts, [name for name in count.fields if getattr(item, name) is None])
+    return None if sorted(found, key=repr) == sorted(held, key=repr) else found
 
 
 def _settle_row(connection: sqlite3.Connection, item_id: int, stamps: dict[str, Stamp], scales: RowScales | None) -> None:

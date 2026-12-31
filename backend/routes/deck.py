@@ -19,7 +19,7 @@ from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_heir, notice_sender, request_check, run_door,
-                                work_door)
+                                until_door, work_door)
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
 from backend.deck.doors.caller import Caller, caller_of
@@ -470,8 +470,9 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckItems
     ask = _wait_ask(waits, caller, body.depends or (), body.no_row)
 
     def move() -> ChangeResult:
+        until = None if body.until is None else until_door.until_of(database, item, body.until)
         return item_service.move_state(database, writer, item, State(body.to), reason=body.reason, evidence=body.evidence,
-                                       due=body.due, at=body.at, changes=waits, wait=ask)
+                                       due=body.due, at=body.at, changes=waits, wait=ask, until=until)
 
     def work() -> ChangeResult:
         if State(body.to) is not State.DONE:
@@ -571,9 +572,10 @@ async def post_answer(request: Request, book: str, item: int, body: PostDeckItem
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
-    does = None if body.operator_does is None else DoSpec(body.operator_does, body.does_due, body.does_done_condition, body.does_check)
+    does = None if body.operator_does is None else DoSpec(body.operator_does, body.does_due, body.does_done_condition, body.does_check,
+                                                              body.does_since_last, body.does_now)
     await check_written_check({"done_check": body.does_check})
-    answered = await _write(declaration, judged_text({"done_condition": body.does_done_condition, "title": body.operator_does}, body.answer, said), lambda: answer_door.answer(
+    answered = await _write(declaration, judged_text({"done_condition": body.does_done_condition, "title": body.operator_does}, body.answer, said, body.does_since_last, body.does_now), lambda: answer_door.answer(
         database, declaration, writer, item, body.answer, operator_does=does, at=body.at))
     _tell(caller, declaration, database, answered.change)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item), "log_written": answered.log_written}

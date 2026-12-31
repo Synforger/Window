@@ -165,6 +165,14 @@ export interface GetPeerTabsAgentsResponseItem {
 
 export type GetPeerTabsAgentsResponse = GetPeerTabsAgentsResponseItem[]
 
+/** GET /peer-tabs/here response */
+export interface GetPeerTabsHereResponse {
+  /** machine_name, the name the other machines call this one by */
+  machine: string
+  /** machine_display_name, machine_name when none is set */
+  display_name: string
+}
+
 /** GET /accounts response[i] */
 export interface GetAccountsResponseItem {
   id: string
@@ -272,6 +280,21 @@ export interface GetMachineLoadResponse {
       /** the age of the bundle's oldest process */
       age_seconds?: number | null
       orphaned?: boolean | null
+    })[]
+}
+
+/** GET /platform-update response */
+export interface GetPlatformUpdateResponse {
+  /** the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read */
+  stalled: ({
+      /** the repository's name in the record */
+      repo?: string
+      /** what the last run met (the words of the platform's manifest/README.md) */
+      why?: string
+      /** the first run in a row that left it behind (ISO 8601 with its offset) */
+      since?: string
+      /** how many runs in a row that has been */
+      runs?: number
     })[]
 }
 
@@ -1376,6 +1399,8 @@ export interface GetDeckItemsResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -1442,6 +1467,11 @@ export interface GetDeckItemsResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
@@ -1582,6 +1612,8 @@ export interface GetDeckItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -1648,6 +1680,11 @@ export interface GetDeckItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -1867,6 +1904,8 @@ export interface GetDeckMineResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -1933,6 +1972,11 @@ export interface GetDeckMineResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
@@ -2122,6 +2166,8 @@ export interface GetDeckOrderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2188,6 +2234,11 @@ export interface GetDeckOrderResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
@@ -2339,6 +2390,8 @@ export interface GetDeckReviewResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2405,6 +2458,11 @@ export interface GetDeckReviewResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -2594,6 +2652,8 @@ export interface PostDeckItemsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2660,6 +2720,11 @@ export interface PostDeckItemsResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -2815,6 +2880,8 @@ export interface PatchDeckItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2881,6 +2948,11 @@ export interface PatchDeckItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -2952,6 +3024,8 @@ export interface PostDeckItemsBookItemStateRequest {
   at?: string | null
   /** for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move */
   next_check?: string | null
+  /** for a move to waiting, also of a row that waits already: the time Deck starts the row by itself, ISO 8601 with its offset, or `window` for the reset of the usage window of the holder's account that is used the most (`--until`). A row outside the run takes one only as the run would take it (400 deck_refused `run_needs_operator_words`); other refusals are `until_passed`, `until_only_when_waiting`, `until_waits_for_operator`, `until_window_unread`, `invalid_value:until` */
+  until?: string | null
   /** for a move to waiting: whom the row waits on, written in the same write */
   waiting_on?: string | null
   /** for a move to waiting: what must happen for the row to go on, written in the same write */
@@ -3054,6 +3128,8 @@ export interface PostDeckItemsBookItemStateResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3120,6 +3196,11 @@ export interface PostDeckItemsBookItemStateResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -3290,6 +3371,8 @@ export interface PostDeckItemsBookItemStartResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3356,6 +3439,11 @@ export interface PostDeckItemsBookItemStartResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -3570,6 +3658,8 @@ export interface PostDeckItemsBookItemActualResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3636,6 +3726,11 @@ export interface PostDeckItemsBookItemActualResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -3789,6 +3884,8 @@ export interface PostDeckItemsBookItemWorkResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3855,6 +3952,11 @@ export interface PostDeckItemsBookItemWorkResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4011,6 +4113,8 @@ export interface PostDeckItemsBookItemLogResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4077,6 +4181,11 @@ export interface PostDeckItemsBookItemLogResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4243,6 +4352,8 @@ export interface PostDeckItemsBookItemAskResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4309,6 +4420,11 @@ export interface PostDeckItemsBookItemAskResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4382,6 +4498,10 @@ export interface PostDeckItemsBookItemAnswerRequest {
   does_done_condition?: string | null
   /** how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's) */
   does_check?: string | null
+  /** what happened since the operator last touched the matter, for the do (= `--since-last` beside `--operator-does`); left out, the do takes that of the answered question */
+  does_since_last?: string | null
+  /** how the matter stands now, for the do (= `--now` beside `--operator-does`); left out, the do takes that of the answered question */
+  does_now?: string | null
 }
 
 /** POST /deck/items/{book}/{item}/answer response */
@@ -4468,6 +4588,8 @@ export interface PostDeckItemsBookItemAnswerResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4534,6 +4656,11 @@ export interface PostDeckItemsBookItemAnswerResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4688,6 +4815,8 @@ export interface PostDeckItemsBookReorderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4754,6 +4883,11 @@ export interface PostDeckItemsBookReorderResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
@@ -4922,6 +5056,8 @@ export interface PostDeckProposalsBookRowsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4988,6 +5124,11 @@ export interface PostDeckProposalsBookRowsResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -5532,6 +5673,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -5599,6 +5742,11 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
+        } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -5657,7 +5805,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
       waiting_since?: string | null
       milestones?: (Record<string, unknown>)[]
       recheck?: boolean
-      /** the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
+      /** the newest thing the operator said about this row since it was made (their answer, a sentence with a decision, the answer a tab wrote on their words, words they sent about the row), read by Deck; the words another write of a tab rests on are not counted: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
       last_touch?: {
         at: string
         words: string
@@ -5746,6 +5894,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -5812,6 +5962,11 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -5968,6 +6123,8 @@ export interface GetAgentMessagesDeckItemsResponse {
           }
           /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
+          /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+          wait_until?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
           /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6034,6 +6191,11 @@ export interface GetAgentMessagesDeckItemsResponse {
             kind?: "deadline" | "event" | "after" | "operator"
             target?: string | null
             title?: string | null
+          } | null
+          /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+          now_line?: {
+            kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+            text: string
           } | null
           /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
@@ -6464,6 +6626,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6530,6 +6694,11 @@ export interface GetDeckOperatorYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -6610,7 +6779,7 @@ export interface GetDeckOperatorYourTurnResponse {
       kind?: "question" | "do"
       /** true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card "the maker is checking" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's */
       recheck?: boolean
-      /** the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
+      /** the newest thing the operator said about this row since it was made (their answer, a sentence with a decision, the answer a tab wrote on their words, words they sent about the row), read by Deck; the words another write of a tab rests on are not counted: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
       last_touch?: {
         at: string
         words: string
@@ -6699,6 +6868,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6765,6 +6936,11 @@ export interface GetDeckOperatorYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -6939,6 +7115,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7005,6 +7183,11 @@ export interface GetDeckOperatorYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -7181,6 +7364,8 @@ export interface GetDeckOperatorYourTurnResponse {
             }
             /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
             next_check?: string | null
+            /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+            wait_until?: string | null
             /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
             due_follows?: string | null
             /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7247,6 +7432,11 @@ export interface GetDeckOperatorYourTurnResponse {
               kind?: "deadline" | "event" | "after" | "operator"
               target?: string | null
               title?: string | null
+            } | null
+            /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+            now_line?: {
+              kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+              text: string
             } | null
             /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
             turn_kind?: "question" | "do" | null
@@ -7462,6 +7652,8 @@ export interface GetDeckOperatorChangesResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7528,6 +7720,11 @@ export interface GetDeckOperatorChangesResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -7711,6 +7908,8 @@ export interface GetDeckOperatorItemsResponse {
           }
           /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
+          /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+          wait_until?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
           /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7777,6 +7976,11 @@ export interface GetDeckOperatorItemsResponse {
             kind?: "deadline" | "event" | "after" | "operator"
             target?: string | null
             title?: string | null
+          } | null
+          /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+          now_line?: {
+            kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+            text: string
           } | null
           /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
@@ -7937,6 +8141,8 @@ export interface GetDeckOperatorItemsResponse {
               }
               /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
               next_check?: string | null
+              /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+              wait_until?: string | null
               /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
               due_follows?: string | null
               /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -8003,6 +8209,11 @@ export interface GetDeckOperatorItemsResponse {
                 kind?: "deadline" | "event" | "after" | "operator"
                 target?: string | null
                 title?: string | null
+              } | null
+              /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+              now_line?: {
+                kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+                text: string
               } | null
               /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
               turn_kind?: "question" | "do" | null
@@ -8465,6 +8676,8 @@ export interface PostDeckOperatorAnswerResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -8531,6 +8744,11 @@ export interface PostDeckOperatorAnswerResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -8833,6 +9051,8 @@ export interface PostDeckOperatorConfirmResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -8899,6 +9119,11 @@ export interface PostDeckOperatorConfirmResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9104,6 +9329,8 @@ export interface PostDeckOperatorItemsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9170,6 +9397,11 @@ export interface PostDeckOperatorItemsResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9316,6 +9548,8 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9382,6 +9616,11 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9532,6 +9771,8 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9598,6 +9839,11 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9775,6 +10021,8 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9841,6 +10089,11 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null

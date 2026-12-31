@@ -151,6 +151,13 @@ class GetPeerTabsAgentsResponseItem(BaseModel):
     display_name: str  # the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say
 
 
+class GetPeerTabsHereResponse(BaseModel):
+    """GET /peer-tabs/here response"""
+    model_config = ConfigDict(extra="forbid")
+    machine: str  # machine_name, the name the other machines call this one by
+    display_name: str  # machine_display_name, machine_name when none is set
+
+
 class GetAccountsResponseItem(BaseModel):
     """GET /accounts response[i]"""
     model_config = ConfigDict(extra="forbid")
@@ -197,6 +204,12 @@ class GetMachineLoadResponse(BaseModel):
     tab_load: Optional[float] = None  # the tabs' own CPU in cores: the machine's CPU, from its own counters since the look before, minus outside_load
     tab_heavy_bundles: Optional[int] = None  # the tabs' heavy bundles that run now
     top: Optional[list[dict[str, Any]]] = None  # the heaviest bundles, by CPU% first, at most 10
+
+
+class GetPlatformUpdateResponse(BaseModel):
+    """GET /platform-update response"""
+    model_config = ConfigDict(extra="forbid")
+    stalled: list[dict[str, Any]]  # the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read
 
 
 class GetTabStatusResponse(BaseModel):
@@ -1181,6 +1194,7 @@ class PostDeckItemsBookItemStateRequest(BaseModel):
     due: Optional[str] = None  # the due day (YYYY-MM-DD) the move writes with it, for a row brought back from someday; not with a done (400 deck_refused `due_not_with_done`)
     at: Optional[str] = None
     next_check: Optional[str] = None  # for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move
+    until: Optional[str] = None  # for a move to waiting, also of a row that waits already: the time Deck starts the row by itself, ISO 8601 with its offset, or `window` for the reset of the usage window of the holder's account that is used the most (`--until`). A row outside the run takes one only as the run would take it (400 deck_refused `run_needs_operator_words`); other refusals are `until_passed`, `until_only_when_waiting`, `until_waits_for_operator`, `until_window_unread`, `invalid_value:until`
     waiting_on: Optional[str] = None  # for a move to waiting: whom the row waits on, written in the same write
     wait_condition: Optional[str] = None  # for a move to waiting: what must happen for the row to go on, written in the same write
     hold_reason: Optional[str] = None  # why the row is not done now, written in the same write as the move; a move to waiting or someday, or one that brings a row back with a later due day, of a row the operator asked for is refused without it (400 deck_refused `missing_field:hold_reason`)
@@ -1361,6 +1375,8 @@ class PostDeckItemsBookItemAnswerRequest(BaseModel):
     does_due: Optional[str] = None  # the day the do is due (= `--due`)
     does_done_condition: Optional[str] = None  # what makes the do done (= `--done-condition`)
     does_check: Optional[str] = None  # how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's)
+    does_since_last: Optional[str] = None  # what happened since the operator last touched the matter, for the do (= `--since-last` beside `--operator-does`); left out, the do takes that of the answered question
+    does_now: Optional[str] = None  # how the matter stands now, for the do (= `--now` beside `--operator-does`); left out, the do takes that of the answered question
 
 
 class PostDeckItemsBookItemAnswerResponse(BaseModel):
@@ -2756,10 +2772,12 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/sessions/{sid}/wake"): "operator",
     ("main", "GET", "/agents"): "both",
     ("main", "GET", "/peer-tabs/agents"): "operator",
+    ("main", "GET", "/peer-tabs/here"): "operator",
     ("main", "GET", "/accounts"): "operator",
     ("main", "POST", "/accounts/{account}/continue"): "operator",
     ("main", "GET", "/capacity"): "agent",
     ("main", "GET", "/machine-load"): "operator",
+    ("main", "GET", "/platform-update"): "operator",
     ("main", "GET", "/tab-status"): "agent",
     ("main", "GET", "/settings"): "operator",
     ("main", "PUT", "/settings"): "operator",

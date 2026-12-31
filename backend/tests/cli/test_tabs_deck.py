@@ -485,6 +485,18 @@ def test_add_and_start_say_how_to_run_a_row_that_holds_words_and_is_not_in_the_r
     assert code == 0 and "tabs deck run" not in out
 
 
+def test_wait_takes_a_time_in_place_of_the_next_check_and_says_when_the_row_starts(deck_env, monkeypatch, capsys) -> None:
+    assert plan_of("wait", ["7", "--until", "window"], "ses_a", "conv-1").body == {"tab": "ses_a", "to": "waiting", "until": "window"}
+    call = _through(deck_env, "ses_deck", monkeypatch)
+    made = str(make_tree(deck_env)["task"])
+
+    code, out, err = _run(call, capsys, "wait", made, "--until", "2099-01-01T09:00:00+09:00", "--hold-reason", "The day was asked for", "--operator-said")
+
+    assert (code, err) == (0, "") and out.splitlines()[0].startswith("待ちにしました:") and "になったら Deck が始めます" in out
+    code, out, _ = _run(call, capsys, "show", made)
+    assert code == 0 and "自分で始まる時刻: " in out and "wait_until" not in out
+
+
 def _through(env, tab: str, monkeypatch):
     """A `call` that sends to the real doors, and the way to run a word as `tab`."""
     monkeypatch.setenv("PWA_SID", tab)

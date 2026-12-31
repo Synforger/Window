@@ -1,0 +1,41 @@
+/* The shape of a band under the status bar that opens: one compact line, with more below it after a tap. Each band
+   gives its own colours. Used by features/machine-load and features/platform-update */
+.fold-band {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 14px;
+}
+.fold-band-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 10px;
+}
+.fold-band-toggle {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fold-band-icon,
+.fold-band-chevron,
+.fold-band-tail {
+  flex-shrink: 0;
+}
+.fold-band-text {
+  flex: 1;
+  min-width: 0;
+  /* One line: what does not fit is cut with an ellipsis, never wrapped */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fold-band-detail {
+  padding: 0 10px 3px 26px;
+  opacity: 0.8;
+  /* The opened part wraps rather than cuts: on a phone a cut line hides what follows */
+  overflow-wrap: anywhere;
+}

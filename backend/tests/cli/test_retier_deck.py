@@ -21,7 +21,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, LinkKind
 from backend.tests.cli import retier_sample
 from backend.tests.cli.retier_sample import NEW_SUB, NEW_TOP, OLD_BOUND, OLD_SUB, OLD_TOP, Sample
-from backend.tests.deck.builders import ESTIMATES, HUMAN, estimated, goal, operator_task, project, step, tab, task
+from backend.tests.deck.builders import DO_STORY, ESTIMATES, HUMAN, estimated, goal, operator_task, project, step, tab, task
 
 BOOK = "personal"
 #: The map that renames the tab names of the standing rows, not only the first word of the tier
@@ -84,7 +84,8 @@ def make_rows(file: Path) -> dict[str, int]:
         for name, assignee in {"moved": tier_id(OLD_TOP), "below": tier_id(OLD_BOUND), "other_agent": tier_id(OLD_TOP, "other"),
                                "normal": tier_id("normal"), "person": "Taro", "operator": OPERATOR}.items():
             ids[name] = item_service.create_item(database, tab(tier_id(OLD_SUB)), task(
-                parent_id=owned, assignee=assignee, title=f"{name} in projects/org-a", **ESTIMATES)).id
+                parent_id=owned, assignee=assignee, title=f"{name} in projects/org-a", **ESTIMATES,
+                **(DO_STORY if assignee == OPERATOR else {}))).id
         ids["step"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), estimated(step(
             parent_id=owned, assignee=tier_id(OLD_SUB), title="sub"))).id
         ids["operator_task"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_task(
