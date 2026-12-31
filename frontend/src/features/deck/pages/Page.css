@@ -3,7 +3,7 @@
 .deck-page { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* The way at the top (PageCrumbs.jsx): grey boxes in boxes, the book's outermost. The only colour is the small square at the head of a box; no title is cut. The words of the tag "This page" and of "N more" start
    where the title of a box standing in the same place would (--deck-way-head: that box's border and padding, its button's padding, the square and the gap after it). */
-.deck-page-crumbs { --deck-way-head: 21px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; margin-bottom: 4px; font-size: 12px; line-height: 1.5; }
+.deck-page-crumbs { --deck-way-head: 21px; display: flex; flex-direction: column; min-width: 0; margin-bottom: 4px; font-size: 12px; line-height: 1.5; }
 .deck-way-box { display: flex; flex-direction: column; min-width: 0; max-width: 100%; padding: 0 4px 4px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--border, #333); border-radius: 8px; }
 .deck-way-box > .deck-way-box + .deck-way-box, .deck-way-box > .deck-way-more { margin-top: 3px; }
 .deck-way-name { display: flex; gap: 6px; padding: 3px; font: inherit; color: var(--text, #e5e5e5); text-align: left; background: none; border: 0; cursor: pointer; }
