@@ -286,6 +286,25 @@ describe('the presets of the screen', () => {
     expect(screen.getAllByTestId('deck-view-preset')).toHaveLength(1)
   })
 
+  it('put the view in force now over a preset with one press and no name typed, where it stands and still the default', async () => {
+    const phone = { name: 'Phone', screen: 'tasks', view: WEEK_VIEW }
+    const samePage = { name: 'Week', screen: 'page', view: WEEK_VIEW }
+    api.fetchViewPresets.mockResolvedValue({ ...EMPTY, presets: [{ name: 'Week', screen: 'tasks', view: WEEK_VIEW }, phone, samePage], defaults: { tasks: 'Week' } })
+    await open()
+    const [week] = await screen.findAllByTestId('deck-view-preset')
+    press('deck-view-row-kind-project')
+    press('deck-view-closed-bottom')
+    fireEvent.click(within(week).getByTestId('deck-view-preset-overwrite'))
+    await screen.findByText('Kept.')
+    expect(api.putViewPresets).toHaveBeenCalledTimes(1)
+    const [body] = api.putViewPresets.mock.calls[0]
+    expect(body.defaults).toEqual({ tasks: 'Week' })
+    expect(body.presets.map((preset) => [preset.screen, preset.name])).toEqual([['tasks', 'Week'], ['tasks', 'Phone'], ['page', 'Week']])
+    expect(body.presets[0].view).toMatchObject({ row_kind: 'project', closed_mode: 'bottom' })
+    expect(body.presets.slice(1)).toEqual([phone, samePage])
+    expect(screen.getAllByTestId('deck-view-preset').map((row) => row.dataset.name)).toEqual(['Week', 'Phone'])
+  })
+
   it('read the machine again before a change, so a preset another window kept in the meantime stays', async () => {
     const week = { name: 'Week', screen: 'tasks', view: WEEK_VIEW }
     const phone = { name: 'From the phone', screen: 'tasks', view: WEEK_VIEW }

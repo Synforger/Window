@@ -44,11 +44,12 @@ async function change(edit) {
 /** The preset of a screen by its name. */
 export const presetOf = (state, screen, name) => state.presets.find((preset) => preset.screen === screen && preset.name === name) ?? null
 
-/** Keep `view` under `name` for `screen` (a preset of that name is put over). */
-export const savePreset = (screen, name, view) => change(({ presets, defaults }) => ({
-  presets: [...presets.filter((preset) => !(preset.screen === screen && preset.name === name)), { name, screen, view }],
-  defaults,
-}))
+/** Keep `view` under `name` for `screen`: a preset of that name is put over where it stands (it stays the default when it was), a new one goes last. */
+export const savePreset = (screen, name, view) => change(({ presets, defaults }) => {
+  const isSame = (preset) => preset.screen === screen && preset.name === name
+  const saved = { name, screen, view }
+  return { presets: presets.some(isSame) ? presets.map((preset) => (isSame(preset) ? saved : preset)) : [...presets, saved], defaults }
+})
 
 /** Take the preset away; the screen's default goes with it when it was that one. */
 export const removePreset = (screen, name) => change(({ presets, defaults }) => ({

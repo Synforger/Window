@@ -143,10 +143,10 @@ def _written_book(name: str) -> tuple[BookDeclaration, DeckDatabase]:
 
 
 def _row(book: BookDeclaration, database: DeckDatabase, item_id: int) -> dict[str, Any]:
-    found = next((row for row in book_reader.read_rows(database, book.name) if row["id"] == item_id), None)
-    if found is None:
+    found = book_reader.kept_rows(database, book.name, [item_id])
+    if not found:
         raise Refused(["not_found"])
-    return run_door.with_runs(database, [found])[0]
+    return run_door.with_runs(database, found)[0]
 
 
 async def _write(book: BookDeclaration, work: Callable[[], Result]) -> Result:
@@ -588,5 +588,5 @@ async def post_reorder(request: Request, book: str, body: PostDeckOperatorItemsB
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, book)
     moved = await _write(declaration, lambda: item_service.reorder_children(database, _writer(request), body.parent_id, body.ids))
-    rows = {row["id"]: row for row in await _in_thread(book_reader.read_rows, database, declaration.name)}
+    rows = {row["id"]: row for row in await _in_thread(book_reader.kept_rows, database, declaration.name, [found.id or 0 for found in moved])}
     return {"ok": True, "items": await _in_thread(run_door.with_runs, database, [rows[found.id or 0] for found in moved])}

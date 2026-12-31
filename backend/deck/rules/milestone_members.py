@@ -14,11 +14,20 @@ from backend.deck.vocabulary import Level
 
 def projects_of(milestone: Item, items: Sequence[Item], links: Sequence[Link]) -> list[Item]:
     """The projects tied to the milestone and to the milestones under it."""
-    return [row for row in rows_under(milestone, items, links) if row.level is Level.PROJECT]
+    return projects_in(rows_under(milestone, items, links))
 
 
 def direct_tasks_of(milestone: Item, items: Sequence[Item], links: Sequence[Link]) -> list[Item]:
     """The tasks whose parent is the milestone or a milestone under it."""
-    under = rows_under(milestone, items, links)
+    return direct_tasks_in(milestone, rows_under(milestone, items, links))
+
+
+def projects_in(under: Sequence[Item]) -> list[Item]:
+    """`projects_of` for a caller that holds `under`, every row under the milestone (`rules/rows_under.py`)."""
+    return [row for row in under if row.level is Level.PROJECT]
+
+
+def direct_tasks_in(milestone: Item, under: Sequence[Item]) -> list[Item]:
+    """`direct_tasks_of` for a caller that holds `under`, every row under the milestone."""
     milestone_ids = {milestone.id, *(row.id for row in under if row.level is Level.MILESTONE)}
     return [row for row in under if row.level is Level.TASK and row.parent_id in milestone_ids]

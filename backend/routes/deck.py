@@ -118,14 +118,14 @@ async def _book(caller: Caller, name: str) -> tuple[BookDeclaration, DeckDatabas
 
 
 def _rows(book: BookDeclaration, database: DeckDatabase) -> list[dict[str, Any]]:
-    return book_reader.read_rows(database, book.name)
+    return book_reader.kept_rows(database, book.name)
 
 
 def _row(book: BookDeclaration, database: DeckDatabase, item_id: int) -> dict[str, Any]:
-    found = next((row for row in _rows(book, database) if row["id"] == item_id), None)
-    if found is None:
+    found = book_reader.kept_rows(database, book.name, [item_id])
+    if not found:
         raise Refused(["not_found"])
-    return found
+    return found[0]
 
 
 async def _write(book: BookDeclaration, text: str, work: Callable[[], Result]) -> Result:
