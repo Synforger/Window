@@ -11,6 +11,7 @@ import pytest
 from backend.sleep import sleep_judgement as j
 from backend.sleep import sleep_sensors as sensors
 from backend.tab_work import WorkReading, WorkState, read_work, work_sensors
+from backend.terminal.pty_discover import ClaudeLook
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def test_a_command_three_hours_old_no_longer_shows_its_tab_at_work(monkeypatch, 
     record = tmp_path / "c.jsonl"
     record.write_text('{"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}}\n')
     os.utime(record, (time.time() - 14400, time.time() - 14400))
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", lambda _sid: os.getpid())
+    monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(os.getpid()))
     monkeypatch.setattr(sensors, "claude_started_at", lambda _pid: 0.0)
     monkeypatch.setattr(sensors.input_ready, "is_ready", lambda _sid: True)
     monkeypatch.setattr(sensors.jsonl_watcher, "get_jsonl_for", lambda _sid: record)
@@ -58,7 +59,7 @@ def test_a_tab_started_again_over_a_tool_call_is_not_at_work(monkeypatch, tmp_pa
     record = tmp_path / "c.jsonl"
     record.write_text('{"type": "assistant", "timestamp": "2026-01-01T00:00:00Z",'
                       ' "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash"}]}}\n')
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", lambda _sid: os.getpid())
+    monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(os.getpid()))
     monkeypatch.setattr(sensors.input_ready, "is_ready", lambda _sid: True)
     monkeypatch.setattr(sensors.jsonl_watcher, "get_jsonl_for", lambda _sid: record)
     monkeypatch.setattr(sensors, "process_tree", lambda _pid: ())

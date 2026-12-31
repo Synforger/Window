@@ -87,6 +87,7 @@ prompt のキャッシュは口座ごとに持たれ、寿命は 60 分です。
 | 当たる条件 | 理由 (log) |
 |---|---|
 | そのタブで Claude が動いていない | `claude_not_running` |
+| Claude が動いているかを読めない (tmux が時間内に答えない・Claude の process が読めない) | `claude_unknown` |
 | Claude が起動の途中 | `starting` |
 | Claude が返事を作っている、または積まれた発話がある | `turn_open` |
 | 会話の記録が見つからない | `no_record` |

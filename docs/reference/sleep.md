@@ -42,6 +42,7 @@
 | 条件 | 欠けた時の理由 (log) |
 |---|---|
 | そのタブで Claude が動いている | `claude_not_running` |
+| Claude が動いているかを読める (tmux が時間内に答え、 Claude の process が読める) | `claude_unknown` |
 | Claude が端末の入力を受けられる状態にある (起動の途中ではない) | `starting` |
 | Claude が返事を作っていない。返事の後ろに、まだ処理されていない発話も積まれていない。起こし直す前の Claude が残した返事中の印 (記録が今の起動より前の道具の呼び出しで終わり、端末に回る表示も、今の Claude への発話も無い) は数えない | `turn_open` |
 | そのタブの会話の記録が見つかる | `no_record` |

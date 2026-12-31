@@ -46,6 +46,7 @@ import re
 import struct
 import subprocess
 import termios
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -426,7 +427,25 @@ def _prepare_tmux(session_id: str) -> bool:
     # server がいつ生まれ直しても「session 全滅 = server 死」 にならない状態を先に固定
     ensure_tmux_resilience()
     clean_server_environment()
-    return not has_tmux_session(session_id)
+    return _is_without_session(session_id)
+
+
+# How often a tab about to be spawned is asked about its session while tmux gives no answer, and the wait between.
+SESSION_LOOKS = 3
+SESSION_LOOK_AGAIN_SEC = 0.5
+
+
+def _is_without_session(session_id: str) -> bool:
+    """Whether tmux answered that the tab has no session. A session tmux does not tell of is not new: a launch typed
+    for a new one would go into the claude of the old one."""
+    for looks_left in range(SESSION_LOOKS - 1, -1, -1):
+        exists = has_tmux_session(session_id)
+        if exists is not None:
+            return not exists
+        if looks_left:
+            time.sleep(SESSION_LOOK_AGAIN_SEC)
+    logger.warning("tmux does not tell whether session=%s exists; no launch is typed", session_id)
+    return False
 
 
 # 新しい pane で zsh の prompt を待つ上限と、 prompt を見る経路が無い時に置く間。
@@ -567,9 +586,12 @@ async def _autoresume_watchdog(
     The `max_wait` window starts once the shell has shown its prompt (`session.prompt_ready`, up to
     `input_ready.LAUNCH_GIVE_UP_SEC`): the alias was typed ahead of it, and on a loaded machine a new shell can take
     minutes to run it, which would otherwise look like a claude that exited at once.
+
+    The fallback is typed only when tmux answers that the pane runs no claude. While that is not known at the end of the
+    window, the pane is watched on, up to `input_ready.LAUNCH_GIVE_UP_SEC`; still not known then, nothing is typed.
     """
     try:
-        from backend.terminal.pty_discover import claude_pid_in_pane
+        from backend.terminal.pty_discover import claude_in_pane, claude_pid_in_pane
         import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415
         if launch is not None and not await launch:
             return
@@ -585,6 +607,17 @@ async def _autoresume_watchdog(
             if await asyncio.to_thread(claude_pid_in_pane, session_id) is not None:
                 return  # autoresume 成功
             await asyncio.sleep(interval)
+        runs = await asyncio.to_thread(claude_in_pane, session_id)
+        deadline = loop.time() + input_ready.LAUNCH_GIVE_UP_SEC
+        while runs is None and loop.time() < deadline:
+            await asyncio.sleep(interval)
+            runs = await asyncio.to_thread(claude_in_pane, session_id)
+        if runs is None:
+            logger.warning("autoresume watchdog: what the pane runs stayed unknown, nothing typed session=%s", session_id)
+            return
+        # a terminal replaced while the pane was watched has a launch of its own
+        if runs or (session is not None and pty_sessions.get(session_id, session) is not session):
+            return
         # 投入直前 gate: SessionStart hook 経由で confirmed binding が更新されてれば成功扱い
         info = jsonl_watcher.list_bindings().get(session_id)
         if info and info.get("confirmed"):
@@ -756,12 +789,13 @@ async def terminate_pty_session(session: PtySession, timeout: float = 3.0) -> No
         session.exit_event.set()
 
 
-def has_tmux_session(session_id: str) -> bool:
-    """指定 session の tmux session が既存か。 USE_TMUX_WRAP=False なら常に False。"""
+def has_tmux_session(session_id: str) -> bool | None:
+    """指定 session の tmux session が既存か。 tmux が答えなければ None (= 無いと読んで動かない呼び手は False を見る)。
+    USE_TMUX_WRAP=False なら常に False。"""
     if not USE_TMUX_WRAP:
         return False
     r = _run_tmux("has-session", "-t", _tmux_session_name(session_id))
-    return r is not None and r.returncode == 0
+    return None if r is None else r.returncode == 0
 
 
 def capture_tmux_scrollback(session_id: str, lines: int = 5000) -> bytes:

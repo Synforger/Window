@@ -14,6 +14,7 @@ import backend.terminal.input_ready as input_ready
 import backend.terminal.pty_discover as pty_discover
 import backend.terminal.runner as runner
 import backend.terminal.tab_stop as tab_stop
+from backend.terminal.pty_discover import ClaudeLook
 from backend.tests.async_run import run
 
 SID = "ses_launch_retry"
@@ -41,7 +42,7 @@ def tmux(monkeypatch):
     monkeypatch.setattr(runner, "_run_tmux", run_tmux)
     monkeypatch.setattr(runner, "LAUNCH_RETRY_LOOK_SEC", 0.001, raising=False)
     monkeypatch.setattr(tab_stop, "GONE_LOOK_SEC", 0.001, raising=False)
-    monkeypatch.setattr(tab_stop, "claude_pid_in_pane", lambda _sid: None)
+    monkeypatch.setattr(tab_stop, "look_for_claude", lambda _sid: ClaudeLook(None))
     input_ready.mark_starting(SID)
     yield seen
     input_ready.forget(SID)

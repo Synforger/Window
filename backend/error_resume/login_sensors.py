@@ -16,7 +16,7 @@ from backend.error_resume.login_judgement import TabState, is_login_stop
 from backend.sleep.record_facts import ErrorStop
 from backend.sleep.sleep_judgement import PERMISSION_OPEN, TURN_OPEN, VOICE_CALL
 from backend.tab_stop.tab_login import account_of_tab
-from backend.terminal.pty_discover import claude_pid_in_pane
+from backend.terminal.pty_discover import ClaudeLook, look_for_claude
 from backend.terminal.runner import read_input_box
 from backend.terminal.session_resolver import takes_asks
 from backend.usage.usage import read_all_rate_limits_tail
@@ -68,8 +68,10 @@ def _answering_account(meta: SessionDef, now: float) -> str | None:
 
 def tab_state(meta: SessionDef, now: float) -> TabState:
     """How the tab stands now."""
-    claude_runs = meta.sleep is None and claude_pid_in_pane(meta.id) is not None
-    words = read_input_box(meta.id) if claude_runs else ""
+    look = look_for_claude(meta.id) if meta.sleep is None else ClaudeLook(pid=None)
+    claude_runs = look.pid is not None
+    # None is an input box that cannot be read: nothing is typed, and the next look asks again
+    words = read_input_box(meta.id) if claude_runs else "" if look.is_known else None
     return TabState(
         takes_asks=takes_asks(meta.id), reported=meta.child and memo_state(memo_of(meta)) == DONE,
         held=meta.held_at is not None, owes_other=meta.owes_carry_on or bool(meta.kept_messages),

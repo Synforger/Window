@@ -27,7 +27,7 @@ def presence(tab_id: str | None) -> TabPresence | None:
         return None
     if meta.sleep is not None:
         return TabPresence(meta.id, is_awake=False)
-    return TabPresence(meta.id, is_awake=os.environ.get("CPC_E2E") == "1" or claude_in_pane(meta.id))
+    return TabPresence(meta.id, is_awake=os.environ.get("CPC_E2E") == "1" or claude_in_pane(meta.id) is True)
 
 
 def parent_id_of(tab_id: str | None, named_parent: str | None) -> str | None:

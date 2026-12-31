@@ -25,6 +25,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from backend._common import config as _config
+from backend.terminal.pty_discover import look_until_known
 from backend.terminal.runner import has_tmux_session, pty_sessions, spawn_pty_session
 from backend.terminal.tab_tier import tab_tier
 from backend.terminal.tier import DEFAULT_TIER
@@ -232,7 +233,7 @@ async def move_before_reopening(session_id: str, *, with_shell: bool = False) ->
             return True
         if resume_command_for(session_id) is None:
             return True
-        if not with_shell and await asyncio.to_thread(has_tmux_session, session_id):
+        if not with_shell and await asyncio.to_thread(has_tmux_session, session_id) is not False:
             return True
     try:
         return await _wake_hook(session_id)
@@ -306,7 +307,8 @@ async def ensure_pty_session_for(session_id: str, *, prefer_fresh: bool = False)
         existing = pty_sessions.get(session_id)
         if existing is not None and not existing.exit_event.is_set():
             return
-        if await asyncio.to_thread(has_tmux_session, session_id):
+        if await look_until_known(has_tmux_session, session_id) is not False:
+            # 有るか分からない時は何もしない (= 立てると claude を起こし得る)。 次の開きが見直す。
             # tmux session は生きてるが backend 側に PtySession 記録が無い (= backend 再起動跨ぎ)。
             # チャット画面側からは attach の必要なし。 JSONL は claude プロセスが書き続けてるので
             # 解決経路 (= jsonl_path_for_session) が拾える。 spawn 重複も避ける

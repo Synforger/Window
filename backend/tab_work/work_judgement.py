@@ -55,6 +55,8 @@ def local_tab_id(tab_id: str, machine_name: str) -> str | None:
 def judge_work(facts: SleepFacts, recent_minutes: float, now: float) -> WorkReading:
     """What the tab of `facts`, all of them read, does at `now` (unix seconds). A turn that a usage limit stopped is not
     an answer."""
+    if facts.claude_unknown:
+        return WorkReading(WorkState.UNKNOWN)
     if facts.processes is not None:
         fresh = tuple(node for node in facts.processes
                       if node.started_at is None or now - node.started_at <= COMMAND_COUNTS_SEC)

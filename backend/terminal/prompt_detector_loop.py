@@ -207,6 +207,8 @@ async def _tick_one(
     """
     if exists is None:
         exists = await asyncio.to_thread(has_tmux_session, sid)
+        if exists is None:
+            return          # tmux did not answer: what the last look showed stays
     if not exists:
         # session 消えてたら detector state も掃除して抜ける
         _detector_states.pop(sid, None)
