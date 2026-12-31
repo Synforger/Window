@@ -18,7 +18,7 @@ from backend.deck.rules.stall_digest import (
     READY_KEY, BookState, Digest, Finding, MachineOf, digests_of, findings_of, projects_no_longer_ready,
 )
 from backend.deck.rules.stall_digest_text import digest_body
-from backend.deck.service.pending_notice_service import MAX_AGE
+from backend.deck.service.pending_notice_service import MAX_AGE, unreached_notices
 from backend.deck.store import event_log, item_rows, pending_notice_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, NoticeKind
@@ -74,9 +74,13 @@ def read_state(connection: sqlite3.Connection, today: date, started_at: datetime
 
 
 def _undelivered(connection: sqlite3.Connection, since: str, today: date, held: Collection[int]) -> list[PendingNotice]:
-    """The notices still owed that were kept before `today` (but for the `held` ones), and the ones given up for their age since `since`."""
+    """The notices still owed that were kept before `today` (but for the `held` ones), the ones given up for their age since `since`, and the ones kept
+    before `today` that had no place on this machine."""
     owed = [line for line in pending_notice_rows.list_open(connection) if local_day(line.created_at) < today.isoformat() and line.id not in held]
-    return [*pending_notice_rows.given_up_since(connection, since, MAX_AGE.days), *owed]
+    unreached = [line for line, _ in unreached_notices(connection) if local_day(line.created_at) < today.isoformat()]
+    # one that waited out its week and then had no place is in two of these, and is told once
+    found = [*pending_notice_rows.given_up_since(connection, since, MAX_AGE.days), *unreached, *owed]
+    return list({line.id: line for line in found}.values())
 
 
 def _keep_digest(connection: sqlite3.Connection, digest: Digest, book: str, today: date, now: str) -> PendingNotice:
