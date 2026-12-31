@@ -1,5 +1,5 @@
 // The frame of the sheet: it comes over the Deck screen, as a plate at the right on a wide screen and as a full-screen plate from the foot on a narrow one. It is shut by its ×, by a press
-// outside it and by Escape (which shuts only the sheet, not the Deck screen under it), and what is inside it slides up and down while its foot (the field to talk in) stays. Used by `DeckSheet.jsx`.
+// outside it, by the "back" of the device (`sheetState.js`) and by Escape (which shuts only the sheet, not the Deck screen under it), and what is inside it slides up and down while its foot (the field to talk in) stays. Used by `DeckSheet.jsx`.
 // The sheet has a zoom (`ZoomPane.jsx`) of its own for the sheet of a row and of an event alike: its buttons stand in the head, before the ×, and what slides is drawn larger and smaller.
 
 import { closeSheet } from './sheetState.js'

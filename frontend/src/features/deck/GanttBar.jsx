@@ -7,7 +7,7 @@
 
 import { isEstimateDue } from './dueKind.js'
 
-const ARROW = { before: '◀', after: '▶' }
+const ARROW = { before: '\u25C0\uFE0E', after: '\u25B6\uFE0E' }
 const HEADING_LEVEL = 'heading'
 
 /** The arrow beside the end of a bar that goes on past the edge of the days. */

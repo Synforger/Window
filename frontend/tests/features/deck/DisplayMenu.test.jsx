@@ -56,7 +56,7 @@ async function show(view = 'table') {
 }
 
 describe('the button', () => {
-  it('opens the face under the bar, and the same button, a press outside the face or the Escape key shuts it', async () => {
+  it('opens the face in a window over the rows, and the same button, a press outside the face or the Escape key shuts it', async () => {
     await show()
     expect(screen.queryByTestId(FACE)).toBeNull()
     const button = screen.getByTestId('deck-task-display')
@@ -64,8 +64,8 @@ describe('the button', () => {
     openFace()
     expect(button.getAttribute('aria-expanded')).toBe('true')
     const bar = screen.getByTestId('deck-task-bar')
-    expect(bar.contains(screen.getByTestId(FACE))).toBe(true)
-    expect(button.compareDocumentPosition(screen.getByTestId(FACE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(bar.contains(screen.getByTestId(FACE))).toBe(false)
+    expect(screen.getByTestId('deck-display-window').contains(screen.getByTestId(FACE))).toBe(true)
     openFace()
     expect(screen.queryByTestId(FACE)).toBeNull()
     openFace()

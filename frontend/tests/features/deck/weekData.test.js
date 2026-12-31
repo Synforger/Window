@@ -125,14 +125,14 @@ describe('the colours of the days of the tasks', () => {
     expect(byTitle('Ship Deck').backgroundColor).toBe(LEVEL_COLORS.goal)
     expect(byTitle('Deck core').backgroundColor).toBe(LEVEL_COLORS.project)
     expect(byTitle('Tables and rules').backgroundColor).toBe(LEVEL_COLORS.task)
-    expect(byTitle('▶ Write the migration').backgroundColor).toBe(LEVEL_COLORS.task)
+    expect(byTitle('▶\uFE0E Write the migration').backgroundColor).toBe(LEVEL_COLORS.task)
     for (const event of toTaskEvents(BOOKS, TODAY, { deadlinePrefix: '⚑ ' })) expect(JSON.stringify(event)).not.toMatch(/#c2410c|#0e7490|#2f855a|#4a5568/)
   })
 
   it('draw a day that has passed with a red fill and a deadline with a red outline, and no other row in red', () => {
     const late = (title) => byTitle(title, '2026-12-25')
     expect(late('Deck core').backgroundColor).toBe('#e5534b')
-    expect(late('▶ Write the migration').backgroundColor).toBe('#e5534b')
+    expect(late('▶\uFE0E Write the migration').backgroundColor).toBe('#e5534b')
     expect(late('Ship Deck').backgroundColor).toBe(LEVEL_COLORS.goal)
     const deadline = byTitle('⚑ Ship Deck')
     expect([deadline.backgroundColor, deadline.borderColor, deadline.textColor]).toEqual(['transparent', '#e5534b', '#e5534b'])
@@ -141,7 +141,7 @@ describe('the colours of the days of the tasks', () => {
 
   it('put the sign of the state in front of the title: doing ▶, waiting ⏸, done ✓, provisional 仮, and nothing for not started', () => {
     const books = [{ name: 'personal', items: ['doing', 'waiting', 'done', 'provisional', 'todo'].map((state, at) => row(at + 1, 'task', null, at, state, { state, due: '2026-12-20' })) }]
-    expect(toTaskEvents(books, TODAY, { deadlinePrefix: '⚑ ', showProvisional: true }).map((event) => event.title)).toEqual(['▶ doing', '\u23F8\uFE0E waiting', '✓ done', '仮 provisional', 'todo'])
+    expect(toTaskEvents(books, TODAY, { deadlinePrefix: '⚑ ', showProvisional: true }).map((event) => event.title)).toEqual(['▶\uFE0E doing', '\u23F8\uFE0E waiting', '✓ done', '仮 provisional', 'todo'])
   })
 
   it('draw a provisional row as an outline, and dim a done row by a class', () => {
@@ -154,7 +154,7 @@ describe('the colours of the days of the tasks', () => {
   })
 
   it('name the level of the row in a class', () => {
-    expect(byTitle('▶ Write the migration').classNames).toContain('deck-week-task-task')
+    expect(byTitle('▶\uFE0E Write the migration').classNames).toContain('deck-week-task-task')
     expect(byTitle('Deck core').classNames).toContain('deck-week-task-project')
     expect(byTitle('Ship Deck').classNames).toContain('deck-week-task-goal')
     expect(byTitle('Tables and rules').classNames).toContain('deck-week-task-task')
