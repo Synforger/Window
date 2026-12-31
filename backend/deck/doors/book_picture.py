@@ -32,7 +32,7 @@ def book_picture(book: BookDeclaration, database: DeckDatabase) -> dict[str, Any
             "items": [{**row, "account_use": used.get(row["id"])} for row in kept["items"]],
             "accounts_read_at": account_tables.accounts_read_at(database),
             "working_children": {str(item_id): count for item_id, count
-                                 in read_service.working_children_of_tasks(database, _is_working_child).items()}}
+                                 in read_service.working_children_of_tasks(database, _is_working_child, {tab_id: tab.deck_rows for tab_id, tab in list(sessions_meta.items())}).items()}}
 
 
 def _of_the_book(book: BookDeclaration, database: DeckDatabase) -> dict[str, Any]:

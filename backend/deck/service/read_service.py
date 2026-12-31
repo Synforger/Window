@@ -5,7 +5,7 @@ only; writes none. Called by the HTTP and command mouths and by the screens.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Callable, Collection, Sequence
+from typing import Callable, Collection, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
@@ -28,7 +28,7 @@ from backend.deck.rules.totals import Totals, totals_of
 from backend.deck.rules.working_children import working_children
 from backend.deck.store import (calendar_rows, estimate_stamp_rows, event_log, item_rows, label_rows, link_rows, proposal_rows,
                                 spent_part_rows)
-from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.store.deck_database import DeckDatabase, book_name_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Holding, Mark, State
 
 
@@ -223,11 +223,14 @@ def late_task_titles(database: DeckDatabase, *, today: date | None = None) -> di
     return {item_id: titles for item_id, titles in found.items() if titles}
 
 
-def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool]) -> dict[int, int]:
-    """For each open task, how many child tabs that took it up are working now (`is_working_child` says it of a conversation)."""
+def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool],
+                              rows_of_tabs: Mapping[str, Sequence[str]]) -> dict[int, int]:
+    """For each open task, how many child tabs opened for it or that took it up are working now (`is_working_child` says it of
+    a conversation, `rows_of_tabs` the rows `<book>#<number>` each tab was opened for)."""
     with database.reading() as connection:
         taken_up = event_log.read_of_kind(connection, EventKind.STARTED)
-    return working_children(list_items(database), taken_up, is_working_child)
+        book = book_name_of(connection)
+    return working_children(list_items(database), taken_up, is_working_child, rows_of_tabs, book)
 
 
 def derived_of_all(database: DeckDatabase) -> dict[int, Derived]:
