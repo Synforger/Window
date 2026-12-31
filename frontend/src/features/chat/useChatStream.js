@@ -12,6 +12,7 @@ import { logSendFailed } from './sendFailedLog.js'
 import { NOT_THROUGH_STATUSES, postSend } from './postSend.js'
 import { currentDraft } from './draftSource.js'
 import { markDraftVoice } from '../../state/draftVoice.js'
+import { holdPendingSend } from '../../state/pendingSends.js'
 import { PEER_UNCONFIRMED_CODE, peerErrorCode, peerErrorText, peerOfTab, peerRefusal } from '../../_common/peerTab.js'
 import { ideWindow } from '../ide/index.js'
 import { fetchHistory, ingestHistory, removeSavedMessages } from './historyCatchUp.js'
@@ -388,6 +389,7 @@ export function useChatStream({
       await earlierSends // the key goes after the messages made before it
       return isSameTurn() && Date.now() - pressedAt <= KEY_REPOST_LIMIT_MS
     }
+    const endPending = holdPendingSend()
     let response
     try {
       response = await postSend(`/pty/${encodeURIComponent(targetSid)}/send`, {
@@ -399,6 +401,7 @@ export function useChatStream({
       return false
     } finally {
       if (isEscape && pendingEscapeRef.current[targetSid] === turn) delete pendingEscapeRef.current[targetSid]
+      endPending()
     }
     if (response === null) {
       if (isSameTurn()) globalThis.alert?.(tRaw('alert.key_not_sent'))
@@ -434,6 +437,7 @@ export function useChatStream({
     const done = new Promise(resolve => { release = resolve })
     sendChainRef.current[to] = earlier.then(() => done)
     let carrying = []
+    let endPending = null
     try {
     // ChatInput が内部 state で打鍵を抱えるようになったので、 送信時には override (= 直近の
     // localText) を優先する。 タブ切替で flush 済の draft を後追い送信するケース等は引数なしで
@@ -443,6 +447,7 @@ export function useChatStream({
     const files = (attachments[to] || []).filter(f => !carried.includes(f))
     if (!text && files.length === 0) return
     turnCountRef.current[to] = (turnCountRef.current[to] || 0) + 1
+    endPending = holdPendingSend() // from here: a send that waits behind an earlier one would be lost too
     if (files.length > 0) {
       carrying = files
       carriedFilesRef.current[to] = [...carried, ...files]
@@ -671,6 +676,7 @@ export function useChatStream({
         carriedFilesRef.current[to] = (carriedFilesRef.current[to] || []).filter(f => !carrying.includes(f))
       }
       release()
+      endPending?.()
     }
   }, [sid, input, attachments, setInput, setMessages, clearAttachments, scrollToBottom, isAtBottomRef, setLoading, onSendFailed])
 
@@ -742,6 +748,9 @@ export function useChatStream({
       setLoading(prev => ({ ...prev, [targetSid]: false }))
       optimisticRef.current[targetSid] = null
     }
+    // the number and the words are one answer: a reload between the two would lose the second
+    const endPending = holdPendingSend()
+    try {
     if (isFree) {
       // 自由記述: claude TUI は選択肢リストの末尾に "Type something"(自由入力) を持つ。
       // フォーカスは先頭選択肢にあるので、 素のテキストを送ると先頭が選ばれてしまう
@@ -753,6 +762,9 @@ export function useChatStream({
       if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) return notTaken()
     } else if (!await sendToPty(targetSid, { text: answer, enter: true, answers_choice: true })) {
       return notTaken()
+    }
+    } finally {
+      endPending()
     }
     setMessages(prev => {
       const cur = prev[targetSid] || []

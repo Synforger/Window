@@ -11,6 +11,7 @@ import { installUpdateChecks } from './_common/appUpdate.js'
 import { getSnapshot as getVoiceSnapshot, subscribe as subscribeVoice } from './state/voice.js'
 import { mayHoldWords, subscribe as subscribeVoiceInput } from './state/voiceInput.js'
 import { subscribe as subscribeEphemeral, getSnapshot as getEphemeralSnapshot } from './state/ephemeral.js'
+import { hasPendingSends, subscribePendingSends } from './state/pendingSends.js'
 
 // transport lifecycle (= visibility / pagehide / pageshow / freeze) の配線。
 // fg 復帰時の接続 bump + hidden 遷移時の offset flush はここが唯一の起点
@@ -31,8 +32,8 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// 読み込み直すと消える、 手元の物の見張り。 選んだだけで送っていない添付 (= どのタブの物でも) が在る間と、 声の会話を
-// 開いている間 (= 読み込み直すとマイクと声が止まる) と、 入力だけの聞き取りが声を受けている間 (= 起動中・話している途中・
+// 読み込み直すと消える、 手元の物の見張り。 選んだだけで送っていない添付 (= どのタブの物でも) が在る間と、 まだ答えの
+// 返っていない送信 (= backend の入れ直しを待っている文やキー) が在る間と、 声の会話を開いている間 (= 読み込み直すとマイクと声が止まる) と、 入力だけの聞き取りが声を受けている間 (= 起動中・話している途中・
 // 文字にしている途中) は、 読み込み直しを見送る。 入力だけが話を待っているだけの時は見送らない (= 点けたままにされるので、
 // 待つと画面が古いまま残る)。
 const unsent = {
@@ -40,12 +41,14 @@ const unsent = {
     Object.values(getEphemeralSnapshot().attachments).some((items) => items && items.length > 0)
     || Object.keys(getVoiceSnapshot().phase).length > 0
     || mayHoldWords()
+    || hasPendingSends()
   ),
   subscribe: (listener) => {
     const stopAttachments = subscribeEphemeral(listener)
     const stopVoice = subscribeVoice(listener)
     const stopVoiceInput = subscribeVoiceInput(listener)
-    return () => { stopAttachments(); stopVoice(); stopVoiceInput() }
+    const stopSends = subscribePendingSends(listener)
+    return () => { stopAttachments(); stopVoice(); stopVoiceInput(); stopSends() }
   },
 }
 

@@ -37,6 +37,7 @@ vi.mock('../../../src/features/voice/index.js', () => ({
 
 import { useChatStream } from '../../../src/features/chat/useChatStream.js'
 import { setLang } from '../../../src/state/locale.js'
+import { hasPendingSends } from '../../../src/state/pendingSends.js'
 
 const SID = 'ses_a'
 const NOT_SENT = 'The key did not get through. Press it again'
@@ -85,7 +86,9 @@ beforeEach(() => {
   vi.stubGlobal('alert', vi.fn())
   setLang('en')
 })
-afterEach(() => {
+afterEach(async () => {
+  // what a test left waiting ends here: the count of pending sends is shared by the tests of the file
+  await act(async () => { await vi.runAllTimersAsync() })
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -141,6 +144,7 @@ describe('a stop pressed while the backend restarts', () => {
     await pass(0)
     await press(view)
     expect(answers).toHaveLength(2)
+    await act(async () => { answers[1]() })
   })
 
   it('goes after a message that was made before it and is still waiting', async () => {
@@ -214,6 +218,28 @@ describe('a stop pressed while the backend restarts', () => {
     await pass(12_000)
     expect(tries).toBe(1)
     expect(globalThis.alert.mock.calls).toEqual([[UNCONFIRMED]])
+  })
+})
+
+describe('what a reload of the screen would lose', () => {
+  it.each([
+    ['a message, and the one waiting behind it', (view) => {
+      view.result.current.sendMessage('one')
+      view.result.current.sendMessage('two')
+    }],
+    ['a stop', (view) => { view.result.current.stopMessage() }],
+    ['an answer of a number and words', (view) => { view.result.current.sendAnswer(SID, 'tool-1', 'words', true, 2) }],
+  ])('is counted until it ended (%s)', async (_, send) => {
+    const state = backend()
+    state.isAway = true
+    const view = mountTab()
+    expect(hasPendingSends()).toBe(false)
+    await act(async () => { send(view) })
+    await pass(3000)
+    expect(hasPendingSends()).toBe(true)
+    state.isAway = false
+    await pass(30_000)
+    expect(hasPendingSends()).toBe(false)
   })
 })
 

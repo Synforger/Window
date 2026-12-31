@@ -36,8 +36,31 @@ vi.mock('../src/features/voice/conversation.js', () => ({
 await import('../src/main.jsx')
 const { startVoiceInput, stopVoiceInput } = await import('../src/features/voice/voiceInput.js')
 const { getSnapshot: inputOf } = await import('../src/state/voiceInput.js')
+const { holdPendingSend } = await import('../src/state/pendingSends.js')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('the reload to a new build and a send with no answer yet', () => {
+  it('waits while the send waits, and moves once it ended', async () => {
+    const { installUpdateChecks } = await vi.importActual('../src/_common/appUpdate.js')
+    document.head.innerHTML = '<script type="module" src="/assets/index-old.js"></script>'
+    const reload = vi.fn()
+    const win = Object.assign(new EventTarget(), {
+      location: { reload }, sessionStorage: window.sessionStorage, setInterval: () => 0,
+    })
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden', querySelector: (q) => document.querySelector(q) })
+    const served = '<script type="module" src="/assets/index-new.js"></script>'
+    const end = holdPendingSend()
+    installUpdateChecks({
+      win, doc, nav: {}, unsent, send: () => {}, http: { apiFetch: async () => ({ ok: true, text: async () => served }) },
+    })
+    await settle()
+    expect(reload).not.toHaveBeenCalled()
+    end()
+    expect(reload).toHaveBeenCalledTimes(1)
+    document.head.innerHTML = ''
+  })
+})
 
 describe('a part that did not arrive while the server is away', () => {
   it('does not reload the screen over the proxy\'s error page', async () => {
