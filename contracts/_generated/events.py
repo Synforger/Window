@@ -89,6 +89,7 @@ class TaskNotificationEvent(BaseModel):
     status: str  # completed / failed / cancelled 等
     summary: Optional[str] = None
     exitCode: Optional[int] = None  # summary 末尾の (exit code N) から抽出
+    startsTurn: Optional[bool] = None  # true on the event of the user row Claude Code writes when the notice starts a turn; absent on the event of the queueing row. The screen stands the card right above that turn
     ts: Optional[int] = None  # epoch ms (= 時系列表示ソートキー)
 
 
@@ -147,8 +148,10 @@ class SystemNoteEvent(BaseModel):
     corr_id: str
     subtype: Literal["local_command", "scheduled_task_fire"]
     content: str
+    prompt: Optional[str] = None  # scheduled_task_fire: the words the wake-up was set with, null when the row holds none
     level: Optional[Literal["info", "warn", "error"]] = None
     timestamp: Optional[str] = None
+    ts: Optional[int] = None  # epoch ms (= 時系列表示ソートキー)
 
 
 class AttachmentEvent(BaseModel):

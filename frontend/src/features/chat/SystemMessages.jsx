@@ -125,16 +125,20 @@ export function HookErrorCard({ msg }) {
   )
 }
 
+// A wake-up's line says why the tab started on its own, with the first line of what it was set to do.
 export function SystemNoteCard({ msg }) {
+  const t = useT()
+  const title = (msg.prompt || '').trim().split('\n')[0]
+  const woke = title ? t('system.woke_timer', { title }) : t('system.woke_timer_untitled')
   const short = ({
     local_command: 'ℹ slash command',
-    scheduled_task_fire: 'ℹ scheduled wakeup',
+    scheduled_task_fire: `ℹ ${woke}`,
   })[msg.subtype] || `ℹ ${msg.subtype}`
   return (
     <div className="message system system-note-card">
       <details>
         <summary><span className="tool-line tool-system-note">{short}</span></summary>
-        <pre className="attachment-body">{msg.content || '(empty)'}</pre>
+        <pre className="attachment-body">{[msg.content, msg.prompt].filter(Boolean).join('\n\n') || '(empty)'}</pre>
       </details>
     </div>
   )

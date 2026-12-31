@@ -185,7 +185,7 @@ backend `backend/jsonl/events.py::jsonl_line_to_events` が JSONL 1 行から組
 |---|---|---|
 | `system` | `subtype` | system 行。 subtype = `compact_boundary` (= compact 実行) |
 | `system_error` | `error` | api_error / 内部エラー (= ⚠️ 赤カード) |
-| `system_note` | `kind`, `text` | scheduled_task_fire / local_command 等の補助通知 |
+| `system_note` | `subtype`, `content` | scheduled_task_fire / local_command 等の補助通知。 目覚まし (scheduled_task_fire) は、 起こした返事のすぐ上に「時刻の目覚ましで動きました: `prompt` の 1 行目」 と出る |
 | `hook_error` | `event`, `error` | hook script 失敗 (= ⚠️ 黄カード) |
 | `turn_duration` | `duration_ms` | 1 turn 所要時間 |
 | `mode` | `mode` | claude TUI mode 切替 (= 通常 / plan 等) |
@@ -201,7 +201,7 @@ backend `backend/jsonl/events.py::jsonl_line_to_events` が JSONL 1 行から組
 | type | 必須 field | 説明 |
 |---|---|---|
 | `attachment` | `kind`, `payload` | 添付ファイル (= 画像 / pdf 等)。 `kind` で種別、 chat に 1 行折りたたみ表示 |
-| `task_notification` | `tool_name`, `task_id`, `status`, `description?` | TaskCreate / TaskUpdate 由来 task 通知。 frontend は task_id で merge して TaskNotification card 描画 |
+| `task_notification` | `uuid`, `taskId`, `status` | 裏の命令・サブエージェント・Monitor の知らせのカード。 Claude Code は待たされた知らせを 2 行 (積んだ `queue-operation` の行と、 返事を始めた `user` の行) 書き、 2 つは同じ `uuid`。 `user` の行の event だけが `startsTurn: true` を持ち、 画面はカードを 1 枚のまま、 始まった返事のすぐ上へ移す。 返事が付いたら、 題の 1 行は何で動いたか (例: 「裏の命令が終わったので動きました: <題>」) になる。 作業中に受け取った知らせは `user` の行が無く、 積んだ所に題のまま残る |
 
 #### 接続管理
 
