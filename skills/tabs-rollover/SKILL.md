@@ -28,9 +28,19 @@ operator's answer to it. Waiting only on a child tab, a check or another tab is 
 report that asks the operator nothing: close in the turn of the report. The backend does not judge this: the notice says
 when to close, and the tab decides.
 
-When the operator talks to the tab while it closes, `tabs rollover` refuses (`rollover_operator_waiting`): answer in this
-conversation and end the turn. Past the line of the close the client then sends the closing request again; go on with the
-close when it arrives, without waiting for the operator's next word, unless they clearly told you not to close.
+When the operator talks to the tab while it closes, `tabs rollover` refuses (`rollover_operator_waiting`): answer them in
+this conversation, written as text. When that is all they asked for and they did not tell you not to close, bring the
+handover up to date and close in the same turn:
+
+```
+tabs rollover <continue|wait> --answered
+```
+
+`--answered` says the operator's last words are answered in this turn. The client checks it: the record must hold text of
+this conversation written after those words (thinking and tool calls do not count, and words still on their way refuse
+all the same). If it still refuses after you wrote the answer, end the turn. Past the line of the close the client then
+sends the closing request again; go on with the close when it arrives, without waiting for the operator's next word,
+unless they clearly told you not to close.
 
 Ending a conversation stops what its tools run in the background (a Bash call with `run_in_background`, a Monitor):
 Claude Code sends them SIGTERM as it exits. `tabs rollover` therefore refuses while such a command runs, and names

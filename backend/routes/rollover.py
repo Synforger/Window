@@ -29,7 +29,10 @@
 
 操作者がそのタブに話しかけている間は起動し直さない: 答えていない操作者の発話か、 届く途中の発話が在れば、 口は 409
 (= `rollover_operator_waiting`) で断る (= `backend/rollover/operator_waiting.py`)。 締めの途中に話しかけられたタブは、 この
-会話で答えて turn を返す。 判定は届ける前の検査の後、 起動し直す task を作る直前に置く (= 遅いほど取りこぼしが減る)。
+会話で答えを地の文で書き、 同じ turn で `answered` を付けて頼み直すか、 turn を返す。 `answered` は印だけでは通さず、
+記録に操作者の最後の発話より後の地の文が在る時だけ通し、 その文を次の会話の封筒に `<last-answer>` で入れる。 Claude Code は
+記録を道具の呼びより遅れて書くことがあるので、 地の文が無い間は少しだけ読み直す。 判定は届ける前の検査の後、
+起動し直す task を作る直前に置く (= 遅いほど取りこぼしが減る)。
 数えるのは、 form の `conversation` がこのタブの今の記録の会話の時だけ (= 違う・無い時は数えずに log へ 1 行)。
 
 口は 202 を返してから終了に入る。 叩いた道具は終了されるタブの中で動いていて、 終了と一緒に落ちる。 封筒の
@@ -41,6 +44,7 @@ import asyncio
 import functools
 import logging
 import re
+import time
 from collections.abc import Callable
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -53,7 +57,9 @@ from backend._common.errors import raise_error
 from backend.jsonl import history as session_history
 from backend.routes.agent_messages import judge
 from backend.routes.operator_last import operator_last
-from backend.rollover.operator_waiting import REFUSED as OPERATOR_WAITING, is_waiting, operator_waiting, refusal
+from backend.rollover.operator_waiting import (
+    REFUSED as OPERATOR_WAITING, OperatorWaiting, is_waiting, operator_waiting, refusal,
+)
 from backend._common.state import sessions_meta
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
@@ -63,16 +69,28 @@ router = APIRouter()
 
 TAG = ROLLOVER_TAG
 # 封筒のタグと同じ形の文字列を、 本文の側から書けなくする (= 本文で封筒を閉じる / 別の封筒を装う)。
-_TAG_LIKE = re.compile(rf"<(/?)({TAG}|agent-message|operator-said|operator-last|said)")
+_TAG_LIKE = re.compile(rf"<(/?)({TAG}|agent-message|operator-said|operator-last|said|last-answer)")
+# 答えの本文を入れる封筒の中の要素と、 その本文の上限 (= 超えた分は切る。 発話の上限 12KB より小さく持つ)。
+ANSWER_TAG = "last-answer"
+ANSWER_MAX_BYTES = 8 * 1024
+# `answered` の時に地の文が記録に現れるのを待つ上限と間隔。 実測 (Claude Code 2.1.358) では道具が走り始めた時点で道具の前の
+# 行が記録に在った。 書き込みは非同期なので、 混んだ機械の分を見て長めに持つ。
+ANSWER_WAIT_SEC = 2.0
+ANSWER_POLL_SEC = 0.1
 # 202 が呼び手に届いてから、 そのタブを終了するまでの間。
 ROLL_DELAY_SEC = 1.0
 # 走っている入れ替えの task (= 参照を持たないと、 終わる前に回収されることがある)。
 _rolling: set[asyncio.Task] = set()
 # 締めの途中に操作者が話しかけた時の決まり (= 親と子の締めの頼みに足す。 口の断りと同じ向き)。
-OPERATOR_FIRST = ("If the operator talks to you while you are closing, stop closing, answer in this conversation and "
-                  "end your turn. After you end that turn, the client sends this request again: when it arrives, put "
-                  "what you answered or read for the operator into the handover and go on with the close without "
-                  "waiting for their next word, unless they clearly told you not to close.")
+OPERATOR_FIRST = ("If the operator talks to you while you are closing, stop closing and answer them in this "
+                  "conversation, written as text. When that is all they asked for and they did not tell you not to "
+                  "close, bring the handover up to date and start the next session in the same turn with "
+                  "`tabs rollover <continue|wait> --answered` (form field `answered=true` on the POST). Otherwise, or "
+                  "if the client still refuses after you wrote the answer, end your turn.")
+# 締めの頼みだけが言う続き (= 事前の知らせは言わない。 `ahead_envelope.py`)
+ASKED_AGAIN = ("After you end that turn, the client sends this request again: when it arrives, put what you answered "
+               "or read for the operator into the handover and go on with the close without waiting for their next "
+               "word, unless they clearly told you not to close.")
 
 
 def _plain(text: str) -> str:
@@ -92,17 +110,31 @@ def close_envelope(session_id: str, reason: str, context_pct: int, idle_minutes:
     return (
         f'{OPENING}\n<{TAG} phase="close" reason="{reason}" context_pct="{context_pct}" '
         f'idle_minutes="{idle_minutes}">\n'
-        f"{why} {how} {OPERATOR_FIRST}\n"
+        f"{why} {how} {OPERATOR_FIRST} {ASKED_AGAIN}\n"
         f"</{TAG}>"
     )
 
 
+def answer_lines(answer: list[str]) -> list[str]:
+    """`<last-answer>` の要素 (= 前の会話が操作者の最後の発話の後に書いた地の文)。 各行は `> ` で引用にする (= 起動の script が
+    読む `tier=`・`model=` の形の行にならない)。 上限を超えた分は切り、 1 行で言う。 無ければ []。"""
+    if not answer:
+        return []
+    words, cut = _plain("\n\n".join(answer)), []
+    encoded = words.encode("utf-8")
+    if len(encoded) > ANSWER_MAX_BYTES:
+        words = encoded[:ANSWER_MAX_BYTES].decode("utf-8", "ignore")
+        cut = [f"(cut at the cap of {ANSWER_MAX_BYTES} bytes)"]
+    return [f'<{ANSWER_TAG} note="already on the operator\'s screen">', *(f"> {line}" for line in words.splitlines()),
+            *cut, f"</{ANSWER_TAG}>"]
+
+
 def start_envelope(text: str, settings: dict[str, str] | None = None, role: list[str] | None = None,
-                   said: list[str] | None = None) -> str:
+                   said: list[str] | None = None, answer: list[str] | None = None) -> str:
     """起動し直した会話の最初の発話。 本文は前の会話が渡した物。 said は前の会話の操作者の発話の要素
-    (= `<operator-last>` の行。 `routes/operator_last.py`)、 role は子のタブの子の行、 settings は子のタブの model と effort (= この順に本文の後ろへ足す。
-    無ければ足さない)。"""
-    body = "\n".join([_plain(text), *(said or []), *(role or []),
+    (= `<operator-last>` の行。 `routes/operator_last.py`)、 answer はその後ろの `<last-answer>` の行、 role は子のタブの
+    子の行、 settings は子のタブの model と effort (= この順に本文の後ろへ足す。 無ければ足さない)。"""
+    body = "\n".join([_plain(text), *(said or []), *(answer or []), *(role or []),
                       *settings_lines(settings or {})])
     return f'{OPENING}\n<{TAG} phase="start">\n{body}\n</{TAG}>'
 
@@ -160,13 +192,14 @@ async def _judge_as_the_tab(session_id: str, text: str) -> None:
 
 @router.post("/sessions/{session_id}/rollover", status_code=202)
 async def post_rollover(request: Request, session_id: str, text: str = Form(...),
-                        conversation: str | None = Form(None)) -> dict:
+                        conversation: str | None = Form(None), answered: bool = Form(False)) -> dict:
     """タブの中の claude が、 自分の会話を終了して新しい会話を起動し直すよう頼む。 操作者が待っていれば 409 で断る。
 
     form:
         text (str): 新しい会話の最初の発話に入れる本文 (= 次の会話が何から始めるか)。
         conversation (str, optional): 頼む会話の id (= `CLAUDE_CODE_SESSION_ID`)。 このタブの今の記録の会話の時だけ、
             答えていない操作者の発話を数える
+        answered (bool, optional): 操作者の最後の発話に、 この turn の中でもう答えた印。 記録に地の文が在る時だけ通す
     """
     require_this_machine(request, "rollover_local_only")
     if session_id not in sessions_meta:
@@ -182,30 +215,44 @@ async def post_rollover(request: Request, session_id: str, text: str = Form(...)
     if is_child:
         settings = meta.child_settings
         role = child_role.rollover_lines(child_role.known_parent(meta.parent_id, sessions_meta))
-    await _refuse_while_the_operator_waits(session_id, conversation)
-    task = asyncio.create_task(_roll(session_id, functools.partial(start_envelope, text, settings, role)))
+    waiting = await _refuse_while_the_operator_waits(session_id, conversation, answered)
+    answer = answer_lines(waiting.answer) if answered else []
+    envelope = functools.partial(start_envelope, text, settings, role, answer=answer)
+    task = asyncio.create_task(_roll(session_id, envelope))
     _rolling.add(task)
     task.add_done_callback(_rolling.discard)
-    logger.info("rollover accepted session=%s chars=%d", session_id, len(text))
+    logger.info("rollover accepted session=%s chars=%d answered=%s", session_id, len(text), answered)
     return {"rolling": True}
 
 
-async def _refuse_while_the_operator_waits(session_id: str, conversation: str | None) -> None:
+async def _read_the_operator(session_id: str, conversation: str | None, answered: bool) -> OperatorWaiting:
+    """操作者が何を待っているかを読む。 `answered` で地の文だけが足りない間は、 `ANSWER_WAIT_SEC` まで読み直す。"""
+    deadline = time.monotonic() + ANSWER_WAIT_SEC
+    while True:
+        waiting = await asyncio.to_thread(operator_waiting, session_id, conversation)
+        is_maybe_late = answered and bool(waiting.unanswered) and not waiting.answer and not waiting.on_the_way
+        if not is_maybe_late or time.monotonic() >= deadline:
+            return waiting
+        await asyncio.sleep(ANSWER_POLL_SEC)
+
+
+async def _refuse_while_the_operator_waits(session_id: str, conversation: str | None,
+                                           answered: bool) -> OperatorWaiting:
     """操作者の発話に答えていないか、 発話が届く途中なら 409 で断り、 見張りがそのタブを「締めへ向かっている」 と
     数えるのをやめさせる (= 操作者と話している 1 つのタブが、 ほかのタブの締めの頼みを止めないため)。 締めの線の上なら、
-    見張りは答えの turn が終わった後にもう一度頼む。"""
-    waiting = await asyncio.to_thread(operator_waiting, session_id, conversation)
+    見張りは答えの turn が終わった後にもう一度頼む。 通す時は、 読んだ物を返す。"""
+    waiting = await _read_the_operator(session_id, conversation, answered)
     if not waiting.is_counted:
         logger.info("rollover: the operator's prompts not counted session=%s conversation=%s record=%s", session_id,
                     conversation, getattr(jsonl_path_for_session(session_id), "stem", None))
-    if not is_waiting(waiting):
-        return
+    if not is_waiting(waiting, answered):
+        return waiting
     # 見張りはこの module を読むので、 呼ぶ時に読む。
     from backend.rollover.rollover import is_past_the_line, stop_holding  # noqa: PLC0415
     record = jsonl_path_for_session(session_id)
     if record is not None:
         stop_holding(record)
-    logger.info("rollover refused session=%s reason=%s unanswered=%d on_the_way=%d", session_id, OPERATOR_WAITING,
-                len(waiting.unanswered), waiting.on_the_way)
-    raise_error(409, OPERATOR_WAITING, refusal(waiting, is_past_the_line(session_id)), session=session_id,
+    logger.info("rollover refused session=%s reason=%s unanswered=%d on_the_way=%d answered=%s", session_id,
+                OPERATOR_WAITING, len(waiting.unanswered), waiting.on_the_way, answered)
+    raise_error(409, OPERATOR_WAITING, refusal(waiting, is_past_the_line(session_id), answered), session=session_id,
                 unanswered=len(waiting.unanswered), on_the_way=waiting.on_the_way)

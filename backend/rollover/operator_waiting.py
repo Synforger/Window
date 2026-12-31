@@ -1,7 +1,8 @@
 """Whether the operator waits on a tab that asks to start again: the operator's prompts its conversation has not
 answered, and the operator's sends still on their way to it. The door that starts a tab again (`routes/rollover.py`)
 refuses while either is there, so that a tab spoken to while it closes answers in this conversation and does not hand
-the answer to the next one.
+the answer to the next one. A tab that says it answered in the turn in hand is let through without ending that turn when
+the record holds text it wrote after the operator's newest words.
 
 - A prompt is answered once a turn ended after it: an assistant row whose `stop_reason` is not `tool_use`, the end
   `jsonl/session_status.py` reads, or the operator's interrupt (`[Request interrupted by user]`, also
@@ -19,19 +20,24 @@ the answer to the next one.
   (`terminal/first_message.py`, `permission_window/window_hold.py`), and words the operator typed into a turn
   (`terminal/routes.py`), which Claude Code writes to the record only at the next end of a tool, until a row of the
   operator or of an interrupt (which drops the queue) is newer than them.
+- The answer in the turn in hand (`answer_in`): the text blocks of the conversation's own assistant rows after the
+  operator's newest prompt, whatever their `stop_reason`. Thinking and tool calls are not text (the screen draws no
+  thinking, and words written before a tool can be recorded as thinking), and the rows of an API error, a sub-agent and
+  `<synthetic>` are not the conversation's own. It counts only when the caller says it answered: what the text says is
+  not judged.
 
 The prompts are read only from the record of the conversation that asks (the id `tabs rollover` sends): right after a
 launch or `/clear` the tab's record may still be an older one, whose prompts this conversation never saw.
 
-The judgement on rows (`turn_prompts`, `unanswered_in`, `is_send_on_its_way`) and the reading of the record and the
-holds (`operator_waiting`) share this file: the reading is a short pass over them, and the judgement is tested by
-itself. Used by `routes/rollover.py`.
+The judgement on rows (`turn_prompts`, `unanswered_in`, `answer_in`, `is_send_on_its_way`) and the reading of the
+record and the holds (`operator_waiting`) share this file: the reading is a short pass over them, and the judgement is
+tested by itself. Used by `routes/rollover.py`.
 """
 from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -50,9 +56,12 @@ from backend.terminal.runner import jsonl_path_for_session
 SYNTHETIC_MODEL = "<synthetic>"
 #: The error code of the refusal
 REFUSED = "rollover_operator_waiting"
-_ANSWER_FIRST = "締めを止めて、この会話で答えて turn を返してください。打ち直しでは直りません。"
+_ANSWER_FIRST = ("締めを止めて、この会話で先に答えを地の文で書いてから、同じ turn で `--answered` を付けて打ち直してください "
+                 "(`tabs rollover <continue|wait> --answered`。口を直に叩くなら form に `answered=true`)。"
+                 "印の無い打ち直しでは直りません。頼まれた事が残っている時、締めるなと言われた時、地の文を書いても断りが続く時は、"
+                 "turn を返してください。")
 #: What comes after the answer: past the line of the close the watch asks once more (`rollover.py`), below it nothing comes
-_ASKED_AGAIN = ("この turn を終えると、client が締めの頼みをもう一度送ります。届いたら、操作者がはっきり締めるなと言っていない限り、"
+_ASKED_AGAIN = ("turn を返した時は、client が締めの頼みをもう一度送ります。届いたら、操作者がはっきり締めるなと言っていない限り、"
                 "操作者の次の言葉を待たずに締めの続きへ戻ってください。")
 _NOT_ASKED_AGAIN = ("client から締めの頼みがもう一度届くことはありません。締め直すかは、答えた後に、今締めたら次の session が"
                     "引き継ぎの文だけで続けられるかで決めてください。")
@@ -63,11 +72,13 @@ _BEFORE_THE_NEXT_TRY = ("締め直す時は、引き継ぎ (言われた事と�
 @dataclass(frozen=True)
 class OperatorWaiting:
     """What the door reads of a tab: the operator's prompts not answered, oldest first (`(time as the record wrote it,
-    words)`), how many of the operator's sends are on their way, and whether the prompts were counted (False = the
-    record was not this conversation's or could not be read)."""
+    words)`), how many of the operator's sends are on their way, whether the prompts were counted (False = the record
+    was not this conversation's or could not be read), and the text written after the operator's newest words in the
+    turn in hand, oldest first."""
     unanswered: list[tuple[str, str]]
     on_the_way: int
     is_counted: bool
+    answer: list[str] = field(default_factory=list)
 
 
 def is_turn_end(row: dict) -> bool:
@@ -76,8 +87,14 @@ def is_turn_end(row: dict) -> bool:
     kind = classify_jsonl_line(row)
     if kind is LineKind.INTERRUPT:
         return True
-    return (kind is LineKind.END and row.get("isApiErrorMessage") is not True
-            and not is_sidechain(row) and (row.get("message") or {}).get("model") != SYNTHETIC_MODEL)
+    return kind is LineKind.END and _is_the_conversation_s_own(row)
+
+
+def _is_the_conversation_s_own(row: dict) -> bool:
+    """Whether an assistant row is the model's in this conversation: not an API error, a sub-agent's or one Claude Code
+    wrote by itself."""
+    return (row.get("isApiErrorMessage") is not True and not is_sidechain(row)
+            and (row.get("message") or {}).get("model") != SYNTHETIC_MODEL)
 
 
 def turn_prompts(rows: Iterable[dict]) -> list[tuple[dict, str, bool]]:
@@ -108,6 +125,33 @@ def unanswered_in(rows: Iterable[dict]) -> list[tuple[str, str]]:
     (read only back to that end)."""
     return [(str(row.get("timestamp") or ""), words) for row, text, begins in turn_prompts(rows)
             if not (begins and _is_the_operator_s_alone(text)) and (words := operator_words_in(text))]
+
+
+def answer_in(rows: Iterable[dict]) -> list[str]:
+    """The text the conversation wrote after the operator's newest prompt of the turn in hand, oldest first. → [] when
+    the turn holds no words of the operator or nothing is written after them. `rows`: the record's rows from its end
+    (read only back to that prompt or to the end of a turn)."""
+    written: list[str] = []
+    for row in rows:
+        if is_turn_end(row):
+            break
+        if row.get("type") == "assistant":
+            if _is_the_conversation_s_own(row):
+                written.extend(reversed(_texts(row)))
+            continue
+        text = entered_text(row)
+        if text and not is_terminal_command(text) and operator_words_in(text):
+            return written[::-1]
+    return []
+
+
+def _texts(row: dict) -> list[str]:
+    """The text blocks of an assistant row that hold something."""
+    content = (row.get("message") or {}).get("content")
+    if not isinstance(content, list):
+        return []
+    return [text for block in content if isinstance(block, dict) and block.get("type") == "text"
+            and (text := str(block.get("text") or "").strip())]
 
 
 def _is_the_operator_s_alone(text: str) -> bool:
@@ -145,22 +189,24 @@ def operator_waiting(session_id: str, conversation: str | None) -> OperatorWaiti
     sent_at = person_queued_at(session_id)
     try:
         unanswered = unanswered_in(rows_from_the_end(record))
+        answer = answer_in(rows_from_the_end(record))
         is_queued = sent_at is not None and is_send_on_its_way(rows_from_the_end(record), sent_at)
     except OSError:
         return OperatorWaiting([], kept, False)
-    return OperatorWaiting(unanswered, kept + is_queued, True)
+    return OperatorWaiting(unanswered, kept + is_queued, True, answer)
 
 
-def is_waiting(waiting: OperatorWaiting) -> bool:
-    """Whether the door refuses: a prompt not answered, or a send on its way."""
-    return bool(waiting.unanswered) or waiting.on_the_way > 0
+def is_waiting(waiting: OperatorWaiting, answered: bool = False) -> bool:
+    """Whether the door refuses: a send on its way, or a prompt not answered. `answered`: the tab says it answered in
+    the turn in hand, which holds only when text stands after the operator's newest words."""
+    return waiting.on_the_way > 0 or (bool(waiting.unanswered) and not (answered and waiting.answer))
 
 
-def refusal(waiting: OperatorWaiting, is_asked_again: bool) -> str:
+def refusal(waiting: OperatorWaiting, is_asked_again: bool, answered: bool = False) -> str:
     """The words of the refusal, for the tab that asked (the time in this machine's time zone). `is_asked_again`: the
     conversation is past its line of the close, so the watch asks it once more after the answer."""
     after = f"{_ANSWER_FIRST}{_ASKED_AGAIN if is_asked_again else _NOT_ASKED_AGAIN}{_BEFORE_THE_NEXT_TRY}"
-    if not waiting.unanswered:
+    if not waiting.unanswered or (answered and waiting.answer):
         return f"操作者の発話が届く途中です。{after}"
     last = _clock(waiting.unanswered[-1][0])
     return f"操作者の発話にまだ答えていません ({len(waiting.unanswered)} 件、最後は {last})。{after}"

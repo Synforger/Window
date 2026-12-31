@@ -21,8 +21,10 @@
     tabs    send <to> <file> --no-work
                                  仕事を渡さない連絡として送る (= 受け取り・返事の要らない知らせ)。 報告を終えた自分の子へ
                                  送っても、 子のメモを `作業中` に戻さない (= 印の無い連絡は、 子への次の仕事として数える)
-    tabs    rollover <continue|wait> [--tier <階層>]
+    tabs    rollover <continue|wait> [--tier <階層>] [--answered]
                                  このタブを終了して起動し直す (= 自動の入れ替え。 締めを終えた最後の 1 手)。
+                                 `--answered` は「操作者の最後の発話に、 この turn の中で地の文でもう答えた」 の印
+                                 (= 記録に地の文が無ければ backend が断る)。
                                  この会話が Write / Edit で書いた journal に `## 今の状態と次の 1 手` (旧い形は `## 入れ替えの時点`) が在り、 commit が
                                  済んでいる時だけ頼む (= 欠けていれば、 欠けた段を名指して止まる。 push は見ない)。
                                  continue は起動の後に引き継いだ作業を続け、 wait はブリーフィングで待つ。
@@ -1033,8 +1035,9 @@ def background_refusal(running: list[ToolShell]) -> str:
     return "\n".join(lines)
 
 
-def rollover(mode: str, tier: str | None) -> int:
-    """このタブの起動し直しを backend に頼む。 起動器が読む 2 行 (= 階層と、 続けるか待つか) を本文にして渡す。"""
+def rollover(mode: str, tier: str | None, answered: bool = False) -> int:
+    """このタブの起動し直しを backend に頼む。 起動器が読む 2 行 (= 階層と、 続けるか待つか) を本文にして渡す。
+    `answered`: 操作者の最後の発話に、 この turn の中でもう答えた印。"""
     me = os.environ.get("PWA_SID")
     if not me:
         print("tabs: このタブの id (= PWA_SID) がありません。 PWA のタブの中から打ってください", file=sys.stderr)
@@ -1059,6 +1062,8 @@ def rollover(mode: str, tier: str | None) -> int:
         return 1
     # 自分の会話の id: backend はそれがタブの今の記録の時だけ、 答えていない操作者の発話を数える
     form = {"text": f"tier={tier}\nmode={mode}\n", "conversation": os.environ.get("CLAUDE_CODE_SESSION_ID") or ""}
+    if answered:
+        form["answered"] = "true"
     status, body = call(f"/sessions/{urllib.parse.quote(me)}/rollover", form)
     if status == 202 and isinstance(body, dict) and body.get("rolling"):
         print(f"受け付けました: このタブは終了され、 {tier} で起動し直されます ({mode})")
@@ -1066,7 +1071,7 @@ def rollover(mode: str, tier: str | None) -> int:
     detail = (body.get("detail") if isinstance(body, dict) else None) or {}
     detail = detail if isinstance(detail, dict) else {"message": str(detail)}
     if detail.get("code") == OPERATOR_WAITING:
-        # 断りの文が次の手 (= この会話で答えて turn を返す) を言うので、 そのまま出す
+        # 断りの文が次の手 (= 答えを地の文で書いて `--answered` で打ち直すか、 turn を返す) を言うので、 そのまま出す
         print(f"tabs: {detail.get('message')}", file=sys.stderr)
         return 1
     print(f"tabs: 起動し直せません [{detail.get('code', status)}]: {detail.get('message', body)}", file=sys.stderr)
@@ -1123,8 +1128,11 @@ def main(argv: list[str]) -> int:
         return page_url(Path(argv[1]))
     if len(argv) == 2 and argv[0] == "sleep":
         return sleep_child(argv[1])
-    if len(argv) in (2, 4) and argv[0] == "rollover" and argv[1] in ("continue", "wait") and argv[2:3] in ([], ["--tier"]):
-        return rollover(argv[1], argv[3] if len(argv) == 4 else None)
+    if argv[:1] == ["rollover"] and len(argv) >= 2 and argv[1] in ("continue", "wait"):
+        rest = [word for word in argv[2:] if word != "--answered"]
+        answered_count = len(argv) - 2 - len(rest)
+        if answered_count <= 1 and (not rest or (len(rest) == 2 and rest[0] == "--tier")):
+            return rollover(argv[1], rest[1] if rest else None, answered=answered_count == 1)
     if len(argv) >= 3 and argv[0] == "send" and set(argv[3:]) <= SEND_FLAGS and len(set(argv[3:])) == len(argv[3:]):
         return send(argv[1], Path(argv[2]), operator_said="--operator-said" in argv[3:], hands_work="--no-work" not in argv[3:])
     print("\n\n".join(__doc__.split("\n\n")[1:3]), file=sys.stderr)
