@@ -217,7 +217,9 @@ def _history_row_events(text: str, language: str | None) -> list[dict]:
     """1 行を、 過去の会話として画面へ渡す形の event にする (= tool_result は縮めた後)。"""
     events = message_window.row_events(text, language)
     for event in events:
-        _shrink_tool_results(event)
+        # 縮める物を持つのは tool の結果の event (type = user) だけ。 短い行は毎回ここを通るので、 ほかは呼ばない
+        if event["type"] == "user":
+            _shrink_tool_results(event)
     return events
 
 

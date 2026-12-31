@@ -1,8 +1,9 @@
-"""The rows of conversation records, kept as the events they became, so that a window is not read from disk again.
+"""The long rows of conversation records, kept as the events they became, so that they are not parsed again.
 
-A record only grows by appended rows. A row read once is kept, and a later read takes from disk only the rows that
-were appended since. Held by the history GET and the stream's replay (backend/jsonl/routes.py), read through
-backend/jsonl/message_window.py. Safe to call from several threads.
+A record only grows by appended rows, and what makes a window slow to read is its long rows (an image in a tool
+result is a row of megabytes, cut away again before the screen is sent it). Those are kept; the short rows are read
+from disk each time, at no cost beside reading them. Held by the history GET and the stream's replay
+(backend/jsonl/routes.py), read through backend/jsonl/message_window.py. Safe to call from several threads.
 """
 from __future__ import annotations
 
@@ -16,25 +17,30 @@ from pathlib import Path
 
 from backend.jsonl.jsonl_tail import rows_backward
 
-# What all records together may keep. Measured on synthetic records: a window of 100 messages (1300 rows) is 0.6 MB
-# here, and opening 50 records one after another grows the process by 45 MB at most at this value.
-TOTAL_BYTES_LIMIT = 24 * 1024 * 1024
+# A row whose line is shorter than this (in characters) is not kept. Measured: at this length keeping a row costs 3% of
+# parsing it, and parsing a shorter one takes under 0.1 ms; below it the cost of keeping shows in a first read.
+KEEP_ROW_CHARS_MIN = 32 * 1024
+# What all records together may keep. Measured on synthetic records: a window with 22 image rows keeps about 20 KB, so
+# this holds the windows of far more tabs than are open, with room for long rows whose events stay long.
+TOTAL_BYTES_LIMIT = 8 * 1024 * 1024
 # A row whose events are larger than this is read again each time: after the tool results are cut short, what stays
 # this large is a body (a document, an image) and not the text of a conversation.
 ROW_BYTES_LIMIT = 256 * 1024
-# What one kept row costs beside its bytes (the dict slot, the tuple, the two positions, the bytes header).
-_ROW_OVERHEAD_BYTES = 200
-# How much of the start and of the end of the newest row is compared to tell an appended record from a rewritten one.
+# What one kept row costs beside its events (the dict slot, the object, the start and the end of its line).
+_ROW_OVERHEAD_BYTES = 600
+# How much of the start and of the end of a kept row's line is compared to tell an appended record from a rewritten one.
 _MARK_CHARS = 128
 
 
 class RecordRowCache:
-    """Events of record rows by file and position. `events_of(text, language)` turns one row into its events; what
-    it returns is what is kept, and every read hands out its own copy."""
+    """Events of the long rows of records, by file and position. `events_of(text, language)` turns one row into its
+    events; what it returns is what is kept, and every read hands out its own copy."""
 
     def __init__(self, events_of: Callable[[str, str | None], list[dict]], *,
-                 total_bytes_limit: int = TOTAL_BYTES_LIMIT, row_bytes_limit: int = ROW_BYTES_LIMIT) -> None:
+                 keep_row_chars_min: int = KEEP_ROW_CHARS_MIN, total_bytes_limit: int = TOTAL_BYTES_LIMIT,
+                 row_bytes_limit: int = ROW_BYTES_LIMIT) -> None:
         self._events_of = events_of
+        self._keep_row_chars_min = keep_row_chars_min
         self._total_bytes_limit = total_bytes_limit
         self._row_bytes_limit = row_bytes_limit
         self._records: OrderedDict[Path, _Record] = OrderedDict()  # least recently read first
@@ -50,36 +56,37 @@ class RecordRowCache:
                       language: str | None) -> Iterator[tuple[list[dict], int, int]]:
         """The complete rows of `path` that end at or before `end` (None: the end of the file), newest first, as
         (events, where the row starts, where it ends). The same rows as `jsonl_tail.rows_backward`. Blocking."""
-        opened = self._open(path, language)
-        if opened is None:
+        record = self._open(path, language)
+        if record is None:
             return
-        record, stamp = opened
-        position = self._start_position(record, stamp, end)
-        newest_is_unknown = end is None and position is None
+        position = end
+        # `end` one byte short of a kept row's end: the rows wanted end where that row starts
+        if end is not None and (following := record.rows.get(end + 1)) is not None:
+            position = following.start
+        # A record with no long row costs nothing here beside reading it: the empty table is not looked into.
+        rows, events_of, keep_min = record.rows, self._events_of, self._keep_row_chars_min
         while position is None or position > 0:
-            kept = None if position is None else record.rows.get(position)
-            if kept is not None:
-                start, blob = kept
-                yield marshal.loads(blob), start, position
-                position = start
+            if rows and (kept := rows.get(position)) is not None:  # no row is filed under None
+                yield marshal.loads(kept.events), kept.start, position
+                position = kept.start
                 continue
             for text, start, row_end in rows_backward(path, position):
-                if newest_is_unknown:
-                    record.tail = (stamp, row_end)
-                    newest_is_unknown = False
-                kept = record.rows.get(row_end)
-                events = marshal.loads(kept[1]) if kept is not None else self._read_row(path, record, text, start,
-                                                                                      row_end, language)
+                if rows and (kept := rows.get(row_end)) is not None:  # the newest row is met on disk first
+                    events = marshal.loads(kept.events)
+                else:
+                    events = events_of(text, language)
+                    if len(text) >= keep_min:
+                        self._keep(path, record, text, start, row_end, events)
                 yield events, start, row_end
                 position = start
-                if start in record.rows:
+                if rows and start in rows:
                     break
             else:
                 return
 
-    def _open(self, path: Path, language: str | None) -> tuple[_Record, _Stamp] | None:
-        """What is kept of `path` and the state of the file now; None when the file cannot be read. What was kept is
-        dropped unless the file is as it was, or has only grown behind the newest row read from it."""
+    def _open(self, path: Path, language: str | None) -> _Record | None:
+        """What is kept of `path`; None when the file cannot be read. What was kept is dropped unless the file is as
+        it was, or has only grown behind the rows kept."""
         with self._lock:
             try:
                 status = os.stat(path)
@@ -92,34 +99,22 @@ class RecordRowCache:
                     record.stamp == stamp or _has_only_grown(path, record, stamp)):
                 record.stamp = stamp
                 self._records.move_to_end(path)
-                return record, stamp
+                return record
             self._drop(path)
             record = self._records[path] = _Record(language, stamp)
-            return record, stamp
+            return record
 
-    def _start_position(self, record: _Record, stamp: _Stamp, end: int | None) -> int | None:
-        """Where reading starts when the cache can tell it; else `end` as given."""
-        if end is None:
-            # the newest row's end holds only for the file as it was when that row was found
-            return record.tail[1] if record.tail is not None and record.tail[0] == stamp else None
-        # `end` one byte short of a kept row's end: the rows wanted end where that row starts
-        following = record.rows.get(end + 1)
-        return end if following is None else following[0]
-
-    def _read_row(self, path: Path, record: _Record, text: str, start: int, end: int,
-                  language: str | None) -> list[dict]:
-        events = self._events_of(text, language)
+    def _keep(self, path: Path, record: _Record, text: str, start: int, end: int, events: list[dict]) -> None:
         blob = marshal.dumps(events)  # faster than pickle both ways, and an event holds only what JSON holds
+        if len(blob) > self._row_bytes_limit or any(map(_holds_image, events)):
+            return
+        row = _Row(start, blob, text[:_MARK_CHARS].encode(), (text[-_MARK_CHARS:] + "\n").encode())
         with self._lock:
-            if record.mark is None or end >= record.mark.end:
-                record.mark = _Mark(start, text[:_MARK_CHARS].encode(), end, (text[-_MARK_CHARS:] + "\n").encode())
-            if (self._records.get(path) is record and end not in record.rows
-                    and len(blob) <= self._row_bytes_limit and not any(map(_holds_image, events))):
-                record.rows[end] = (start, blob)
+            if self._records.get(path) is record and end not in record.rows:
+                record.rows[end] = row
                 record.kept_bytes += len(blob) + _ROW_OVERHEAD_BYTES
                 self._kept_bytes += len(blob) + _ROW_OVERHEAD_BYTES
                 self._make_room(path, record)
-        return events
 
     def _make_room(self, current: Path, record: _Record) -> None:
         """Called with the lock held. Drops the records read longest ago; when `current` alone is over the limit,
@@ -131,7 +126,7 @@ class RecordRowCache:
                 continue
             ends = sorted(record.rows)
             for end in ends[:max(1, len(ends) // 2)]:
-                size = len(record.rows.pop(end)[1]) + _ROW_OVERHEAD_BYTES
+                size = len(record.rows.pop(end).events) + _ROW_OVERHEAD_BYTES
                 record.kept_bytes -= size
                 self._kept_bytes -= size
 
@@ -152,12 +147,12 @@ class _Stamp:
     changed_ns: int
 
 
-@dataclass(frozen=True)
-class _Mark:
-    """The start and the end of the newest row read, with the positions of both."""
+@dataclass(frozen=True, slots=True)
+class _Row:
+    """One kept row: where its line starts, its events, and the start and the end of its line as the file holds them."""
     start: int
+    events: bytes
     head: bytes
-    end: int
     tail: bytes
 
 
@@ -166,27 +161,21 @@ class _Record:
     """What is kept of one file."""
     language: str | None
     stamp: _Stamp
-    rows: dict[int, tuple[int, bytes]] = field(default_factory=dict)  # where a row ends → (where it starts, events)
+    rows: dict[int, _Row] = field(default_factory=dict)  # by where the row ends
     kept_bytes: int = 0
-    mark: _Mark | None = None
-    tail: tuple[_Stamp, int] | None = None  # where the newest complete row ends, in the file as stamped
 
 
 def _has_only_grown(path: Path, record: _Record, stamp: _Stamp) -> bool:
-    """Whether `path` is the file it was with bytes appended: the same file, longer, and the newest row read from it
-    still where it was."""
-    mark = record.mark
-    if mark is None or (stamp.device, stamp.inode) != (record.stamp.device, record.stamp.inode):
-        return False
-    if stamp.size <= record.stamp.size:
+    """Whether `path` is the file it was with bytes appended: the same file, longer, and every kept row still where it
+    was. The rows that are not kept are read from the file anyway."""
+    if (stamp.device, stamp.inode) != (record.stamp.device, record.stamp.inode) or stamp.size <= record.stamp.size:
         return False
     try:
-        with path.open("rb") as handle:
-            handle.seek(mark.start)
-            if handle.read(len(mark.head)) != mark.head:
-                return False
-            handle.seek(mark.end - len(mark.tail))
-            return handle.read(len(mark.tail)) == mark.tail
+        with path.open("rb", buffering=0) as handle:
+            descriptor = handle.fileno()
+            return all(os.pread(descriptor, len(row.head), row.start) == row.head
+                       and os.pread(descriptor, len(row.tail), end - len(row.tail)) == row.tail
+                       for end, row in record.rows.items())
     except (OSError, ValueError):
         return False
 

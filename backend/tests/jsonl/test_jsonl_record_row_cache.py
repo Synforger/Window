@@ -1,9 +1,9 @@
-"""The record rows kept between reads (backend/jsonl/record_row_cache.py), as the history GET and the stream's replay
+"""The long record rows kept between reads (backend/jsonl/record_row_cache.py), as the history GET and the stream's replay
 read them.
 
 Held here:
 1. What a screen is sent is byte for byte what reading the records anew gives, on the first read and on later ones.
-2. A later read makes events only of the rows appended since.
+2. A later read parses no long row again, whether the record grew or not; rows long and short mix.
 3. Nothing old is given for a record that shrank, was replaced or rewritten, for another conversation, for a row that
    was being written, or for another language.
 4. What a caller writes into an event does not stay.
@@ -19,7 +19,7 @@ import pytest
 import backend.jsonl.routes as jr
 import backend.routes.unified_stream as us
 from backend.jsonl import chain, history, jsonl_tail, message_window
-from backend.jsonl.record_row_cache import RecordRowCache
+from backend.jsonl.record_row_cache import KEEP_ROW_CHARS_MIN, RecordRowCache
 
 SID = "ses_row_cache"
 
@@ -81,20 +81,21 @@ def _anew(path, language: str | None = None, end: int | None = None):
 
 
 def _counting_cache(**limits) -> tuple[RecordRowCache, list[str]]:
+    """A cache that keeps every row unless told otherwise, and the lines it parsed."""
     read: list[str] = []
 
     def events_of(text, language):
         read.append(text)
         return jr._history_row_events(text, language)
 
-    return RecordRowCache(events_of, **limits), read
+    return RecordRowCache(events_of, **{"keep_row_chars_min": 0} | limits), read
 
 
-@pytest.fixture
-def screen(isolated_state, monkeypatch, tmp_path):
+@pytest.fixture(params=[0, 1000], ids=["every row kept", "long rows kept"])
+def screen(request, isolated_state, monkeypatch, tmp_path):
     """What both doors send for a tab whose conversation is `current[0]`, with the cache in use or without."""
     current = [tmp_path / "one.jsonl"]
-    cache = RecordRowCache(jr._history_row_events)
+    cache = RecordRowCache(jr._history_row_events, keep_row_chars_min=request.param)
     monkeypatch.setattr(jr, "jsonl_path_for_session", lambda sid: current[0])
     monkeypatch.setattr(jr, "session_language", lambda sid: "日本語")
     monkeypatch.setattr(us, "session_language", lambda sid: "日本語")
@@ -148,6 +149,47 @@ def test_another_conversation_is_read_in_place_of_the_former(screen, tmp_path):
     assert [event["text"] for event in same()["events"]] == ["old-1", "old-2", "new-1"]
 
 
+def _long(uuid: str) -> dict:
+    """A row long enough to be kept as the cache is set by default."""
+    image = {"type": "image", "source": {"type": "base64", "data": "A" * KEEP_ROW_CHARS_MIN}}
+    return {"type": "user", "uuid": uuid, "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uuid, "content": [image]}]}}
+
+
+def _uuids(lines: list[str]) -> list[str]:
+    return [json.loads(line)["uuid"] for line in lines]
+
+
+def test_long_and_short_rows_mixed_read_the_same_and_no_long_row_is_parsed_twice(tmp_path):
+    path = tmp_path / "a.jsonl"
+    _append(path, _long("l1"), _user("s1"), _user("s2"), _long("l2"), _long("l3"), _user("s3"))
+    cache, read = _counting_cache(keep_row_chars_min=KEEP_ROW_CHARS_MIN)
+    assert _read(cache, path) == _anew(path)
+    del read[:]
+    assert _read(cache, path) == _anew(path) and _uuids(read) == ["s3", "s2", "s1"]
+    for end in [end for _events, _start, end in _anew(path)]:
+        for asked in (end, end - 1, end + 1):
+            assert _read(cache, path, end=asked) == _anew(path, end=asked), asked
+    _append(path, _user("s4"), _long("l4"))
+    del read[:]
+    assert _read(cache, path) == _anew(path) and _uuids(read) == ["l4", "s4", "s3", "s2", "s1"]
+    del read[:]
+    assert _read(cache, path) == _anew(path) and _uuids(read) == ["s4", "s3", "s2", "s1"]
+
+
+def test_a_kept_row_rewritten_behind_the_newest_one_is_seen(tmp_path):
+    """An older long row written over with another of the same length, the newest kept row left, more appended."""
+    path = tmp_path / "a.jsonl"
+    _append(path, _long("l1"), _user("s1"), _long("l2"))
+    cache, _read_rows = _counting_cache(keep_row_chars_min=KEEP_ROW_CHARS_MIN)
+    before = _read(cache, path)
+    text = path.read_text(encoding="utf-8").replace('"l1"', '"m1"')
+    with path.open("r+", encoding="utf-8") as record:
+        record.write(text + _line(_user("s2")))
+    assert _read(cache, path) == _anew(path)
+    assert _read(cache, path)[-1] != before[-1]
+
+
 def test_a_later_read_makes_events_only_of_the_rows_appended_since(tmp_path):
     path = tmp_path / "a.jsonl"
     _append(path, _user("u1"), _user("u2"))
@@ -157,7 +199,7 @@ def test_a_later_read_makes_events_only_of_the_rows_appended_since(tmp_path):
     assert _read(cache, path) == _anew(path) and read == []
     _append(path, _user("u3"), _user("u4"))
     assert _read(cache, path) == _anew(path)
-    assert [json.loads(text)["uuid"] for text in read] == ["u4", "u3"]
+    assert _uuids(read) == ["u4", "u3"]
 
 
 def test_a_row_being_written_is_read_once_it_is_whole(tmp_path):
@@ -294,7 +336,7 @@ def test_the_body_of_an_image_is_not_kept(tmp_path):
 def test_reads_from_several_threads_while_the_record_grows(tmp_path):
     path = tmp_path / "a.jsonl"
     _append(path, _user("u0"))
-    cache = RecordRowCache(jr._history_row_events, total_bytes_limit=20_000)
+    cache = RecordRowCache(jr._history_row_events, keep_row_chars_min=300, total_bytes_limit=20_000)
     wrong: list[str] = []
     done = threading.Event()
 
@@ -309,7 +351,7 @@ def test_reads_from_several_threads_while_the_record_grows(tmp_path):
         thread.start()
     try:
         for i in range(1, 200):
-            _append(path, _user(f"u{i}"))
+            _append(path, _user(f"u{i}", "t" * 500 if i % 3 == 0 else None))
     finally:
         done.set()
         for thread in readers:
@@ -323,7 +365,7 @@ def test_the_window_reads_the_same_with_the_cache_and_without(tmp_path):
     path = tmp_path / "a.jsonl"
     _append(path, *_every_kind("a"), *_every_kind("b"))
     segments = [chain.Segment(path, 100)]
-    cache = RecordRowCache(message_window.row_events)
+    cache = RecordRowCache(message_window.row_events, keep_row_chars_min=0)
     plain = message_window.read_window(segments, message_count=3, max_rows=50)
     for _ in range(2):
         assert message_window.read_window(segments, message_count=3, max_rows=50, cache=cache) == plain
