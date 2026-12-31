@@ -280,6 +280,8 @@
 .message.system-note-card,
 .message.attachment-card {
   flex-direction: column;
+  /* a column that wraps, as `.message` does, is as wide as its longest unbroken line, past the screen */
+  flex-wrap: nowrap;
   align-items: stretch;
   margin: 2px 0;
   padding: 0 2px;
