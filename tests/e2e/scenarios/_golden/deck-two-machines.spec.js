@@ -60,7 +60,7 @@ test.describe('golden: the other machine\'s Deck on one screen', () => {
     const remove = byId(page, 'deck-view-sort-remove')
     while ((await remove.count()) > 0) await remove.first().click()
     await byId(page, 'deck-view-sort-add').selectOption('hand')
-    await byId(page, 'deck-task-display').click()
+    await byId(page, 'deck-display-close').click()
   }
 
   async function picture(page, testInfo, name, width) {

@@ -76,10 +76,16 @@ def asking_tier_of(events: Sequence[Event]) -> str | None:
     return event.payload.get("by_tier") if event is not None else None
 
 
+def was_given_on_screen(events: Sequence[Event]) -> bool:
+    """Whether the operator themself made the row or gave it to its assignee at any time. Words a tab wrote a row on do not count: they say why the row is
+    there, and may have been a question or a complaint. This is the ground the record holds for putting a row into the run."""
+    return any(event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED) and event.writer_kind is WriterKind.HUMAN for event in events)
+
+
 def was_asked_by_operator(events: Sequence[Event]) -> bool:
     """Whether the operator asked for the row the record `events` belongs to at any time: they made or gave it, a tab did so on their words, or Deck found the
-    words of the row's request in the conversation it came out of. This is what puts a row into the run and asks a reason of one held back; what a tab must ask
-    the operator about goes by `requester_of`, which the look does not change."""
+    words of the row's request in the conversation it came out of. This is what asks a reason of a row held back and tells that such a row is done; it does not
+    put a row into the run (`was_given_on_screen`), and what a tab must ask the operator about goes by `requester_of`, which the look does not change."""
     for event in events:
         if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED) and (event.writer_kind is WriterKind.HUMAN or event.payload.get("operator_said")):
             return True

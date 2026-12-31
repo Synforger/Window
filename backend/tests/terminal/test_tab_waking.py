@@ -7,6 +7,7 @@ No tmux and no claude run. The terminal's start types the reopening (`seen.launc
 from __future__ import annotations
 
 import asyncio
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -22,7 +23,7 @@ import backend.terminal.routes as routes
 from backend._common.state import SessionDef, SleepMark, sessions_overview
 from backend._internal import stop_signal
 from backend._internal.stop_signal import BackendStopping
-from backend.terminal import input_ready, tab_waking
+from backend.terminal import input_ready, launch_give_up, launch_stall, tab_waking
 
 SID = "ses_asleep"
 WAIT_SEC = 3.0
@@ -279,6 +280,43 @@ def test_a_claude_that_never_announces_itself_is_given_up_and_the_held_message_i
     assert seen.told == [(SID, "send_failed", "send-1")]
     assert (seen.typed, seen.lost, seen.launches) == ([], [], 1)
     assert not input_ready.launching(SID) and tab_waking.state_of(SID) == tab_waking.FAILED
+
+
+@pytest.mark.parametrize("look, words", [
+    (launch_stall.PaneLook(has_terminal=True, runs_claude=True, screen="❯ 1. Yes, I trust this folder"),
+     "起動しませんでした。 起動の窓 (folder の信頼) で止まっています。 もう一度送ってください"),
+    (launch_stall.PaneLook(has_terminal=True, runs_claude=False), "起動しませんでした。 もう一度送ってください"),
+])
+def test_a_sender_is_told_what_a_given_up_launch_stopped_at(seen, monkeypatch, look, words):
+    monkeypatch.setattr(input_ready, "LAUNCH_GIVE_UP_SEC", 0.1)
+    monkeypatch.setattr(launch_give_up, "_look", lambda _sid: look)
+    seen.announces = False
+
+    async def scenario():
+        with pytest.raises(HTTPException) as error:
+            await am._wake(SID)
+        return error
+
+    error = _run(scenario)
+    assert _refusal(error) == (409, "agent_message_receiver_not_ready")
+    assert error.value.detail["message"].endswith(words)
+
+
+def test_a_slow_look_at_a_given_up_launch_does_not_hold_the_sender(seen, monkeypatch):
+    monkeypatch.setattr(input_ready, "LAUNCH_GIVE_UP_SEC", 0.1)
+    monkeypatch.setattr(launch_give_up, "WHY_WAIT_SEC", 0.05)
+    looked = threading.Event()
+    monkeypatch.setattr(launch_give_up, "_look", lambda _sid: looked.wait(WAIT_SEC))
+    seen.announces = False
+
+    async def scenario():
+        with pytest.raises(HTTPException) as error:
+            await am._wake(SID)
+        looked.set()
+        await launch_give_up.written()
+        return error
+
+    assert _run(scenario).value.detail["message"].endswith("起動しませんでした。 もう一度送ってください")
 
 
 def test_a_typing_whose_wake_failed_is_answered_as_not_typed(seen):

@@ -342,6 +342,17 @@ describe('the page of a milestone', () => {
   })
 })
 
+describe('the face of a page', () => {
+  it('stands in the same window over the rows as the task seat\'s, outside the bar, and is shut by its ✕', async () => {
+    await show({ kind: 'project', id: 2 })
+    fireEvent.click(screen.getByTestId('deck-task-display'))
+    expect(screen.getByTestId('deck-display-window').contains(screen.getByTestId('deck-display-face'))).toBe(true)
+    expect(screen.getByTestId('deck-task-bar').contains(screen.getByTestId('deck-display-face'))).toBe(false)
+    fireEvent.click(screen.getByTestId('deck-display-close'))
+    expect(screen.queryByTestId('deck-display-face')).toBeNull()
+  })
+})
+
 describe('a page whose row is not there', () => {
   it('says so, and the page of the book is the screen\'s own list', async () => {
     await show({ kind: 'project', id: 999 })

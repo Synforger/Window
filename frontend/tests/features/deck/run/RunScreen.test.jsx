@@ -283,7 +283,7 @@ describe('"Running"', () => {
     const card = cardOf('Add the order')
     expect([...card.children].map((node) => node.tagName)).toEqual(['B', 'SPAN'])
     expect(card.querySelector('span').children).toHaveLength(0)
-    expect(card.querySelector('span').textContent).toMatch(/^▶ /)
+    expect(card.querySelector('span').textContent).toMatch(/^▶\uFE0E /)
     expect(card.className).toBe('deck-run-card deck-run-card-doing')
     expect(card.title.split('\n')).toHaveLength(2)
     expect(screen.queryByTestId('deck-run-card-hold')).toBeNull()

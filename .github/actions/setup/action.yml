@@ -30,8 +30,10 @@ runs:
         echo "frontend=$(python3 -m scripts.ci.node_tools frontend)" >> "$GITHUB_OUTPUT"
     - if: inputs.node == 'always' || steps.plan.outputs.node == 'true'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      # The version is the frontend's `packageManager`, so that the runner installs the pnpm that frontend/ runs: a range
+      # such as `11` installs its newest release, which pnpm would swap for the pinned one again inside frontend/.
       with:
-        version: 11
+        package_json_file: frontend/package.json
     - if: inputs.node == 'always' || steps.plan.outputs.node == 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:

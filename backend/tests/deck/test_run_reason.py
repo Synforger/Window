@@ -72,18 +72,21 @@ def test_a_row_made_on_the_operators_words_keeps_them_and_never_shows_the_tabs_t
     take_up(deck_env, item)
 
     row = rows_of(deck_env)[item]
-    assert (row["asked_words"], row["started_by"]["kind"], row["started_by"]["words"]) == ("go ahead", "talk", "go ahead")
+    assert (row["asked_words"], row["started_by"]) == ("go ahead", None), "the words it was made on do not put it in"
+    assert add(deck_env, item, operator_said=True).json()["started"] == [item]
+    row = rows_of(deck_env)[item]
+    assert (row["started_by"]["kind"], row["started_by"]["words"], row["started_by"]["at"]) == ("talk", "go ahead", SAID_AT)
     text = shown(deck_env, item)
     assert "頼まれた言葉: go ahead" in text and f"タブが書いた元の文: {TAB_TEXT}" in text and "request_text" not in text
 
 
-def test_the_words_found_for_a_request_are_read_with_when_they_were_said(deck_env, conversation):
+def test_the_words_found_for_a_request_are_the_asked_words_and_do_not_put_the_row_in(deck_env, conversation):
     item = made(deck_env, make_tree(deck_env)["project"], "Found", fields={"request_text": "go ahead"})
 
     take_up(deck_env, item)
 
     row = rows_of(deck_env)[item]
-    assert row["asked_words"] == "go ahead" and (row["started_by"]["kind"], row["started_by"]["at"]) == ("talk", SAID_AT)
+    assert (row["asked_words"], row["started_by"]) == ("go ahead", None)
 
 
 def test_a_row_given_on_the_screen_and_put_in_with_no_words_is_read_as_given(deck_env):

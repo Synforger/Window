@@ -135,9 +135,26 @@ export function publishDist(nextDir, distDir, {
   return { added, removed }
 }
 
-// `node build/publishDist.js` (= npm run build の後段)
+// What the published build lacks, so that `task build` builds again instead of calling a broken dist up to date: an
+// entry file that is gone or empty, no record of the published build, or an asset of the recorded build that is gone.
+export function missingFromDist(distDir, generationsPath = join(dirname(distDir), GENERATIONS_FILE)) {
+  const entries = ENTRY_FILES.filter((f) => !existsSync(join(distDir, f)) || statSync(join(distDir, f)).size === 0)
+  const current = readGenerations(generationsPath, 0)?.at(-1)
+  if (!current) return [...entries, GENERATIONS_FILE]
+  return [...entries, ...current.assets.filter((f) => !existsSync(join(distDir, f)))]
+}
+
+// `node build/publishDist.js` (= npm run build の後段)。 With `--check` it publishes nothing and exits 1 when dist lacks a file.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  const { added, removed } = publishDist(join(root, 'dist.next'), join(root, 'dist'))
-  console.log(`published dist: ${added} asset(s) added, ${removed} file(s) from older builds removed`)
+  if (process.argv[2] === '--check') {
+    const missing = missingFromDist(join(root, 'dist'))
+    if (missing.length > 0) {
+      console.error(`dist lacks ${missing.length} file(s), first: ${missing[0]}`)
+      process.exitCode = 1
+    }
+  } else {
+    const { added, removed } = publishDist(join(root, 'dist.next'), join(root, 'dist'))
+    console.log(`published dist: ${added} asset(s) added, ${removed} file(s) from older builds removed`)
+  }
 }

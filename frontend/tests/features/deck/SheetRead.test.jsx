@@ -79,13 +79,15 @@ describe('the head of an open sheet', () => {
 })
 
 describe('the way to a row and the rows under it', () => {
-  it('goes to the page of the goal and the project from the way, and opens the rows under the row in the same sheet', async () => {
+  it('goes to the page of the goal and the project from the way, shutting the sheet, and opens a row of the way in the same sheet', async () => {
     await open(4)
     const links = screen.getAllByTestId('deck-sheet-path-link')
     expect(links.map((node) => node.textContent)).toEqual(['Ship Deck', 'Deck core', 'Doors for the tabs'])
     fireEvent.click(links[1])
     expect(getPage().page).toEqual({ kind: 'project', book: 'personal', id: 2 })
-    fireEvent.click(links[2])
+    expect(getSheet().target).toBeNull()
+    await open(4)
+    fireEvent.click(screen.getAllByTestId('deck-sheet-path-link')[2])
     expect(getSheet().target).toEqual({ kind: 'row', book: 'personal', id: 3 })
   })
 
