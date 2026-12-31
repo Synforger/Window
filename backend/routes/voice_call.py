@@ -30,6 +30,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Request
 
 from backend._common.errors import raise_error
+from backend._common.within import within
 from backend.routes.agent_messages import wake_if_asleep
 from backend.routes.voice import conversation_settings
 from backend._common.state import calls_by_conn, calls_reading_aloud, is_session_on_call
@@ -165,7 +166,7 @@ async def post_call(request: Request, session_id: str, body: dict = Body(...)) -
     await _write(proc, start)
     await _write(proc, {"type": "offer", "type_": body["type"], **offer})
     try:
-        line = await asyncio.wait_for(proc.stdout.readline(), ANSWER_TIMEOUT_SECS)
+        line = await within(proc.stdout.readline(), ANSWER_TIMEOUT_SECS)
         reply = json.loads(line) if line else {"type": "error", "message": "the call process ended"}
     except (asyncio.TimeoutError, ValueError) as error:
         reply = {"type": "error", "message": f"no answer from the call process: {error!r}"}

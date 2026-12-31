@@ -48,6 +48,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from backend import api_tabs, peer_tabs
 from backend._common.local_door import from_this_machine
+from backend._common.within import within
 from backend.jsonl import chain, message_window
 from backend.jsonl.routes import (
     HISTORY_WINDOW_MAX_ROWS,
@@ -413,7 +414,7 @@ async def _unified_gen(conn: UnifiedConn, initial_view: str | None):
         # 4) 配信 loop (= queue 排出 + keep-alive + pump 死活監視)
         while True:
             try:
-                item = await asyncio.wait_for(conn.queue.get(), timeout=KEEPALIVE_SEC)
+                item = await within(conn.queue.get(), KEEPALIVE_SEC)
             except asyncio.TimeoutError:
                 # pump が例外死していないか確認してから心拍を打つ。 pump だけ死んで
                 # 心拍が生き続けると、 client の生存監視 (= 65s watchdog) からは健康な

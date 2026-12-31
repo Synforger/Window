@@ -52,6 +52,7 @@ from pipecat.turns.user_stop.turn_analyzer_user_turn_stop_strategy import TurnAn
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
+from backend._common.within import within
 from backend.voice_call.agent import AgentBridge
 from backend.voice_call.client import BackendClient
 from backend.voice_call.services import ListenSTT, MicGate, VoiceTTS, Volume, scaled
@@ -164,7 +165,7 @@ def fill_input_gaps() -> None:
         if self._track.kind != "audio":
             return await original(self)
         try:
-            frame = await asyncio.wait_for(original(self), timeout=GAP_FILL_SECS)
+            frame = await within(original(self), GAP_FILL_SECS)
         except TimeoutError:
             return _silence(getattr(self, "_last_heard", None), GAP_FILL_SECS)
         if isinstance(frame, AudioFrame):
