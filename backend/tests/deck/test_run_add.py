@@ -17,6 +17,9 @@ from backend.tests.deck.relay.two_machines import machines as two_machines_env  
 ALPHA_TIER = "agent_a:tiers/AP"
 ALPHA = tab(ALPHA_TIER, "ses_alpha")
 HELD = "The day was asked for"
+# Words a row may be made from that ask for nothing, and words that ask.
+COMPLAINT = "どうしてその要らない所まで調べる設定がそもそも存在してしまうのか"
+REQUEST = "そろそろ直してくれ途中で止まるのを"
 
 
 def made(env, project: int, title: str, *, assignee: str = DECK_TIER_ID, needs: tuple[int, ...] = (), by_operator: bool = False, **body) -> int:
@@ -137,7 +140,7 @@ def test_a_row_being_worked_on_is_put_in_by_a_tab_and_refused_by_the_screen(deck
     assert settled() and run_lines(deck_env, doing) == []
 
 
-def test_taking_up_a_row_the_operator_asked_for_puts_it_in_and_no_other(deck_env):
+def test_taking_up_a_row_the_operator_made_or_gave_on_the_screen_puts_it_in_and_no_other(deck_env):
     project = make_tree(deck_env)["project"]
     asked = made(deck_env, project, "Asked", by_operator=True)
     on_words = made(deck_env, project, "On their words", operator_said=True)
@@ -151,8 +154,40 @@ def test_taking_up_a_row_the_operator_asked_for_puts_it_in_and_no_other(deck_env
         assert answer.status_code == 200 and answer.json()["item"]["state"] == "doing"
 
     rows = rows_of(deck_env)
-    assert [rows[item]["started_by"] and rows[item]["started_by"]["kind"] for item in (asked, on_words, only_the_request, pressed)] == ["given", "talk", None, "screen"]
+    assert [rows[item]["started_by"] and rows[item]["started_by"]["kind"] for item in (asked, on_words, only_the_request, pressed)] == ["given", None, None, "screen"]
     assert rows[pressed]["run_at"] == before
+
+
+def test_the_words_a_row_was_made_on_say_why_it_is_there_and_do_not_put_it_in(deck_env):
+    project = make_tree(deck_env)["project"]
+    on_words = made(deck_env, project, "Made on their words", operator_said=True)
+
+    assert add(deck_env, on_words).json()["refused"] == [{"item": on_words, "code": "run_needs_operator_words"}]
+    assert rows_of(deck_env)[on_words]["run_at"] is None and rows_of(deck_env)[on_words]["asked_words"] == "go ahead"
+    assert add(deck_env, on_words, operator_said=True).json()["started"] == [on_words]
+
+
+def test_words_that_ask_for_nothing_are_no_grounds_for_a_run(deck_env, monkeypatch):
+    monkeypatch.setattr("backend.routes.deck.operator_quote_is_said", lambda tab_id, quote: True)
+    project = make_tree(deck_env)["project"]
+    own = made(deck_env, project, "Own idea")
+    given = made(deck_env, project, "Given", by_operator=True)
+
+    answer = add(deck_env, own, given, operator_quote=COMPLAINT).json()
+
+    assert answer["started"] == [given] and answer["refused"] == [{"item": own, "code": "run_words_not_a_request"}]
+    assert rows_of(deck_env)[given]["started_by"]["kind"] == "given", "the words that asked for nothing are not why it went in"
+    assert add(deck_env, own, operator_quote=REQUEST).json()["started"] == [own]
+
+
+def test_words_that_ask_for_nothing_do_not_bring_back_a_row_the_operator_stopped(deck_env, monkeypatch):
+    monkeypatch.setattr("backend.routes.deck.operator_quote_is_said", lambda tab_id, quote: True)
+    item = made(deck_env, make_tree(deck_env)["project"], "Stopped", by_operator=True)
+    for path in (run_door.RUN_PATH, run_door.STOP_PATH):
+        assert deck_env.screen.post(path, json={"rows": [{"book": "personal", "item": item}]}).status_code == 200
+
+    assert add(deck_env, item, operator_quote=COMPLAINT).json()["refused"] == [{"item": item, "code": "run_words_not_a_request"}]
+    assert add(deck_env, item, operator_quote=REQUEST).json()["started"] == [item]
 
 
 def test_a_book_kept_on_the_other_machine_takes_the_add_with_the_words_read_here(two_machines_env):

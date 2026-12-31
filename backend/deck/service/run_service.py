@@ -1,10 +1,11 @@
-"""Put rows into the run (the operator's press, a tab's add of what was asked for in a conversation, or a row of the run needing them first) and take them
+"""Put rows into the run (the operator's press, a tab's add on words of theirs that ask, their answer on what a row waited for, the close of the row of the
+run before it, or a row of the run needing them first) and take them
 out (`items.run_at`), and keep, as lines of the record, when their holders were told to start. A row put in does not wait: its wait is taken off, but one on
 the operator. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`, `TabLook`, `Seats`). Every choice of what to write is made
 inside one transaction, so a press, the end of a wait and the patrol do not tell the same row to start twice. The patrol tells the holder of a row that
 does not move again and again (`rules/nudge_clock.py`), counting from when the word before arrived, and finds the rows of the run held back by a row that
 nobody moves (`rules/held_rows.py`). Nothing is sent here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py`,
-`service/item_service.py` (a row asked for by the operator goes into the run when it is taken up), `service/link_service.py` (a line a row of the run
+`service/item_service.py` (a row the operator made or gave on the screen goes into the run when it is taken up), `service/link_service.py` (a line a row of the run
 draws) and `service/wait_release_service.py` (a row freed by the closing of others goes in).
 """
 from __future__ import annotations
@@ -19,7 +20,8 @@ from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
 from backend.deck.rules import change_events, ended_waits, held_rows, nudge_clock, run_reason, run_state
-from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator, writer_words
+from backend.deck.rules.approval_line import Words, asking_tier_of, was_given_on_screen, writer_words
+from backend.deck.rules.asking_forms import reads_as_a_request
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.rules.ended_waits import Answer
@@ -219,8 +221,8 @@ class _Board:
         parent = self.items.get(item.parent_id or 0)
         return run_state.tier_named(parent.owner) if parent is not None else None
 
-    def asked_by_operator(self, item_id: int) -> bool:
-        return was_asked_by_operator(self.record(item_id))
+    def given_on_screen(self, item_id: int) -> bool:
+        return was_given_on_screen(self.record(item_id))
 
     def is_held_or_asked_by(self, item: Item, tier: str | None) -> bool:
         """Whether `tier` holds the row or asked for it."""
@@ -329,10 +331,14 @@ def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring
 
 def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutIn:
     """Put rows into the run for a tab, each judged on its own: the tab's tier holds the row or asked for it (`run_not_yours`), the row can be run
-    (`not_runnable:<state>`, `already_running`), and there are grounds for it (`run_needs_operator_words`): the operator's words the write carries, the record
-    saying that the operator asked for the row, or the row being needed first by a row in the run. A row the operator stopped goes back only on their words
-    (`run_stopped_by_operator`). → as `press`; the tier of the writer is not among the
-    holders to tell, which has the row in hand, and its telling is written down all the same so that the patrol looks after the row."""
+    (`not_runnable:<state>`, `already_running`), and there are grounds for it (`run_needs_operator_words`): words of the operator's the write carries that ask
+    for work, their making or giving of the row on the screen, or the row being needed first by a row in the run. A row the operator stopped goes back only on
+    such words (`run_stopped_by_operator`). Words that ask for nothing are no grounds, and a row with no other ground is refused `run_words_not_a_request`.
+    → as `press`; the tier of the writer is not among the holders to tell, which has the row in hand, and its telling is written down all the same so that
+    the patrol looks after the row."""
+    unasked = writer.operator_said is not None and not reads_as_a_request(writer.operator_said)
+    if unasked:
+        writer = writer.with_operator_said(None)
     now = database.now()
     with database.transaction() as connection:
         board = _Board(connection)
@@ -349,9 +355,12 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
         stopped = {item_id for item_id in candidates if board.stopped_by_operator(item_id) or board.is_stopped_on_words(board.items[item_id])}
         in_run = [item_id for item_id, item in board.items.items() if run_state.is_in_run(item)]
         grounded = run_state.grounded_adds(
-            candidates, on_words=writer.answers_for_human, asked_by_operator=[item_id for item_id in candidates if board.asked_by_operator(item_id)],
+            candidates, on_words=writer.answers_for_human, given_on_screen=[item_id for item_id in candidates if board.given_on_screen(item_id)],
             in_run=in_run, stopped=stopped, links=board.links)
-        codes.update({item_id: "run_stopped_by_operator" if item_id in stopped else "run_needs_operator_words" for item_id in candidates if item_id not in grounded})
+        for item_id in candidates:
+            if item_id not in grounded:
+                codes[item_id] = ("run_words_not_a_request" if unasked else
+                                  "run_stopped_by_operator" if item_id in stopped else "run_needs_operator_words")
         taken = [item_id for item_id in candidates if item_id in grounded]
         carried = Words(writer.operator_said, writer.operator_said_at) if writer.operator_said else None
         roots = {*in_run, *taken}
@@ -363,11 +372,11 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
 
 
 def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> None:
-    """Put a row a tab takes up into the run when the record says the operator asked for it, inside the transaction of the take-up. A row that is in the run
-    already, that cannot be run, that nobody but a tab asked for, or that the operator stopped is left as it is."""
+    """Put a row a tab takes up into the run when the operator made or gave it on the screen, inside the transaction of the take-up. A row that is in the run
+    already, that cannot be run, that a tab made (on the operator's words or not), or that the operator stopped is left as it is."""
     board = _Board(connection)
     item = board.items.get(item_id)
-    if (item is not None and run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is None and board.asked_by_operator(item_id)
+    if (item is not None and run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is None and board.given_on_screen(item_id)
             and not board.stopped_by_operator(item_id)):
         board.set_run_at(item, now, writer, now, run_reason.by_tab(board.record(item_id), carried=None, needed_by=None))
 
@@ -377,8 +386,8 @@ Freed = tuple[int, Sequence[int], Answer | None]
 
 
 def add_freed_within(connection: sqlite3.Connection, now: str, freed: Sequence[Freed]) -> None:
-    """Put the rows the closing of others freed into the run, inside the transaction that freed them: a row of a tier that the operator asked for, whose
-    wait was on a row they answered, or that follows a row of the run under the same parent, and that they neither stopped nor are asked about. Its
+    """Put the rows the closing of others freed into the run, inside the transaction that freed them: a row of a tier that the operator made or gave on the
+    screen, whose wait was on a row they answered, or that follows a row of the run under the same parent, and that they neither stopped nor are asked about. Its
     holder is told by the notice of the end of the wait (`claim_starts`)."""
     if not freed:
         return
@@ -388,7 +397,7 @@ def add_freed_within(connection: sqlite3.Connection, now: str, freed: Sequence[F
         if (item is None or run_state.holder_of(item) is None or run_state.waits_on_the_operator(item)
                 or run_state.refusal(item, board.links) is not None or board.stopped_by_operator(item_id)):
             continue
-        if board.asked_by_operator(item_id):
+        if board.given_on_screen(item_id):
             reason = run_reason.by_tab(board.record(item_id), carried=None, needed_by=None)
         elif answer is not None:
             reason = run_reason.by_answer(answer.item_id, answer.words, answer.at)
