@@ -12,6 +12,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules import approval_line
 from backend.deck.rules.approval_line import writer_words
 from backend.deck.rules.deadline_rules import deadline_problems, parent_date_problems
+from backend.deck.rules.done_check_rules import check_writer_problems
 from backend.deck.rules.confirm_rules import confirm_problems
 from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.required_fields import (entry_value_problems, given_owner_problems, given_parent_problems, item_problems,
@@ -51,6 +52,8 @@ def checked_insert(connection: sqlite3.Connection, now: str, writer: Writer, ite
     if not from_outside_list and not writer.is_human and not standing:
         problems += new_estimate_problems(item)
     problems += follow_target_problems(connection, None, item)
+    if not from_outside_list:
+        problems += check_writer_problems(None, item, writer)
     if item.state in CLOSED_STATES:
         problems.append("create_state_not_allowed")
     if item.permanent_key is not None and not standing:

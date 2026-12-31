@@ -3416,6 +3416,25 @@ export interface PostAgentMessagesDeckRequestWordsResponse {
   found?: string | null
 }
 
+/** POST /agent-messages/deck/has-commit request body */
+export interface PostAgentMessagesDeckHasCommitRequest {
+  /** a name of the shared list (manifest/repos.toml) */
+  repo: string
+  /** 7 to 40 hexadecimal digits */
+  commit: string
+}
+
+/** POST /agent-messages/deck/has-commit response */
+export interface PostAgentMessagesDeckHasCommitResponse {
+  ok: boolean
+  /** false for a name the shared list does not hold; nothing else is said then */
+  repo_known: boolean
+  /** whether the version that runs here contains the commit */
+  has?: boolean
+  /** the commit of the version that runs here, null when it cannot be read */
+  at?: string | null
+}
+
 /** POST /deck/items/{book}/run request body */
 export interface PostDeckItemsBookRunRequest {
   tab: string

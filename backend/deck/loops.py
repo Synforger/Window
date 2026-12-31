@@ -17,7 +17,7 @@ from typing import Awaitable, Callable
 
 from backend.deck import caldav_loop, calendar_loop, check_loop, push_loop
 from backend.deck.book_declaration import BookDeclaration
-from backend.deck.doors import talk_replies
+from backend.deck.doors import commit_probe, talk_replies
 from backend.deck.doors.yardstick import Yardstick
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.daily_backup import ensure_daily_copy
@@ -197,6 +197,7 @@ def start_loops(book_files: BookFiles = declared_book_files, resend: ResendNotic
     """Start Deck's timers in the running event loop. → their tasks, for the backend to cancel at stop. `book_files` lists
     the files to copy (every declared book's by default); `resend` sends the owed notices again; `calendar_books` lists the
     books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator, `runs` the look at the rows of the operator's run, `accounts` the receipt of the other machines' tables, `running` the count of the rows at work and `requests` the look for the words of requests, on the same timer; `split` is the one split of the past rows."""
+    commit_probe.keep_started_commit()
     return [asyncio.create_task(backup_loop(book_files)), asyncio.create_task(notice_loop(resend)),
             asyncio.create_task(calendar_loop.calendar_loop(calendar_books, open_book=_open_with_yardstick)),
             asyncio.create_task(caldav_loop.caldav_loop(caldav_books, open_book=_open_with_yardstick)),

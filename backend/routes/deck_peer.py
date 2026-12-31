@@ -13,6 +13,9 @@ the mark of a tier, weights and window resets, no path, label or title.
 One door is about a done of a book the other machine keeps, whose row a tab of this machine took up (`docs/reference/deck.md`, "着手で見積もり、 済で実績"): `POST actuals`
 counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers, reason codes and the parts by account id and day only (`doors/actual_peer.py`).
 
+One door says whether the version of a repository of the shared list that runs here contains a commit (`POST has-commit`, `doors/commit_probe.py`), for a check of a
+row of a book the other machine keeps. It reads the local clone alone.
+
 One door is about a row of a book the other machine keeps that was made in a conversation of this machine: `POST request-words` says whether this machine knows the tab,
 and which part of the row's request the operator said there up to a time (`doors/request_check.py`). The answer holds nothing that was not in the question.
 
@@ -28,12 +31,14 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
 from backend._common import config as _config
+from backend._common.commit_name import COMMIT_NAME_PATTERN
 from backend._common.errors import raise_error
-from backend.deck.doors import actual_fill, change_notice, peer_accounts, peer_given, peer_take, request_check
+from backend.deck.doors import actual_fill, change_notice, commit_probe, peer_accounts, peer_given, peer_take, request_check
 from backend.deck.doors.actual_peer import ACTUALS_PATH, request_of
 from backend.deck.doors.agent_names import agent_names, machine_display_name
 from backend.deck.doors.peer_books import PEER_ITEMS_PATH, PEER_YOUR_TURN_PATH
 from backend.deck.doors.peer_carry import PEER_DECIDE_PATH, PEER_DECIDED_PATH
+from backend.deck.doors.peer_commit import PEER_HAS_COMMIT_PATH
 from backend.deck.relay import relay_take
 from backend.deck.relay.relay_send import RELAY_PATH, RELAYED_PATH
 from backend.routes.agent_messages import require_peer
@@ -117,6 +122,16 @@ async def post_peer_request_words(request: Request, body: dict = Body(...)) -> d
         raise_error(400, "deck_request_words_invalid", "tab・at・text の 3 つが要ります")
     known, found = await asyncio.to_thread(request_check.said_here, tab, at, text)
     return {"ok": True, "known": known, "found": found}
+
+
+@router.post(PEER_HAS_COMMIT_PATH)
+async def post_peer_has_commit(request: Request, body: dict = Body(...)) -> dict:
+    """Whether the version of the shared repository `repo` that runs on this machine contains `commit`."""
+    require_peer(request)
+    repo, commit = body.get("repo"), body.get("commit")
+    if not (isinstance(repo, str) and repo and isinstance(commit, str) and COMMIT_NAME_PATTERN.match(commit)):
+        raise_error(400, "deck_has_commit_invalid", "repo と commit (7〜40 桁の 16 進) の 2 つが要ります")
+    return {"ok": True, **await asyncio.to_thread(commit_probe.answer, repo, commit)}
 
 
 @router.post(ACTUALS_PATH)

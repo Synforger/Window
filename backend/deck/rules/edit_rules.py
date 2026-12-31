@@ -13,6 +13,7 @@ from backend.deck.rules import approval_line
 from backend.deck.rules.approval_line import Requester
 from backend.deck.rules.estimate_rollup import hand_written_problems
 from backend.deck.rules.deadline_rules import deadline_problems, parent_date_problems
+from backend.deck.rules.done_check_rules import check_writer_problems
 from backend.deck.rules.operator_do import holds_question_words, made_do_problems
 from backend.deck.rules.operator_refusals import without_left_by_operator
 from backend.deck.rules.required_fields import item_problems, operator_due_problems
@@ -46,6 +47,8 @@ def edit_problems(before: Item, after: Item, ancestors: Sequence[Item], writer: 
     if not from_outside_list:
         problems += approval_line.edit_problems(before, after, requester, writer)
     problems += hand_written_problems(before, after, children)
+    if not from_outside_list:
+        problems += check_writer_problems(before, after, writer)
     problems += deadline_problems(before, after, writer)
     problems += approval_line.due_range_problems(before, after, ancestors, writer) + parent_date_problems(before, after, ancestors)
     found = list(dict.fromkeys(problems + item_problems(after, ancestors[0] if ancestors else None)))

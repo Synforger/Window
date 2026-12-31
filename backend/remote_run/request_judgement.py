@@ -10,8 +10,8 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass
 
-#: A commit as `git rev-parse` takes it: 7 to 40 hexadecimal digits
-REF_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
+from backend._common.commit_name import COMMIT_NAME_PATTERN
+
 #: What a run is called: it names the worktree and the heavy-run claim
 LABEL_PATTERN = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,39}$")
 #: The repository's own door for a heavy command, used when the checked-out commit has one
@@ -57,7 +57,7 @@ def judge(body: object, repos: Collection[str] | None) -> RunRequest | Refusal:
     repo, ref, label, command = (fields.get(key) for key in ("repo", "ref", "label", "command"))
     if not isinstance(repo, str) or not repo or (repos is not None and repo not in repos):
         return Refusal(UNKNOWN_REPO, f"その repo は一覧にありません: {repo}")
-    if not isinstance(ref, str) or not REF_PATTERN.match(ref):
+    if not isinstance(ref, str) or not COMMIT_NAME_PATTERN.match(ref):
         return Refusal(BAD_REF, "ref は 7 桁から 40 桁の 16 進の commit で書いてください")
     if not isinstance(label, str) or not LABEL_PATTERN.match(label):
         return Refusal(BAD_LABEL, "label は英小文字と数字で始まり、 英小文字・数字・: _ - の 40 字までで書いてください")

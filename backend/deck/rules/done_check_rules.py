@@ -1,21 +1,30 @@
-"""What the `done_check` of a task of the operator's may say and how it is judged, pure: the kinds of check there are (`vm_stopped`, `process_gone`, `port_closed`, `branch_gone`),
-how a line is read into a check (`parse_check`), what a write of the field is refused for (`check_problems`), the command each kind runs (`command_of`: a list, never a
-shell line) and what its output means (`judge_*`). The line is never run as written: only a kind from the list, with the number of arguments it takes, is run, so a
-tab that may write a row cannot make the machine run anything it likes. Used by `rules/required_fields.py`, `doors/check_probe.py` and `service/check_service.py`.
+"""What the `done_check` of a task may say and how it is judged, pure: the kinds of check there are (`vm_stopped`, `process_gone`, `port_closed`, `branch_gone` for a task of
+the operator's; `peer_has_commit` for a task of the operator's or of a tier), how a line is read into a check (`parse_check`), what a write of the field is refused for
+(`check_problems` for the row, `check_writer_problems` for who puts it on), the command each kind that looks at this machine runs (`command_of`: a list, never a
+shell line) and what its output means (`judge_*`). What another machine answers for `peer_has_commit` is judged in `peer_commit_rules.py`. The line is never run as
+written: only a kind from the list, with the number of arguments it takes, is run, so a tab that may write a row cannot make a machine run anything it likes. Used by
+`rules/required_fields.py`, `rules/edit_rules.py`, `service/item_insert.py`, `rules/check_targets.py`, `doors/check_probe.py`, `doors/check_write_door.py` and
+`service/check_service.py`.
 """
 from __future__ import annotations
 
 import shlex
 from dataclasses import dataclass
 
+from backend._common.commit_name import COMMIT_NAME_PATTERN
 from backend.deck.item import Item
+from backend.deck.rules.party_form import SEPARATOR as TIER_ID_SEPARATOR
+from backend.deck.vocabulary import Level
+from backend.deck.writer import Writer
 
 VM_STOPPED = "vm_stopped"
 PROCESS_GONE = "process_gone"
 PORT_CLOSED = "port_closed"
 BRANCH_GONE = "branch_gone"
-# How many arguments each kind takes: a VM's name or UUID, the file that holds a pid, a port, a repository's path and a branch.
-ARGUMENT_COUNTS: dict[str, int] = {VM_STOPPED: 1, PROCESS_GONE: 1, PORT_CLOSED: 1, BRANCH_GONE: 2}
+PEER_HAS_COMMIT = "peer_has_commit"
+# How many arguments each kind takes: a VM's name or UUID, the file that holds a pid, a port, a repository's path and a branch; for another machine its name,
+# the name of a repository of the platform's shared list and a commit.
+ARGUMENT_COUNTS: dict[str, int] = {VM_STOPPED: 1, PROCESS_GONE: 1, PORT_CLOSED: 1, BRANCH_GONE: 2, PEER_HAS_COMMIT: 3}
 # What `utmctl status` prints for a machine that is off.
 VM_STOPPED_WORD = "stopped"
 # How much of what `utmctl status` printed a sentence repeats.
@@ -72,13 +81,34 @@ def parse_check(text: str) -> DoneCheck | str:
 
 
 def check_problems(item: Item) -> list[str]:
-    """`invalid_check:<reason>` for a `done_check` that is not one of the kinds with its arguments, and for one on a row that is not a task of the operator's. Empty for a row with no check."""
+    """`invalid_check:<reason>` for a `done_check` that is not one of the kinds with its arguments, and for one on a row its kind is not for: the kinds that look at this
+    machine are for a task of the operator's, `peer_has_commit` for a task of the operator's or of a tier. Empty for a row with no check."""
     if item.done_check is None:
         return []
-    if not item.is_operators_task:
+    if item.done_check.split(maxsplit=1)[:1] == [PEER_HAS_COMMIT]:
+        if not takes_peer_check(item):
+            return ["invalid_check:tier_or_operator_task_only"]
+    elif not item.is_operators_task:
         return ["invalid_check:operator_task_only"]
     found = parse_check(item.done_check)
     return [f"invalid_check:{found}"] if isinstance(found, str) else []
+
+
+def takes_peer_check(item: Item) -> bool:
+    """Whether `peer_has_commit` may be on the row: a task that is no standing row, held by the operator or by a tier (never by a person's name)."""
+    held = item.assignee or ""
+    return item.level is Level.TASK and item.permanent_key is None and (item.is_operators_task or TIER_ID_SEPARATOR in held)
+
+
+def check_writer_problems(before: Item | None, after: Item, writer: Writer) -> list[str]:
+    """`not_the_closer:task` for a tab that puts `peer_has_commit` on a task of another tier with no word of the operator's: the check closes the row with no
+    actuals, so only the tier that may close it puts it on. `before` is `None` for a row being made; a write that leaves the check as it is is not asked."""
+    if after.done_check is None or (before is not None and before.done_check == after.done_check) or after.is_operators_task:
+        return []
+    check = parse_check(after.done_check)
+    if isinstance(check, str) or check.kind != PEER_HAS_COMMIT:
+        return []
+    return [] if writer.answers_for_human or writer.tier == after.assignee else [f"not_the_closer:{Level.TASK.value}"]
 
 
 def command_of(check: DoneCheck, *, tracking: bool = False) -> list[str]:
@@ -148,6 +178,8 @@ def _argument_is_fit(kind: str, position: int, argument: str) -> bool:
     """Whether one argument is of the form its kind wants: never an option for a command (a leading `-`) and never empty; a port is a number, a path is absolute or `~/`."""
     if not argument or argument.startswith("-"):
         return False
+    if kind == PEER_HAS_COMMIT and position == 2:
+        return COMMIT_NAME_PATTERN.match(argument) is not None
     if kind == PORT_CLOSED:
         return argument.isdigit() and 0 < int(argument) <= PORT_MAX
     if kind == PROCESS_GONE or (kind == BRANCH_GONE and position == 0):

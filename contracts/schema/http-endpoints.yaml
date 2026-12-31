@@ -2968,6 +2968,32 @@ endpoints:
     implementation: backend/routes/deck_peer.py
 
   - method: POST
+    path: /agent-messages/deck/has-commit
+    description: "the other machine asks whether the version of a repository of the platform's shared list that runs on this machine contains a commit (the check `peer_has_commit` of a row of a book the other machine keeps)"
+    request_body:
+      type: object
+      properties:
+        repo:   { type: string, description: "a name of the shared list (manifest/repos.toml)" }
+        commit: { type: string, description: "7 to 40 hexadecimal digits" }
+      required: [repo, commit]
+    response:
+      type: object
+      properties:
+        ok:         { type: boolean }
+        repo_known: { type: boolean, description: "false for a name the shared list does not hold; nothing else is said then" }
+        has:        { type: boolean, description: "whether the version that runs here contains the commit" }
+        at:         { type: string, nullable: true, description: "the commit of the version that runs here, null when it cannot be read" }
+      required: [ok, repo_known]
+    response_kind: json
+    auth: peer
+    caller: agent
+    invariants:
+      - "answered only to the configured other machine's address (403 agent_message_unknown_peer); it reads the local clone alone: nothing is written or fetched"
+      - "a repository the shared list does not name is answered with repo_known false and no path or reason"
+      - "a body without repo, or with a commit that is not 7 to 40 hexadecimal digits, is 400 deck_has_commit_invalid"
+    implementation: backend/routes/deck_peer.py
+
+  - method: POST
     path: /deck/items/{book}/run
     description: "a tab puts rows into the run, for what was asked for in a conversation (= `tabs deck run`)"
     request_body:

@@ -1232,6 +1232,22 @@ class PostAgentMessagesDeckRequestWordsResponse(BaseModel):
     found: Optional[str] = None  # the part of `text` the operator said, null when none of it
 
 
+class PostAgentMessagesDeckHasCommitRequest(BaseModel):
+    """POST /agent-messages/deck/has-commit request body"""
+    model_config = ConfigDict(extra="forbid")
+    repo: str  # a name of the shared list (manifest/repos.toml)
+    commit: str  # 7 to 40 hexadecimal digits
+
+
+class PostAgentMessagesDeckHasCommitResponse(BaseModel):
+    """POST /agent-messages/deck/has-commit response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    repo_known: bool  # false for a name the shared list does not hold; nothing else is said then
+    has: Optional[bool] = None  # whether the version that runs here contains the commit
+    at: Optional[str] = None  # the commit of the version that runs here, null when it cannot be read
+
+
 class PostDeckItemsBookRunRequest(BaseModel):
     """POST /deck/items/{book}/run request body"""
     model_config = ConfigDict(extra="forbid")
@@ -2830,6 +2846,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/deck/items/{book}/{item}/state"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/start"): "agent",
     ("main", "POST", "/agent-messages/deck/request-words"): "agent",
+    ("main", "POST", "/agent-messages/deck/has-commit"): "agent",
     ("main", "POST", "/deck/items/{book}/run"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/actual"): "agent",
     ("main", "POST", "/deck/items/{book}/{item}/work"): "agent",

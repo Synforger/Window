@@ -132,7 +132,7 @@ backend が、 呼んだタブから書き手を作ります。 呼び手は書�
 
 - 操作者が画面で実行を押した行か、 会話の頼みで別の段のタブが実行中に入れた行の、 担当のタブ (`run_start`)、 その行がまだ始まっていない時の知らせ直し (`run_nudge`)、 実行を止めた時 (`run_stop`)。 1 通に行の番号を並べます (下の「選んで走らせる (実行)」)
 - 操作者が「やった」を押した時の、 その行を作ったタブ (`did`。 やる事の題と、 あればひとこと。 上の「操作者の手でやる事 (やる)」)
-- 操作者のタスクの確かめが当たって機械が済にした時の、 そのタスクを作ったタブ (`checked`。 証拠の 1 行が載ります。 下の「操作者のタスクの確かめと閉じ忘れ」)
+- 確かめが当たって機械が済にした時の、 操作者のタスクはそれを作ったタブ、 段が担当のタスクは担当の段のタブ (`checked`。 証拠の 1 行が載ります。 下の「操作者のタスクの確かめと閉じ忘れ」)
 - 操作者のタスクが期日の翌日になっても開いたままの時の、 そのタスクを作ったタブ (`recheck`。 「まだ要るか」の知らせで、 期日の日ごとに 1 回です。 作ったタブが居なければ、 「会話へ ›」の口と同じ道 (`tier_holder`) で段の頭のタブへ送ります)
 
 次の 3 つは、 Deck を配備した時 (backend の起動の 30 秒後に 1 回) にも送ります。
@@ -792,7 +792,7 @@ Deck のどの画面も、拡大と縮小ができます。予定 (今日・週�
 | `GET /agent-messages/deck/items` | 同上 | `{ok, machine, agents, today, books}`。画面の `GET /deck/operator/items` の `books` を、境界の無い帳面だけから作った物 |
 | `GET /agent-messages/deck/accounts` | 同上 | `{ok, machine, default, rows, weights, resets}`。この機械の口座の表 (段の印ごと)・口座の 1% の重さ・枠の戻りの時刻 (上の「どの機械の表か」) |
 
-この 3 つは GET だけで、読む口です。決めを運ぶ口 (`POST /agent-messages/deck/decide`・`GET /agent-messages/deck/decided/<id>`) は下の「もう 1 台の提案を決める」にあります。`/agent-messages` で始まる path は機械どうしの門を通るので、門の一覧は変えません。画面の側 (`/deck/operator/your-turn`・`/deck/operator/items`) は、自分の絵に相手の絵を足して返します。
+この 3 つは GET だけで、読む口です。相手の機械の版に commit が入っているかを訊く `POST /agent-messages/deck/has-commit` も読むだけの口です (下の「もう 1 台に版が届いたかの確かめ」)。決めを運ぶ口 (`POST /agent-messages/deck/decide`・`GET /agent-messages/deck/decided/<id>`) は下の「もう 1 台の提案を決める」にあります。`/agent-messages` で始まる path は機械どうしの門を通るので、門の一覧は変えません。画面の側 (`/deck/operator/your-turn`・`/deck/operator/items`) は、自分の絵に相手の絵を足して返します。
 
 - **「あなたの番」**: 相手の `open`・`answered`・`proposals` を自分の物と合わせます。`open` は `order_key` で 1 本に並べ (相手の行の `order_key` は末尾に機械の名が付き、同じ位置の行の順を決めます)、`answered` は新しい順、`proposals` は古い順です。相手の束には `machine` と、`id` があれば `talk_url` (相手の client の `/?deck=talk&book=<帳面>&proposal=<番号>&summary=<要約>`) が付き、束の中の行は相手の行の印 (下の「行の身元」) を持ちます。相手の提案にも、この機械の提案と同じ「通す」「取り下げる」の釦と項目ごとの釦を出します。押した決めは相手の機械へ運ばれ、相手の機械の帳面に書かれます (下の「もう 1 台の提案を決める」)。変えた物 (`changes`)・数 (`count`・帯の数) は自分の物だけで、相手の変更は渡しません (戻す口は帳面を持つ機械にだけ在ります)
 - **一覧**: `machines: [{machine, books}]` に、答えた機械ごとの帳面の塊を出します。`books` (自分の帳面) は変わりません。カンバン・ガント・予定のタスクは、自分の帳面の後ろにこの塊を並べます (上の「全部の画面の分け方」)。暦の予定は自分の帳面の暦だけです
@@ -1200,8 +1200,8 @@ tabs deck done <番号> --operator-ran --evidence "<タブが確かめた結果�
 
 ### 操作者のタスクの確かめと閉じ忘れ
 
-担当が操作者のタスクが、 機械の状態に結ばれていて、 その状態が変われば済んだと分かる時は、 **確かめ** (`done_check`) を持たせます。 `tabs deck add task ... --assignee operator --check "<種類> <引数...>"` か
-`tabs deck set <番号> --check "..."` です (HTTP は `fields.done_check`・`changes.done_check`)。 行の文は **読むだけで、 命令として走らせません**。 帳面を書けるタブが機械で何でも打てる穴にしないためで、 種類は次の 4 つだけです。
+タスクが機械の状態に結ばれていて、 その状態が変われば済んだと分かる時は、 **確かめ** (`done_check`) を持たせます。 `tabs deck add task ... --assignee operator --check "<種類> <引数...>"` か
+`tabs deck set <番号> --check "..."` です (HTTP は `fields.done_check`・`changes.done_check`)。 行の文は **読むだけで、 命令として走らせません**。 帳面を書けるタブが機械で何でも打てる穴にしないためで、 種類は、 この機械を見る次の 4 つと、 もう 1 台に訊く `peer_has_commit` (下の「もう 1 台に版が届いたかの確かめ」) だけです。 この 4 つは担当が操作者のタスクだけに付けられます。
 
 | 種類 | 引数 | 当たる時 |
 |---|---|---|
@@ -1210,15 +1210,35 @@ tabs deck done <番号> --operator-ran --evidence "<タブが確かめた結果�
 | `port_closed` | port (1〜65535) | その port で LISTEN が居ない (`lsof`) |
 | `branch_gone` | repo の path (絶対か `~/`)・枝の名前 | repo にその枝が手元の参照で無い (`refs/heads/<枝>` と、 `origin` の追跡 `refs/remotes/origin/<枝>` の両方) |
 
-引数は list で `subprocess` に渡し、 shell は通しません。 `branch_gone` は網には出ず、 手元の参照だけを見ます (`origin` の追跡は、 器の更新が 10 分ごとに取り込みます)。 git には `-c core.fsmonitor=false -c core.hooksPath=/dev/null` を付け、 環境に `GIT_CONFIG_NOSYSTEM=1`・`GIT_TERMINAL_PROMPT=0` を渡して、 repo の設定で命令が走らないようにします。 `process_gone` は pid の file の頭の 64 byte だけを読み、 判定の文 (log と証拠) には pid の数だけを書いて、 file の中身は書きません。 空白を含む引数は引用符で囲みます。 `-` で始まる引数は断ります。 種類の外の語・引数の数の違い・形の違いは、 書く時に `invalid_check:<unknown_kind|argument_count|argument_form|unreadable>` で断り、 依頼でない行への確かめは `invalid_check:operator_request_only` で断ります (`backend/deck/rules/done_check_rules.py`)。
+引数は list で `subprocess` に渡し、 shell は通しません。 `branch_gone` は網には出ず、 手元の参照だけを見ます (`origin` の追跡は、 器の更新が 10 分ごとに取り込みます)。 git には `-c core.fsmonitor=false -c core.hooksPath=/dev/null` を付け、 環境に `GIT_CONFIG_NOSYSTEM=1`・`GIT_TERMINAL_PROMPT=0` を渡して、 repo の設定で命令が走らないようにします。 `process_gone` は pid の file の頭の 64 byte だけを読み、 判定の文 (log と証拠) には pid の数だけを書いて、 file の中身は書きません。 空白を含む引数は引用符で囲みます。 `-` で始まる引数は断ります。 種類の外の語・引数の数の違い・形の違いは、 書く時に `invalid_check:<unknown_kind|argument_count|argument_form|unreadable>` で断り、 段が担当の行にこの 4 つを付けると `invalid_check:operator_task_only` で断ります (`backend/deck/rules/done_check_rules.py`)。
 
-**見回り** (`backend/deck/check_loop.py`) は、 backend の起動の 60 秒後に 1 回、 その後 10 分ごとに、 この機械が持つ帳面の開いた操作者のタスク (仮の行は見ません) を見ます (新しい常駐は足さず、 backend の自分の loop で回ります)。 別の機械で作られた行は、 その機械の backend だけが見ます。
+**見回り** (`backend/deck/check_loop.py`) は、 backend の起動の 60 秒後に 1 回、 その後 10 分ごとに、 この機械が持つ帳面の、 確かめを持つ開いたタスクと、 開いた操作者のタスク (仮の行は見ません) を見ます (新しい常駐は足さず、 backend の自分の loop で回ります)。 別の機械で作られた行は、 その機械の backend だけが見ます。
 
-- **確かめが当たったタスク**は、 Deck 自身の書き手 (`deck-check`) が済にします。 証拠の行は `機械の確かめ \`<種類> <引数>\` (<見た時刻>): <見た結果>` で、 行の `done_evidence` と記録に残ります。 作ったタブ (問いを持つタブ `counterpart_tab`、 無ければ作った書きのタブ。 居なければその段のタブ、 段にも無ければ「会話へ ›」の口と同じ道で段の頭のタブ) へ `checked` の知らせを送ります。 確かめが外れた時・道具が動かせなかった時は何もせず、 次の見回りでもう一度見ます
+- **確かめが当たったタスク**は、 Deck 自身の書き手 (`deck-check`) が済にします。 証拠の行は `機械の確かめ \`<種類> <引数>\` (<見た時刻>): <見た結果>` で、 行の `done_evidence` と記録に残ります。 同じ 1 回の書きで `waiting_on`・`wait_condition`・`next_check` を空にします。 タブが手を動かした仕事ではないので、 実績の 3 つは求めません。 先に要る行が開いている行は閉じません
+- **閉じるのは 1 つの確かめで 1 回だけ**です。 機械が済にした行を開き直しても、 同じ確かめでは閉じ直しません。 確かめを書き直すと (違う値にするか、 一度外して付け直すと)、 また見ます
+- **操作者のタスクの知らせ先**は、 作ったタブ (問いを持つタブ `counterpart_tab`、 無ければ作った書きのタブ。 居なければその段のタブ、 段にも無ければ「会話へ ›」の口と同じ道で段の頭のタブ) へ `checked` の知らせを送ります。 確かめが外れた時・道具が動かせなかった時は何もせず、 次の見回りでもう一度見ます (段が担当のタスクの知らせ先は、 下の「もう 1 台に版が届いたかの確かめ」)
 - **期日の翌日の当て直し**: 期日 (`due`、 問いを持つ行は `question_due`) の翌日になっても開いている操作者のタスクを作ったタブへ、 「まだ要るか」の `recheck` を、 期日の日ごとに 1 回だけ送ります。 1 回の印は行の記録の `noted` の行 (`recheck` に期日) です。 期日を直して再び過ぎた時は、 新しい期日の分をもう 1 回送ります。 操作者が自分で作った行は送りません (聞く相手がいません)。 操作者の画面からは消さず、 「あなたの番」の札に「作った側が当て直し中」の印を出します
 - **済の断り**: プロジェクトを済にする時も、 下に開いた行が残っていれば `open_row_below:<番号>` で断ります (取りやめと同じ判定を 1 か所 `backend/deck/rules/confirm_rules.py` の `open_below_problems` で当てます)。 プロジェクトが、 下の行が開いたまま済になるのを防ぎます
 
-人の答えが要る行 (`needs_human`) も、 確かめが当たれば機械が済にします。 機械が見た事実が、 操作者の答えの代わりになるためです。
+操作者のタスクは、 人の答えが要る行 (`needs_human`) でも、 確かめが当たれば機械が済にします。 機械が見た事実が、 操作者の答えの代わりになるためです。 段が担当の行は、 人の答えが要る行を機械が閉じません。
+
+#### もう 1 台に版が届いたかの確かめ (`peer_has_commit`)
+
+`tabs deck set <番号> --check "peer_has_commit <機械> <repo> <commit>"` は、 **その機械で動いている版が commit を含む**時に当たります。 例は `peer_has_commit home claude-pwa-client 1a2b3c4` です。
+
+| 引数 | 書ける物 | 書く時の断り |
+|---|---|---|
+| 機械 | 帳面を持つ機械の設定 `agent_message_peers` に在る相手の名 (帳面を持つ機械自身は指せません) | `invalid_check:unknown_machine` |
+| repo | 器の共有の一覧 (`<器の根>/manifest/repos.toml`) の名前。 機械ごとの一覧は読みません | `invalid_check:unknown_repo` |
+| commit | 7〜40 桁の 16 進。 この機械の clone の、 追う branch (`origin/<branch>`) に載っている物 | `invalid_check:commit_not_on_branch`。 squash の merge では PR の枝の commit は載らないので、 merge の後の commit を書きます。 まだこの機械に取り込まれていないだけの時は、 取り込まれた後に書きます |
+
+- **付けられる行**: 担当が段か操作者のタスクです。 常設の行と、 担当が人の名前の行は `invalid_check:tier_or_operator_task_only` で断ります。 段が担当の行に付けられるのは、 担当の段のタブと、 操作者の言葉を持つ書きだけです (`not_the_closer:task`。 実績なしで閉じるためです)
+- **閉じない行**: 上の決まり (先に要る行が開いている・仮・いつか) に加えて、 操作者の答え待ち (`waiting_on` が操作者) と、 段が担当で人の答えが要る行です。 行が「実行中」かどうかは見ません
+- **訊き方**: 見回りは、 開いた行にこの確かめがある時だけ相手の機械を呼びます。 同じ問いは 1 回の見回りで 1 度だけ訊き、 待つ間は帳面を掴みません。 外へ出すのは repo の名前と commit だけです
+- **答える側**: `POST /agent-messages/deck/has-commit` に `{repo, commit}` を受け、 `{ok, repo_known, has, at}` を返します (`at` は動いている版の commit)。 設定した相手の機械からだけ受け (`require_peer`)、 読むだけで、 何も書かず、 取りに行きません (`git fetch` をしません)。 共有の一覧に無い名前には `{ok: true, repo_known: false}` だけを返します
+- **動いている版**: backend 自身が居る clone は、 process が起きた時の commit です。 ほかの repo は clone の HEAD です。 backend 自身の clone では、 clone の HEAD が指定の commit を含み、 起きた時の commit と指定の commit の間で、 起き直しの起きる path (一覧の `restart_on` から `restart_ignore` を除いた物) に差が無い時も含むと答えます。 起き直しが来ないので、 画面や docs だけの直しが届かないままにならないためです
+- **当たらない扱い**: 相手が答えない・古い版で口が無い・commit を知らない・git が失敗した。 どれも行は開いたままで、 次の見回りでまた訊きます
+- **知らせ**: 待っていた行の担当へは、 今と同じ `unblocked` です。 閉じた行の担当の段へは `checked` を 1 通送ります。 同じ段が両方を受ける時は `unblocked` だけです
 
 ### 行の置き場と経緯 (`work_path`・`log.md`)
 
