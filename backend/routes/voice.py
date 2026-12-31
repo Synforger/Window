@@ -664,7 +664,7 @@ async def transcribe(session_id: str, audio: bytes, audio_type: str) -> str:
 
 
 @router.get("/sessions/{session_id}/voice/turn-model")
-async def get_turn_model(session_id: str) -> FileResponse:
+async def get_turn_model(session_id: str, request: Request) -> Response:
     """言い終えたかを判定する Smart Turn の model の file (= 画面が受け取って、 画面の中で判定する)。"""
     turn = _listening(session_id)["turn"]
     path = Path(turn).expanduser() if turn else None
@@ -672,8 +672,14 @@ async def get_turn_model(session_id: str) -> FileResponse:
         if turn:
             logger.warning("voice: the turn model file is not there: %s", turn)
         raise_error(404, "voice_turn_model_missing", "言い終えを判定する model がありません")
-    # 中身が変わった時だけ取り直させる (= 毎回 ETag で確かめる。 file は数 MB)。
-    return FileResponse(path, media_type="application/octet-stream", headers={"Cache-Control": "no-cache"})
+    # The screen asks again on every load and keeps the several MB it has while the ETag is the same. FileResponse sends
+    # the tag but never answers 304 by itself, so the comparison is here.
+    response = FileResponse(path, stat_result=path.stat(), media_type="application/octet-stream",
+                            headers={"Cache-Control": "no-cache"})
+    etag = response.headers["etag"]
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+    return response
 
 
 @router.post("/sessions/{session_id}/voice/conversation")

@@ -598,6 +598,19 @@ def test_the_turn_model_file_is_served_as_it_is(client, tabs, monkeypatch, tmp_p
     assert r.headers.get("etag")
 
 
+def test_the_turn_model_is_not_sent_again_while_it_is_the_same(client, tabs, monkeypatch, tmp_path):
+    model = tmp_path / "turn.onnx"
+    model.write_bytes(b"ONNX model bytes")
+    _config(monkeypatch, tmp_path, listener={"voice": {**VOICE, "listen": {**LISTEN, "turn": str(model)}}})
+    url = "/sessions/ses_listen/voice/turn-model"
+    tag = client.get(url).headers["etag"]
+    again = client.get(url, headers={"If-None-Match": tag})
+    assert (again.status_code, again.content, again.headers["etag"]) == (304, b"", tag)
+    model.write_bytes(b"a newer model, of another size")
+    changed = client.get(url, headers={"If-None-Match": tag})
+    assert (changed.status_code, changed.content) == (200, b"a newer model, of another size")
+
+
 def test_a_turn_model_that_is_not_set_or_not_there_is_not_found(client, tabs, monkeypatch, tmp_path):
     assert _code(client.get("/sessions/ses_listen/voice/turn-model")) == "voice_turn_model_missing"
     _config(monkeypatch, tmp_path, speaker={"voice": VOICE},
