@@ -13,13 +13,14 @@ vi.mock('../../../src/features/deck/talkApi.js', async (importOriginal) => ({ ..
 import ReplyMark from '../../../src/features/deck/ReplyMark.jsx'
 import YourTurn from '../../../src/features/deck/YourTurn.jsx'
 import { useRowTalks } from '../../../src/features/deck/useRowTalks.js'
+import { timeText } from '../../../src/features/deck/recordLines.js'
 import { applyDeckFrame, resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetBoard } from '../../../src/features/deck/boardState.js'
 import { choose, resetSeats, TURN_WATCH } from '../../../src/features/deck/seatState.js'
 import { closeSheet, getSnapshot as getSheet } from '../../../src/features/deck/sheetState.js'
 import { SAMPLE_RESPONSE } from './sampleYourTurn.js'
 
-const REPLY = { item: { ...SAMPLE_RESPONSE.open[0].item, id: 71, title: 'Fix the table', state: 'todo', unseen_reply: true }, talk: 5, at: '2026-12-13T09:00:00+09:00', writer_id: 'tab-deck' }
+const REPLY = { item: { ...SAMPLE_RESPONSE.open[0].item, id: 71, title: 'Fix the table', state: 'todo', unseen_reply: true }, talk: 5, at: '2026-12-13T00:00:00+00:00', writer_id: 'tab-deck' }
 let visibility
 
 beforeEach(() => {
@@ -55,6 +56,8 @@ describe('the mark of a reply', () => {
     render(<YourTurn />)
     const line = await screen.findByTestId('deck-news-row')
     expect(line.textContent).toContain('Fix the table')
+    // the time of the reply is the machine's own, as the talk in the sheet writes it (the book keeps UTC)
+    expect(line.textContent).toContain(timeText(REPLY.at))
     expect(line.querySelector('[data-testid="deck-news-seen"]')).toBeNull()
     expect(screen.getByTestId('deck-watch').textContent).toContain('Replies, and done as you asked (1)')
     fireEvent.click(line.querySelector('[data-testid="deck-reply-mark"]'))

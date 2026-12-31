@@ -13,6 +13,7 @@ import RowHead from './RowHead.jsx'
 import ProposalNote from './ProposalNote.jsx'
 import OpenRowSheet from './OpenRowSheet.jsx'
 import { newsPrefill, rowPrefill } from './talkPrefill.js'
+import { timeText } from './recordLines.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { errorText } from './errorText.js'
 import { counterpartOf, rowOf, stampText } from './yourTurnRow.js'
@@ -50,7 +51,7 @@ export default function NewsRow({ turn, columns, today, t }) {
       <RowHead row={row} onGo={here ? go : null}>
         {row.askedWords && <span className="deck-turn-line" data-testid="deck-news-request">{t('deck.turn_sum_request', { text: row.askedWords })}</span>}
       </RowHead>
-      <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} stateKey={isReply ? 'deck.reply_came' : 'deck.state_done'} stateWhen={stampText(line.at)} />
+      <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} stateKey={isReply ? 'deck.reply_came' : 'deck.state_done'} stateWhen={isReply ? timeText(line.at) : stampText(line.at)} />
       <div className="deck-do-actions" data-testid="deck-news-actions">
         {here ? (
           <>
