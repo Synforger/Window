@@ -4,13 +4,14 @@
 
 import React, { useContext } from 'react'
 import { openInBrowser } from '../../../_common/externalBrowser.js'
+import { listedTabOf } from '../../../_common/peerTab.js'
 import RelativeFileLink from '../../chat/RelativeFileLink.jsx'
 import { ReplyTabContext } from '../../chat/writtenPath.js'
 import { openLinkedPath } from '../../file-preview/openPath.js'
 import RefCommand from './RefCommand.jsx'
+import { RowTabContext } from './rowTab.js'
 
 const isHostPath = (path) => path.startsWith('~/') || path.startsWith('/')
-const openFile = (path) => { openLinkedPath(path) }
 // A part sits inside a row or a sheet that a press opens; a press on the link is only the link's.
 const stop = (event) => event.stopPropagation()
 
@@ -25,10 +26,19 @@ function WebRef({ part }) {
 
 function PathRef({ part }) {
   // A path written without its start is found in the folders of this tab, so it is opened on that tab's machine
-  const tabId = useContext(ReplyTabContext)
+  const replyTab = useContext(ReplyTabContext)
+  // A row of another machine names files of that machine, whichever way the path is written
+  const rowTab = useContext(RowTabContext)
+  const there = rowTab ? listedTabOf(rowTab) : null
+  const tabId = there ?? replyTab
+  const openFull = () => (there ? openLinkedPath(part.path, { tabId: there }) : openLinkedPath(part.path))
   const link = isHostPath(part.path)
-    ? <span className="file-link" onClick={() => openFile(part.path)}>{part.text}</span>
-    : <RelativeFileLink written={part.path} onOpenFile={(path) => openLinkedPath(path, { tabId })}>{part.text}</RelativeFileLink>
+    ? <span className="file-link" onClick={openFull}>{part.text}</span>
+    : (
+      <ReplyTabContext.Provider value={tabId}>
+        <RelativeFileLink written={part.path} onOpenFile={(path) => openLinkedPath(path, { tabId })}>{part.text}</RelativeFileLink>
+      </ReplyTabContext.Provider>
+    )
   return <span className="deck-ref-path" onClick={stop}>{link}</span>
 }
 
