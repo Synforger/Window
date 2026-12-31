@@ -127,8 +127,8 @@ describe('the page of a project', () => {
     expect(within(screen.getByTestId('deck-page-crumbs')).getAllByTestId('deck-page-crumb').map((node) => node.textContent)).toEqual(['Book'])
     expect(screen.getByTestId('deck-page-crumbs').textContent).not.toContain('Stands in')
     expect(within(screen.getByTestId('deck-page-crumbs')).getAllByTestId('deck-table-chip').map((node) => node.textContent)).toEqual(['One place for rows', 'Ship the rebuild'])
-    // one line for each parent of the PJ (a theme, a milestone), each ending in the page's own name
-    expect(screen.getAllByTestId('deck-page-crumb-here').map((node) => node.textContent)).toEqual(['Make Deck', 'Make Deck'])
+    // one way for each parent of the PJ (a theme, a milestone), each ending in the tag of the page
+    expect(screen.getAllByTestId('deck-page-crumb-here').map((node) => node.textContent)).toEqual(['This page', 'This page'])
     expect(text('deck-page-title')).toBe('Make Deck')
     const facts = Object.fromEntries(screen.getAllByTestId('deck-page-fact').map((node) => [node.dataset.fact, node.textContent]))
     expect(facts.purpose).toContain('Replace the tickets')
