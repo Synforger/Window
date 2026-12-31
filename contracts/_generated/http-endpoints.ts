@@ -1391,6 +1391,8 @@ export interface GetDeckItemsResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -1597,6 +1599,8 @@ export interface GetDeckItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -1882,6 +1886,8 @@ export interface GetDeckMineResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2137,6 +2143,8 @@ export interface GetDeckOrderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2354,6 +2362,8 @@ export interface GetDeckReviewResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2609,6 +2619,8 @@ export interface PostDeckItemsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2830,6 +2842,8 @@ export interface PatchDeckItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -2967,6 +2981,8 @@ export interface PostDeckItemsBookItemStateRequest {
   at?: string | null
   /** for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move */
   next_check?: string | null
+  /** for a move to waiting, also of a row that waits already: the time Deck starts the row by itself, ISO 8601 with its offset, or `window` for the reset of the usage window of the holder's account that is used the most (`--until`). A row outside the run takes one only as the run would take it (400 deck_refused `run_needs_operator_words`); other refusals are `until_passed`, `until_only_when_waiting`, `until_waits_for_operator`, `until_window_unread`, `invalid_value:until` */
+  until?: string | null
   /** for a move to waiting: whom the row waits on, written in the same write */
   waiting_on?: string | null
   /** for a move to waiting: what must happen for the row to go on, written in the same write */
@@ -3069,6 +3085,8 @@ export interface PostDeckItemsBookItemStateResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3305,6 +3323,8 @@ export interface PostDeckItemsBookItemStartResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3585,6 +3605,8 @@ export interface PostDeckItemsBookItemActualResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -3804,6 +3826,8 @@ export interface PostDeckItemsBookItemWorkResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4026,6 +4050,8 @@ export interface PostDeckItemsBookItemLogResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4258,6 +4284,8 @@ export interface PostDeckItemsBookItemAskResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4483,6 +4511,8 @@ export interface PostDeckItemsBookItemAnswerResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4703,6 +4733,8 @@ export interface PostDeckItemsBookReorderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -4937,6 +4969,8 @@ export interface PostDeckProposalsBookRowsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -5547,6 +5581,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -5761,6 +5797,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -5983,6 +6021,8 @@ export interface GetAgentMessagesDeckItemsResponse {
           }
           /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
+          /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+          wait_until?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
           /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6479,6 +6519,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6714,6 +6756,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -6954,6 +6998,8 @@ export interface GetDeckOperatorYourTurnResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7196,6 +7242,8 @@ export interface GetDeckOperatorYourTurnResponse {
             }
             /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
             next_check?: string | null
+            /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+            wait_until?: string | null
             /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
             due_follows?: string | null
             /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7477,6 +7525,8 @@ export interface GetDeckOperatorChangesResponse {
         }
         /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
         next_check?: string | null
+        /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+        wait_until?: string | null
         /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
         due_follows?: string | null
         /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7726,6 +7776,8 @@ export interface GetDeckOperatorItemsResponse {
           }
           /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
           next_check?: string | null
+          /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+          wait_until?: string | null
           /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
           due_follows?: string | null
           /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -7952,6 +8004,8 @@ export interface GetDeckOperatorItemsResponse {
               }
               /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
               next_check?: string | null
+              /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+              wait_until?: string | null
               /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
               due_follows?: string | null
               /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -8480,6 +8534,8 @@ export interface PostDeckOperatorAnswerResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -8848,6 +8904,8 @@ export interface PostDeckOperatorConfirmResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9119,6 +9177,8 @@ export interface PostDeckOperatorItemsResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9331,6 +9391,8 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9547,6 +9609,8 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     }
     /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
     next_check?: string | null
+    /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+    wait_until?: string | null
     /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
     due_follows?: string | null
     /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
@@ -9790,6 +9854,8 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       }
       /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
       next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
       /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
       due_follows?: string | null
       /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */

@@ -19,9 +19,9 @@ WAIT_LEVELS = frozenset({Level.PROJECT, Level.TASK})
 
 def is_asked_a_day(item: Item) -> bool:
     """Whether a wait of `item` is one that needs a next check: a row of a level that waits, that is no standing row, no task of the operator's and no question put to the
-    operator (that has its own day)."""
+    operator (that has its own day) and no row with a time it starts at by itself."""
     return (item.level in WAIT_LEVELS and item.permanent_key is None and not item.is_operators_task
-            and not holds_asked_question(item) and is_blank(item.question_due))
+            and not holds_asked_question(item) and is_blank(item.question_due) and is_blank(item.wait_until))
 
 
 def enters_wait(before: Item | None, after: Item) -> bool:

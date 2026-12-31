@@ -1,8 +1,9 @@
-// A card of "Running": a started row with how it stands (a stuck one says why its tab cannot go on, or names the row that holds it back), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
+// A card of "Running": a started row with how it stands (one that waits for a time says until when; a stuck one says why its tab cannot go on, or names the row that holds it back), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
 // pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
 // is waited for and does not run. Used by `RunView.jsx`.
 
 import { holderText } from '../holderLabel.js'
+import { timeText } from '../recordLines.js'
 import { openRow } from '../sheetState.js'
 import { startedByText } from '../startedBy.js'
 import { hasQuestion } from './runRows.js'
@@ -54,6 +55,8 @@ function stuckText(card, t) {
 
 function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
+  const { state, wait_until: until } = card.row.item
+  if (state === 'waiting' && until) return t('deck.run_card_until', { time: timeText(until) })
   if (card.status === 'later') return t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
   if (card.status === 'stuck') return stuckText(card, t)

@@ -27,7 +27,7 @@ NUMBER_FIELDS = {*ESTIMATE_FIELDS, *ACTUAL_FIELDS}
 ESTIMATE_OPTIONS = {f"--{name.replace('_', '-')}": name for name in ESTIMATE_FIELDS}
 ACTUAL_OPTIONS = {f"--{name.replace('_', '-')}": name.removeprefix("actual_") for name in ACTUAL_FIELDS}
 # What `wait` writes with the move, in the one call: the day the row is looked at next, whom it waits on and the condition (the key of each is the field's).
-WAIT_OPTIONS = {"--next-check": "next_check", "--waiting-on": "waiting_on", "--wait-condition": "wait_condition"}
+WAIT_OPTIONS = {"--next-check": "next_check", "--until": "until", "--waiting-on": "waiting_on", "--wait-condition": "wait_condition"}
 # The rows `wait`, `add` and `set` draw a `depends` line to in the same call (`--depends 12,13`), and why there is no row for `wait` to draw one to.
 DEPENDS_OPTION = "--depends"
 # `add` alone: the task a new one is made for, which then depends on it.
@@ -348,7 +348,7 @@ def _state(word: str, rest: list[str], tab: str, session: str | None) -> Plan:
         raise BadWords(f"{RAN_OPTION} は {SAID_OPTION}・{QUOTE_OPTION} と一緒に使えません")
     if len(plain) != 1:
         raise BadWords(f"使い方: tabs deck {word} <番号> [--book <名>] [--due <日>]"
-                       + (" --next-check <次に当てる日> [--waiting-on <待つ相手>] [--wait-condition <待ちの条件>] [--depends <待つ行の番号>[,<番号>...]] [--no-row <相手の行が無い理由>]" if word == "wait" else "")
+                       + (" (--next-check <次に当てる日> | --until <時刻か window>) [--waiting-on <待つ相手>] [--wait-condition <待ちの条件>] [--depends <待つ行の番号>[,<番号>...]] [--no-row <相手の行が無い理由>]" if word == "wait" else "")
                        + (" [--hold-reason <今やらない理由の 1 文>]" if word in HOLD_WORDS else "")
                        + (" [--reason <取りやめの理由> --proposal <束の名> --summary <何をする提案か> --context <会話の要点> --since-last <その後の流れ> --now <今どうなっているか> --if-passed <通すと何が起きるか>]" if word == "cancel" else "")
                        + (" --evidence <文か @file> [--operator-said | --operator-quote <原文> | --operator-ran] [--actual-head-pct <%>] [--actual-children-pct <%>] [--actual-hours <時間>]"

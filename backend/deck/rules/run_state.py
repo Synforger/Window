@@ -196,9 +196,9 @@ def grounded_adds(candidates: Collection[int], *, on_words: bool, given_on_scree
 
 
 def may_go_on(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
-    """Whether the holder of the run row may be told to go on with it: it is open, waits neither on the operator nor on a row."""
+    """Whether the holder of the run row may be told to go on with it: it is open, waits neither on the operator, nor on a row, nor for its time."""
     return (item.run_at is not None and item.level is Level.TASK and item.state not in CLOSED_STATES and holder_of(item) is not None
-            and not waits_on_the_operator(item) and not holds_back(item, links, items_by_id))
+            and item.wait_until is None and not waits_on_the_operator(item) and not holds_back(item, links, items_by_id))
 
 
 def ready(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], states: Collection[State] = RUNNABLE_STATES) -> bool:
@@ -351,7 +351,10 @@ def is_stuck(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item],
 
 
 def in_hand(item: Item, found: Trace, now: datetime, *, stuck: bool, at_work: bool) -> bool:
-    """Whether a press of the row would add nothing: it is in the run and not stuck, or it is being worked on outside the run and moving."""
+    """Whether a press of the row would add nothing: it is in the run and not stuck, or it is being worked on outside the run and moving. A press of a row
+    that waits for its time starts it now."""
+    if item.wait_until is not None:
+        return False
     if is_in_run(item):
         return not stuck
     return item.state is State.DOING and is_moving(found, now, at_work=at_work)

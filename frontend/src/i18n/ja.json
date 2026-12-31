@@ -800,6 +800,7 @@
   "deck.run_card_later": "前の仕事待ち",
   "deck.run_card_ask": "あなたの決め待ち",
   "deck.run_card_stuck": "! 動けるのに止まっている",
+  "deck.run_card_until": "{time} まで待っています",
   "deck.run_card_held_up": "! 先に要る『{title}』が止まっている",
   "deck.run_card_held_up_other": "! 先に要る仕事が止まっている",
   "deck.run_card_stop_limit": "! 上限で止まっている",
