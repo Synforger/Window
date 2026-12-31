@@ -351,6 +351,7 @@ backend/push/push.py | backend/tests/push/test_broadcast_push_url.py | A push ca
 # --- web doors ---
 GET /page-url | backend/tests/routes/test_page_url.py | A URL is given only for a page the page origin really serves.
 page port GET /{path} | backend/tests/routes/test_moved_page_routes.py | The old URL of a page is sent to where the page is now only when one served file can be it, and nothing is told of folders that are not served.
+page port GET /{path} | backend/tests/routes/test_page_frame_routes.py | A page frames only its own folder and below, and no frame, encoded path or refused answer gives it a wider policy than its own.
 backend/api_tabs | backend/tests/routes/test_api_tabs_doors.py | List, overview, stream and history show an API tab, and the doors that need a Claude Code refuse it or leave it alone.
 POST /sessions/{id}/ask | backend/tests/routes/test_ask_routes.py | The ask door refuses bad values before anything is typed.
 GET /accounts | backend/tests/routes/test_accounts_same_login.py | Each account names the other accounts logged in to the same login, and reveals nothing of the login.
