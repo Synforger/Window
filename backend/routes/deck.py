@@ -30,6 +30,7 @@ from backend.deck.doors.party import names_another_tab, parties_of_a_write, with
 from backend.deck.doors.proposal_view import proposals_json, proposals_of_caller
 from backend.deck.doors.refusal import raise_refused
 from backend.deck.doors.row_view import event_json, link_json, log_entry_json, note_json, row_json, totals_json
+from backend.deck.doors.check_write_door import check_written_check
 from backend.deck.doors.write_check import check_write
 from backend.deck.relay import relay_merge
 from backend.deck.relay.book_names import local_names, names_of, remote_named
@@ -400,6 +401,7 @@ async def post_item(request: Request, body: PostDeckItemsRequest) -> dict:
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, body.book or default_book_name(caller))
     fields = await _fields_of(body.fields, caller, declaration)
+    await check_written_check(fields)
     if not body.source:
         _refuse_a_do_with_a_question(fields)
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
@@ -433,6 +435,7 @@ async def patch_item(request: Request, book: str, item: int, body: PatchDeckItem
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
     changes = await _fields_of(body.changes, caller, declaration)
+    await check_written_check(changes)
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
     changes = with_operator_follow(changes, said_by_operator=said is not None)
     result = await _write(declaration, judged_text(changes, said, parties=database.parties),
@@ -555,6 +558,7 @@ async def post_answer(request: Request, book: str, item: int, body: PostDeckItem
     declaration, database = await _book(caller, book)
     writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
     does = None if body.operator_does is None else DoSpec(body.operator_does, body.does_due, body.does_done_condition, body.does_check)
+    await check_written_check({"done_check": body.does_check})
     answered = await _write(declaration, judged_text({"done_condition": body.does_done_condition, "title": body.operator_does}, body.answer, said), lambda: answer_door.answer(
         database, declaration, writer, item, body.answer, operator_does=does, at=body.at))
     _tell(caller, declaration, database, answered.change)
@@ -652,6 +656,7 @@ async def post_proposed_row(request: Request, book: str, body: PostDeckProposals
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
     fields = {**await _fields_of(body.fields, caller, declaration), "state": State.PROVISIONAL.value}
+    await check_written_check(fields)
     _refuse_a_do_with_a_question(fields)
     fields = with_conversation_origin(fields, caller.tab_id, database.stamp(body.at), operator_words=False)
     words = ProposalWords(body.reason, body.summary, body.context, body.since_last, body.now_state, body.if_passed)
@@ -677,6 +682,7 @@ async def post_proposed_change(request: Request, book: str, body: PostDeckPropos
     """Put a change to a row forward instead of writing it: nothing is written to the row until the operator confirms it."""
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
+    await check_written_check(body.changes)
     words = [value for value in body.changes.values() if isinstance(value, str)]
     texts = ProposalWords(body.reason, body.summary, body.context, body.since_last, body.now_state, body.if_passed)
     bundle, entry = await _write(declaration, judged_text({}, *words, body.reason, body.summary, body.context, body.since_last, body.now_state, body.if_passed), lambda: proposal_service.propose_change(

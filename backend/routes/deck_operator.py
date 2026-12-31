@@ -20,6 +20,7 @@ from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors.agent_names import agent_names, machine_display_name
 from backend.deck.doors import actual_fill, answer_door, book_reader, deck_wake, decision_door, notice_sender, peer_books, peer_carry, proposal_conversation, question_history, row_conversation, run_door, tab_opener, talk_delivery, talk_replies, talk_sending
 from backend.deck.doors.changes_view import read_changes
+from backend.deck.doors.check_write_door import check_written_check
 from backend.deck.doors.caller import OPERATOR_WRITER
 from backend.deck.writer import Writer
 from backend.deck.doors.book_picture import book_picture
@@ -496,6 +497,7 @@ async def post_item(request: Request, body: PostDeckOperatorItemsRequest) -> dic
     """The operator makes a row, or mends the row of an outside list."""
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, body.book)
+    await check_written_check(body.fields)
 
     def work() -> ChangeResult:
         if body.source:
@@ -513,6 +515,7 @@ async def patch_item(request: Request, book: str, item: int, body: PatchDeckOper
     """The operator changes fields of a row."""
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, book)
+    await check_written_check(body.changes)
     result = await _write(declaration, lambda: item_service.update_item(database, _writer(request), item, with_operator_follow(body.changes, said_by_operator=True), at=body.at))
     notice_sender.tell(declaration.name, database, result.notices)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item)}

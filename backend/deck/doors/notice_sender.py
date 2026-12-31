@@ -56,7 +56,7 @@ SENTENCES = {
     NoticeKind.DIGEST: "",
     NoticeKind.SEEN: "操作者があなたの変更『{detail}』(帳面 {book}) を見ました",
     NoticeKind.REVERTED: "操作者があなたの変更『{detail}』(帳面 {book}) を元へ戻しました",
-    NoticeKind.CHECKED: "あなたが操作者に出したタスク {item} (帳面 {book}) は、 確かめが当たったので機械が済にしました。 証拠: {detail}",
+    NoticeKind.CHECKED: "Deck の行 {item} (帳面 {book}) は、 確かめが当たったので機械が済にしました。 証拠: {detail}",
     NoticeKind.DID: "操作者が『{detail}』をやったと押しました",
     NoticeKind.NEXT_CHECK: ("あなたの段が持つ Deck の行 {item} (帳面 {book}) は待ちのままで、 次に当てる日 {detail} を過ぎました。 待っている相手に当て直し、 `tabs deck set <番号> --next-check <次の日>` で日を直すか、 "
                             "待ちが済んだなら `tabs deck todo <番号>` か `done` で動かしてください"),

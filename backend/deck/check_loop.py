@@ -1,5 +1,5 @@
-"""The timer that looks at the requests made for the operator (`doors/check_door.py`), in the backend's own event loop (what one look does is given by `loops.py`, which holds the mouths): once soon after the start, then every ten minutes,
-the requests whose `done_check` holds are closed and the requests open the day after their due are asked about. Only the books this machine holds are looked at, so a request made
+"""The timer that looks at the books (`doors/check_door.py`), in the backend's own event loop (what one look does is given by `loops.py`, which holds the mouths): once soon after the start, then every ten minutes,
+the tasks whose `done_check` holds are closed and the requests made for the operator open the day after their due are asked about. Only the books this machine holds are looked at, so a request made
 on the other machine is looked at by that machine's backend. The same timer receives the other machines' tables of accounts, looks at the rows of the operator's run that can start and have not, and counts
 what the rows at work have used, and looks for the words of a row's request in the conversation it came out of (what each of those does is given by
 `loops.py` too). Started by `loops.start_loops()`.
