@@ -7,6 +7,7 @@
 import type { HttpClient, ApiFetchOptions } from '../ports/HttpClient.ts'
 import { API_BASE } from '../_common/constants.js'
 import { newCorrId, newTraceparent, traceparentFromCorrId, registerCorr, listRecent } from './correlation.ts'
+import { untilServed } from './awayRetry.js'
 
 const DEFAULT_TIMEOUT_MS = 10_000
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD'])
@@ -48,31 +49,35 @@ class HttpClientImpl implements HttpClient {
     const retryCount = isIdempotent(method) ? 1 : 0
     const url = `${API_BASE}${path}`
 
-    let lastErr: unknown
-    for (let attempt = 0; attempt <= retryCount; attempt++) {
-      const timeoutCtrl = new AbortController()
-      const timer = timeoutMs > 0
-        ? setTimeout(() => { try { timeoutCtrl.abort() } catch { /* ignore */ } }, timeoutMs)
-        : null
-      const signal = opts.signal
-        ? mergeSignals([opts.signal, timeoutCtrl.signal])
-        : timeoutCtrl.signal
-      try {
-        const res = await fetch(url, {
-          method, headers, body, signal,
-          ...(opts.keepalive ? { keepalive: true } : {}),
-        })
-        registerCorr(corrId, { path, status: res.status })
-        return res
-      } catch (e) {
-        lastErr = e
-        if (opts.signal?.aborted) throw e
-        if (attempt >= retryCount) throw e
-      } finally {
-        if (timer !== null) clearTimeout(timer)
+    const send = async (): Promise<Response> => {
+      let lastErr: unknown
+      for (let attempt = 0; attempt <= retryCount; attempt++) {
+        const timeoutCtrl = new AbortController()
+        const timer = timeoutMs > 0
+          ? setTimeout(() => { try { timeoutCtrl.abort() } catch { /* ignore */ } }, timeoutMs)
+          : null
+        const signal = opts.signal
+          ? mergeSignals([opts.signal, timeoutCtrl.signal])
+          : timeoutCtrl.signal
+        try {
+          const res = await fetch(url, {
+            method, headers, body, signal,
+            ...(opts.keepalive ? { keepalive: true } : {}),
+          })
+          registerCorr(corrId, { path, status: res.status })
+          return res
+        } catch (e) {
+          lastErr = e
+          if (opts.signal?.aborted) throw e
+          if (attempt >= retryCount) throw e
+        } finally {
+          if (timer !== null) clearTimeout(timer)
+        }
       }
+      throw lastErr
     }
-    throw lastErr
+    // a read that meets the backend away waits for it (= awayRetry.js)
+    return isIdempotent(method) ? untilServed(send, { signal: opts.signal }) : send()
   }
 
   listRecentCorrIds() {

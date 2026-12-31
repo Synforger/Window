@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState, useCallback, memo } from 'react'
 import { useTerminal } from './useTerminal.js'
 import { createScreenFeed } from './screenFeed.js'
+import { LOST_SHOWN_AFTER_MS, retryDelayMs, STABLE_CONNECTION_MS } from '../../_common/reconnectTiming.js'
 import OnScreenKeyboard from '../ios-native/OnScreenKeyboard.jsx'
 import { useT } from '../../i18n/t.js'
 
@@ -64,20 +65,22 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
   const [showKbd, setShowKbd] = useState(false)
 
   // Common byte/string sink to the live WS — used by control-key buttons and
-  // the input bar. No-ops while the socket is not open.
+  // the input bar. No-ops while the socket is not open; → whether the data went.
   const sendRaw = useCallback((data) => {
     const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
     if (typeof data === 'string') {
       ws.send(new TextEncoder().encode(data))
     } else {
       ws.send(data)
     }
+    return true
   }, [])
 
   const flushInput = useCallback(
     (withReturn) => {
-      if (inputValue) sendRaw(inputValue)
+      // while there is no socket the text stays in the field, to be sent once it is back
+      if (inputValue && !sendRaw(inputValue)) return
       if (withReturn) sendRaw('\r')
       setInputValue('')
       inputRef.current?.focus()
@@ -86,7 +89,8 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
   )
 
   // WebSocket lifecycle: connect once the terminal is open, reconnect with
-  // exponential backoff on close/error, and pump stdout into xterm.
+  // growing waits on close/error (`_common/reconnectTiming.js`), and pump stdout into xterm.
+  // The disconnection is written only once it has lasted: a restart of the backend leaves the screen as it was.
   useEffect(() => {
     if (!terminal) return undefined
     // A hidden terminal holds no socket (cleanup closes the previous one) and connects again when it
@@ -96,9 +100,23 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
     if (!visible) return undefined
 
     let cancelled = false
-    let backoffMs = 500
-    const MAX_BACKOFF = 10_000
+    let failedCount = 0
     let reconnectTimer = null
+    let lostTimer = null
+    let isLossShown = false
+    let lossReason = ''
+
+    const writeLoss = (delayMs) => {
+      terminal.write(
+        `\r\n\x1b[2m[disconnected: ${lossReason}, retry in ${String(Math.round(delayMs / 100) / 10)}s]\x1b[0m\r\n`,
+      )
+    }
+    // the backend answered on the socket: the loss is over
+    const forgetLoss = () => {
+      if (lostTimer) clearTimeout(lostTimer)
+      lostTimer = null
+      isLossShown = false
+    }
 
     const connect = () => {
       if (cancelled) return
@@ -119,8 +137,9 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
         },
         onExit,
       })
+      let openedAt = null
       ws.addEventListener('open', () => {
-        backoffMs = 500
+        openedAt = Date.now()
         const dims = getDimensions()
         if (dims) {
           ws.send(JSON.stringify({ type: 'resize', rows: dims.rows, cols: dims.cols }))
@@ -128,17 +147,24 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
       })
 
       // A hidden terminal has no socket (it is closed on hide), so a message here is for a visible one.
-      ws.addEventListener('message', (ev) => feed.handleMessage(ev.data))
+      ws.addEventListener('message', (ev) => {
+        forgetLoss()
+        feed.handleMessage(ev.data)
+      })
 
       const scheduleReconnect = (reason) => {
         if (cancelled) return
-        terminal.write(
-          `\r\n\x1b[2m[disconnected: ${reason}, retry in ${String(Math.round(backoffMs / 100) / 10)}s]\x1b[0m\r\n`,
-        )
-        reconnectTimer = setTimeout(() => {
-          backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF)
-          connect()
-        }, backoffMs)
+        if (openedAt !== null && Date.now() - openedAt >= STABLE_CONNECTION_MS) failedCount = 0
+        const delayMs = retryDelayMs(failedCount++)
+        lossReason = reason
+        if (isLossShown) writeLoss(delayMs)
+        else if (!lostTimer) {
+          lostTimer = setTimeout(() => {
+            isLossShown = true
+            writeLoss(retryDelayMs(failedCount))
+          }, LOST_SHOWN_AFTER_MS)
+        }
+        reconnectTimer = setTimeout(connect, delayMs)
       }
 
       ws.addEventListener('close', (ev) => scheduleReconnect(`close ${String(ev.code)}`))
@@ -160,6 +186,7 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
     return () => {
       cancelled = true
       if (reconnectTimer) clearTimeout(reconnectTimer)
+      forgetLoss()
       onResizeDisposable.dispose()
       try { wsRef.current?.close() } catch { /* noop */ }
       wsRef.current = null
