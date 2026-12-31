@@ -6,6 +6,7 @@ add to the run, which tells through `tell_put_in`) and `check_loop.py`.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from typing import Any, Sequence
 
@@ -26,6 +27,8 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind, State
 from backend.deck.writer import Writer
 from backend.routes.overview import is_busy
+from backend.sleep.sleep_judgement import AWAITING_TOOL_RESULT, CRON_SCHEDULED, NOT_QUIET, PROCESSES_RUNNING, TURN_OPEN, WAKEUP_SCHEDULED, judge
+from backend.sleep.sleep_sensors import gather
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +39,40 @@ _UNREACHABLE_CODES = ("deck_book_unreachable", "deck_peer_version_old")
 
 Row = tuple[str, int]
 
+#: The conditions of the sleep that show a tab at work: it answers, waits for a tool, runs a command, or has a wake-up or a cron job scheduled.
+_WORKING = frozenset({TURN_OPEN, AWAITING_TOOL_RESULT, PROCESSES_RUNNING, WAKEUP_SCHEDULED, CRON_SCHEDULED})
+
+
+def _with_children(tab_id: str) -> list[str]:
+    return [tab_id, *(child_id for child_id, tab in list(sessions_meta.items()) if tab.child and tab.parent_id == tab_id)]
+
 
 def is_at_work(tab_id: str) -> bool:
-    """Whether the claude of the tab, or of a child tab of it, is working now. A tab this machine does not have is not."""
-    if is_busy(tab_id):
-        return True
-    return any(tab.child and tab.parent_id == tab_id and is_busy(child_id) for child_id, tab in list(sessions_meta.items()))
+    """Whether the claude of the tab, or of a child tab of it, is answering now. A tab this machine does not have is not."""
+    return any(is_busy(one) for one in _with_children(tab_id))
+
+
+def read_tab_work(tab_id: str) -> run_state.TabWork:
+    """One tab as the sleep reads it (its processes and its conversation record with it). A tab this machine does not have and one asleep run no claude
+    and do nothing; a turn a usage limit stopped is not an answer. Blocking."""
+    tab = sessions_meta.get(tab_id)
+    if tab is None or tab.sleep is not None:
+        return run_state.TabWork()
+    minutes = int(run_state.NUDGE_AFTER.total_seconds() // 60)
+    facts = gather(tab_id, minutes, read_all=True)
+    unmet = set(judge(facts, minutes, stopped_by_limit=bool(facts.ends_in_limit_stop)))
+    return run_state.TabWork(working=bool(unmet & _WORKING), recent=NOT_QUIET in unmet)
+
+
+def patrol_look() -> run_service.TabLook:
+    """The look of one patrol at what a tab and its child tabs do; each tab is read once."""
+    read = functools.cache(read_tab_work)
+
+    def look(tab_id: str) -> run_state.TabWork:
+        found = [read(one) for one in _with_children(tab_id)]
+        return run_state.TabWork(working=any(one.working for one in found), recent=any(one.recent for one in found))
+
+    return look
 
 
 def with_runs(database: DeckDatabase, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -102,12 +133,13 @@ async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None)
 async def look_in_books() -> int:
     """One look of the patrol at the run rows of every book kept here. → how many rows it told, told again or marked stuck."""
     total = 0
+    look = patrol_look()
     for declaration in read_declarations().books:
         if not declaration.database_file.is_file():
             continue
         try:
             database = await asyncio.to_thread(database_of, declaration)
-            found = await asyncio.to_thread(run_service.patrol, database, is_at_work)
+            found = await asyncio.to_thread(run_service.patrol, database, look)
             await _tell(declaration.name, database, NoticeKind.RUN_START, found.to_start)
             await _tell(declaration.name, database, NoticeKind.RUN_NUDGE, found.to_nudge)
         except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)

@@ -60,7 +60,13 @@ def press(database, item_ids, at_work=nobody) -> run_service.PutIn:
 
 
 def patrol(database, at_work=nobody) -> run_service.Patrolled:
-    return run_service.patrol(database, at_work)
+    """A look where the tabs `at_work` names are answering and nothing else was done lately."""
+    return run_service.patrol(database, lambda tab_id: run_state.TabWork(working=at_work(tab_id)))
+
+
+def patrol_seeing(database, **work) -> run_service.Patrolled:
+    """A look where the tab `ses_alpha` is as `work` says."""
+    return run_service.patrol(database, lambda tab_id: run_state.TabWork(**work) if tab_id == "ses_alpha" else run_state.TabWork())
 
 
 def fields_of(database, item_id: int, at_work=nobody) -> dict:
@@ -392,5 +398,47 @@ def test_a_row_its_holder_took_up_and_put_into_waiting_is_told_nothing(book, clo
     for passed in range(4):
         clock.ahead = run_state.NUDGE_AFTER * passed
         assert patrol(database) == run_service.Patrolled()
+    assert not run_of(database, item)["stuck"]
+
+
+def test_a_tab_that_stopped_after_a_long_piece_of_work_is_not_told_again_before_twenty_quiet_minutes(book, clock) -> None:
+    database, project = book
+    item = begun(database, project)
+    clock.ahead = run_state.NUDGE_AFTER * 6
+
+    assert patrol_seeing(database, recent=True) == run_service.Patrolled()
+    assert patrol_seeing(database).to_nudge == (run_service.Call(item, ALPHA_TIER),)
+
+
+def test_a_tab_that_waits_for_work_of_its_own_is_never_told_again(book, clock) -> None:
+    database, project = book
+    item = begun(database, project)
+
+    for passed in range(1, 8):
+        clock.ahead = run_state.NUDGE_AFTER * passed
+        assert patrol_seeing(database, working=True) == run_service.Patrolled()
+    assert not run_of(database, item)["stuck"]
+
+
+def test_a_tab_that_only_replied_to_being_told_again_leaves_the_row_stuck(book, clock) -> None:
+    database, project = book
+    item = begun(database, project)
+    clock.ahead = run_state.NUDGE_AFTER
+    assert patrol_seeing(database).to_nudge == (run_service.Call(item, ALPHA_TIER),)
+
+    clock.ahead = run_state.NUDGE_AFTER * 2 + timedelta(minutes=1)
+
+    assert patrol_seeing(database, recent=True).stuck == (item,)
+
+
+def test_a_tab_that_started_to_work_after_being_told_again_does_not_leave_the_row_stuck(book, clock) -> None:
+    database, project = book
+    item = begun(database, project)
+    clock.ahead = run_state.NUDGE_AFTER
+    assert patrol_seeing(database).to_nudge == (run_service.Call(item, ALPHA_TIER),)
+
+    clock.ahead = run_state.NUDGE_AFTER * 2 + timedelta(minutes=1)
+
+    assert patrol_seeing(database, working=True, recent=True) == run_service.Patrolled()
     assert not run_of(database, item)["stuck"]
 

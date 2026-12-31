@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from backend.deck.doors import notice_sender, run_door
+from backend.deck.rules import run_state
 from backend.deck.service import item_service, read_service, run_service
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import State
@@ -213,11 +214,11 @@ def test_the_patrol_tells_again_a_tabs_own_row_after_twenty_minutes_and_finds_it
         assert read_service.get_item(database, item).state is State.TODO
 
         clock.time += timedelta(minutes=19)
-        assert run_service.patrol(database, lambda tab_id: False) == run_service.Patrolled()
+        assert run_service.patrol(database, lambda tab_id: run_state.TabWork()) == run_service.Patrolled()
         clock.time += timedelta(minutes=1)
-        assert run_service.patrol(database, lambda tab_id: False).to_nudge == (run_service.Call(item, ALPHA_TIER),)
+        assert run_service.patrol(database, lambda tab_id: run_state.TabWork()).to_nudge == (run_service.Call(item, ALPHA_TIER),)
         clock.time += timedelta(minutes=19)
-        assert run_service.patrol(database, lambda tab_id: False) == run_service.Patrolled()
+        assert run_service.patrol(database, lambda tab_id: run_state.TabWork()) == run_service.Patrolled()
         clock.time += timedelta(minutes=1)
-        assert run_service.patrol(database, lambda tab_id: False).stuck == (item,)
+        assert run_service.patrol(database, lambda tab_id: run_state.TabWork()).stuck == (item,)
         assert run_service.screen_fields(database, [item], lambda tab_id: False)[item]["run"]["stuck"]

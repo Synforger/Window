@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from backend.deck.doors import notice_sender, run_door
 from backend.deck.doors.notice_relay import notice_carry
 from backend.deck.notice import Notice
 from backend.deck.rules import run_state
 from backend.deck.vocabulary import NoticeKind
+from backend.sleep.record_facts import RecordFacts
+from backend.sleep.sleep_judgement import SleepFacts
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER, DECK_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
@@ -169,6 +173,59 @@ def test_a_row_being_worked_on_is_in_hand_while_its_tab_or_a_child_of_it_is_at_w
     working.add("ses_child")
     assert run_door.is_at_work("ses_deck") and not run_door.is_at_work("ses_other")
     assert rows_of(deck_env)[ids["task"]]["in_hand"] is False
+
+
+@pytest.mark.parametrize(("facts", "working", "recent"), [
+    ({"turn_open": True, "quiet_minutes": 0.0}, True, True),
+    ({"quiet_minutes": 19.0}, False, True),
+    ({"quiet_minutes": 21.0}, False, False),
+    ({"quiet_minutes": 90.0, "foreign_processes": ("zsh",)}, True, False),
+    ({"quiet_minutes": 90.0, "record": RecordFacts(wakeup_pending=True)}, True, False),
+    ({"quiet_minutes": 90.0, "record": RecordFacts(cron_open=1)}, True, False),
+    ({"quiet_minutes": 90.0, "turn_open": True, "ends_in_limit_stop": True}, False, False),
+    ({"claude_running": False}, False, False),
+])
+def test_the_patrol_reads_of_a_tab_whether_it_works_and_whether_it_just_did(monkeypatch, facts, working, recent):
+    read = SleepFacts(**{"claude_running": True, "record_found": True, **facts})
+    monkeypatch.setattr(run_door, "sessions_meta", {"ses_deck": SimpleNamespace(child=False, parent_id=None, sleep=None)})
+    monkeypatch.setattr(run_door, "gather", lambda tab_id, minutes, read_all: read)
+
+    assert run_door.read_tab_work("ses_deck") == run_state.TabWork(working=working, recent=recent)
+
+
+def test_one_patrol_reads_each_tab_once_and_a_sleeping_or_unknown_one_not_at_all(monkeypatch):
+    tabs = {"ses_deck": SimpleNamespace(child=False, parent_id=None, sleep=None),
+            "ses_child": SimpleNamespace(child=True, parent_id="ses_deck", sleep=None),
+            "ses_asleep": SimpleNamespace(child=True, parent_id="ses_deck", sleep=object())}
+    read: list[str] = []
+
+    def gathered(tab_id, minutes, read_all):
+        read.append(tab_id)
+        return SleepFacts(claude_running=True, record_found=True, quiet_minutes=90.0,
+                          foreign_processes=("zsh",) if tab_id == "ses_child" else ())
+
+    monkeypatch.setattr(run_door, "sessions_meta", tabs)
+    monkeypatch.setattr(run_door, "gather", gathered)
+    look = run_door.patrol_look()
+
+    assert look("ses_deck").working and look("ses_deck").working and not look("ses_elsewhere").working
+    assert read == ["ses_deck", "ses_child"]
+
+
+def test_the_patrol_tells_again_a_row_being_worked_on_that_no_tab_moves(deck_env, monkeypatch):
+    ids = make_tree(deck_env)
+    press(deck_env, ids["task"])
+    started = deck_env.client.post(f"/deck/items/personal/{ids['task']}/start", json={"tab": "ses_deck", "session_id": "the-conversation"})
+    assert started.status_code == 200 and settled()
+    monkeypatch.setattr(run_state, "NUDGE_AFTER", run_state.NUDGE_AFTER * 0)
+
+    assert deck_env.screen.portal.call(run_door.look_in_books) == 1
+
+    assert settled()
+    (tab, _), = told(deck_env, "run_nudge")
+    assert tab == "ses_deck"
+    assert deck_env.screen.portal.call(run_door.look_in_books) == 1
+    assert rows_of(deck_env)[ids["task"]]["run"]["stuck"] and rows_of(deck_env)[ids["task"]]["in_hand"] is False
 
 
 def test_a_row_of_a_tier_whose_tab_wrote_it_on_the_other_machine_is_told_there(machines):

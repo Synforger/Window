@@ -24,8 +24,10 @@ from backend.deck.vocabulary import CLOSED_STATES, EventKind, LinkKind, NoticeKi
 from backend.deck.writer import CHECK_WRITER, Writer
 
 
-# Whether the tab of this id, or a child of it, is at work now.
+# Whether the tab of this id, or a child of it, is at work now: the light look of the screen and the press.
 AtWork = Callable[[str], bool]
+# What the tab of this id and its children do, read in full: the look of the patrol, which decides whom to tell again.
+TabLook = Callable[[str], run_state.TabWork]
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +97,11 @@ class _Board:
     def is_at_work(self, item_id: int, at_work: AtWork) -> bool:
         """Whether a conversation that took the row up, or a child of one, is at work now."""
         return any(at_work(tab) for tab in run_state.taken_up_by(self.record(item_id)))
+
+    def work_of(self, item_id: int, look: TabLook) -> run_state.TabWork:
+        """What the tabs that took the row up, and their children, do."""
+        looks = [look(tab) for tab in run_state.taken_up_by(self.record(item_id))]
+        return run_state.TabWork(working=any(one.working for one in looks), recent=any(one.recent for one in looks))
 
     def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool]:
         """`run_state.is_stuck` and `run_state.in_hand` of the row."""
@@ -319,10 +326,11 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
     return claimed
 
 
-def patrol(database: DeckDatabase, at_work: AtWork) -> Patrolled:
+def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
     """Look at the run rows that nothing in the book holds back: tell the ones to be started that nobody told, tell again the ones left for `NUDGE_AFTER`,
-    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only once it stops moving. Nor is one its
-    holder wrote on since it went into the run, as a row a tab took up and put into waiting itself."""
+    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only `NUDGE_AFTER` after its tabs stopped,
+    and once told, only a tab that answers or has work of its own still to come counts as moving again (a tab that just replied does not). Nor is one its
+    holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself."""
     with database.reading() as connection:
         if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
@@ -340,7 +348,8 @@ def patrol(database: DeckDatabase, at_work: AtWork) -> Patrolled:
             found = board.trace(item)
             call = Call(item_id, run_state.holder_of(item) or "")
             if item.state is State.DOING:
-                if board.is_at_work(item_id, at_work):
+                work = board.work_of(item_id, look)
+                if work.working or (found.nudged is None and work.recent):
                     if found.nudged is not None:
                         board.note(item_id, now, run_state.MOVED)
                     continue

@@ -53,6 +53,15 @@ _NUMBER_SEPARATOR = ","
 
 
 @dataclass(frozen=True, slots=True)
+class TabWork:
+    """What the patrol read of a tab: `working` it answers, runs a command, or has a wake-up or a cron job scheduled; `recent` it did something
+    within `NUDGE_AFTER`."""
+
+    working: bool = False
+    recent: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class Trace:
     """What the record of a run row says since the last thing that made it wait ended (or since run was pressed): the line that told its holder to start,
     the one that told it again, the one that found it stuck (each None when there is none), whether a tab wrote on the row after being told, and whether the

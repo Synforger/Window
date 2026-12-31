@@ -17,7 +17,7 @@ function pickedLine(card, t) {
 function ghostLine(card, t) {
   if (card.kind === 'elsewhere') return t('deck.run_card_elsewhere', { book: card.need.book })
   const { item } = card.row
-  if (card.kind === 'going') return item.run ? t('deck.run_word') : t('deck.state_doing')
+  if (card.kind === 'going') return item.run ? t(item.run.stuck ? 'deck.run_word_stopped' : 'deck.run_word') : t('deck.state_doing')
   if (card.kind === 'unpickable') return t('deck.run_card_unpickable', { state: t(`deck.state_${item.state}`) })
   return t('deck.run_card_unpicked')
 }
