@@ -265,6 +265,9 @@ _REQUIRED_MEANING = {
     "deliverable": "成果物 1 つ",
     "purpose": "何のためかの 1 文",
     "assignee": "担当の段か me",
+    "estimate_head_pct": "頭が使う週の枠の %",
+    "estimate_children_pct": "子のタブが使う週の枠の %。 子を使わないなら 0",
+    "estimate_hours": "かかる時間 (時)",
     "recommendation": "あなたの推奨 1 つ",
     "candidates": "候補を , でつないだ並び",
     "since_last": "操作者が前にこの件へ触れてから何が起きて、 なぜ今また訊くのかの 1〜3 行 (番号や hash で説明しない)",
@@ -312,7 +315,7 @@ def _required_words(codes: list[str]) -> str:
             words.append("--due <期日 (YYYY-MM-DD)> (締切があれば期日も要ります)")
     if not words:
         return ""
-    return (f" (この行を確定する時に要る欄が空です。 次の欄を同じ呼びに足して、 もう一度打ってください: {'、 '.join(words)}。 "
+    return (f" (この行を作る時か確定する時に要る欄が空です。 次の欄を同じ呼びに足して、 もう一度打ってください: {'、 '.join(words)}。 "
             "仮の行も、 出す時に確定の時と同じ欄を持ちます)")
 
 

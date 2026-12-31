@@ -2788,6 +2788,7 @@ endpoints:
     auth: localhost
     caller: agent
     invariants:
+      - "a task a tab makes, in any state (a proposal too), holds its three estimates (`missing_field:estimate_head_pct|estimate_children_pct|estimate_hours`); a task of the operator's, a standing row and a row of an outside list (`source`) are not asked"
       - "the writer of the row's lines is made here from the tab: its kind (tab), its id and its tier id; a body names no writer"
       - "the title and every text of the fields are judged by the guard as a message to the book's place (peers.py --to-place) before anything is written, but a field that holds only the client's own fixed words (the done condition tabs deck ask writes) is left out: a refusal is 403 deck_refused with the reason and, in params.hits, the lines that hit; a check that cannot run is 503 deck_check_failed, and with none configured on a machine whose messages the guard judges 503 deck_check_missing"
       - "a row that the rules refuse (a field its level must hold, a loop, a parent of the wrong level) is 400 or 409 deck_refused with `codes`; nothing is written"
@@ -2872,9 +2873,9 @@ endpoints:
       - "a task moves to doing only with its three estimates (estimate_head_pct, estimate_children_pct, estimate_hours) and to done only with its three actuals (actual_head_pct, actual_children_pct, actual_hours), each written before this call (a number, 0 included); a lacking one is refused as `missing_field:<name>`. At a move to done the backend first fills each actual that is lacking from the cost of the conversations of the tab that took the row up (and of the child tabs it opened) between the `started` line and the done, writing a line of the record with `auto: cost_record` in the same transaction as the move, so that a done refused for any reason leaves neither the values nor the lines; a value that was given is never changed, and when a value cannot be counted nothing is written for it and the refusal adds `actuals_not_filled:<reason>` (`no_stretch`, `no_price_table`, `no_yardstick`, `no_record`, `unpriced_answers:<n>`, `unplaced_records:<n>`). Only the move is asked: a row already in doing or done is not asked again when its other fields are changed. A provisional row, a question of the operator's (a subtask held by the operator) and a standing row are not asked, and the operator's own door asks the same"
       - "a done that ends the last wait of another row tells the tab that holds it, once"
       - "a tab's write that puts a row into a wait keeps the line to the row it waits on: an open row named by its number in `waiting_on` or `wait_condition` with no `depends` line to it is refused as 400 deck_refused `wait_line_missing:<row>`, and a `waiting_on` that names another tier or tab on a row with no `depends` line to an open row as `wait_line_missing`; a wait on the operator, on a person or an outside event, the operator's own write, a row that waits already and a named row no line can reach (another level, or a loop) are not asked. The same holds for `POST /deck/items` and `PATCH /deck/items/{book}/{item}`"
-      - "a move to someday drops the due day the row holds (the record keeps the line of the value that went); a row that holds a deadline is refused as `someday_has_no_dates`. A move from someday to todo or doing is asked for a due day as a made row is asked (`missing_field:due` when any row above it holds a deadline or a due day, `due_after_parent_deadline` after the earliest deadline above it), and takes the day in `due`"
+      - "a move to someday drops the due day the row holds (the record keeps the line of the value that went) and what that day follows (`due_follows`), and takes a row of the run out of it; a row that holds a deadline is refused as `someday_has_no_dates`. A move from someday to todo or doing is asked for a due day as a made row is asked (`missing_field:due` when any row above it holds a deadline or a due day, `due_after_parent_deadline` after the earliest deadline above it), and takes the day in `due`"
       - "a task or a project is cancelled by a tab on its own and told to the operator (`review`), but a row the operator asked for or made only with `operator_said` (`needs_approval:cancel`), and a tab it was given to returns it to the one who asked instead (403 deck_refused `not_the_requester`); a row still `provisional` is cancelled by any tab as before"
-      - "a row moves to doing or done only when every row of the same book it depends on is done or cancelled: each one still open is refused as 409 deck_refused `dependency_open:<its id>`; a dependency on another Deck file is not checked, and a move to todo, waiting, someday or cancelled is not stopped by one. The operator's own door asks the same"
+      - "a row moves to doing or done only when every row of the same book it depends on is done or cancelled: each one still open is refused as 409 deck_refused `dependency_open:<its id>`; a dependency on another Deck file is not checked, and a move to todo, waiting, someday or cancelled is not stopped by one. The operator's own door does not ask it"
     implementation: backend/routes/deck.py
 
   - method: POST
@@ -5061,6 +5062,7 @@ endpoints:
     caller: operator
     invariants:
       - "the writer is a human; no judgement by the guard"
+      - "the operator is refused only what `backend/deck/rules/operator_refusals.py` lists (an empty title, a line or a parent that cannot be, a value that cannot be read, a field that cannot be edited) and a due day or a start taken off a row that holds one (`missing_field:due`, `missing_field:start_planned`): a field left empty and a day outside the span above are written"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -5086,8 +5088,9 @@ endpoints:
     auth: tailnet
     caller: operator
     invariants:
-      - "the same table of moves as for a tab; a human may do the moves that are for a human alone (confirm a provisional row, close a goal, finish a row that needs a human answer)"
-      - "a move to someday drops the due day the row holds (the record keeps the line of the value that went); a row that holds a deadline is refused as `someday_has_no_dates`. A move from someday to todo or doing is asked for a due day as a made row is asked (`missing_field:due` when any row above it holds a deadline or a due day, `due_after_parent_deadline` after the earliest deadline above it), and takes the day in `due`"
+      - "the operator's own hand (this machine's screen or the other's) is refused only what `backend/deck/rules/operator_refusals.py` lists: a row moves from any state to any other but `provisional` (a move to the state it is in changes nothing), with no estimate, actual, proof, reason or whom it waits on asked, and with rows it needs still open; a project is still not closed over open rows (`open_row_below:<id>`)"
+      - "a done of the operator's writes the actuals the cost records give and leaves the others empty, and empties `waiting_on` and `wait_condition` (a question of the row closes with no answer written)"
+      - "a move to someday takes off the due day, the deadline and `due_follows`, and takes a row of the run out of it, its holder told as by the stop of the screen; a move back from someday to a place that asks for days the row does not hold writes today as its due day and start"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -5175,6 +5178,7 @@ endpoints:
     auth: tailnet
     caller: operator
     invariants:
+      - "a row put away for `someday` goes back to todo first (today written as its due day and start where days are asked), and a provisional row is confirmed first the way a decision of its proposal does (the tab that put it forward is told `decided` when nothing is left to decide); a row put back to provisional is judged in the state it returns to"
       - "a task in todo or waiting is run; a book the other machine keeps is written by that machine's door"
       - "a row that waits for a person or an event outside Deck (waiting, not on the operator, needing no row) is marked and nobody is told"
       - "pressing run is not the operator's yes to money, to what cannot be undone or to what reaches people, and the notice says so"

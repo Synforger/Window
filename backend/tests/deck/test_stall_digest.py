@@ -14,7 +14,7 @@ from backend.deck import loops
 from backend.deck.service import item_service, pending_notice_service, stall_digest_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, goal, project, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, emptied, estimated, goal, project, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ASKER = "a:tiers/Asker"
@@ -61,7 +61,7 @@ def _tree(database: DeckDatabase) -> int:
 def _task(database: DeckDatabase, project_id: int, **changes) -> int:
     """A task the asker made for the doer."""
     values = {"parent_id": project_id, "assignee": DOER, "due": "2026-12-10", **ESTIMATES, **changes}
-    return item_service.create_item(database, ASKING, task(**values)).id
+    return item_service.create_item(database, ASKING, estimated(task(**values))).id
 
 
 def _done(database: DeckDatabase, item_id: int, writer=DOING) -> None:

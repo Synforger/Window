@@ -16,6 +16,7 @@ from backend.deck.rules.dates import parse_time
 from backend.deck.rules.look_at import look_at_problems
 from backend.deck.rules.milestone_question import DONE_CANDIDATE, is_open_milestone_question
 from backend.deck.rules.operator_do import DoSpec, do_row
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.question_rules import STATE_AFTER_ANSWER, answer_problems, ask_problems
 from backend.deck.rules.required_fields import is_blank, item_problems
 from backend.deck.service import item_service
@@ -125,7 +126,7 @@ def _load(connection: sqlite3.Connection, task_id: int) -> tuple[Item, Item | No
 
 def _write(connection: sqlite3.Connection, now: str, writer: Writer, before: Item, after: Item, parent: Item | None) -> None:
     """Keep `after` and one line of the record for each field and for the state that changed; the row must still be sound."""
-    problems = item_problems(after, parent)
+    problems = stops(writer, item_problems(after, parent))
     if problems:
         raise Refused(list(dict.fromkeys(problems)))
     item_rows.replace(connection, after, answered_by=writer.id)

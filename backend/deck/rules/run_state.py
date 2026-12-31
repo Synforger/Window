@@ -82,9 +82,19 @@ def refusal(item: Item, links: Sequence[Link], states: Collection[State] = RUNNA
     return None
 
 
+def press_refusal(item: Item, links: Sequence[Link], back_to: State | None = None) -> str | None:
+    """The code the operator's press of `item` is refused with, None when it goes. The press also takes a row put away for `someday` and a provisional one (put back
+    from `back_to`, when it was): the row is judged in the state the press brings it to."""
+    if item.level is Level.TASK and item.state is State.PROVISIONAL:
+        item = item.with_changes(state=back_to or State.TODO)
+    if item.level is Level.TASK and item.state is State.SOMEDAY:
+        item = item.with_changes(state=State.TODO, run_at=None)
+    return refusal(item, links)
+
+
 def is_in_run(item: Item) -> bool:
-    """Whether the row is in the run and not closed."""
-    return item.run_at is not None and item.state not in CLOSED_STATES
+    """Whether the row is in the run, and neither closed nor put away."""
+    return item.run_at is not None and item.state not in CLOSED_STATES | {State.SOMEDAY}
 
 
 def needed_first(roots: Collection[int], links: Sequence[Link]) -> set[int]:
@@ -180,7 +190,7 @@ def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], 
     """`{at, by, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `by` is `talk` when a tab put
     the row in and `screen` when the operator did. `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
     seen, as does one done longer ago than the news of it is kept."""
-    if item.run_at is None or item.state is State.CANCELLED:
+    if item.run_at is None or item.state in (State.CANCELLED, State.SOMEDAY):
         return None
     done = item.state is State.DONE
     line = closing_line(events) if done else None
@@ -219,6 +229,16 @@ def numbers_of(detail: str) -> list[int]:
 def stop_detail(working: Sequence[int], queued: Sequence[int]) -> str:
     """The detail of a stop notice: the rows being worked on, then the ones not begun."""
     return f"{numbers_detail(working)}{_STOP_SEPARATOR}{numbers_detail(queued)}"
+
+
+def stop_notices(working: Sequence[Any], queued: Sequence[Any]) -> list[Notice]:
+    """One stop for each tier that holds rows among `working` and `queued` (each with its `item_id` and `tier`): the rows worked on, then the ones not begun."""
+    notices: list[Notice] = []
+    for tier in dict.fromkeys(call.tier for call in (*working, *queued)):
+        ours = [call.item_id for call in working if call.tier == tier]
+        waiting = [call.item_id for call in queued if call.tier == tier]
+        notices.append(Notice(NoticeKind.RUN_STOP, tier, (ours or waiting)[0], stop_detail(ours, waiting)))
+    return notices
 
 
 def stop_numbers(detail: str) -> tuple[list[int], list[int]]:

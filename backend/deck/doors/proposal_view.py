@@ -9,10 +9,12 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from backend.deck.doors.book_reader import path_of
+from backend.deck.doors.caller import OPERATOR_WRITER
 from backend.deck.doors.row_view import row_json
 from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, ProposalEntry
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.proposal_rules import CANCEL, back_to_of, changes_left, tier_of
 from backend.deck.service import proposal_service
 from backend.deck.store.deck_database import DeckDatabase
@@ -41,8 +43,10 @@ def _entry_json(book: str, entry: ProposalEntry | None, item: Item, by_id: Mappi
     return shown
 
 
-def proposals_json(book: str, database: DeckDatabase, items: Sequence[Item], labels: Mapping[int, Sequence[str]]) -> list[dict[str, Any]]:
-    """The proposals of the book that still have something to decide, oldest first, and last the provisional rows that are in none."""
+def proposals_json(book: str, database: DeckDatabase, items: Sequence[Item], labels: Mapping[int, Sequence[str]],
+                   *, for_operator: bool = False) -> list[dict[str, Any]]:
+    """The proposals of the book that still have something to decide, oldest first, and last the provisional rows that are in none. `for_operator` says the screen
+    reads them: the problems of an entry are then only what a press of the operator's would be refused for (`rules/operator_refusals.py`)."""
     by_id: Mapping[int | None, Item] = {item.id: item for item in items}
     live_bundles = proposal_service.live_proposals(database)
     loose = proposal_service.unbundled_provisional(database)
@@ -50,6 +54,8 @@ def proposals_json(book: str, database: DeckDatabase, items: Sequence[Item], lab
         refused = {(entry.id if entry else None, item.id): proposal_service.entry_problems(connection, entry, item)
                    for _, live in live_bundles for entry, item in live}
         refused.update({(None, item.id): proposal_service.entry_problems(connection, None, item) for item in loose})
+    if for_operator:
+        refused = {key: stops(OPERATOR_WRITER, codes) for key, codes in refused.items()}
     shown = [{"id": bundle.id, "book": book, "name": bundle.name, "tab": bundle.tab, "tab_alive": tab_is_alive(bundle.tab), "reason": bundle.reason, "summary": bundle.summary,
               "since_last": bundle.since_last, "now_state": bundle.now_state, "if_passed": bundle.if_passed, "context": bundle.context, "tier": tier_of(bundle, live[0][1].owner), "created_at": bundle.created_at,
               "entries": [_entry_json(book, entry, item, by_id, labels, refused[(entry.id, item.id)]) for entry, item in live]}

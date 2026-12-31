@@ -191,7 +191,8 @@ def test_a_tab_keeps_a_due_day_inside_every_deadline_above_it_and_its_own(databa
     item_service.update_item(database, ALPHA_SAID, ids["task"], {"deadline": "2026-12-22", "deadline_with": "the client"})
     assert codes(lambda: item_service.update_item(database, ALPHA, ids["task"], {"due": "2026-12-23"})) == ["due_after_deadline"]
     assert item_service.update_item(database, ALPHA, ids["task"], {"due": "2026-12-22"}).item.due == "2026-12-22"
-    assert codes(lambda: item_service.update_item(database, HUMAN, ids["project"], {"due": "2026-12-30"})) == ["due_after_parent_deadline"]
+    assert codes(lambda: item_service.update_item(database, ALPHA_SAID, ids["project"], {"due": "2026-12-30"})) == ["due_after_parent_deadline"]
+    assert item_service.update_item(database, HUMAN, ids["project"], {"due": "2026-12-30"}).item.due == "2026-12-30"
 
 
 def test_a_row_mended_from_an_outside_list_takes_the_titles_of_the_list_and_is_not_told(database: DeckDatabase) -> None:

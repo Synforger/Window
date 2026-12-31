@@ -77,7 +77,7 @@ describe('picking rows in the table', () => {
     expect(screen.queryAllByTestId('deck-run-box')).toHaveLength(0)
   })
 
-  it('ticks everything under a heading, says "some" after one is taken out, and cannot tick a row being done', async () => {
+  it('ticks everything under a heading, says "some" after one is taken out, and has no box on a row being done', async () => {
     await mount()
     press('deck-run-start')
     fireEvent.click(box('Order of dependencies'))
@@ -86,9 +86,48 @@ describe('picking rows in the table', () => {
     fireEvent.click(box('Add the order'))
     expect(box('Order of dependencies').getAttribute('aria-checked')).toBe('mixed')
     expect(box('Order of dependencies').textContent).toBe('–')
-    expect(box('Look at the certificate').disabled).toBe(true)
+    expect(screen.queryByRole('checkbox', { name: 'Pick “Look at the certificate”' })).toBeNull()
+    expect(within(lineOf('Look at the certificate')).getByTestId('deck-run-started').textContent).toBe('working')
+    expect(screen.getAllByTestId('deck-run-box').every((node) => !node.disabled)).toBe(true)
     expect(lineOf('Write the dependencies').className).toContain('deck-run-tinted')
     expect(api.postRun).not.toHaveBeenCalled()
+  })
+
+  it('says "running" once on a started row, puts nothing on a closed one, and no box on a heading with nothing to pick under it', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({
+      101: { run: started() },
+      201: { state: 'done' },
+      202: { state: 'done' },
+      203: { run: started() },
+      205: { state: 'cancelled' },
+    })))
+    await mount()
+    act(() => chooseDisplay({ closedMode: 'flow', showCancelled: true }))
+    press('deck-run-start')
+    const running = within(lineOf('Write the dependencies'))
+    expect(running.getByTestId('deck-run-started').textContent).toBe('running')
+    expect(running.queryByTestId('deck-run-word')).toBeNull()
+    expect(within(lineOf('Look at the certificate')).getByTestId('deck-run-started').textContent).toBe('running')
+    const closed = within(lineOf('Test the restore'))
+    expect(closed.queryByTestId('deck-run-box')).toBeNull()
+    expect(closed.queryByTestId('deck-run-started')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Pick “Checks”' })).toBeNull()
+    expect(box('Order of dependencies').getAttribute('aria-checked')).toBe('false')
+    press('deck-run-start')
+    expect(within(lineOf('Write the dependencies')).getByTestId('deck-run-word').textContent).toBe('running')
+  })
+
+  it('ticks a row set to someday and a provisional one, and says on the button that a row has to be ticked first', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({ 201: { state: 'someday' }, 202: { state: 'provisional' } })))
+    await mount()
+    act(() => chooseDisplay({ showProvisional: true }))
+    press('deck-run-start')
+    expect(screen.getByTestId('deck-run-enter').textContent).toBe('Tick a row first')
+    fireEvent.click(box('Test the restore'))
+    fireEvent.click(box('Swap the picture'))
+    expect(screen.getByTestId('deck-run-pick-head').textContent).toContain('To run: 2')
+    expect(screen.getByTestId('deck-run-enter').textContent).toBe('Start running')
+    expect(screen.getByTestId('deck-run-enter').disabled).toBe(false)
   })
 
   it('shows the figures and the cards of what is ticked, and adds a prerequisite from its dashed card', async () => {

@@ -66,7 +66,7 @@ def test_the_first_call_of_a_tab_makes_no_standing_row_and_a_task_is_refused_wit
     first = deck_env.client.get("/deck/mine", params={"tab": "ses_deck"}).json()
     assert first["items"] == [] and first["tier"] == DECK_TIER_ID
     assert deck_env.client.get("/deck/items", params={"tab": "ses_deck", "state": "all"}).json()["items"] == []
-    fields = {"level": "task", "no_depends": True, "title": "A task that no project holds", "assignee": "me", "done_condition": "it is done",
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "title": "A task that no project holds", "assignee": "me", "done_condition": "it is done",
               "start_planned": "2099-12-01", "due": "2099-12-20"}
     alone = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": fields})
     assert _error(alone) == (400, "deck_refused") and _codes(alone) == ["missing_field:parent"]
@@ -101,18 +101,18 @@ def test_a_tab_names_a_party_as_me_a_tab_or_a_person_and_the_tab_that_asks_holds
     made = ask_decision(deck_env, {"title": "Ask", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], "done_condition": "decided"},
                         project=ids["project"]).json()["item"]
     assert (made["assignee"], made["waiting_on"], made["counterpart_tab"]) == (DECK_TIER_ID, "operator", "ses_deck")
-    handed = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    handed = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Hand", "assignee": "client", "done_condition": "one line"}}).json()["item"]
     assert handed["assignee"] == CLIENT_TIER_ID
 
 
 def test_a_tier_written_without_its_agent_gets_the_agent_of_the_tab_that_writes_it(deck_env):
     ids = make_tree(deck_env)
-    made = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    made = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "By its path", "assignee": "tiers/AP/tiers/Client",
         "done_condition": "x"}}).json()["item"]
     assert made["assignee"] == CLIENT_TIER_ID
-    own = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    own = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "By the folder", "assignee": "normal", "done_condition": "x"}}).json()["item"]
     assert own["assignee"] == "agent_a:normal"
     mended = deck_env.client.patch(f"/deck/items/personal/{made['id']}", json={"tab": "ses_deck", "changes": {
@@ -143,7 +143,7 @@ def test_a_task_under_a_row_with_a_deadline_needs_a_due_day_that_is_not_after_it
     ids = make_tree(deck_env)
     deck_env.screen.patch(f"/deck/operator/items/personal/{ids['project']}", json={"changes": {
         "start_planned": "2026-12-01", "deadline": "2026-12-20", "deadline_with": "the client", "due": "2026-12-19"}})
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Dated", "assignee": "me", "done_condition": "x",
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Dated", "assignee": "me", "done_condition": "x",
               "start_planned": "2026-12-05"}
     without = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": fields})
     assert _error(without) == (400, "deck_refused") and _codes(without) == ["missing_field:due"]
@@ -329,7 +329,7 @@ def test_the_quote_is_asked_at_every_door_of_the_approval_line(deck_env, monkeyp
 
 def test_a_task_a_tab_was_given_is_returned_to_the_one_who_asked_not_cancelled_at_the_door(deck_env):
     ids = make_tree(deck_env)
-    given = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    given = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Handed", "assignee": "client", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19"}})
     row = given.json()["item"]["id"]
     refused = deck_env.client.post(f"/deck/items/personal/{row}/state", json={"tab": "ses_client", "to": "cancelled", "reason": "no"})
@@ -342,10 +342,10 @@ def test_a_child_tab_holds_rows_under_its_parents_tier_while_the_writer_stays_th
     child = add_child_tab(deck_env)
     mine = deck_env.client.get("/deck/mine", params={"tab": child}).json()
     assert mine["tier"] == DECK_TIER_ID and ids["task"] in [row["id"] for row in mine["items"]]
-    made = deck_env.client.post("/deck/items", json={"tab": child, "book": "personal", "fields": {
+    made = deck_env.client.post("/deck/items", json={"tab": child, "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "By the child", "assignee": "me", "done_condition": "x"}}).json()["item"]
     assert made["assignee"] == DECK_TIER_ID
-    named = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
+    named = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Handed", "assignee": child, "done_condition": "x"}}).json()["item"]
     assert named["assignee"] == DECK_TIER_ID
     record = deck_env.client.get(f"/deck/items/personal/{made['id']}/record", params={"tab": child}).json()["events"]
@@ -367,7 +367,7 @@ def test_what_a_tab_writes_is_judged_for_the_place_of_the_book_and_a_refused_tex
     ids = make_tree(deck_env)
     deck_env.guard.answer(write={"refuse_containing": "SECRET", "reason": "names a boundary"})
     before = len(deck_env.client.get("/deck/items", params={"tab": "ses_deck", "state": "all"}).json()["items"])
-    refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "about SECRET", "assignee": "me", "done_condition": "x"}})
     assert _error(refused) == (403, "deck_refused")
     assert refused.json()["detail"]["params"]["reason"] == "names a boundary" and refused.json()["detail"]["params"]["hits"] == ["SECRET"]
@@ -383,7 +383,7 @@ def test_the_done_condition_the_client_writes_for_a_question_is_not_judged_but_t
     deck_env.guard.answer(write={"refuse_containing": ASK_DONE_CONDITION, "reason": "a copy of a boundary's file"})
 
     def make(done_condition: str):
-        return deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+        return deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Spend?", "assignee": "me", "done_condition": done_condition,
             "start_planned": "2099-12-01", "due": "2099-12-19"}})
 
@@ -406,7 +406,7 @@ def test_a_write_to_another_book_is_judged_for_that_books_place_and_a_check_that
 
 def test_a_tab_confirms_a_provisional_row_on_the_operators_words_and_not_without_them(deck_env, monkeypatch):
     ids = make_tree(deck_env)
-    provisional = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    provisional = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Maybe", "assignee": "me", "due": "2099-12-10", "done_condition": "it works", "state": "provisional"}}).json()["item"]
     state = f"/deck/items/personal/{provisional['id']}/state"
     assert "operator_only:confirm_provisional" in _codes(deck_env.client.post(state, json={"tab": "ses_deck", "to": "todo"}))
@@ -422,7 +422,7 @@ def test_a_write_that_only_a_human_may_make_is_refused_for_a_tab(deck_env):
                                     "done_condition": "decided"}, project=ids["project"]).json()["item"]
     answered = deck_env.client.post(f"/deck/items/personal/{asked['id']}/answer", json={"tab": "ses_deck", "answer": "no"})
     assert _error(answered) == (403, "deck_refused") and "human_answer_required" in _codes(answered)
-    provisional = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    provisional = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Maybe", "state": "provisional", "assignee": "me", "done_condition": "x",
         "start_planned": "2099-12-01", "due": "2099-12-19"}}).json()["item"]
     confirmed = deck_env.client.post(f"/deck/items/personal/{provisional['id']}/state", json={"tab": "ses_deck", "to": "todo"})
@@ -527,7 +527,7 @@ def test_a_tab_that_does_not_hold_the_row_cannot_close_it_with_the_operators_wor
 
 def _two_tasks_with_a_wait(deck_env):
     ids = make_tree(deck_env)
-    waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
+    waiting = deck_env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works"}}).json()["item"]["id"]
     link = deck_env.client.post("/deck/links", json={"tab": "ses_client", "book": "personal", "item_id": waiting,
                                                      "kind": "depends", "other_id": ids["task"]})
@@ -600,7 +600,7 @@ def test_a_tab_is_not_told_of_what_it_wrote_itself(deck_env):
 def test_the_questions_a_tab_asks_come_in_the_one_order_with_their_marks(deck_env):
     ids = make_tree(deck_env)
     deck_env.screen.patch(f"/deck/operator/items/personal/{ids['project']}", json={"changes": {"start_planned": "1999-12-01"}})
-    late = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "operator_said": True, "fields": {
+    late = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "operator_said": True, "fields": {**ESTIMATES, "estimate_hours": 6.0, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Late", "assignee": "me", "done_condition": "x",
         "start_planned": "1999-12-15", "due": "2000-01-01", "deadline": "2000-01-02", "deadline_with": "the client"}}).json()["item"]["id"]
     mine = deck_env.client.get("/deck/mine", params={"tab": "ses_deck"}).json()["items"]
@@ -612,7 +612,8 @@ def test_the_questions_a_tab_asks_come_in_the_one_order_with_their_marks(deck_en
     order = deck_env.client.get("/deck/order", params={"tab": "ses_deck"}).json()["items"]
     assert order[0]["id"] == late and [row["rank"] for row in order] == sorted(row["rank"] for row in order)
     shown = deck_env.client.get(f"/deck/items/personal/{late}", params={"tab": "ses_deck"}).json()
-    assert [step["level"] for step in shown["path"]] == ["goal", "project"] and shown["totals"] == {"estimate": None, "actual": None}
+    assert [step["level"] for step in shown["path"]] == ["goal", "project"]
+    assert shown["totals"] == {"estimate": {"head_pct": 1.0, "children_pct": 2.0, "hours": 6.0}, "actual": None}
 
 
 def test_a_tab_starts_a_row_writes_its_actuals_orders_the_rows_and_ties_labels(deck_env):
@@ -625,7 +626,7 @@ def test_a_tab_starts_a_row_writes_its_actuals_orders_the_rows_and_ties_labels(d
     assert totals["actual"] == {"head_pct": 1.5, "children_pct": 0.0, "hours": 2.0}
     kinds = [event["kind"] for event in deck_env.client.get(f"/deck/items/personal/{ids['task']}/record", params={"tab": "ses_deck"}).json()["events"]]
     assert "started" in kinds and "actual_changed" in kinds
-    second = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    second = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Second", "assignee": "me", "done_condition": "x"}}).json()["item"]["id"]
     moved = deck_env.client.post("/deck/items/personal/reorder", json={"tab": "ses_deck", "parent_id": ids["project"],
                                                                     "ids": [second, ids["task"]]})
@@ -817,7 +818,7 @@ def test_a_row_whose_dependency_is_open_is_not_taken_up_by_the_tab_and_is_a_conf
 def test_mine_and_order_leave_the_provisional_rows_out_and_count_them(deck_env):
     ids = make_tree(deck_env)
     for title in ("Maybe 1", "Maybe 2"):
-        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-19", "done_condition": "x"}})
         assert put.status_code == 200, put.text
     for door in ("/deck/mine", "/deck/order"):
@@ -830,7 +831,7 @@ def test_mine_and_order_leave_the_provisional_rows_out_and_count_them(deck_env):
 
 def test_a_tab_that_cannot_move_a_row_is_told_what_to_do_in_the_message(deck_env):
     ids = make_tree(deck_env)
-    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "s", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Maybe", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-19", "done_condition": "x"}})
     row = put.json()["item"]["id"]
     refused = deck_env.client.post(f"/deck/items/personal/{row}/state", json={"tab": "ses_deck", "to": "todo"})
@@ -838,7 +839,7 @@ def test_a_tab_that_cannot_move_a_row_is_told_what_to_do_in_the_message(deck_env
     assert "--operator-said" in refused.json()["detail"]["message"]
     closed = deck_env.client.post(f"/deck/items/personal/{ids['goal']}/state", json={"tab": "ses_deck", "to": "cancelled", "reason": "no"})
     assert _codes(closed) == ["operator_only:goal"] and "--proposal" in closed.json()["detail"]["message"]
-    gone = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    gone = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": 9999, "title": "Orphan", "assignee": "me", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19"}})
     assert _error(gone)[0] == 404 and _codes(gone) == ["not_found:parent"] and "--under" in gone.json()["detail"]["message"]
 

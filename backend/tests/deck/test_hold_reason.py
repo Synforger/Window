@@ -14,7 +14,7 @@ from backend.deck.store.migration_steps import step_030_hold_reason
 from backend.deck.store.migrations import MigrationInputs
 from backend.deck.vocabulary import OPERATOR, State
 from backend.deck.writer import CHECK_WRITER, CLIENT_WRITER_ID, Writer, WriterKind
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, project, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, project, tab, task, estimated
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "ses_alpha")
@@ -63,7 +63,7 @@ def test_each_write_that_holds_an_asked_for_row_says_why_in_the_same_write(book)
 
 def test_a_new_row_that_keeps_the_request_and_is_due_later_says_why(book) -> None:
     database, ids = book
-    new = task(parent_id=ids["project"], assignee="alpha", start_planned=TODAY, due=LATER, request_text="please do it")
+    new = estimated(task(parent_id=ids["project"], assignee="alpha", start_planned=TODAY, due=LATER, request_text="please do it"))
 
     assert codes(lambda: item_service.create_item(database, ALPHA, new)) == MISSING
     assert codes(lambda: item_service.create_item(database, ALPHA.with_operator_said("do it"), new.with_changes(request_text=None))) == MISSING

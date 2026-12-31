@@ -18,7 +18,7 @@ from backend.deck.sample import legacy_standing
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.service import follow_service, item_service, pending_notice_service, proposal_service, read_service
 from backend.deck.vocabulary import NoticeKind, State
-from backend.tests.deck.builders import HUMAN, build_tree, emptied, project, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, estimated, project, tab, task
 from backend.tests.deck.deck_env import deck_env, made_before_the_rule, make_tree, wait_for  # noqa: F401
 
 ALPHA = tab("alpha", "tab-alpha")
@@ -40,7 +40,7 @@ def _overtaken(database) -> tuple[dict, int, int, int]:
 
 def test_the_proposals_list_says_for_each_entry_what_deciding_it_would_be_refused_for_and_counts_the_bundle_blocked(database) -> None:
     ids, other, moved, entry = _overtaken(database)
-    fine = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="fine", state=State.PROVISIONAL), proposal="p").item.id or 0
+    fine = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="fine", state=State.PROVISIONAL)), proposal="p").item.id or 0
     (bundle,) = _shown(database)
     refused = {one["item"]["id"]: one["problems"] for one in bundle["entries"]}
     assert refused == {moved: [f"parent_closed:{other}"], fine: []} and bundle["blocked"] == 1
@@ -54,12 +54,12 @@ def test_a_bundle_whose_entries_all_pass_is_counted_and_a_row_in_no_proposal_is_
     shown = _shown(database)
     assert [bundle["blocked"] for bundle in shown] == [0, 1]
     assert shown[1]["entries"][0]["problems"] == ["missing_field:assignee"] and shown[1]["entries"][0]["item"]["id"] == loose
-    assert read_your_turn([("personal", database)])["count"] == 1
+    assert read_your_turn([("personal", database)])["count"] == 2  # the operator's press is not refused for the empty field, so the row waits for it too
 
 
 def test_the_rows_and_entries_the_rules_would_refuse_now_are_found_with_who_holds_them(database) -> None:
     ids, other, moved, entry = _overtaken(database)
-    legacy = item_service.make_item(database, ALPHA, task(parent_id=ids["project"], title="legacy", state=State.PROVISIONAL), proposal="q", words=WORDS).item.id or 0
+    legacy = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="legacy", state=State.PROVISIONAL)), proposal="q", words=WORDS).item.id or 0
     emptied(database, legacy, "assignee")
     found = {(one.item.id, one.where): (one.codes, one.to) for one in follow_service.rows_off_the_rules(database)}
     assert found[(legacy, "")] == (("missing_field:assignee",), "tab-alpha")
@@ -88,7 +88,7 @@ def test_an_open_standing_row_is_off_the_rules_for_its_holder_until_it_is_closed
 
 def _legacy_bundle(deck_env) -> int:
     ids = make_tree(deck_env)
-    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Legacy", "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
     assert put.status_code == 200, put.text
     made_before_the_rule(deck_env, "Legacy", "assignee")
@@ -109,11 +109,11 @@ def test_deploying_tells_the_tab_that_put_a_row_forward_once_and_mine_lists_it_u
     assert deck_env.client.get("/deck/mine", params={"tab": "ses_deck"}).json()["off_rule"] == []
 
 
-def test_the_screen_and_the_tab_read_the_entries_that_would_be_refused_before_anyone_presses_anything(deck_env) -> None:
+def test_the_screen_reads_what_its_press_would_be_refused_for_and_the_tab_what_its_own_would_be(deck_env) -> None:
     row = _legacy_bundle(deck_env)
     shown = deck_env.screen.get("/deck/operator/your-turn").json()
     (bundle,) = shown["proposals"]
-    assert bundle["blocked"] == 1 and bundle["entries"][0]["problems"] == ["missing_field:assignee"] and shown["count"] == 0
+    assert bundle["blocked"] == 0 and bundle["entries"][0]["problems"] == [] and shown["count"] == 1
     checked = deck_env.client.get("/deck/proposals", params={"tab": "ses_deck", "check": "true"}).json()
     assert checked["check"] is True and [entry["item"]["id"] for entry in checked["proposals"][0]["entries"]] == [row]
     plain = deck_env.client.get("/deck/proposals", params={"tab": "ses_deck"}).json()
@@ -124,7 +124,7 @@ def test_an_entry_decided_alone_with_a_sentence_tells_the_tab_while_others_are_l
     ids = make_tree(deck_env)
     rows = []
     for title in ("One", "Two"):
-        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "r", "summary": "puts a map forward", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
         rows.append(put.json())
     entry = deck_env.screen.get("/deck/operator/your-turn").json()["proposals"][0]["entries"][0]["id"]

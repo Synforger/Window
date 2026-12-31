@@ -70,6 +70,12 @@ def task(**changes: Any) -> Item:
     return Item(**{**values, **changes})
 
 
+def estimated(item: Item) -> Item:
+    """`item` with the estimates a tab makes a task with, for those it names none of (`ESTIMATES`): wrapped round a row a tab makes, when the test is about
+    something else."""
+    return item.with_changes(**{name: value for name, value in ESTIMATES.items() if getattr(item, name) is None})
+
+
 def step(**changes: Any) -> Item:
     """A second task of `alpha` beside the one `build_tree` makes, under the same project."""
     values: dict[str, Any] = dict(title="step", done_condition="one line", start_planned=STEP_START, due=STEP_DUE)

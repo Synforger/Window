@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from backend.tests.deck.deck_env import DECK_TIER_ID, add_child_tab, deck_env, made_before_the_rule, make_tree  # noqa: F401
+from backend.tests.deck.deck_env import DECK_TIER_ID, add_child_tab, deck_env, made_before_the_rule, made_unreadable, make_tree  # noqa: F401
+from backend.tests.deck.builders import ESTIMATES
 
 
 def _error(response) -> tuple[int, str]:
@@ -20,7 +21,7 @@ TEXTS = {"summary": "puts the map screen forward", "context": "the operator: \"w
 
 
 def _row(deck_env, ids, title: str, **more) -> dict:
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "due": "2099-12-10", "done_condition": "it works", **more}
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "due": "2099-12-10", "done_condition": "it works", **more}
     return deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "asked for a map", **TEXTS, "fields": fields})
 
 
@@ -43,7 +44,7 @@ def test_a_tab_puts_rows_forward_as_provisional_and_the_screen_reads_them_in_one
 
 def test_a_new_bundle_without_its_six_texts_is_refused_with_their_codes_and_nothing_is_kept(deck_env):
     ids = make_tree(deck_env)
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Map screen", "assignee": "me", "due": "2099-12-10", "done_condition": "it works"}
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Map screen", "assignee": "me", "due": "2099-12-10", "done_condition": "it works"}
     bare = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": "ses_deck", "proposal": "map", "reason": "asked for a map", "fields": fields})
     assert bare.status_code == 400 and _codes(bare) == ["proposal_summary_missing", "proposal_context_missing", "proposal_since_last_missing",
                                                           "proposal_now_state_missing", "proposal_if_passed_missing"]
@@ -63,7 +64,7 @@ def test_a_child_tab_of_the_tier_puts_a_row_into_the_bundle_of_its_parent_and_bo
     ids = make_tree(deck_env)
     child = add_child_tab(deck_env)
     first = _row(deck_env, ids, "Map screen")
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Legend", "assignee": "me", "due": "2099-12-10", "done_condition": "it works"}
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Legend", "assignee": "me", "due": "2099-12-10", "done_condition": "it works"}
     second = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": child, "proposal": "map", "fields": fields})
     assert second.status_code == 200 and second.json()["proposal"] == first.json()["proposal"]
     (bundle,) = _proposals(deck_env)
@@ -113,10 +114,10 @@ def test_a_decision_that_the_rules_refuse_writes_nothing_and_says_which_field_is
     ids = make_tree(deck_env)
     _row(deck_env, ids, "Fine")
     assert _row(deck_env, ids, "Bare").status_code == 200
-    made_before_the_rule(deck_env, "Bare", "assignee")
+    made_unreadable(deck_env, "Bare")
     (bundle,) = _proposals(deck_env)
     refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
-    assert refused.status_code == 400 and any(code.startswith("missing_field") for code in _codes(refused))
+    assert refused.status_code == 400 and any(code.startswith("invalid_date") for code in _codes(refused))
     assert [entry["item"]["state"] for entry in _proposals(deck_env)[0]["entries"]] == ["provisional", "provisional"]
 
 
@@ -125,12 +126,12 @@ def test_a_refused_decision_says_every_refused_row_and_entry_in_one_answer_and_l
     _row(deck_env, ids, "Fine")
     for title in ("Bare one", "Bare two"):
         assert _row(deck_env, ids, title).status_code == 200
-        made_before_the_rule(deck_env, title, "assignee")
+        made_unreadable(deck_env, title)
     (bundle,) = _proposals(deck_env)
     bare = {entry["item"]["title"]: entry for entry in bundle["entries"] if entry["item"]["title"].startswith("Bare")}
     refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
     detail = refused.json()["detail"]
-    code = next(code for code in detail["params"]["codes"] if code.startswith("missing_field"))
+    code = next(code for code in detail["params"]["codes"] if code.startswith("invalid_date"))
     assert code in detail["params"]["codes"] and " (" not in code
     where = [f"personal#{entry['item']['id']} 項目 {entry['id']}" for entry in bare.values()]
     assert detail["params"]["rows"][code] == where
@@ -243,7 +244,7 @@ def test_a_decision_the_rules_refuse_writes_nothing_even_on_the_operators_words(
 
 def _bundle_as(deck_env, ids, tab: str, name: str, titles: list[str]) -> int:
     for title in titles:
-        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, "reason": "needs one", "summary": f"adds {name}", "context": "asked", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+        put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, "reason": "needs one", "summary": f"adds {name}", "context": "asked", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "me", "owner": "me", "start_planned": "2099-12-01", "due": "2099-12-10", "done_condition": "it works"}})
         assert put.status_code == 200, put.text
     return put.json()["proposal"]

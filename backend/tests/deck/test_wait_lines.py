@@ -13,7 +13,7 @@ from backend.deck.rules.marks import all_marks
 from backend.deck.rules.operator_waits import operator_waits
 from backend.deck.rules.wait_lines import wait_line_problems
 from backend.deck.vocabulary import OPERATOR, LinkKind, Mark, State
-from backend.tests.deck.builders import HUMAN, project, step, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, project, step, tab, task
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, deck_env, make_tree  # noqa: F401
 
 OWN = "a:tiers/Own"
@@ -113,7 +113,7 @@ def test_the_row_line_says_which_row_waits_for_the_operator() -> None:
 
 
 def _other_task(env, ids: dict[str, int]) -> int:
-    return env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {
+    return env.client.post("/deck/items", json={"tab": "ses_client", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Other", "assignee": "me",
         "done_condition": "it works"}}).json()["item"]["id"]
 
@@ -150,7 +150,7 @@ def test_waiting_on_written_by_set_or_add_is_judged_the_same_also_for_a_tab_name
     ids = make_tree(deck_env)
     patched = deck_env.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"waiting_on": "client", "next_check": "2099-12-02"}})
     assert patched.status_code == 400 and patched.json()["detail"]["params"]["codes"] == ["wait_line_missing"]
-    added = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    added = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Waits", "assignee": "me",
         "done_condition": "it works", "waiting_on": CLIENT_TIER_ID, "next_check": "2099-12-02"}})
     assert added.status_code == 400 and added.json()["detail"]["params"]["codes"] == ["wait_line_missing"]

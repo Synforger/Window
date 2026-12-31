@@ -1,5 +1,4 @@
-// The window that moves a deadline: the day and whom it was promised to (a deadline is a promise, so it is never kept without a name), or takes the
-// deadline off. It opens on the deadline the row has now.
+// The window that moves a deadline: the day and, when there is one to name, whom it was promised to, or takes the deadline off. It opens on the deadline the row has now.
 
 import { useState } from 'react'
 import RowDialog from './RowDialog.jsx'

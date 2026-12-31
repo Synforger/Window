@@ -13,8 +13,9 @@ from backend.deck.rules import approval_line
 from backend.deck.rules.approval_line import writer_words
 from backend.deck.rules.deadline_rules import deadline_problems, parent_date_problems
 from backend.deck.rules.confirm_rules import confirm_problems
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.required_fields import (entry_value_problems, given_owner_problems, given_parent_problems, item_problems,
-                                                operator_due_problems)
+                                                new_estimate_problems, operator_due_problems)
 from backend.deck.rules.why_end_rules import write_problems
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
@@ -30,7 +31,8 @@ MADE_FOR_KEY = "needed_by"
 
 def checked_insert(connection: sqlite3.Connection, now: str, writer: Writer, item: Item, *, standing: bool = False,
                    from_outside_list: bool = False, also: Sequence[str] = (), made_for: int | None = None, beside: bool = False) -> Item:
-    """Add `item` at the end of its siblings if it may be made. `standing` lets a row carry a `permanent_key` (the standing
+    """Add `item` at the end of its siblings if it may be made (the operator is stopped only by what `rules/operator_refusals.py` lists). A task a tab makes holds
+    its three estimates. `standing` lets a row carry a `permanent_key` (the standing
     rows the sample builder of older books makes do). A provisional row a tab makes is asked for the fields it will be confirmed with
     (`confirm_problems`), except one moved from an outside list (`from_outside_list`: it has no recommendation or candidates yet), and
     a row the operator makes (the screen fills the fields in before confirming). `also` holds what the caller found wrong with the write, refused
@@ -46,6 +48,8 @@ def checked_insert(connection: sqlite3.Connection, now: str, writer: Writer, ite
         problems += confirm_problems(item, parent)
     if not from_outside_list and not writer.is_human:
         problems += [*write_problems(None, item, company_book=company_of(connection)), *operator_due_problems(None, item)]
+    if not from_outside_list and not writer.is_human and not standing:
+        problems += new_estimate_problems(item)
     problems += follow_target_problems(connection, None, item)
     if item.state in CLOSED_STATES:
         problems.append("create_state_not_allowed")
@@ -53,7 +57,7 @@ def checked_insert(connection: sqlite3.Connection, now: str, writer: Writer, ite
         problems.append("permanent_key_not_allowed")
     if item.needs_human and item.answer and not writer.is_human:
         problems.append("human_answer_required")
-    if problems:
+    if problems := stops(writer, problems):
         raise Refused(list(dict.fromkeys(problems)))
     stored = insert_with_record(connection, now, writer, item, made_for=made_for)
     if any(getattr(stored, name) is not None for name in ESTIMATE_FIELDS):

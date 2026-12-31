@@ -239,7 +239,7 @@ def test_no_write_sets_the_path_of_a_folder(deck_env, agent_folder) -> None:
     task = _task(deck_env, _project(deck_env))
     refused = deck_env.client.patch(f"/deck/items/personal/{task}", json={**WRITER, "changes": {"work_path": "elsewhere/"}})
     assert refused.status_code == 400 and _codes(refused) == ["field_not_editable:work_path"]
-    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {"level": "task", "no_depends": True, "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
+    assert _codes(deck_env.client.post("/deck/items", json={**WRITER, "fields": {**ESTIMATES, "level": "task", "no_depends": True, "title": "t", "work_path": "x/"}})) == ["field_not_allowed:work_path"]
 
 
 def test_an_entry_is_added_at_the_end_with_the_lines_it_has(deck_env, agent_folder) -> None:

@@ -12,7 +12,7 @@ from backend.deck.rules.answer_wait_words import reads_as_waiting_for_operator
 from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, estimated, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "ses_alpha")
@@ -67,7 +67,7 @@ def wait(database, writer, item_id: int, **changes):
 def made(database, writer, ids, *, depends=(), needed_by=None, **fields):
     values = {"parent_id": ids["project"], "assignee": "alpha", "start_planned": TODAY, "due": TODAY, "no_depends": not depends,
               "request_text": "please do it", **fields}
-    return item_service.make_item(database, writer, task(**values), depends=depends, needed_by=needed_by).item
+    return item_service.make_item(database, writer, estimated(task(**values)), depends=depends, needed_by=needed_by).item
 
 
 def needed_by_row(database, item_id: int) -> list[int]:

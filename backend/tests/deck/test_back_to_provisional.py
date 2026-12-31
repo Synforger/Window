@@ -15,7 +15,7 @@ from backend.deck.service.item_insert import insert_with_record
 from backend.deck.store import proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, operator_task, project, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, asked_form, build_tree, estimated, operator_task, project, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 BETA = tab("beta", "tab-beta")
@@ -170,7 +170,7 @@ def test_a_new_bundle_needs_its_six_texts_and_a_bundle_that_is_there_needs_none(
 
 def test_hundreds_of_rows_go_back_in_one_call_into_one_bundle(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    numbers = [item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title=f"row {n}")).id or 0 for n in range(300)]
+    numbers = [item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title=f"row {n}"))).id or 0 for n in range(300)]
     done = back(database, numbers)
     assert len(done.moved) == 300 and len(proposal_service.live_proposals(database)) == 1
     assert len(proposal_service.live_proposals(database)[0][1]) == 300
@@ -313,8 +313,8 @@ def test_an_old_task_with_no_parent_goes_back_and_is_confirmed_where_it_is_and_a
     proposal_service.decide(database, HUMAN, bundle.id)
     assert row(database, old).state is State.TODO and row(database, old).parent_id is None
     with pytest.raises(Refused) as bare:
-        item_service.make_item(database, ALPHA, task(parent_id=None, title="new", state=State.PROVISIONAL), proposal="map", words=WORDS)
+        item_service.make_item(database, ALPHA, estimated(task(parent_id=None, title="new", state=State.PROVISIONAL)), proposal="map", words=WORDS)
     assert bare.value.codes == ["missing_field:parent"]
     with pytest.raises(Refused) as under_task:
-        item_service.make_item(database, ALPHA, task(parent_id=ids["task"], title="new", state=State.PROVISIONAL), proposal="map", words=WORDS)
+        item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["task"], title="new", state=State.PROVISIONAL)), proposal="map", words=WORDS)
     assert under_task.value.codes == ["parent_must_be:project_or_goal_or_milestone"]

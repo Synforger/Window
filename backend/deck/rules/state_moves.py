@@ -1,6 +1,9 @@
 """Which state a row may move to, and who may move it. Pure: it takes the row before and after the
 move, the parent and the writer, and answers with the codes of what is wrong, an empty list when the move may go.
 
+The operator's own hand moves a row from any state to any other but `provisional`, and is stopped only by what `rules/operator_refusals.py` lists; the rules
+below are those of a tab.
+
 The moves: a provisional row leaves toward `todo`, `doing`, `waiting` and `someday` only by the operator's hand or on the operator's own words; a tab may still cancel it, and
 its holder may close it as done with the proof, kept provisional (the work was done while the row waited for the operator: `kept_provisional`), a task is done
 only with its proof, a task of the operator's is closed by its maker on the operator's words or on a command the operator ran after the row was made, a row that needs a human answer is done only by a human write or one that quotes the operator, a project is closed by its owner, a
@@ -17,6 +20,7 @@ from typing import Sequence
 
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.prerequisites import is_met
 from backend.deck.rules.required_fields import entry_value_problems, is_blank, item_problems
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
@@ -55,14 +59,14 @@ def move_problems(before: Item, after: Item, parent: Item | None, writer: Writer
         before = before.with_changes(state=back_to)
     if after.state is before.state:
         return ["already_in_state"]
-    if after.state not in ALLOWED_MOVES[before.state]:
-        return [f"move_not_allowed:{before.state.value}>{after.state.value}"]
-    if before.permanent_key is not None and after.state in CLOSED_STATES and open_below:
-        return ["permanent_cannot_close"]
+    if after.state not in ALLOWED_MOVES[before.state] and (found := stops(writer, [f"move_not_allowed:{before.state.value}>{after.state.value}"])):
+        return found
+    if before.permanent_key is not None and after.state in CLOSED_STATES and open_below and (found := stops(writer, ["permanent_cannot_close"])):
+        return found
     problems = _permission_problems(before, after, writer)
     if problems:
         return problems
-    return [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry_value_problems(after)]
+    return stops(writer, [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry_value_problems(after)])
 
 
 def _permission_problems(before: Item, after: Item, writer: Writer) -> list[str]:

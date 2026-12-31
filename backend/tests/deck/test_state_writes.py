@@ -7,7 +7,7 @@ from backend.deck.refused import Refused
 from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, LinkKind, NoticeKind, State
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, emptied, operator_task, tab, task
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, HUMAN, asked_form, build_tree, emptied, estimated, operator_task, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 ALPHA_SAID = ALPHA.with_operator_said("drop it")
@@ -86,10 +86,10 @@ def test_a_cancel_keeps_its_reason_and_leaving_the_cancel_clears_it(database: De
 
 def test_a_provisional_row_is_confirmed_only_by_the_human_and_a_tab_may_cancel_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    provisional = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], state=State.PROVISIONAL)).id
+    provisional = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], state=State.PROVISIONAL))).id
     emptied(database, provisional, "assignee", "done_condition")
     assert codes(lambda: item_service.move_state(database, ALPHA, provisional, State.TODO)) == ["operator_only:confirm_provisional"]
-    assert codes(lambda: item_service.move_state(database, HUMAN, provisional, State.TODO)) == [
+    assert codes(lambda: item_service.move_state(database, ALPHA_SAID, provisional, State.TODO)) == [
         "missing_field:assignee", "missing_field:done_condition"]
     item_service.update_item(database, ALPHA, provisional, {"assignee": "alpha", "done_condition": "x"})
     assert item_service.move_state(database, HUMAN, provisional, State.TODO).item.state is State.TODO
@@ -97,9 +97,9 @@ def test_a_provisional_row_is_confirmed_only_by_the_human_and_a_tab_may_cancel_i
 
 def test_a_provisional_row_under_a_theme_is_confirmed_only_with_the_due_day_a_made_row_holds(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    provisional = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], state=State.PROVISIONAL)).id
+    provisional = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], state=State.PROVISIONAL))).id
     emptied(database, provisional, "due", "start_planned")
-    problems = codes(lambda: item_service.move_state(database, HUMAN, provisional, State.TODO))
+    problems = codes(lambda: item_service.move_state(database, ALPHA_SAID, provisional, State.TODO))
     assert "missing_field:due" in problems
     assert read_service.get_item(database, provisional).state is State.PROVISIONAL
     item_service.update_item(database, ALPHA, provisional, {"start_planned": "2026-12-02", "due": "2026-12-10"})
@@ -108,7 +108,7 @@ def test_a_provisional_row_under_a_theme_is_confirmed_only_with_the_due_day_a_ma
 
 def test_a_tab_cancels_its_own_provisional_row_with_a_reason(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    provisional = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], state=State.PROVISIONAL)).id
+    provisional = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], state=State.PROVISIONAL))).id
     emptied(database, provisional, "assignee", "done_condition")
     assert item_service.move_state(database, ALPHA, provisional, State.CANCELLED, reason="mistake").item.state is State.CANCELLED
 
@@ -305,10 +305,11 @@ def test_a_row_whose_dependency_is_open_may_still_be_put_to_wait(database: DeckD
     assert item_service.move_state(database, ALPHA, second, State.WAITING).item.state is State.WAITING
 
 
-def test_the_operator_is_stopped_by_the_same_dependency(database: DeckDatabase) -> None:
+def test_the_operator_is_not_stopped_by_the_dependency_that_stops_a_tab(database: DeckDatabase) -> None:
     ids = build_tree(database)
     second = task_that_needs(database, ids, ids["task"])
-    assert codes(lambda: item_service.move_state(database, HUMAN, second, State.DOING)) == [f"dependency_open:{ids['task']}"]
+    assert codes(lambda: item_service.move_state(database, ALPHA, second, State.DOING)) == [f"dependency_open:{ids['task']}"]
+    assert item_service.move_state(database, HUMAN, second, State.DOING).item.state is State.DOING
 
 
 def test_a_move_to_someday_drops_the_due_day_and_the_record_keeps_the_value_that_went(database: DeckDatabase) -> None:

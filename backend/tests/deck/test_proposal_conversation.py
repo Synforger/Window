@@ -9,6 +9,7 @@ from backend.deck.doors import tab_opener
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, add_child_tab, deck_env, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
 from backend.routes import agent_messages
+from backend.tests.deck.builders import ESTIMATES
 
 TEXTS = {"reason": "the map is missing", "summary": "puts the map screen under the project", "context": "the operator: we need a map", "since_last": "last", "now_state": "now", "if_passed": "then"}
 
@@ -28,7 +29,7 @@ def woken(monkeypatch) -> list[str]:
 def _proposal(deck_env, tab: str = "ses_deck", name: str = "map") -> int:
     """A bundle `name` that `tab` puts forward (one row under the project). → its id."""
     ids = make_tree(deck_env)
-    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, **TEXTS, "fields": {
+    put = deck_env.client.post("/deck/proposals/personal/rows", json={"tab": tab, "proposal": name, **TEXTS, "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": f"{name} screen", "assignee": "me", "owner": "me", "due": "2099-12-10", "done_condition": "it works"}})
     assert put.status_code == 200, put.text
     return put.json()["proposal"]

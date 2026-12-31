@@ -58,13 +58,13 @@ def test_a_row_that_is_not_the_operators_is_not_answered_and_an_empty_answer_is_
 
 def test_only_the_operator_confirms_a_provisional_row_and_it_shows_in_your_turn_until_then(deck_env):
     ids = make_tree(deck_env)
-    maybe = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    maybe = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Maybe", "state": "provisional",
         "assignee": "agent_a:tiers/AP/tiers/Deck", "done_condition": "x"}}).json()["item"]["id"]
     made_before_the_rule(deck_env, "Maybe", "assignee", "done_condition")
     (bundle,) = deck_env.screen.get("/deck/operator/your-turn").json()["proposals"]
     assert bundle["tab"] == "ses_deck" and [entry["item"]["id"] for entry in bundle["entries"]] == [maybe]
-    missing = deck_env.screen.post("/deck/operator/confirm", json={"book": "personal", "item_id": maybe})
+    missing = deck_env.client.post(f"/deck/items/personal/{maybe}/state", json={"tab": "ses_deck", "to": "todo", "operator_said": True})
     assert missing.status_code == 400 and any(code.startswith("missing_field") for code in missing.json()["detail"]["params"]["codes"])
     deck_env.screen.patch(f"/deck/operator/items/personal/{maybe}", json={"changes": {"assignee": "agent_a:tiers/AP/tiers/Deck", "done_condition": "x"}})
     confirmed = deck_env.screen.post("/deck/operator/confirm", json={"book": "personal", "item_id": maybe})
@@ -89,12 +89,11 @@ def test_the_operator_closes_a_goal_and_orders_rows_and_nothing_they_write_is_ju
     assert by_tab.status_code == 403
 
 
-def test_the_operator_cancels_a_goal_with_a_reason_and_is_refused_without_one(deck_env):
+def test_the_operator_cancels_a_goal_with_a_reason_or_without_one(deck_env):
     goal = make_tree(deck_env)["goal"]
-    asked = deck_env.screen.post(f"/deck/operator/items/personal/{goal}/state", json={"to": "cancelled"})
-    assert asked.status_code == 400 and "cancel_reason_required" in asked.json()["detail"]["params"]["codes"]
-    blank = deck_env.screen.post(f"/deck/operator/items/personal/{goal}/state", json={"to": "cancelled", "reason": "  "})
-    assert blank.status_code == 400 and "cancel_reason_required" in blank.json()["detail"]["params"]["codes"]
+    bare = deck_env.screen.post(f"/deck/operator/items/personal/{goal}/state", json={"to": "cancelled"})
+    assert bare.status_code == 200 and (bare.json()["item"]["state"], bare.json()["item"]["cancel_reason"]) == ("cancelled", None)
+    assert deck_env.screen.post(f"/deck/operator/items/personal/{goal}/state", json={"to": "todo"}).status_code == 200
     closed = deck_env.screen.post(f"/deck/operator/items/personal/{goal}/state", json={"to": "cancelled", "reason": "no longer wanted"})
     assert closed.status_code == 200 and closed.json()["item"]["state"] == "cancelled" and closed.json()["item"]["cancel_reason"] == "no longer wanted"
 
@@ -106,7 +105,7 @@ def test_the_operator_moves_a_deadline_with_whom_it_was_promised_to_and_takes_it
     assert moved.status_code == 200
     assert (moved.json()["item"]["deadline"], moved.json()["item"]["deadline_with"]) == ("2099-12-25", "the customer")
     nobody = deck_env.screen.patch(path, json={"changes": {"deadline": "2099-12-26", "deadline_with": ""}})
-    assert nobody.status_code == 400 and "deadline_with_required" in nobody.json()["detail"]["params"]["codes"]
+    assert nobody.status_code == 200 and nobody.json()["item"]["deadline"] == "2099-12-26"
     off = deck_env.screen.patch(path, json={"changes": {"deadline": None, "deadline_with": None}})
     assert off.status_code == 200 and (off.json()["item"]["deadline"], off.json()["item"]["deadline_with"]) == (None, None)
     record = deck_env.client.get(f"/deck/items/personal/{goal}/record", params={"tab": "ses_deck"}).json()["events"]
@@ -129,14 +128,13 @@ def test_the_screen_reads_every_book_with_the_picture_of_each_and_a_book_that_is
     assert [entry["item"]["title"] for entry in bundle["entries"]] == ["Company goal"] and bundle["book"] == "company"
 
 
-def test_the_operator_is_stopped_by_an_open_dependency_as_a_tab_is(deck_env):
+def test_the_operator_takes_up_a_row_over_an_open_dependency_that_stops_a_tab(deck_env):
     ids = make_tree(deck_env)
     waiting = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Waits", "assignee": "me", "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-19", **ESTIMATES}}).json()["item"]["id"]
     deck_env.client.post("/deck/links", json={"tab": "ses_deck", "book": "personal", "item_id": waiting, "kind": "depends", "other_id": ids["task"]})
-    refused = deck_env.screen.post(f"/deck/operator/items/personal/{waiting}/state", json={"to": "doing"})
+    refused = deck_env.client.post(f"/deck/items/personal/{waiting}/state", json={"tab": "ses_deck", "to": "doing"})
     assert refused.status_code == 409 and refused.json()["detail"]["params"]["codes"] == [f"dependency_open:{ids['task']}"]
-    deck_env.screen.post(f"/deck/operator/items/personal/{ids['task']}/state", json={"to": "done", "evidence": "x https://example.test/proof"})
     assert deck_env.screen.post(f"/deck/operator/items/personal/{waiting}/state", json={"to": "doing"}).status_code == 200
 
 
@@ -166,7 +164,7 @@ def test_the_screen_is_told_which_books_are_the_companys_and_which_personal_by_t
 
 def test_this_machines_proposals_of_the_company_book_and_the_personal_book_are_both_in_your_turn(deck_env):
     for book, tab in (("personal", "ses_deck"), ("company", "ses_company")):
-        deck_env.client.post(f"/deck/proposals/{book}/rows", json={"tab": tab, "proposal": "p1", "summary": f"In {book}", "reason": "r", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {
+        deck_env.client.post(f"/deck/proposals/{book}/rows", json={"tab": tab, "proposal": "p1", "summary": f"In {book}", "reason": "r", "context": "c", "since_last": "last", "now_state": "now", "if_passed": "then", "fields": {**ESTIMATES, 
             "level": "task", "no_depends": True, "parent_id": holding_project(deck_env, tab, book), "title": f"T {book}", "assignee": "me", "done_condition": "x",
             "start_planned": "2099-01-01", "due": "2099-12-01"}})
     turn = deck_env.screen.get("/deck/operator/your-turn").json()

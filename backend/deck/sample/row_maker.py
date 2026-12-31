@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 
 from backend.deck.item import Item
+from backend.deck.sample.task_estimates import with_estimates
 from backend.deck.service import item_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, Level
@@ -37,7 +38,7 @@ def row_maker(database: DeckDatabase, today: date | None = None) -> Callable[...
         asks_start = fields.get("level") in STARTED_LEVELS and fields.get("due") and fields.get("assignee") != OPERATOR
         if asks_start and not fields.get("start_planned"):
             fields = {**fields, "start_planned": start_under(fields.get("parent_id"))}
-        fields = {"no_depends": fields.get("level") in (Level.TASK, Level.TASK.value), **fields}
+        fields = {"no_depends": fields.get("level") in (Level.TASK, Level.TASK.value), **with_estimates(writer, fields)}
         return item_service.create_item(database, writer, Item(**fields)).id or 0
 
     return make

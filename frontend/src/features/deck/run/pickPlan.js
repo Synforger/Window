@@ -10,7 +10,7 @@ const PICKED = 'picked'
 
 /**
  * How a card stands that is not picked: `unpicked` (it can be picked), `going` (it is being done or runs already, so what waits for it will start),
- * `unpickable` (provisional, someday or anything else that will not start by this), `elsewhere` (a book only named).
+ * `unpickable` (anything that will not start by this, as a row that is not a task), `elsewhere` (a book only named).
  */
 function ghostKind(need) {
   if (!need.item) return 'elsewhere'

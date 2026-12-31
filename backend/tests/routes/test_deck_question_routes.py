@@ -4,7 +4,7 @@ and the question and its answer are in the record and in the task's `log.md`."""
 from __future__ import annotations
 
 from backend.deck.doors import tier_folders
-from backend.tests.deck.builders import asked_form
+from backend.tests.deck.builders import ESTIMATES, asked_form
 from backend.tests.deck.deck_env import deck_env, made_in_the_old_form, make_do, make_tree, wait_for  # noqa: F401
 
 ASK = {"question": "Which one?", "recommendation": "A", "candidates": ["A", "B"], "due": "2099-12-01", **asked_form(["A", "B"])}
@@ -78,7 +78,7 @@ def test_your_turn_lists_the_question_of_a_task_with_its_day_beside_a_do_and_a_r
 
 def make_task(env, ids: dict[str, int]) -> int:
     """A second task of the project, so that a question stands beside the other rows."""
-    return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    return env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Other", "assignee": "me", "done_condition": "x",
         "start_planned": "2099-12-01", "due": "2099-12-20"}}).json()["item"]["id"]
 

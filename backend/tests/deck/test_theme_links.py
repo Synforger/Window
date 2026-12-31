@@ -10,7 +10,7 @@ from backend.deck.rules.theme_links import theme_ids_of
 from backend.deck.service import item_service, link_service, read_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import Level, LinkKind, State
-from backend.tests.deck.builders import HUMAN, build_tree, goal, milestone, project, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, goal, milestone, project, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 THEME = LinkKind.THEME
@@ -55,7 +55,7 @@ def test_a_task_takes_no_theme_line_and_its_theme_is_its_parent(database: DeckDa
     ids = build_tree(database)
     other = theme(database, "other")
     assert codes(lambda: link_service.add_link(database, ALPHA, ids["task"], THEME, other)) == ["theme_link_not_for_task"]
-    upkeep = item_service.create_item(database, ALPHA, task(parent_id=ids["goal"], title="upkeep")).id or 0
+    upkeep = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["goal"], title="upkeep"))).id or 0
     rows = {row.id: row for row in read_service.list_items(database)}
     assert theme_ids_of(rows[upkeep], rows, []) == [ids["goal"]] and theme_ids_of(rows[ids["task"]], rows, []) == []
 
@@ -82,7 +82,7 @@ def test_a_theme_never_ends_up_under_itself_by_a_line_or_by_a_parent(database: D
 
 
 def test_a_project_under_no_theme_or_milestone_is_refused_and_a_theme_under_a_theme_is_made(database: DeckDatabase) -> None:
-    assert codes(lambda: item_service.create_item(database, HUMAN, project(parent_id=None, title="free"))) == ["missing_field:parent"]
+    assert codes(lambda: item_service.create_item(database, ALPHA.with_operator_said("make it"), project(parent_id=None, title="free"))) == ["missing_field:parent"]
     top = theme(database, "top")
     free = item_service.create_item(database, HUMAN, project(parent_id=top, title="free")).id or 0
     child = item_service.create_item(database, HUMAN, goal(title="child", parent_id=top)).id or 0
@@ -92,10 +92,10 @@ def test_a_project_under_no_theme_or_milestone_is_refused_and_a_theme_under_a_th
 
 def test_a_task_is_made_under_a_project_or_a_theme_and_under_nothing_else(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    under_theme = item_service.create_item(database, ALPHA, task(parent_id=ids["goal"], title="upkeep")).id or 0
+    under_theme = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["goal"], title="upkeep"))).id or 0
     assert read_service.get_item(database, under_theme).parent_id == ids["goal"]
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(parent_id=ids["task"], title="under a task"))) == ["parent_must_be:project_or_goal_or_milestone"]
-    assert codes(lambda: item_service.create_item(database, ALPHA, task(parent_id=None, title="no parent"))) == ["missing_field:parent"]
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["task"], title="under a task")))) == ["parent_must_be:project_or_goal_or_milestone"]
+    assert codes(lambda: item_service.create_item(database, ALPHA, estimated(task(parent_id=None, title="no parent")))) == ["missing_field:parent"]
 
 
 def test_a_theme_is_moved_by_the_operator_only(database: DeckDatabase) -> None:

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from backend.deck.item import Item
 from backend.deck.sample.sample_deck import OPERATOR_WRITER, SAMPLE_TODAY
+from backend.deck.sample.task_estimates import with_estimates
 from backend.deck.sample.ticking_clock import TickingClock
 from backend.deck.service import item_service, label_service, link_service, question_service, read_service
 from backend.deck.sample import legacy_standing
@@ -96,7 +97,7 @@ def _tab(tier: str) -> Writer:
 
 
 def _make(database: DeckDatabase, writer: Writer, **fields: object) -> int:
-    item = Item(**{"no_depends": fields["level"] is Level.TASK, **fields})  # type: ignore[arg-type]
+    item = Item(**{"no_depends": fields["level"] is Level.TASK, **with_estimates(writer, fields)})  # type: ignore[arg-type]
     return item_service.create_item(database, writer, item).id or 0
 
 

@@ -447,16 +447,24 @@ describe('closing a theme or a milestone', () => {
     expect(api.fetchItems).toHaveBeenCalledTimes(2)
   })
 
-  it('marks a milestone done, or cancels it only with a reason in a line (sent trimmed)', async () => {
+  it('marks a milestone done, or cancels it, with a reason in a line when one is typed (sent trimmed)', async () => {
     api.postState.mockResolvedValue({ ok: true })
     const dialog = await openClose('Beta', 'milestone')
     expect(within(dialog).getByTestId('deck-goal-close-submit').textContent).toBe('Mark done')
     fireEvent.click(within(dialog).getByTestId('deck-goal-close-cancelled'))
     const submit = within(dialog).getByTestId('deck-goal-close-submit')
-    expect(submit.disabled).toBe(true)
+    expect(submit.disabled).toBe(false)
     fireEvent.change(within(dialog).getByTestId('deck-goal-close-reason'), { target: { value: '  no longer wanted ' } })
     fireEvent.click(submit)
     await waitFor(() => expect(api.postState).toHaveBeenCalledWith({ book: 'personal', id: BETA, to: 'cancelled', reason: 'no longer wanted' }))
+  })
+
+  it('cancels a milestone with no reason typed', async () => {
+    api.postState.mockResolvedValue({ ok: true })
+    const dialog = await openClose('Beta', 'milestone')
+    fireEvent.click(within(dialog).getByTestId('deck-goal-close-cancelled'))
+    fireEvent.click(within(dialog).getByTestId('deck-goal-close-submit'))
+    await waitFor(() => expect(api.postState).toHaveBeenCalledWith({ book: 'personal', id: BETA, to: 'cancelled' }))
   })
 
   it('keeps the window open with the reasons when the backend refuses', async () => {
@@ -498,6 +506,14 @@ describe('moving a deadline', () => {
     fireEvent.click(within(rowOf('Write the table')).getByTestId('deck-table-deadline'))
     fireEvent.click(within(screen.getByTestId('deck-deadline-edit')).getByTestId('deck-deadline-remove'))
     await waitFor(() => expect(api.patchItem).toHaveBeenCalledWith({ book: 'personal', id: WRITE_TABLE, changes: { deadline: null, deadline_with: null } }))
+  })
+
+  it('writes a day with nobody named', async () => {
+    api.patchItem.mockResolvedValue({ ok: true })
+    const dialog = await openDeadline()
+    fireEvent.change(within(dialog).getByTestId('deck-deadline-who'), { target: { value: ' ' } })
+    fireEvent.click(within(dialog).getByTestId('deck-deadline-save'))
+    await waitFor(() => expect(api.patchItem).toHaveBeenCalledWith({ book: 'personal', id: WRITE_TABLE, changes: { deadline: '2026-12-24', deadline_with: null } }))
   })
 })
 

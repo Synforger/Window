@@ -12,6 +12,7 @@ from backend.deck.notice import Notice
 from backend.deck.refused import Refused
 from backend.deck.rules.link_rules import link_problems
 from backend.deck.rules.notices import unblocked_notice
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.service import hold_reason_service
 from backend.deck.service.milestone_question_service import refresh_within
@@ -44,7 +45,7 @@ def add_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id
     other = item_rows.get(connection, other_id) if other_id is not None else None
     if item is None or (other_id is not None and other is None):
         raise Refused(["not_found"])
-    problems = link_problems(kind, item, other, external_db, link_rows.list_all(connection), item_rows.list_all(connection))
+    problems = stops(writer, link_problems(kind, item, other, external_db, link_rows.list_all(connection), item_rows.list_all(connection)))
     if problems:
         raise Refused(problems)
     if (found := link_rows.find(connection, kind, item_id, other_id, external_db)) is not None:

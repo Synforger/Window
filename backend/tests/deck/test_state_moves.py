@@ -29,7 +29,8 @@ def test_the_normal_run_of_a_task_is_allowed_to_its_assignee() -> None:
 
 def test_a_move_to_the_state_it_is_in_or_not_in_the_table_is_refused() -> None:
     assert move(task(), State.TODO, HUMAN) == ["already_in_state"]
-    assert move(task(state=State.DONE, done_evidence="x"), State.WAITING, HUMAN) == ["move_not_allowed:done>waiting"]
+    assert move(task(state=State.DONE, done_evidence="x"), State.WAITING, tab("alpha")) == ["move_not_allowed:done>waiting"]
+    assert move(task(state=State.DONE, done_evidence="x"), State.WAITING, HUMAN) == []
     assert move(task(), State.PROVISIONAL, HUMAN) == ["move_not_allowed:todo>provisional"]
 
 
@@ -37,10 +38,10 @@ def test_a_task_is_not_done_without_its_proof() -> None:
     assert move(task(state=State.DOING, **ACTUALS), State.DONE, tab("alpha")) == ["evidence_required"]
 
 
-@pytest.mark.parametrize("writer", [tab("alpha"), HUMAN], ids=["tab", "human"])
-def test_a_row_that_still_names_whom_it_waits_on_is_not_done(writer) -> None:
+@pytest.mark.parametrize("writer, refused", [(tab("alpha"), ["waiting_on_left"]), (HUMAN, [])], ids=["tab", "human"])
+def test_a_row_that_still_names_whom_it_waits_on_is_not_done_by_a_tab(writer, refused: list[str]) -> None:
     waiting = task(state=State.WAITING, waiting_on="the operator's unlock", **ACTUALS)
-    assert move(waiting, State.DONE, writer, done_evidence="x") == ["waiting_on_left"]
+    assert move(waiting, State.DONE, writer, done_evidence="x") == refused
 
 
 def test_a_row_whose_wait_is_emptied_is_done_and_the_wait_only_blocks_the_move_to_done() -> None:
@@ -124,9 +125,10 @@ def test_a_provisional_row_may_be_closed_without_the_operators_hand() -> None:
     assert move(row, State.TODO, tab("alpha")) == ["operator_only:confirm_provisional"]
 
 
-def test_a_provisional_row_cannot_be_confirmed_while_its_fields_are_empty() -> None:
+def test_a_provisional_row_cannot_be_confirmed_by_a_tab_while_its_fields_are_empty() -> None:
     row = task(state=State.PROVISIONAL, assignee=None, done_condition=None)
-    assert move(row, State.TODO, HUMAN) == ["missing_field:assignee", "missing_field:done_condition"]
+    assert move(row, State.TODO, tab("alpha").with_operator_said("confirm it")) == ["missing_field:assignee", "missing_field:done_condition"]
+    assert move(row, State.TODO, HUMAN) == []
 
 
 def test_a_tab_may_cancel_its_own_provisional_row_with_a_reason() -> None:
@@ -202,9 +204,10 @@ def test_a_row_that_is_still_provisional_or_is_cancelled_is_asked_for_no_estimat
     assert move(task(state=State.DOING), State.CANCELLED, tab("alpha"), cancel_reason="dropped") == []
 
 
-def test_the_operators_own_hand_is_asked_for_the_same_values() -> None:
-    assert move(task(), State.DOING, HUMAN) == [f"missing_field:{name}" for name in ESTIMATES]
-    assert move(task(state=State.DOING, done_evidence="x"), State.DONE, HUMAN) == [f"missing_field:{name}" for name in ACTUALS]
+def test_the_operators_own_hand_is_asked_for_no_value_a_tab_is_asked_for() -> None:
+    assert move(task(), State.DOING, tab("alpha")) == [f"missing_field:{name}" for name in ESTIMATES]
+    assert move(task(state=State.DOING, done_evidence="x"), State.DONE, tab("alpha")) == [f"missing_field:{name}" for name in ACTUALS]
+    assert move(task(), State.DOING, HUMAN) == [] and move(task(state=State.DOING), State.DONE, HUMAN) == []
 
 
 def open_prerequisite(item_id: int, state: State = State.TODO):

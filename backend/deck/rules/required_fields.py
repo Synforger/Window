@@ -1,7 +1,7 @@
 """What a row must hold, by level, and where each level may sit. Pure: it takes a row
 and its parent and answers with the codes of what is wrong, an empty list when nothing is. A row in the state
 `provisional` (and a cancelled one) may leave the required fields empty; the rest is still checked. A row put away as
-`someday` holds no due or deadline. A task is asked for its three estimates when it enters `doing` and for its
+`someday` holds no due or deadline. A task a tab makes is asked for its three estimates (`new_estimate_problems`); a task is asked for them when it enters `doing` and for its
 three actuals and its proof when it enters `done` (`entry_value_problems`), not while it stays there; a standing row and a task of the
 operator's are asked for none of them, and a task a tab gives the operator holds a due day (`operator_due_problems`). A task is made, and moved, under a project, a theme or a milestone, and a project under a theme or a milestone (`given_parent_problems`); a theme is made, and
 confirmed, with an owner (`given_owner_problems`), while an old theme with none stays as it is and may still be written and moved. Used by
@@ -150,6 +150,14 @@ def _required_names(item: Item) -> list[str]:
     else:
         names = ["assignee", "done_condition"]
     return [name for name in names if is_blank(getattr(item, name))]
+
+
+def new_estimate_problems(item: Item) -> list[str]:
+    """The `missing_field:<name>` codes of a task a tab makes, in whatever state (a proposal too), without its three estimates. A standing row and a task of the
+    operator's are not asked."""
+    if item.level is not Level.TASK or item.permanent_key is not None or item.is_operators_task:
+        return []
+    return [f"missing_field:{name}" for name in ESTIMATE_FIELDS if getattr(item, name) is None]
 
 
 def entry_value_problems(item: Item) -> list[str]:

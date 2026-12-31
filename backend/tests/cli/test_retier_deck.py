@@ -21,7 +21,7 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, LinkKind
 from backend.tests.cli import retier_sample
 from backend.tests.cli.retier_sample import NEW_SUB, NEW_TOP, OLD_BOUND, OLD_SUB, OLD_TOP, Sample
-from backend.tests.deck.builders import ESTIMATES, HUMAN, goal, operator_task, project, step, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, estimated, goal, operator_task, project, step, tab, task
 
 BOOK = "personal"
 #: The map that renames the tab names of the standing rows, not only the first word of the tier
@@ -85,8 +85,8 @@ def make_rows(file: Path) -> dict[str, int]:
                                "normal": tier_id("normal"), "person": "Taro", "operator": OPERATOR}.items():
             ids[name] = item_service.create_item(database, tab(tier_id(OLD_SUB)), task(
                 parent_id=owned, assignee=assignee, title=f"{name} in projects/org-a", **ESTIMATES)).id
-        ids["step"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), step(
-            parent_id=owned, assignee=tier_id(OLD_SUB), title="sub")).id
+        ids["step"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), estimated(step(
+            parent_id=owned, assignee=tier_id(OLD_SUB), title="sub"))).id
         ids["operator_task"] = item_service.create_item(database, tab(tier_id(OLD_SUB)), operator_task(
             parent_id=owned, title="ask")).id
         ids["standing"] = standing(database, OLD_TOP).project_id
@@ -224,9 +224,9 @@ def test_a_pair_the_new_tier_made_first_takes_the_children_of_the_old_pair_and_t
         new = standing(database, RENAMED_SUB)
         assert new.project_id != old.project_id
         owner = tab(tier_id(RENAMED_SUB))
-        kept = item_service.create_item(database, owner, task(parent_id=new.project_id, assignee=tier_id(RENAMED_SUB), title="new 1")).id
-        first = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 1")).id
-        second = item_service.create_item(database, owner, task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 2")).id
+        kept = item_service.create_item(database, owner, estimated(task(parent_id=new.project_id, assignee=tier_id(RENAMED_SUB), title="new 1"))).id
+        first = item_service.create_item(database, owner, estimated(task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 1"))).id
+        second = item_service.create_item(database, owner, estimated(task(parent_id=old.project_id, assignee=tier_id(RENAMED_SUB), title="old 2"))).id
         item_service.create_item(database, owner, operator_task(parent_id=old.project_id, title="ask old"))
         item_service.create_item(database, owner, operator_task(parent_id=new.project_id, title="ask new"))
         link_service.add_link(database, owner, second, LinkKind.DEPENDS, first)

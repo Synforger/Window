@@ -14,7 +14,7 @@ from backend.deck.rules.restated_purpose import OVERLAP_THRESHOLD, overlap_of, r
 from backend.deck.rules.why_end_rules import done_problems, standing_problems, write_problems
 from backend.deck.service import follow_service, item_service
 from backend.deck.vocabulary import State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, project, step, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, emptied, estimated, project, step, tab, task
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
 ALPHA = tab("alpha", "tab-alpha")
@@ -124,7 +124,7 @@ def test_a_project_made_before_the_rules_is_not_refused_for_what_it_lacks_and_is
 def test_a_task_and_a_request_show_the_why_of_the_row_above_and_say_so_and_the_operators_own_book_shows_the_operator(database) -> None:
     tree = build_tree(database)
     item_service.update_item(database, HUMAN, tree["project"], {"for_whom": "the lead"})
-    request = item_service.create_item(database, ALPHA, step(parent_id=tree["project"], title="ask", assignee="alpha", done_condition="done by Beta")).id
+    request = item_service.create_item(database, ALPHA, estimated(step(parent_id=tree["project"], title="ask", assignee="alpha", done_condition="done by Beta"))).id
     rows = {row["id"]: row["why"] for row in read_rows(database, "personal")}
     assert rows[tree["project"]]["origin"] == "https://example.test/meeting/1" and rows[tree["project"]]["from_above"] == []
     assert rows[tree["task"]] == {"origin": "https://example.test/meeting/1", "purpose": "to ship", "for_whom": "the lead",

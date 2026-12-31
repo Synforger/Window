@@ -10,7 +10,7 @@ from backend.deck.sample import legacy_standing
 from backend.deck.store import item_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, EventKind, Level, LinkKind, NoticeKind, State
-from backend.tests.deck.builders import HUMAN, build_tree, tab, task
+from backend.tests.deck.builders import HUMAN, build_tree, estimated, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 
@@ -23,7 +23,7 @@ def codes(call) -> list[str]:
 
 def two_tasks(database: DeckDatabase) -> tuple[int, int, int]:
     ids = build_tree(database)
-    other = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="other")).id
+    other = item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], title="other"))).id
     return ids["task"], other, ids["project"]
 
 
@@ -54,7 +54,7 @@ def test_a_dependency_that_closes_a_loop_is_refused_and_nothing_is_written(datab
 
 def test_a_loop_through_a_third_row_is_refused(database: DeckDatabase) -> None:
     first, second, project = two_tasks(database)
-    third = item_service.create_item(database, ALPHA, task(parent_id=project, title="third")).id
+    third = item_service.create_item(database, ALPHA, estimated(task(parent_id=project, title="third"))).id
     link_service.add_link(database, ALPHA, second, LinkKind.DEPENDS, first)
     link_service.add_link(database, ALPHA, third, LinkKind.DEPENDS, second)
     assert codes(lambda: link_service.add_link(database, ALPHA, first, LinkKind.DEPENDS, third)) == ["dependency_loop"]

@@ -14,7 +14,7 @@ from backend.deck.service.milestone_question_service import refresh
 from backend.deck.store import question_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import Level, LinkKind, State
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, milestone, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, estimated, milestone, tab, task
 
 ALPHA = tab("alpha", "tab-alpha")
 PROOF = "https://example.test/proof"
@@ -32,7 +32,7 @@ def made_milestone(database: DeckDatabase, **changes) -> int:
 
 
 def made_task(database: DeckDatabase, parent_id: int, **changes) -> int:
-    return item_service.create_item(database, ALPHA, task(parent_id=parent_id, **changes)).id or 0
+    return item_service.create_item(database, ALPHA, estimated(task(parent_id=parent_id, **changes))).id or 0
 
 
 def close(database: DeckDatabase, item_id: int, state: State = State.DONE) -> None:

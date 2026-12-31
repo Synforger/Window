@@ -22,10 +22,12 @@ from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_p
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
 from backend.deck.rules.look_at import look_at_problems
 from backend.deck.rules.notices import assigned_notice, dependents_of, did_notice, unblocked_notices
+from backend.deck.rules.operator_refusals import removed_dates, stops
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
 from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
+from backend.deck.rules.run_state import stop_notices
 from backend.deck.rules.said_evidence import evidence_with_said
 from backend.deck.rules.spent_part import SpentPart
 from backend.deck.rules.state_moves import back_problems, move_problems
@@ -59,6 +61,8 @@ NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "perm
                              "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at"})
 # The level a row made for another was recorded with before a request became a task beside it.
 REQUEST_RECORD_LEVEL = "subtask"
+# The fields a move may write besides the state, each a line of the record when it changes.
+_MOVE_WRITES = frozenset({"done_evidence", "start_actual", "start_planned", "due", "deadline", "due_follows", "next_check", "waiting_on", "wait_condition"})
 
 
 def item_from_fields(fields: Mapping[str, Any]) -> Item:
@@ -180,7 +184,7 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
     A wait is written whole: the `depends` lines of `wait`, then the fields `changes` (whom it waits on, the condition, the next check), then the move."""
     now = database.stamp(at)
     with database.transaction() as connection:
-        if filled:
+        if filled and _load(connection, item_id)[0].state is not State(to_state):
             _fill_actuals(connection, now, writer, item_id, filled, substituted or {}, spent)
         before, _ = _load(connection, item_id)
         lines_before = hold_reason_service.lines_of(connection, item_id)
@@ -303,7 +307,7 @@ def reorder_children(database: DeckDatabase, writer: Writer, parent_id: int | No
 
 def update_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, changes: Mapping[str, Any]) -> ChangeResult:
     """`update_item` inside a transaction the caller holds (a decision of a proposal writes several rows in one)."""
-    return _update(connection, now, writer, item_id, changes)
+    return _update(connection, now, writer, item_id, changes, by_decision=True)
 
 
 def move_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, to_state: State, reason: str | None = None) -> ChangeResult:
@@ -350,7 +354,8 @@ def reparent_within(connection: sqlite3.Connection, now: str, writer: Writer, it
     if before.level is Level.GOAL and parent is not None and makes_theme_cycle(item_id, parent.id or 0, item_rows.list_all(connection), link_rows.list_all(connection)):
         raise Refused(["theme_cycle"])
     after = before.with_changes(parent_id=parent_id, position=item_rows.next_position(connection, parent_id), updated_at=now)
-    _refuse(item_problems(after, parent) or given_parent_problems(after, parent) or parent_date_problems(before, after, above))
+    _refuse(stops(writer, item_problems(after, parent)) or stops(writer, given_parent_problems(after, parent))
+            or stops(writer, parent_date_problems(before, after, above)))
     item_rows.replace(connection, after)
     event_log.append(connection, item_id, now, writer, EventKind.FIELDS_CHANGED, {"parent_id": {"from": before.parent_id, "to": parent_id}})
     roll_up_from(connection, now, writer, before.parent_id)
@@ -421,7 +426,7 @@ def _typed(changes: Mapping[str, Any]) -> dict[str, Any]:
 
 def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, changes: Mapping[str, Any], *,
             auto: str | None = None, substituted: Mapping[str, Mapping[str, str]] | None = None,
-            counted: Sequence[SpentPart] = (), from_outside_list: bool = False) -> ChangeResult:
+            counted: Sequence[SpentPart] = (), from_outside_list: bool = False, by_decision: bool = False) -> ChangeResult:
     before, _ = _load(connection, item_id)
     above = item_rows.ancestors_of(connection, before.parent_id)
     parent = above[0] if above else None
@@ -436,9 +441,11 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     if after.no_depends and not before.no_depends and item_id in rows_with_lines(link_rows.list_of_item(connection, item_id)):
         raise Refused(["no_depends_with_lines"])
     requester = _requester_for_words(connection, before, after, writer)
-    _refuse([*edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
-             *([] if from_outside_list or writer.is_human else write_problems(before, after, company_book=company_of(connection))),
-             *follow_target_problems(connection, before, after)])
+    problems = [*edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
+                *([] if from_outside_list or writer.is_human else write_problems(before, after, company_book=company_of(connection))),
+                *follow_target_problems(connection, before, after)]
+    # a decision of a proposal writes what the tab put forward: only an edit of the operator's own takes no date off
+    _refuse([*stops(writer, problems), *([] if by_decision else removed_dates(writer, before, after))])
     told = frozenset() if from_outside_list else reviewed_fields(before, after, requester, writer)
     if after.state is State.PROVISIONAL and not writer.is_human and not from_outside_list and _back_mark_of(connection, before) is None:
         _refuse(confirm_problems(after, parent))
@@ -479,14 +486,18 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     back = _back_mark_of(connection, before)
     if back is not None and to_state is back:
         return ChangeResult(_restore_marked(connection, now, writer, before, back))
+    if writer.is_human and to_state is before.state:  # a screen that lags behind asks for what is done already: not a move
+        return _update(connection, now, writer, item_id, {name: value for name, value in (("done_evidence", evidence), ("due", due)) if value is not None})
     changes: dict[str, Any] = {"state": to_state, "updated_at": now}
     changes["cancel_reason"] = reason if to_state is State.CANCELLED else None
     if evidence is not None:
         changes["done_evidence"] = evidence
     if due is not None:
         changes["due"] = due
-    elif to_state is State.SOMEDAY and not before.deadline:
-        changes["due"] = None
+    if to_state is State.SOMEDAY:
+        changes.update(_put_away(before, writer, due))
+    if to_state is State.DONE and writer.is_human:  # the question, if any, is closed with no answer written
+        changes.update(waiting_on=None, wait_condition=None)
     if before.state is State.WAITING and to_state is not State.WAITING:
         changes["next_check"] = None
     if to_state is State.DOING and before.start_actual is None:
@@ -496,17 +507,23 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     # a row brought back from someday and a proposal confirmed come in as a made row: the move asks for the days the rows above ask of one (the span does not change, so judging it by `before` lets it through)
     brought_back = judged.state is State.SOMEDAY and to_state in BROUGHT_BACK_STATES
     confirming = back is None and before.state is State.PROVISIONAL and to_state not in CLOSED_STATES
+    if writer.is_human and judged.state is State.SOMEDAY and to_state not in CLOSED_STATES | {State.PROVISIONAL, State.SOMEDAY}:
+        after = _with_days_from_today(after, above, now)
     _refuse(move_problems(before, after, parent, writer, _prerequisites_of(connection, before), _open_below_standing(connection, before, to_state), back)
-            or (confirm_problems(before, parent) if confirming else [])
-            or (given_owner_problems(before) if confirming else [])
+            or stops(writer, confirm_problems(before, parent) if confirming else [])
+            or stops(writer, given_owner_problems(before) if confirming else [])
             or (done_problems(after, evidence) if to_state is State.DONE and not writer.is_human else [])
             # that the operator ran a command says nothing about how it ended: the tab writes what it saw
             or (["missing_field:done_evidence"] if writer.operator_ran_at is not None and is_blank(evidence) else [])
             or (wait_problems(before, after) if to_state is State.WAITING and not writer.is_human else [])
-            or parent_date_problems(None if brought_back else judged, after, above)
-            or (_theme_due_problems(after, above) if confirming else [])
+            or stops(writer, parent_date_problems(None if brought_back else judged, after, above))
+            or stops(writer, _theme_due_problems(after, above) if confirming else [])
             or _cancel_problems(connection, judged, writer, to_state, from_outside_list)
-            or _open_below_closed(connection, before, to_state))
+            or stops(writer, _open_below_closed(connection, before, to_state)))
+    stopped: list[Notice] = []
+    if to_state is State.SOMEDAY and before.run_at is not None:
+        stopped = _taken_out_of_the_run(connection, now, writer, item_id)
+        after = after.with_changes(run_at=None)
     item_rows.replace(connection, after)
     state_details: dict[str, Any] = {"from": before.state.value, "to": to_state.value}
     if to_state is State.CANCELLED and not from_outside_list and cancel_is_reviewed(judged, writer):
@@ -521,7 +538,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     if to_state is State.DONE:
         date_first_done(connection, now, item_id)
     event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED, state_details)
-    for kind, details in change_events.field_events(before, after, {"done_evidence", "start_actual", "due", "next_check"}):
+    for kind, details in change_events.field_events(before, after, _MOVE_WRITES):
         event_log.append(connection, item_id, now, writer, kind, details)
     if session_id is not None:
         event_log.append(connection, item_id, now, writer, EventKind.STARTED, {"session_id": session_id})
@@ -531,7 +548,34 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     if to_state is State.DONE and (did := did_notice(before, after, writer)) is not None:
         notices.append(did)
     asked = _open_rows_made_for(connection, item_id) if to_state is State.CANCELLED else []
-    return ChangeResult(after, tuple(notices), asked_open=tuple(asked))
+    return ChangeResult(after, (*notices, *stopped), asked_open=tuple(asked))
+
+
+def _put_away(before: Item, writer: Writer, due: str | None) -> dict[str, Any]:
+    """What a move to `someday` takes off the row: the operator's takes the due day, the deadline and what the due day follows; a tab's takes the due day and what it
+    follows, and nothing while the row holds a deadline (which the move is then refused for)."""
+    if writer.is_human:
+        return {"due": due, "deadline": None, "due_follows": None}
+    if due is None and not before.deadline:
+        return {"due": None, "due_follows": None}
+    return {}
+
+
+def _with_days_from_today(item: Item, above: Sequence[Item], now: str) -> Item:
+    """A row the operator brings back from `someday` to a place that asks for days it does not hold: today is written as its due day and its start (an estimate:
+    nothing the due day follows)."""
+    if not {"missing_field:due", "missing_field:start_planned"} & set(parent_date_problems(None, item, above)):
+        return item
+    today = parse_time(now).astimezone().date().isoformat()
+    return item.with_changes(due=item.due or today, start_planned=item.start_planned or today)
+
+
+def _taken_out_of_the_run(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> list[Notice]:
+    """Take a row that is put away out of the run. → what is owed: the notices still to be sent about other rows, written again, and for the operator's move
+    the stop its holder is told (the one of the screen's own stop)."""
+    stopped = run_service.stop_within(connection, now, writer, [item_id])
+    told = stop_notices(stopped.working, stopped.queued) if writer.is_human else []
+    return [*told, *stopped.replacements]
 
 
 def _open_rows_made_for(connection: sqlite3.Connection, item_id: int) -> list[Item]:

@@ -148,6 +148,12 @@ def made_before_the_rule(env, title: str, *fields: str, book: str = "personal") 
             connection.execute(f"UPDATE items SET {field} = NULL WHERE title = ?", (title,))
 
 
+def made_unreadable(env, title: str, *, book: str = "personal") -> None:
+    """Write a due day that is no day into the row titled `title`: a test of a refusal the operator's own press gets too (a field left empty does not stop them)."""
+    with sqlite3.connect(env.root / "state" / f"{book}.sqlite") as connection:
+        connection.execute("UPDATE items SET due = 'soon' WHERE title = ?", (title,))
+
+
 def add_child_tab(env, tab_id: str = "ses_child", parent: str | None = "ses_deck") -> str:
     """A child tab of `parent` (`ses_deck`), run as the agent that child tabs run as, in the parent's tier. → its id."""
     env.tabs[tab_id] = SessionDef(id=tab_id, agent_id=CHILD_AGENT, title=tab_id, created_at=0, parent_id=parent, child=True, tier=DECK_TIER)
@@ -181,7 +187,7 @@ def ask_decision(env, fields: dict, *, tab: str = "ses_deck", book: str = "perso
     """A question the tab puts to the operator on a task it makes for it, under `project` (the holding project when none is named). `fields` holds the words
     of the question: its `title` (the title of the task and the question), `recommendation`, `candidates`, `due`, and as wanted `needs_human`,
     `conclusion` and `done_condition`. → the refusal of the door, else the task as the door reads it."""
-    made = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {
+    made = env.client.post("/deck/items", json={"tab": tab, "book": book, "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": project or holding_project(env, tab, book), "title": fields["title"], "assignee": "me",
         "done_condition": fields.get("done_condition", "decided"), "start_planned": "2099-12-01", "due": "2099-12-19"}})
     if made.status_code != 200:

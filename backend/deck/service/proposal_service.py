@@ -18,6 +18,7 @@ from backend.deck.rules.proposal_rules import (BACK_TO, CANCEL, CHANGE_FIELDS, b
                                                is_proposer, one_line, word_problems)
 from backend.deck.rules.question_rules import holds_asked_question
 from backend.deck.rules.confirm_rules import confirm_problems, open_below_problems
+from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.state_moves import back_holder, back_problems
 from backend.deck.rules.why_end_rules import write_problems
 from backend.deck.service import item_service
@@ -240,7 +241,7 @@ def _decide(database: DeckDatabase, writer: Writer, proposal_id: int, only: int 
             item = item_rows.get(connection, entry.item_id)
             if item is None or not entry_is_live(entry, item):
                 continue
-            if problems := entry_problems(connection, entry, item):
+            if problems := stops(writer, entry_problems(connection, entry, item)):
                 for code in problems:
                     faults.setdefault(code, []).append(f"{book}#{item.id} 項目 {entry.id}")
                 continue
@@ -260,6 +261,26 @@ def _decide(database: DeckDatabase, writer: Writer, proposal_id: int, only: int 
         detail = f"{_label_of(bundle)}{NOTE_BREAK}{words}" if words else bundle.name
         notices = (Notice(NoticeKind.DECIDED, bundle.tab, _first_item(connection, proposal_id), detail),) if settled and (not left or words) else ()
         return Decision(bundle, settled, left, (*told, *notices))
+
+
+def confirm_row_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> list[Notice]:
+    """Confirm the provisional row `item_id` the operator's press of run takes, inside a transaction the caller holds, the way a decision does: the entry that put
+    it forward is written and settled (the tab that put the proposal forward is told when nothing is left to decide), and a row in no proposal moves to todo.
+    Raises `Refused`. → whom to tell."""
+    item = item_rows.get(connection, item_id)
+    if item is None:
+        raise Refused(["not_found"])
+    entry = next((found for found in reversed(proposal_rows.all_entries(connection))
+                  if found.kind is EntryKind.ADD and found.item_id == item_id and found.settled_at is None), None)
+    if entry is None:
+        return list(item_service.move_within(connection, now, writer, item_id, State.TODO).notices)
+    if problems := stops(writer, entry_problems(connection, entry, item)):
+        raise Refused(problems)
+    told = _write_entry(connection, now, writer, entry, item)
+    bundle = proposal_rows.get_proposal(connection, entry.proposal_id)
+    if bundle is not None and not _live_count(connection, bundle.id):
+        told.append(Notice(NoticeKind.DECIDED, bundle.tab, _first_item(connection, bundle.id), bundle.name))
+    return told
 
 
 def _write_entry(connection: sqlite3.Connection, now: str, writer: Writer, entry: ProposalEntry, item: Item) -> list[Notice]:

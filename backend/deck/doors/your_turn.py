@@ -155,7 +155,7 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
     dos = _dos_for(links, by_id)
     news = _news_of(name, database, by_id, labels)
     asked_ids = {item.id for item in items if is_rechecked(item)}
-    shown_proposals = proposals_json(name, database, items, labels)
+    shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
     # only the records something below reads: a book keeps tens of thousands of lines
     read_rows = set(kinds) | asked_ids | (answered_ids if now is not None else set())
     read_rows.update(*(_bundle_rows(bundle, by_id) for bundle in shown_proposals))

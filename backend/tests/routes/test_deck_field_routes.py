@@ -3,6 +3,7 @@ way each row is held, and for a question stood as one only a human answers."""
 from __future__ import annotations
 
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, DECK_TIER_ID, add_child_tab, ask_decision, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.builders import ESTIMATES
 
 SAID = "Make the list by project and tell me when the week view is done."
 
@@ -16,7 +17,7 @@ def _codes(response) -> list[str]:
 
 
 def _task(deck_env, ids, **fields):
-    return deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+    return deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Another", "assignee": "me", "done_condition": "x", "start_planned": "2099-12-01", "due": "2099-12-19", **fields}})
 
 
@@ -75,7 +76,7 @@ def test_a_tab_is_not_told_of_a_row_it_gave_itself_or_the_operator_or_one_that_s
 def test_a_child_tab_that_gives_a_row_to_its_own_parents_tier_tells_nobody(deck_env):
     ids = make_tree(deck_env)
     child = add_child_tab(deck_env)
-    made = deck_env.client.post("/deck/items", json={"tab": child, "book": "personal", "fields": {
+    made = deck_env.client.post("/deck/items", json={"tab": child, "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "From the child", "assignee": "me", "done_condition": "x"}})
     assert made.status_code == 200 and deck_env.typed == []
 
@@ -92,7 +93,7 @@ def test_mine_gives_the_rows_assigned_and_the_tasks_under_an_owned_project_and_s
 
 
 def _task_as(deck_env, tab: str, ids, title: str, assignee: str) -> int:
-    return deck_env.client.post("/deck/items", json={"tab": tab, "book": "personal", "fields": {
+    return deck_env.client.post("/deck/items", json={"tab": tab, "book": "personal", "fields": {**ESTIMATES, 
         "level": "task", "no_depends": True, "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": title, "assignee": assignee, "done_condition": "x"}}).json()["item"]["id"]
 
 
