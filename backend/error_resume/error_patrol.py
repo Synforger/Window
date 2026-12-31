@@ -1,15 +1,15 @@
 """The error resume patrol: looks over the tabs on the rollover's interval and, for a tab whose turn a passing API error
 ended, types one message to carry on; when those messages do not get it going, tells the tab's parent (a child) or the
-operator (any other tab) once. A tab asleep is woken by the message, in the same conversation. See
-`docs/reference/error-resume.md`.
+operator (any other tab) once. A tab asleep is woken by the message, in the same conversation; one that is to be woken
+on another account is moved there first (`carry_on_move.py`). See `docs/reference/error-resume.md`.
 
 The same loop carries on the tabs a lapsed login stopped, once the login is back (`login_patrol.py`).
 
 The judgement is `error_judgement.py`, read through `error_sensors.py`. A tab found due is claimed, and read and judged
-again inside the claim, since another feature may have sent it a message in between. The message is marked in the
-tab's definition before it is typed (write-ahead), with how many times it was sent for the same error row, so neither a
-later look nor a restart, nor a backend killed while it was typed, sends it again until the time for it to show in the
-record has passed.
+again inside the claim, since another feature may have sent it a message in between (a tab that was moved keeps the stop
+found before the move). The message is marked in the tab's definition before it is typed (write-ahead), with how many
+times it was sent for the same error row, so neither a later look nor a restart, nor a backend killed while it was typed,
+sends it again until the time for it to show in the record has passed.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from backend.accounts.tab_claim import claimed
 from backend.child_watch.watch_judgement import API_ERROR
 from backend.child_watch.watch_patrol import tell_parent
 from backend.error_resume import login_patrol
+from backend.error_resume.carry_on_move import CarryOnMove, is_left_to_type, move_to_carry_on
 from backend.error_resume.error_envelope import gave_up_words, resume_envelope
 from backend.error_resume.error_judgement import GIVE_UP, SEND
 from backend.error_resume.error_sensors import ErrorLook, look_at_tab
@@ -42,18 +43,25 @@ def _sent_count(meta: SessionDef, stop: ErrorStop) -> int:
     return mark.sent_count if mark is not None and mark.stop == stop.uuid else 0
 
 
-async def _send(meta: SessionDef, stop: ErrorStop, streak: int) -> bool:
+async def _send(meta: SessionDef, stop: ErrorStop, streak: int, *, moved: bool = False) -> bool:
     """Type the message to carry on. The mark is written and saved before the typing (write-ahead): a stop or a kill of
     the backend after the keys went in, which loses the answer of the typing, must not leave a tab with no mark that the
     next look carries on a second time. A message that keeps failing is counted towards giving up like one that never
     shows in the record; one the client's gate refused is not: nothing was tried, and the mark goes back to what it was so
-    that the next look asks again. True when the tab took it."""
+    that the next look asks again. A message the tab is owed (`owes_carry_on`) is this one: the debt goes with the mark
+    and comes back when nothing was typed. A tab that was `moved` to be typed to keeps the mark whatever happens: the
+    account hold has the message from then on. True when the tab took it."""
     before = meta.error_resumed
+    owed = meta.owes_carry_on
     mark = ErrorResumeMark(stop=stop.uuid, sent_at=time.time(), sent_count=_sent_count(meta, stop) + 1)
     meta.error_resumed = mark
+    meta.owes_carry_on = False
     save_sessions_meta()
     stage = await send_to_tab(meta.id, resume_envelope(stop, streak))
-    if stage is Stage.GATED:
+    if owed and not stage.counts_as_sent:
+        meta.owes_carry_on = True
+        save_sessions_meta()
+    if stage is Stage.GATED and not moved:
         meta.error_resumed = before
         save_sessions_meta()
         logger.info("error resume: no account is clear, not counted session=%s stop=%s", meta.id, stop.uuid)
@@ -89,9 +97,19 @@ async def _look(session_id: str, rows: list[dict]) -> str | None:
     look = await asyncio.to_thread(look_at_tab, meta, time.time(), rows)
     if look.answer not in (SEND, GIVE_UP):
         return None
+    moved = CarryOnMove.NOT_NEEDED
+    if look.answer == SEND and meta.sleep is not None:
+        moved = await move_to_carry_on(meta)
+        if moved is CarryOnMove.NOT_MADE:
+            return None
     with claimed(session_id) as mine:
         if not mine:
             return None
+        if moved is CarryOnMove.MOVED:
+            if not await is_left_to_type(meta):
+                return None
+            await _send(meta, look.stop, look.streak, moved=True)
+            return SEND
         look = await asyncio.to_thread(look_at_tab, meta, time.time(), rows)
         if look.stop is None:
             return None

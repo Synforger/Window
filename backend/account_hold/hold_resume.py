@@ -76,11 +76,13 @@ async def _resume(session_id: str, rows: list[dict], hold_rules: dict[str, HoldR
                 return False
             release_tab(meta)
         return True
+    stopped = True
     if current != target:
-        await move_before_wake(session_id)
-        if account_of(meta) != target:                       # the move was not made (the tab is busy, or it failed)
-            return False
-    if not await continue_tab(session_id, target):
+        # the move takes the stop off and owes the tab the message, so that one not typed here is sent at a later look
+        if not await move_before_wake(session_id, carries_on=True) or account_of(meta) != target:
+            return False                                     # not moved (the tab is busy, or it failed) or not opened
+        stopped = False
+    if not await continue_tab(session_id, target, stopped=stopped):
         return False
     logger.info("account hold: resumed on %s session=%s from=%s", target, session_id, current)
     return True

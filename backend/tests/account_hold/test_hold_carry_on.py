@@ -34,10 +34,13 @@ def owed(env, monkeypatch):
     monkeypatch.setattr(hold_mail, "read_all_rate_limits_tail", lambda: env.rows)
     monkeypatch.setattr(hold_resume, "read_tab_break", lambda _sid: TabBreak(env.stop, env.blocked_by))
 
-    async def _move(session_id):
+    async def _move(session_id, *, carries_on=False):
         env.moved.append(session_id)
         meta = sessions_meta[session_id]
         meta.account_id, meta.fallback_from = "personal", meta.account_id
+        if carries_on:
+            meta.owes_carry_on, meta.held_at = True, None
+        return True
 
     monkeypatch.setattr(hold_resume, "move_before_wake", _move)
     return env
