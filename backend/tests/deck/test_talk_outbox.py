@@ -115,6 +115,8 @@ def test_words_a_stop_of_the_backend_cut_off_are_unsure_after_the_start_and_stay
     deck_env.client.portal.call(talk_outbox.settle_declared)
     [line] = _turn(deck_env)["unsent"]
     assert (line["words"], line["state"], line["reason"]) == (WORDS, "unsure", "backend_stopped")
+    [talk] = _talks(deck_env, row)
+    assert (talk["words"], talk["state"], talk["reason"]) == (WORDS, "unsure", "backend_stopped")
     gate.opened.set()
     settle(deck_env)
 
