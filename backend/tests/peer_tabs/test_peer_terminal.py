@@ -1,9 +1,11 @@
 """The terminal of a tab of another machine: what is typed and what is printed cross both ways, and the screen is told
 why its socket ended. The other machine's end is a WebSocket server of its own."""
+import asyncio
 import json
 import socket as sockets
 import threading
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -12,6 +14,7 @@ from websockets.sync.server import ServerConnection, serve
 
 from backend.main import app
 from backend.peer_tabs import board
+from backend.peer_tabs.peer_socket import relay
 from backend.tests.peer_tabs.conftest import CHILD_TAB, SCREEN, TIER_TAB, learn
 
 NOW = b"\x1b[2J the screen now"
@@ -86,6 +89,38 @@ def test_the_terminal_crosses_both_ways(screen, far, tab):
     assert far.paths == [f"/ws/pty/{tab}"]
     assert far.received == [resize, typed, paste]
     assert far.is_closed.wait(3.0)
+
+
+@pytest.mark.parametrize("turns", range(6))
+def test_a_relay_stopped_while_it_ends_still_ends_the_other_machine_s_side(far, turns):
+    """The screen leaves, `turns` turns of the loop later the relay itself is stopped, wherever it has got to, and the loop closes
+    at once: nothing is left to hear the other machine answer the close."""
+    async def leave_and_stop() -> None:
+        events: asyncio.Queue[dict] = asyncio.Queue()
+        is_shown = asyncio.Event()
+
+        async def send(message: dict) -> None:
+            if message["type"] == "websocket.send":
+                is_shown.set()
+
+        async def join() -> None:
+            with scope:
+                await relay(far.url, "/ws/pty/x", events.get, send, lost_reason="", lost_message="")
+
+        scope = anyio.CancelScope()
+        events.put_nowait({"type": "websocket.connect"})
+        joined = asyncio.create_task(join())
+        await is_shown.wait()
+        events.put_nowait({"type": "websocket.disconnect"})
+        for _ in range(turns):
+            await asyncio.sleep(0)
+        scope.cancel()
+        await joined
+
+    loop = asyncio.new_event_loop()
+    loop.run_until_complete(leave_and_stop())
+    loop.close()
+    assert far.is_closed.wait(1.0)
 
 
 def test_the_machines_own_close_is_passed_on_after_its_reason(screen, far):
