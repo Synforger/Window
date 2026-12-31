@@ -8,6 +8,11 @@ import { test, expect } from '@playwright/test'
 import { seedSession } from '../../helpers/fixture.js'
 import { openClient } from '../../helpers/pwa.js'
 
+// The scenarios here fail or rewrite requests with `page.route`. In WebKit a request of a page the service worker
+// controls does not reach `page.route`, even one the worker leaves alone: the real backend answers it. Chromium gets it
+// either way; both projects run the same way.
+test.use({ serviceWorkers: 'block' })
+
 const SID = 'ses_e2echatgld'
 
 test.describe('golden: extensions', () => {
