@@ -14,8 +14,9 @@ from fastapi.testclient import TestClient
 import backend._common.config as config_mod
 from backend.peers import peer_call
 from backend.remote_run import run_state, runner
+from backend.remote_run.machine_repo_list import checkable_repos
 from backend.routes import remote_run as routes
-from backend.tests.remote_run.samples import GIT_TEST_TIMEOUT_SEC, REPO_NAME, Platform, fake_guard
+from backend.tests.remote_run.samples import CLONE_PATH, GIT_TEST_TIMEOUT_SEC, REPO_NAME, Platform, fake_guard
 from backend.tests.remote_run.samples import _seed, platform  # noqa: F401  (= fixtures, shared)
 
 pytestmark = pytest.mark.timeout(GIT_TEST_TIMEOUT_SEC)
@@ -124,6 +125,17 @@ def test_a_request_that_is_not_accepted_is_refused_with_400_and_runs_nothing(pla
     with _from(PEER_ADDRESS) as client:
         refused = client.post(RECEIVING, json=_request(platform, **changes))
     assert refused.status_code == 400 and refused.json()["detail"]["code"] == code
+    assert not run_state.runs_dir().exists()
+
+
+def test_a_repository_of_the_machines_own_list_alone_is_refused_as_one_on_no_list(platform):
+    own = platform.root / "config" / "platform"
+    own.mkdir(parents=True)
+    (own / "repos.toml").write_text(f'[[repo]]\nname = "own-notes"\npath = "{CLONE_PATH}"\n', encoding="utf-8")
+    assert "own-notes" in checkable_repos()
+    with _from(PEER_ADDRESS) as client:
+        refused = client.post(RECEIVING, json=_request(platform, repo="own-notes"))
+    assert refused.status_code == 400 and refused.json()["detail"]["code"] == "remote_run_unknown_repo"
     assert not run_state.runs_dir().exists()
 
 

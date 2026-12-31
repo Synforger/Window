@@ -3431,8 +3431,12 @@ export interface PostAgentMessagesDeckRequestWordsResponse {
 
 /** POST /agent-messages/deck/has-commit request body */
 export interface PostAgentMessagesDeckHasCommitRequest {
-  /** a name of the shared list (manifest/repos.toml) */
-  repo: string
+  /** a name of the shared list (manifest/repos.toml); left out when the repository is named by a hash */
+  repo?: string
+  /** with repo_hash: the salt of this one question, at least 32 hexadecimal digits (16 random bytes) */
+  nonce?: string
+  /** with nonce: sha256 (hexadecimal) of the salt, a newline and the name, for a repository that is not on the asker's shared list */
+  repo_hash?: string
   /** 7 to 40 hexadecimal digits */
   commit: string
 }
@@ -3440,7 +3444,7 @@ export interface PostAgentMessagesDeckHasCommitRequest {
 /** POST /agent-messages/deck/has-commit response */
 export interface PostAgentMessagesDeckHasCommitResponse {
   ok: boolean
-  /** false for a name the shared list does not hold; nothing else is said then */
+  /** false for a repository this machine does not list for the form asked; nothing else is said then */
   repo_known: boolean
   /** whether the version that runs here contains the commit */
   has?: boolean

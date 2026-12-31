@@ -148,7 +148,9 @@ def _entry_words(codes: list[str]) -> str:
 # What to do about a check that is refused, by its code.
 _CHECK_WORDS = {
     "invalid_check:unknown_machine": "`peer_has_commit` の機械の名は、 帳面を持つ機械の設定 `agent_message_peers` に在る相手の名です (帳面を持つ機械自身は指せません)",
-    "invalid_check:unknown_repo": "`peer_has_commit` の repo は、 器の共有の一覧 (`manifest/repos.toml`) の名前です",
+    "invalid_check:unknown_repo": ("`peer_has_commit` の repo は、 器の共有の一覧 (`manifest/repos.toml`) の名前か、 "
+                                   "両方の機械の機械ごとの一覧 (`config/platform/repos.toml`) に在る名前です"),
+    "invalid_check:peer_not_answering": "相手が答えないか、 版が古いので、 相手の一覧に在るか分かりません。 後で書き直してください",
     "invalid_check:commit_not_on_branch": ("その commit は、 この機械の clone の追う branch (`origin/<branch>`) に載っていません。 squash の merge では PR の枝の commit は載らないので、 "
                                            "merge の後の commit を書いてください。 まだこの機械に取り込まれていないだけの時は、 取り込まれた後に書いてください"),
     "invalid_check:tier_or_operator_task_only": "`peer_has_commit` を付けられるのは、 担当が段か操作者のタスクだけです (常設の行と、 担当が人の名前の行には付けられません)",
