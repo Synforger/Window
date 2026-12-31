@@ -47,6 +47,7 @@ import { useDockedDrawer } from './useDockedDrawer.js'
 import { setDrawerOpen } from './dockedDrawerOpen.js'
 import { accountLabelOf, pinTargetOf, unpinTargetOf } from './sessionAccounts.js'
 import SameLoginNote from '../../_common/SameLoginNote.jsx'
+import { PeerAccountPicker, PeerAgentRows, usePeerAgents } from './PeerNewTab.jsx'
 import { formatContext, isApiTab } from '../../_common/apiTab.js'
 import { peerOf } from '../../_common/peerTab.js'
 import { childrenKey, loadOpened, toggleOpened } from './sessionTree.js'
@@ -78,7 +79,7 @@ const MENU_FLIP_UP_THRESHOLD_PX = 140
 const NO_ACCOUNTS = []
 
 // 左サイドからスライドインする会話一覧ドロワー (ChatGPT 風)。
-// - 上部: 「+ 新規会話」 → agent を選ぶ → createSession
+// - 上部: 「+ 新規会話」 → agent を選ぶ → createSession (別の機械の agent の行は `PeerNewTab.jsx`)
 // - リスト: 会話項目をタップで activeSession 切替、 ⋯ メニューでリネーム / 削除
 // - badges: pending(?)、 processing(●青)、 new(●赤) を項目右に表示
 // - ヘッダの ⚙ : ドロワー総合メニュー (設定の画面を開く、 文字の大きさ、 言語)
@@ -143,7 +144,7 @@ export default function SessionDrawer() {
   // What follows choosing or making a tab, or opening settings: the overlay form shuts, the docked form stays open
   const closeAfterAction = useCallback(() => { if (!docked) onClose() }, [docked, onClose])
   const onSelect = selectTab
-  const onCreate = useCallback((agentId, accountId) => createSession(agentId, accountId), [])
+  const onCreate = useCallback((agentId, accountId, peer) => createSession(agentId, accountId, undefined, peer), [])
   const onRename = useCallback((id, title) => renameSession(id, title), [])
   const onMoveToAccount = useCallback((id, accountId) => moveToAccount(id, accountId), [])
   const onSetNotifyMode = useCallback((id, mode) => setNotifyMode(id, mode), [])
@@ -185,6 +186,7 @@ export default function SessionDrawer() {
   useEffect(() => {
     if (!open) {
       setAgentPicker(false)
+      setPeerPick(null)
       setMenuFor(null)
       setRenameFor(null)
       setGlobalMenuOpen(false)
@@ -195,6 +197,9 @@ export default function SessionDrawer() {
   useOutsideClick(globalMenuRef, () => setGlobalMenuOpen(false), { enabled: globalMenuOpen })
 
   const [pickedAgent, setPickedAgent] = useState(null)
+  // The other machines a new tab can be made on, and the one picked
+  const peerAgents = usePeerAgents(agentPicker)
+  const [peerPick, setPeerPick] = useState(null)
 
   // 新規会話ダイアログを開いた時にアカウント候補を取得 (= /accounts、 通常 personal 1 つ
   // しか無ければ選択肢自体をスキップして agent → 即作成のフロー)。
@@ -253,10 +258,11 @@ export default function SessionDrawer() {
     }
     setPickedAgent(agentId)
   }
-  const handleCreate = (agentId, accountId) => {
+  const handleCreate = (agentId, accountId, peer) => {
     setAgentPicker(false)
     setPickedAgent(null)
-    onCreate(agentId, accountId)
+    setPeerPick(null)
+    onCreate(agentId, accountId, peer)
     closeAfterAction()
   }
   // picker 画面に進んだ後 (= loading 中にタップした) で accounts fetch が完了し、 候補が
@@ -425,6 +431,12 @@ export default function SessionDrawer() {
             <button className="drawer-new" onClick={() => setAgentPicker(true)} data-testid="new-session-button">
               {t('drawer.new_conversation')}
             </button>
+          ) : peerPick ? (
+            <PeerAccountPicker
+              choice={peerPick}
+              onCreate={accountId => handleCreate(peerPick.agent_id, accountId, peerPick.peer)}
+              onBack={() => setPeerPick(null)}
+            />
           ) : pickedAgent === null ? (
             <div className="agent-picker">
               <div className="agent-picker-label">{t('drawer.pick_agent')}</div>
@@ -437,6 +449,7 @@ export default function SessionDrawer() {
                   {a.display_name}
                 </button>
               ))}
+              <PeerAgentRows choices={peerAgents} onPick={setPeerPick} />
               <button className="agent-picker-cancel" onClick={() => setAgentPicker(false)}>
                 {t('drawer.cancel')}
               </button>

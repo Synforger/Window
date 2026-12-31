@@ -24,6 +24,8 @@ class KeptMachine:
     rows: list[dict] | None = None
     #: The tabs pinned on this screen's list, whose pins stay while they may be open.
     pinned: frozenset[str] = field(default_factory=frozenset)
+    #: The tabs made from this screen, listed whatever their tier until they are closed.
+    made: frozenset[str] = field(default_factory=frozenset)
 
 
 def load() -> dict[str, KeptMachine]:
@@ -44,7 +46,8 @@ def load() -> dict[str, KeptMachine]:
 
 def save(machines: dict[str, KeptMachine]) -> None:
     """Replace the file with `machines` (by name), whole or not at all."""
-    stored = {name: {"rows": kept.rows, "pinned": sorted(kept.pinned)} for name, kept in machines.items()}
+    stored = {name: {"rows": kept.rows, "pinned": sorted(kept.pinned), "made": sorted(kept.made)}
+              for name, kept in machines.items()}
     try:
         atomic_write_text(PEER_TABS_PATH, json.dumps(stored, ensure_ascii=False))
         os.chmod(PEER_TABS_PATH, 0o600)
@@ -62,7 +65,7 @@ def _machine(entry: dict | list) -> KeptMachine:
         rows = [row for row in rows if isinstance(row, dict) and is_tab_id(str(row.get("id")))]
     else:
         rows = None
-    return KeptMachine(rows=rows, pinned=_ids(entry.get("pinned")))
+    return KeptMachine(rows=rows, pinned=_ids(entry.get("pinned")), made=_ids(entry.get("made")))
 
 
 def _ids(value: object) -> frozenset[str]:

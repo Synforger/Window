@@ -3,7 +3,7 @@ no state. Called by `peer_board.py`.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from backend._common.tab_id import is_tab_id
 from backend.terminal.tier import DEFAULT_TIER
@@ -50,10 +50,14 @@ def _below(rows: Sequence[object], heads: list[dict]) -> list[dict]:
     return [row for row in waiting if row["id"] in listed]
 
 
-def choose_rows(rows: Sequence[object], agent: str, tiers: Sequence[str]) -> list[dict]:
-    """The rows of the other machine's tab list to list here: the tab of each tier of `tiers`, then every child and
-    fork under those tabs. A child or fork of any other tab is not listed."""
+def choose_rows(rows: Sequence[object], agent: str, tiers: Sequence[str],
+                made: Collection[str] = frozenset()) -> list[dict]:
+    """The rows of the other machine's tab list to list here: the tab of each tier of `tiers` and the tabs of `made`
+    (made from this screen), then every child and fork under those tabs. A child or fork of any other tab is not
+    listed."""
     heads = _tier_tabs(rows, agent, tiers)
+    chosen = {row["id"] for row in heads}
+    heads += [row for row in rows if _is_claude_tab(row) and row["id"] in made and row["id"] not in chosen]
     return heads + _below(rows, heads)
 
 

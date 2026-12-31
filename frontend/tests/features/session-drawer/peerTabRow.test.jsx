@@ -13,17 +13,20 @@ const overview = vi.hoisted(() => ({ handler: null }))
 vi.mock('../../../src/transport/select.ts', () => ({
   overviewSse: { subscribe: (handler) => { overview.handler = handler; return () => {} } },
 }))
-const server = vi.hoisted(() => ({ rows: [], asked: [], farAccounts: [], refusal: null }))
+const server = vi.hoisted(() => ({ rows: [], asked: [], farAccounts: [], refusal: null, choices: [], sent: [] }))
 vi.mock('../../../src/_common/api.js', () => ({
   apiFetch: (path, options) => {
     server.asked.push([options?.method ?? 'GET', path])
+    if (options?.body) server.sent.push([path, options.body])
     if (server.refusal && options?.method) {
       const answer = { ok: false, status: 503, json: async () => ({ detail: server.refusal }) }
       return Promise.resolve({ ...answer, clone: () => answer })
     }
     const body = path === '/sessions?peers=1' ? server.rows
       : path === '/accounts' ? ACCOUNTS
-        : path.startsWith('/accounts?session_id=') ? server.farAccounts : []
+        : path.startsWith('/accounts?') ? server.farAccounts
+          : path === '/peer-tabs/agents' ? server.choices
+            : path === '/sessions?peer=home' ? row('ses_new', 'Far new', { peer: 'home', account_id: 'far' }) : []
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   },
 }))
@@ -83,6 +86,8 @@ beforeEach(() => {
   server.asked = []
   server.farAccounts = ACCOUNTS
   server.refusal = null
+  server.choices = []
+  server.sent = []
   vi.stubGlobal('alert', vi.fn())
   setLang('en')
   setActiveId('ses_head')
@@ -238,5 +243,55 @@ describe('a peer tab whose machine does not answer', () => {
     await act(async () => overview.handler(snapshot(false)))
     await waitFor(() => expect(said()).toBeNull())
     expect(getSnapshot().sessions.find(s => s.id === 'ses_far').unreachable).toBe(false)
+  })
+})
+
+describe('a new tab on another machine', () => {
+  const CHOICE = { peer: 'home', agent_id: 'agent_home', display_name: 'Home one' }
+
+  async function pickIt(view) {
+    fireEvent.click(view.getByTestId('new-session-button'))
+    fireEvent.click(await view.findByText('Home one (home)'))
+  }
+
+  it('is offered in the picker after this machine\'s agents, and made there on the accounts of that machine', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = FAR_ACCOUNTS
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    fireEvent.click(await view.findByRole('button', { name: 'Far two' }))
+    await waitFor(() => expect(getSnapshot().activeId).toBe('ses_new'))
+    expect(server.asked).toContainEqual(['GET', '/accounts?peer=home'])
+    expect(server.sent).toContainEqual(['/sessions?peer=home', JSON.stringify({ agent_id: 'agent_home', account_id: 'far2' })])
+    expect(server.asked.filter(([method, path]) => method === 'POST' && path === '/sessions')).toEqual([])
+  })
+
+  it('is made on that machine\'s own default when it offers one account or none can be read', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = { detail: 'no' }
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    await waitFor(() => expect(getSnapshot().activeId).toBe('ses_new'))
+    expect(server.sent).toContainEqual(['/sessions?peer=home', JSON.stringify({ agent_id: 'agent_home' })])
+  })
+
+  it('says why when that machine cannot be reached', async () => {
+    server.choices = [CHOICE]
+    server.refusal = { code: 'peer_tab_unreachable', message: 'x', params: { peer: 'home' } }
+    server.farAccounts = { detail: server.refusal }
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    expect(alert.mock.calls[0][0]).toContain('Cannot reach the home machine. Nothing was delivered')
+  })
+
+  it('is not made when the picker is left before the accounts have come', async () => {
+    server.choices = [CHOICE]
+    server.farAccounts = new Promise(() => {})
+    const view = await openList([HERE, ...FAR])
+    await pickIt(view)
+    fireEvent.click(view.getByText('Back'))
+    expect(await view.findByText('Home one (home)')).not.toBeNull()
+    expect(server.asked.filter(([method]) => method === 'POST')).toEqual([])
   })
 })

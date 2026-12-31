@@ -20,6 +20,8 @@ CARRIED_ANSWER_HEADERS = frozenset({
     "accept-ranges", "cache-control", "content-disposition", "content-range", "content-type", "etag", "last-modified",
     "x-content-type-options"})
 LOCAL_ONLY_FIELD = "ide_window"
+#: What of a new tab the screen chose crosses, besides the agent.
+NEW_TAB_FIELDS = ("account_id", "title")
 #: The query of a file's door that crosses.
 FILE_QUERY = ("path", "session_id")
 
@@ -72,6 +74,19 @@ def file_query(query: str, tab_id: str) -> str:
     values = dict(parse_qsl(query, keep_blank_values=True))
     values["session_id"] = tab_id
     return urlencode([(name, values[name]) for name in FILE_QUERY if name in values])
+
+
+def new_tab_body(body: bytes, agent: str) -> bytes | None:
+    """The body of a new tab as it crosses: the tab is `agent`'s, whatever the screen named, and of the rest only the
+    fields of `NEW_TAB_FIELDS` go (a folder of this machine's list means nothing there). None when it cannot be read."""
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(value, dict):
+        return None
+    crossing = {name: value[name] for name in NEW_TAB_FIELDS if value.get(name)}
+    return json.dumps({"agent_id": agent, **crossing}, ensure_ascii=False).encode("utf-8")
 
 
 def json_without_local_fields(body: bytes) -> bytes | None:

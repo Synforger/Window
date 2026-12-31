@@ -104,6 +104,8 @@ endpoints:
   - method: POST
     path: /sessions
     description: "セッション新規作成"
+    request_query:
+      peer: { type: string, description: "a machine of agent_message_peers with show_tabs: the tab is made there (backend/peer_tabs/), from a screen only" }
     request_body:
       type: object
       required: [agent_id]
@@ -124,6 +126,7 @@ endpoints:
       - "sid は server 採番 (= UUID v4)"
       - "agent_id 不正は 400"
       - "list_folder の形が違えば 400 invalid_list_folder (= <agent id>/<folder>/...)"
+      - "with ?peer= the request goes to that machine as show_tabs.agent's tab, with account_id and title only; the answer is the row as this screen lists it (peer), and the tab is listed here until it is closed. A name that shows no tabs is 409 peer_tab_not_here, a program of this machine 403 peer_tab_screen_only, and no tab is made here"
     implementation: backend/routes/sessions.py
 
   - method: PATCH
@@ -334,8 +337,31 @@ endpoints:
     implementation: backend/routes/accounts.py
 
   - method: GET
+    path: /peer-tabs/agents
+    description: "the other machines a new tab can be made on: one choice for each peer with show_tabs"
+    response:
+      type: array
+      items:
+        type: object
+        properties:
+          peer:         { type: string, description: "the machine's name in agent_message_peers" }
+          agent_id:     { type: string, description: "show_tabs.agent, the agent of that machine the new tab is of" }
+          display_name: { type: string, description: "the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say" }
+        required: [peer, agent_id, display_name]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "the choices come from the settings, so a machine that does not answer is offered too"
+      - "a program on this machine gets an empty list"
+    implementation: backend/peer_tabs/agent_choices.py
+
+  - method: GET
     path: /accounts
     description: "OAuth account 選択肢"
+    request_query:
+      session_id: { type: string, description: "the tab of another machine whose machine's accounts are asked; none = this machine's" }
+      peer: { type: string, description: "a machine of agent_message_peers with show_tabs: its accounts are asked, for a new tab there" }
     response:
       type: array
       items:

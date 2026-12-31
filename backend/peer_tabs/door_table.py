@@ -2,7 +2,8 @@
 Called by `peer_gate.py`.
 
 A door is written as the ledger of the contracts writes it (`contracts/schema/http-endpoints.yaml`). The tab is named
-by the `{sid}` of the path, or by `?session_id=` for the doors that hold no tab id (a file's, the favorites').
+by the `{sid}` of the path, or by `?session_id=` for the doors that hold no tab id (a file's, the favorites'). The doors
+of a new tab, which is not there yet, name the machine instead, by `?peer=`.
 """
 from __future__ import annotations
 
@@ -33,6 +34,8 @@ FORM_BODY = "form"
 TAB_ROW = "tab_row"
 TAB_CLOSED = "tab_closed"
 TAB_SETTINGS = "tab_settings"
+#: The answer is the row of a tab made from this screen: remembered, so that it is listed whatever its tier.
+TAB_MADE = "tab_made"
 #: How long to wait for the answer of closing a tier: the other machine moves a folder with its history.
 CLOSE_TIMEOUT_SEC = 180.0
 #: How long to wait for a conversation's history, which a busy machine takes long to put together. The screen waits 40
@@ -43,6 +46,7 @@ HISTORY_TIMEOUT_SEC = 35.0
 @dataclass(frozen=True)
 class Door:
     """One open door. `is_named_by_query`: the tab is in `?session_id=`, and only `path` and `session_id` go on.
+    `is_named_by_peer`: the machine is in `?peer=`, and no query goes on.
     `changes_list`: the other machine's tab list is read again at once. `carried`: headers that cross at this door
     besides the ones that cross at every door."""
 
@@ -52,6 +56,7 @@ class Door:
     body: str | None = None
     timeout_sec: float = READ_TIMEOUT_SEC
     is_named_by_query: bool = False
+    is_named_by_peer: bool = False
     effect: str | None = None
     changes_list: bool = False
     carried: tuple[str, ...] = ()
@@ -81,6 +86,9 @@ DOORS: tuple[Door, ...] = (
     Door("GET", "/sessions/{sid}/workflows/{run_id}/agents"),
     Door("GET", "/sessions/{sid}/subagents/{agent_id}/transcript"),
     Door("GET", "/accounts", is_named_by_query=True),
+    Door("GET", "/accounts", is_named_by_peer=True),
+    Door("POST", "/sessions", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_peer=True, effect=TAB_MADE,
+         changes_list=True),
     Door("GET", "/settings", is_named_by_query=True, effect=TAB_SETTINGS),
     Door("POST", "/tiers/close", body=FORM_BODY, timeout_sec=CLOSE_TIMEOUT_SEC, is_named_by_query=True,
          changes_list=True),
@@ -112,8 +120,14 @@ def open_door(method: str, path: str, tab_id: str) -> Door | None:
     named by the query alone opens only the doors named by it."""
     for door, pattern in _PATTERNS:
         found = pattern.match(path)
-        if door.method != method or found is None:
+        if door.method != method or found is None or door.is_named_by_peer:
             continue
         if door.is_named_by_query or found.groupdict().get("sid") == tab_id:
             return door
     return None
+
+
+def open_peer_door(method: str, path: str) -> Door | None:
+    """The door named by the machine that a request with `method` and `path` comes to, None when there is none."""
+    return next((door for door, pattern in _PATTERNS
+                 if door.is_named_by_peer and door.method == method and pattern.match(path)), None)

@@ -84,6 +84,7 @@ def test_every_open_door_refuses_a_program_on_this_machine(program, peers):
     for door in (door for door in DOORS if door.method != "WS"):
         path = door.template.replace("{sid}", TIER_TAB).replace("{run_id}", "x").replace("{agent_id}", "x").replace("{path:path}", "x")
         params = {"session_id": TIER_TAB, "path": "~/x"} if door.is_named_by_query else None
+        params = {"peer": "home"} if door.is_named_by_peer else params
         response = program.request(door.method, path, params=params, json={},
                                    headers={"X-Cpc-Program": "voice-call", "Origin": "http://testserver"})
         assert (response.status_code, _code(response)) == (403, "peer_tab_screen_only"), (door.method, path)

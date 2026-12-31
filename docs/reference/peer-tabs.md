@@ -43,9 +43,15 @@
 
 相手のタブの固定が消えるのは、相手の一覧を読めて、そこに無いと分かった時と、この画面から閉じた時だけです。一覧をまだ読めていない時と、相手に繋がらない時は残ります。
 
+## 新しいタブ
+
+「+ 新規会話」の agent の一覧に、`show_tabs` の在る相手の機械を 1 行ずつ足します (相手の `agent` の名前と機械の名前。相手が答えない時の名前は `as_agent` の物)。選ぶと相手の機械の口座を聞き、2 つ以上なら選んでもらい、1 つ以下か聞けない時は相手の既定で作ります。作る要求は、画面が何を書いても `show_tabs.agent` のタブとして渡り、ほかに運ぶのは `account_id` と `title` だけです。
+
+この画面から作ったタブは、階層の印が無くても一覧に出します (その子とフォークも)。作ったタブの id は `peer_tabs.json` に残し、この画面から閉じた時と、相手の一覧を読めてそこに無い時に忘れます。
+
 ## 通る口
 
-画面は、相手のタブにも自分のタブと同じ URL と本文で打ちます。相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。タブの id を持たない口は、`?session_id=<相手のタブ>` を足すと相手へ行き、`path` と `session_id` だけが渡ります。
+画面は、相手のタブにも自分のタブと同じ URL と本文で打ちます。相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。タブの id を持たない口は、`?session_id=<相手のタブ>` を足すと相手へ行き、`path` と `session_id` だけが渡ります。まだ無いタブの口は、`?peer=<相手の名前>` で機械を指します。`show_tabs` の無い名前は断り、この機械では答えません。
 
 | 口 | 扱い |
 |---|---|
@@ -59,7 +65,9 @@
 | `POST /sessions/{id}/fork`、`/sessions/{id}/restart`、`/sessions/{id}/account` | 相手へ |
 | `GET`・`PUT /sessions/{id}/note` | 相手へ。保存の `If-Match` も運びます |
 | `GET /sessions/{id}/subagents`、`/sessions/{id}/workflows/{run_id}/agents`、`/sessions/{id}/subagents/{agent_id}/transcript` | 相手へ |
-| `GET /accounts?session_id={id}` | 相手へ (相手の口座の一覧) |
+| `GET /accounts?session_id={id}`、`GET /accounts?peer={name}` | 相手へ (相手の口座の一覧) |
+| `POST /sessions?peer={name}` | 相手の `POST /sessions` へ (上の「新しいタブ」) |
+| `GET /peer-tabs/agents` | この機械で答えます (新しいタブを作れる相手の一覧) |
 | `GET /settings?session_id={id}` | 相手へ。返すのは `tier_accounts.tab_accounts` のそのタブの欄だけで、ほかの設定と階層の名前は運びません |
 | `POST /tiers/close?session_id={id}` | 相手へ (本文はそのまま) |
 | `GET /task-output?session_id={id}` | 相手へ |

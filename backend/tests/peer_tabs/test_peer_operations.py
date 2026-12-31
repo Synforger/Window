@@ -34,6 +34,7 @@ def _answer(row: dict) -> tuple[int, dict, bytes]:
 def test_every_passed_on_door_reaches_the_tabs_machine_as_it_was_asked(screen, peers, door):
     path = door.template.replace("{sid}", CHILD_TAB).replace("{run_id}", "wf_1").replace("{agent_id}", "a1")
     params = {"session_id": CHILD_TAB, "path": "~/x"} if door.is_named_by_query else None
+    params = {"peer": "home"} if door.is_named_by_peer else params
     sent = {} if door.method == "GET" else {"data": {"tab": CHILD_TAB}} if door.body == "form" else {"json": {}}
     response = screen.request(door.method, path, params=params, **sent)
     assert response.status_code == 200
