@@ -420,8 +420,8 @@ src/features/deck/EventSheet.jsx | tests/features/deck/EventWrite.test.jsx | The
 src/features/deck/useEventEditor.js | tests/features/deck/EventWrite.test.jsx | A change sends only the fields that were changed with the version that was read, and when Google's version moved, nothing typed is dropped: the two are shown field by field and either is taken.
 
 # --- tabs of another machine ---
-src/features/session-drawer/SessionDrawer.jsx | tests/features/session-drawer/peerTabRow.test.jsx | A tab of another machine is listed like a tab of this one, offers nothing that would change it, and says when its machine does not answer.
+src/features/session-drawer/SessionDrawer.jsx | tests/features/session-drawer/peerTabRow.test.jsx | A tree of tabs of another machine is drawn, folded and offered its menu as the same tree of this one, with that machine's accounts, and says when the machine does not answer or did not take a change.
 src/features/chat/useChatStream.js | tests/features/chat/useChatStream.peer.test.jsx | A send to a tab of another machine names no VS Code window, says why it was not taken, and is not put back to be sent again when it may have arrived.
 src/features/file-preview/openPath.js | tests/features/file-preview/peerFiles.test.jsx | A file named by a tab of another machine is read from that machine, never opened by this one, and offers no change.
-src/features/status-bar/MoreMenu.jsx | tests/features/status-bar/peerTabControls.test.jsx | The buttons around a tab of another machine offer nothing it cannot do from here, and a refused answer says why.
-src/layout/ChatPanel.jsx | tests/layout/ChatPanel.peer.test.jsx | The conversation of a tab of another machine takes input and files, and offers no fork and no VS Code place.
+src/features/status-bar/MoreMenu.jsx | tests/features/status-bar/peerTabControls.test.jsx | The buttons around a tab of another machine are those of any tab, but for what cannot reach its machine, and a refused answer says why.
+src/layout/ChatPanel.jsx | tests/layout/ChatPanel.peer.test.jsx | The conversation of a tab of another machine takes input and files and is forked, and shows no VS Code place.

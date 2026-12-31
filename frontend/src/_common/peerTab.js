@@ -1,7 +1,8 @@
 // Peer tabs: tabs that run on another machine and are shown on this screen (their row in the list carries `peer`, the
-// name of that machine). What the screen asks about them lives here so every part answers it the same way: whether a
-// tab is one, what its machine is called, how its files are asked for, and what its refusals say. Called by every part
-// that offers something a peer tab cannot do, or reads a file named in its replies.
+// name of that machine). The screen offers for them what it offers for its own tabs and asks the same doors; what is
+// particular to them lives here so every part answers it the same way: whether a tab is one, what its machine is
+// called, how a door without a tab id names it, and what its refusals say. Called by every part that asks something of
+// the tab's machine.
 
 import { tRaw } from '../i18n/t.js'
 import { getSnapshot } from '../state/sessions.js'
@@ -40,6 +41,17 @@ export function peerOfTab(sid) {
  */
 export function peerTabId(sid) {
   return peerOfTab(sid) === null ? null : sid
+}
+
+/**
+ * A door that holds no tab id in its path or body is told the machine it asks by `session_id` in the query.
+ * @param {string} url
+ * @param {string|null} [tabId] a peer tab's id (`peerTabId`), null to ask this machine
+ * @returns {string}
+ */
+export function withPeerTab(url, tabId = null) {
+  if (!tabId) return url
+  return `${url}${url.includes('?') ? '&' : '?'}session_id=${encodeURIComponent(tabId)}`
 }
 
 /** @param {string} peer the machine's name in the settings @returns {string} its name in the screen's language */
