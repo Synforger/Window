@@ -34,7 +34,7 @@ READY_KEY = "digest_done_ready"
 GIVEN_UP_KEY = "digest_gave_up"
 
 # What Deck says on its own (a digest, the rows off the rules, the orders of a run) was asked for by nobody, and is said again by a later look.
-_OWN_WORDS = frozenset({NoticeKind.DIGEST, NoticeKind.OFF_RULE, NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED})
+OWN_WORDS = frozenset({NoticeKind.DIGEST, NoticeKind.OFF_RULE, NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED})
 
 _ROW_LEVELS = frozenset({Level.TASK})
 _STALLED_STATES = frozenset({State.TODO, State.DOING})
@@ -218,7 +218,7 @@ def _undelivered(state: BookState, places: _Places, record: Mapping[int, Sequenc
     for pending in state.undelivered:
         notice = pending.notice
         item = by_id.get(notice.item_id)
-        if notice.kind in _OWN_WORDS or item is None or stale_reason(notice, by_id) is not None:
+        if notice.kind in OWN_WORDS or item is None or stale_reason(notice, by_id) is not None:
             continue
         if notice.kind is NoticeKind.ASSIGNED and (not _is_held_row(item) or item.state is State.WAITING):
             continue

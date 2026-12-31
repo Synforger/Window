@@ -1,6 +1,6 @@
 """The proposals of a book as the JSON the operator's screen reads: each bundle with the tab and whether it is alive (`tab_alive`, which decides whether the screen offers "Talk ›" or the button that takes the proposal back), its tier, the summary, the reason, the context and its live entries, each entry
 with the row it is about, the way from the goal to that row, what its decision would be refused for now (`problems`, codes: the one function that says what a confirming is
-refused for, `confirm_problems`; the bundle's `blocked` counts the entries that have some) and, for a change, what it would write (`from` and `to` for each field, the
+refused for, `confirm_problems`; the bundle's `blocked` counts the entries that have some), for a tab's read the last press of the operator's that was refused (`refused`: `{at, why}`) and, for a change, what it would write (`from` and `to` for each field, the
 parents by name) and the reason of a cancel. The provisional rows that are in no proposal stand in one bundle of their own with no id.
 Used by `doors/your_turn.py` and `routes/deck.py`.
 """
@@ -16,7 +16,7 @@ from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, ProposalEntry
 from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.proposal_rules import CANCEL, back_to_of, changes_left, tier_of
-from backend.deck.service import proposal_service
+from backend.deck.service import proposal_service, refused_press_service
 from backend.deck.store.deck_database import DeckDatabase
 
 
@@ -56,9 +56,11 @@ def proposals_json(book: str, database: DeckDatabase, items: Sequence[Item], lab
         refused.update({(None, item.id): proposal_service.entry_problems(connection, None, item) for item in loose})
     if for_operator:
         refused = {key: stops(OPERATOR_WRITER, codes) for key, codes in refused.items()}
+    pressed = {} if for_operator else refused_press_service.last_refusals(database, {item.id or 0 for _, live in live_bundles for _, item in live})
     shown = [{"id": bundle.id, "book": book, "name": bundle.name, "tab": bundle.tab, "tab_alive": tab_is_alive(bundle.tab), "reason": bundle.reason, "summary": bundle.summary,
               "since_last": bundle.since_last, "now_state": bundle.now_state, "if_passed": bundle.if_passed, "context": bundle.context, "tier": tier_of(bundle, live[0][1].owner), "created_at": bundle.created_at,
-              "entries": [_entry_json(book, entry, item, by_id, labels, refused[(entry.id, item.id)]) for entry, item in live]}
+              "entries": [{**_entry_json(book, entry, item, by_id, labels, refused[(entry.id, item.id)]),
+                           **({"refused": said} if (said := pressed.get((item.id or 0, entry.id))) else {})} for entry, item in live]}
              for bundle, live in live_bundles]
     if loose:
         shown.append({"id": None, "book": book, "name": "", "tab": None, "tab_alive": False, "reason": "", "summary": "", "since_last": "", "now_state": "", "if_passed": "", "context": "", "tier": loose[0].owner or None,

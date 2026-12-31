@@ -30,12 +30,19 @@ tabs ask <タブの id か名前> <文の file> [--fresh | --resume <会話の i
   打ちます。 起こす時間は待つ秒数に入りません
 - `tabs` はタブの中でなくても動きます (= `PWA_SID` は要りません)。 backend の port は `PWA_PORT`、 無ければ常駐の LaunchAgent の port、
   checkout の `.env` の `PORT`、 既定の 8765 の順で決まります
+- タブの中から打った問い (= `PWA_SID` が在る) は、 打つ前に [連絡の検査](agent-messages.md#届ける前に検査する-任意)
+  (`agent_message_check`) を通します。 検査には、 文が入る会話を宛先として渡します (`--resume` はその id、 `--fresh` と
+  会話の無いタブは `ask:<タブの id>`)。 通らなければ、 聞かれるタブは起こさず、 何も打ちません。 タブの外の program の
+  問いは検査しません
 
 失敗した時は、 標準エラーに `tabs: 答えを受け取れませんでした [<code>]: <理由>` を出して 1 で終わります。
 
 | code | 意味と次の手 |
 |---|---|
 | `ask_not_allowed` | タブのエージェントが聞かれる設定を持っていません。 何も打っていません |
+| `ask_refused` | 検査がタブの問いを通しませんでした。 理由の行に、 検査が言った理由と当たった箇所が出ます。 何もしていません |
+| `ask_check_failed` | 検査を実行できませんでした。 何も聞いていません。 もう一度聞いてください |
+| `ask_unknown_sender` | `PWA_SID` のタブがこの機械にありません (= 閉じたタブから立てた process が残っている時など)。 何も聞いていません |
 | `ask_unknown_tab` / `ask_ambiguous_tab` | その id か名前のタブが無い / 同じ名前が 2 つ以上あります。 id で指してください |
 | `ask_in_progress` | そのタブには別の問いの答えを待っています。 1 つのタブに聞けるのは 1 度に 1 つです |
 | `ask_tab_busy` | タブが別の仕事の途中です。 何も打っていません。 前の問いの答えを受け取った直後は、 タブの推論中の印が `Stop` の hook で下りているので断られません (下の「答えを受け取った直後の問い」) |
@@ -213,7 +220,8 @@ ask: refused session=<タブの id> code=<code> reason=<理由>
 ## 口
 
 `tabs ask` が呼ぶのは backend の `POST /sessions/{タブの id か名前}/ask` で、 form で `text`・`fresh`
-(`true` / `false`)・`resume` (会話の id)・`fork` (`true` / `false`)・`timeout_sec`・`stream` (`true` / `false`) を受けます。
+(`true` / `false`)・`resume` (会話の id)・`fork` (`true` / `false`)・`timeout_sec`・`stream` (`true` / `false`)・
+`from` (聞くタブの id。 タブの外の program は送りません) を受けます。
 答えは `{"ok": true, "id": "<タブの id>", "answer": "<文>", "session": "<会話の id>", "context": {…}}`
 で、 失敗は上の code を `detail.code` に持つ HTTP の誤りです。 `stream=true` の時は、 打つところまでは同じ
 (= 失敗は HTTP の誤り) で、 そのあとの答えは NDJSON (= 1 行 1 JSON) の流れ (= 上の `partial` `final` `error` の行) です。

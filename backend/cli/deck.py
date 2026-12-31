@@ -112,9 +112,11 @@
                                              in the record, or --request) is refused `missing_field:hold_reason` when a tab puts it into waiting or someday, moves
                                              its start or due day to a later day than today, or draws a `depends` line that leaves it not taken up and waiting on an
                                              open row, without it in that same write (a reason written before does not count)
-                                             such a row waits for the operator's answer only on a question of its own (`ask --under <its number>`): a line to a row
-                                             that asks, a wait on the operator with no question, and a reason that reads as such a wait are refused
-                                             `question_not_on_this_row`, unless the write carries the operator's words
+                                             A row waits on the operator only with something of its own for them: a tab's write that puts any task on them with no
+                                             question that has no answer and no `depends` line to an open task of theirs is refused `question_not_on_this_row`
+                                             (`ask --under <its number>`, or `add task --assignee operator --needed-by <its number>`). A row the operator asked for
+                                             is also refused it for a line to a row that asks or a reason that reads as a wait for their answer. A write that carries
+                                             the operator's words passes
     tabs deck work <id> [--name <short name>]
                                              make the folder of a project or a task (`work/<number>-<short name>/` in the folder of the tier that
                                              holds it, or inside its project's folder) with its `log.md`, and keep the path in the row (`work_path`);

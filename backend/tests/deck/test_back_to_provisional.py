@@ -251,7 +251,7 @@ def test_only_a_task_asked_with_ask_stays_on_the_operators_turn_and_a_row_that_o
     question_service.ask_item(database, ALPHA, asked, question="Which?", recommendation="A", candidates=["A", "B"], due="2026-12-24", **asked_form(["A", "B"]))
     dated = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="dated", **ESTIMATES)).id or 0
     question_service.ask_item(database, ALPHA, dated, question="When?", recommendation="A", candidates=["A"], due="2026-12-24", **asked_form(["A"]))
-    bare = item_service.create_item(database, ALPHA, task(parent_id=ids["project"], title="bare", waiting_on="operator", state=State.WAITING,
+    bare = item_service.create_item(database, HUMAN, task(parent_id=ids["project"], title="bare", waiting_on="operator", state=State.WAITING,
                                                          wait_condition="the operator's hand", next_check="2026-12-23", **ESTIMATES)).id or 0
     done = back(database, [asked, dated, bare])
     assert (done.moved, done.kept) == ((bare,), (asked, dated))

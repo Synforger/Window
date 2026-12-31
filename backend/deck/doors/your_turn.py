@@ -7,7 +7,6 @@ bundles and the words not sent); what is only to be looked at, the news and the 
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Sequence
 
 from backend.deck.doors.book_reader import path_of
@@ -16,7 +15,6 @@ from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.doors.place_view import milestone_ids_of
 from backend.deck.doors.proposal_view import proposals_json
 from backend.deck.doors.row_view import row_json, why_json
-from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.last_touch import last_touch, row_touch

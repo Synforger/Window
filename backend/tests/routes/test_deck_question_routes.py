@@ -91,7 +91,7 @@ def test_the_operator_answers_with_the_recommendation_and_the_task_goes_back_to_
     row = answered.json()["item"]
     assert (row["state"], row["answer"], row["waiting_on"], row["wait_condition"], row["question_due"], row["needs_human"]) == (
         "doing", "A", None, None, None, False)
-    assert (row["recommendation"], row["candidates"]) == ("A", ["A", "B"])
+    assert (row["recommendation"], row["candidates"]) == (None, [])
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     assert turn["open"] == [] and [entry["item"]["id"] for entry in turn["answered"]] == [ids["task"]]
     assert wait_for(lambda: deck_env.typed)

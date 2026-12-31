@@ -14,6 +14,7 @@ from backend.deck.item import FIELD_NAMES, Item
 from backend.deck.link import Link
 from backend.deck.rules.due_follows import EVENT_KIND, OPERATOR_FOLLOW, Follow, parse_follow
 from backend.deck.rules.hold_reason import shown_hold_reason
+from backend.deck.rules.question_rules import is_answered
 from backend.deck.rules.totals import Amounts, Totals
 from backend.deck.rules.why_of import why_of
 from backend.deck.rules.work_log import LogEntry
@@ -25,7 +26,8 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
              holder_accounts: HolderAccounts | None = None) -> dict[str, Any]:
     """The row with every field, and the book, labels, marks, place in the one order and the time the record moved it into done. `hold_reason` is given only
     while the row is held back on `today` (the day of this machine when left out); `waits_on_line` says that a `depends` line of the row is not met.
-    `holder_accounts` is the table of accounts by tier for a caller that says many rows (read here when left out)."""
+    `holder_accounts` is the table of accounts by tier for a caller that says many rows (read here when left out). Of a question that has its answer
+    only the answer is given: what it offered is read from the history of the questions."""
     values: dict[str, Any] = {name: getattr(item, name) for name in FIELD_NAMES}
     for name, value in values.items():
         if isinstance(value, Enum):
@@ -34,6 +36,8 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
     values["look_at"] = list(item.look_at)
+    if is_answered(item):
+        values.update(recommendation=None, conclusion=None, since_last=None, now_state=None, candidates=[], outcomes=[])
     if item.level is Level.TASK:
         values["accounts"] = accounts_json(item.assignee, holder_accounts)
     return {**values, "book": book, "labels": list(labels), "marks": [mark.value for mark in marks], "rank": rank,

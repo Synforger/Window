@@ -27,7 +27,9 @@ def test_a_task_waits_on_the_operator_when_its_waiting_on_names_them_whatever_th
 
 
 def test_an_open_question_is_a_task_that_waits_on_the_operator_and_nothing_closed_or_provisional() -> None:
-    assert is_open_question(task(state=State.WAITING, waiting_on="operator"))
+    assert is_open_question(task(state=State.WAITING, waiting_on="operator", recommendation="A"))
+    assert not is_open_question(task(state=State.WAITING, waiting_on="operator")), "nothing was asked"
+    assert not is_open_question(task(state=State.WAITING, waiting_on="operator", recommendation="A", answer="B")), "it was answered"
     assert not is_open_question(task(assignee="operator", state=State.TODO, recommendation="yes", candidates=("yes", "no"))), "a task of theirs with the words of the old form is a do"
     assert not is_open_question(task(state=State.DONE, waiting_on="operator"))
     assert not is_open_question(task(state=State.PROVISIONAL, waiting_on="operator"))
@@ -51,7 +53,9 @@ def test_the_day_a_question_is_due_is_its_own_for_a_task_and_the_rows_own_withou
 def test_a_question_asks_only_a_task_that_waits_on_nobody_and_holds_all_it_must() -> None:
     assert ask_problems(task(state=State.DOING), **ASKED) == []
     assert ask_problems(project(), **ASKED) == ["ask_under_not_task"]
-    assert ask_problems(task(state=State.WAITING, waiting_on="operator"), **ASKED) == ["already_asking"]
+    assert ask_problems(task(state=State.WAITING, waiting_on="operator", recommendation="A"), **ASKED) == ["already_asking"]
+    assert ask_problems(task(state=State.WAITING, waiting_on="operator"), **ASKED) == []
+    assert ask_problems(task(state=State.WAITING, waiting_on="operator", recommendation="A", answer="B"), **ASKED) == []
     assert ask_problems(task(state=State.WAITING, waiting_on="CI"), **ASKED) == ["already_waiting:CI"]
     assert ask_problems(task(state=State.DONE), **ASKED) == ["not_askable:done"]
     assert ask_problems(task(state=State.SOMEDAY), **ASKED) == ["not_askable:someday"]
@@ -82,7 +86,7 @@ def test_a_question_that_holds_a_word_the_operator_cannot_read_is_refused_with_t
 
 
 def test_a_question_that_is_written_again_is_one_the_task_asks_now() -> None:
-    asking = task(state=State.WAITING, waiting_on="operator")
+    asking = task(state=State.WAITING, waiting_on="operator", recommendation="A")
     assert ask_problems(asking, rewrite=True, **ASKED) == []
     assert ask_problems(asking, rewrite=True, **{**ASKED, "since_last": None}) == ["missing_field:since_last"]
     assert ask_problems(task(state=State.DOING), rewrite=True, **ASKED) == ["not_asking"]
@@ -90,10 +94,11 @@ def test_a_question_that_is_written_again_is_one_the_task_asks_now() -> None:
 
 
 def test_a_question_that_only_a_human_answers_wants_the_operator_or_a_quote_of_them() -> None:
-    asking = task(state=State.WAITING, waiting_on="operator", needs_human=True)
+    asking = task(state=State.WAITING, waiting_on="operator", recommendation="A", needs_human=True)
     assert answer_problems(asking, answers_human_row=False) == ["human_answer_required"]
     assert answer_problems(asking, answers_human_row=True) == []
-    assert answer_problems(task(state=State.WAITING, waiting_on="operator"), answers_human_row=False) == []
+    assert answer_problems(task(state=State.WAITING, waiting_on="operator", recommendation="A"), answers_human_row=False) == []
+    assert answer_problems(task(state=State.WAITING, waiting_on="operator"), answers_human_row=True) == ["not_asking"]
     assert answer_problems(task(state=State.DOING), answers_human_row=True) == ["not_asking"]
 
 

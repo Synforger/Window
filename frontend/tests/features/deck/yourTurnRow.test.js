@@ -6,6 +6,12 @@ import { WAITING, realYourTurn } from './sampleRealBoard.js'
 const TODAY = '2026-12-13'
 
 describe('rowOf', () => {
+  it('says when the sentences of the row were written: the proof when the row was done, else when it was made', () => {
+    const at = (item) => { const row = rowOf({ ...QUESTION, item: { ...QUESTION.item, ...item } }, TODAY); return [row.writtenAt, row.evidenceWrittenAt] }
+    expect(at({ created_at: 'made', done_at: 'done' })).toEqual(['made', 'done'])
+    expect(at({ created_at: 'made', done_at: null })).toEqual(['made', 'made'])
+  })
+
   it('puts the way from the goal as steps with their levels, above the subtask, with the conclusion and the due day', () => {
     const row = rowOf(QUESTION, TODAY)
     expect(row.way).toEqual([

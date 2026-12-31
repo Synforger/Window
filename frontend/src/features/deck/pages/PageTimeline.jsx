@@ -44,8 +44,8 @@ export default function PageTimeline({ page, book, today, withAgent, t }) {
                       {project && <button type="button" className="deck-page-chip deck-page-chip-project" onClick={() => openPage({ kind: 'project', book: project.book, id: project.id })} data-testid="deck-page-timeline-project">{project.title}</button>}
                       <time className="dim">{t(`deck.page_timeline_${entry.kind}`, { clock: clockOfTime(entry.at) })}</time>
                     </div>
-                    {entry.line && <p><RefLine text={entry.line} /></p>}
-                    {entry.refs.length > 0 && <div className="deck-page-tl-refs" data-testid="deck-page-timeline-refs">{entry.refs.map((ref, at) => <span key={at}><RefLine text={ref} /></span>)}</div>}
+                    {entry.line && <p><RefLine text={entry.line} writtenAt={entry.at} /></p>}
+                    {entry.refs.length > 0 && <div className="deck-page-tl-refs" data-testid="deck-page-timeline-refs">{entry.refs.map((ref, at) => <span key={at}><RefLine text={ref} writtenAt={entry.at} /></span>)}</div>}
                   </li>
                 )
               })}
