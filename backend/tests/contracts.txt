@@ -31,6 +31,7 @@ backend/tests/time_limit.py | backend/tests/tooling/test_time_limit.py | A test 
 
 # --- internal parts of the web app ---
 backend/_internal/compression.py | backend/tests/_internal/test_compression.py | Large JSON answers are gzipped for clients that take it, and event streams are never compressed.
+backend/_internal/compression.py | backend/tests/_internal/test_compression.py | While a large JSON answer is compressed the backend goes on answering, and the answer's content and headers are the same as a small one's.
 backend/_internal/path_rules.py | backend/tests/_internal/test_path_rules.py | Listed secret names, extensions and folders are refused in any spelling the file system accepts, and ordinary or similar names pass.
 backend/_internal/static_files.py | backend/tests/_internal/test_static_mount.py | An unmatched WebSocket is closed without an exception, the entry page is never stored and hashed assets are cached for good.
 backend/_internal/stop_signal.py | backend/tests/_internal/test_stop_signal.py | A stop signal still reaches the handler that was there before, and every wait registered for it ends at the stop.
