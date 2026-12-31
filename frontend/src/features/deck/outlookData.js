@@ -1,8 +1,10 @@
-// What the 7-day outlook band says of each account, worked out from `GET /deck/operator/outlook`. No screen, no request.
+// What the screen says of each account, worked out from `GET /deck/operator/outlook`. No screen, no request.
+// Used by `OutlookBand.jsx` and `run/RunTokens.jsx`.
 //
-// An account has `planned_open` (what the rows due in its window and not done yet are estimated at), `actual` (what the same rows
-// have cost) and `remaining_pct` (what is left of the window), with `over` true when the first is more than the last. Every figure
-// is a share of that account's 7-day window in %, counted up to the time the window resets; no hours are shown.
+// An account has `planned_open` (what the rows due in its window and not done yet have left of their estimates), `actual` (all that
+// Deck counted as spent inside the window, by any row, done or not) and `remaining_pct` (what is left of the window), with `over`
+// true when the first is more than the last. Every figure is a share of that account's 7-day window in %, counted up to the time
+// the window resets; no hours are shown. The figures are only set side by side: none is taken from another on the screen.
 
 /** @typedef {import('../../../../contracts/_generated/http-endpoints.ts').GetDeckOperatorOutlookResponse['accounts'][number]} Account */
 
@@ -33,6 +35,9 @@ export const formatPct = (pct) => `${pct.toFixed(PCT_DIGITS)}%`
 export function describeFigures(block) {
   return formatPct((block?.head_pct || 0) + (block?.children_pct || 0))
 }
+
+/** What is planned as words, the same wherever it is written: a figure that leaves out what cannot be converted says so. @param {{ planned: string, isPartial: boolean }} cells of `accountCells` */
+export const plannedText = ({ planned, isPartial }, t) => (isPartial ? t('deck.outlook_planned_partial', { value: planned }) : planned)
 
 /**
  * The cells of one account's card.

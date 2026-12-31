@@ -33,7 +33,8 @@ def ask(machine: str, spans: list[WorkSpan], holder: str | None) -> ActualCounte
     peer = _config.AGENT_MESSAGE_PEERS.get(machine)
     if peer is None:
         return unreachable(machine)
-    body = {"holder": holder, "spans": [{"tab": span.tab, "start": span.start.isoformat(), "end": span.end.isoformat()} for span in spans]}
+    body = {"holder": holder, "spans": [{"tab": span.tab, "start": span.start.isoformat(), "end": span.end.isoformat(),
+                                         "children_end": span.children_end.isoformat()} for span in spans]}
     reply = asyncio.run(call_peer(machine, peer, ACTUALS_PATH, body, timeout=ACTUALS_TIMEOUT_SEC))
     if reply.status == 404 and not isinstance(reply.body.get("detail"), dict):
         return ActualCounted(blocked=f"machine_version_old:{machine}")
@@ -55,4 +56,9 @@ def _span_of(row: object) -> WorkSpan | None:
     if not isinstance(row, dict) or not all(isinstance(row.get(name), str) and row[name] for name in ("tab", "start", "end")):
         return None
     start, end = parse_time(row["start"]), parse_time(row["end"])
-    return None if start is None or end is None else WorkSpan(row["tab"], start, end)
+    if start is None or end is None:
+        return None
+    if "children_end" not in row:  # a version before this one sends none: it counts the children up to the end of the stretch
+        return WorkSpan(row["tab"], start, end, end)
+    until = parse_time(row["children_end"]) if isinstance(row["children_end"], str) else None
+    return None if until is None else WorkSpan(row["tab"], start, end, until)
