@@ -131,7 +131,7 @@ def test_while_a_turn_runs_the_next_body_does_not_wait_for_the_line(pane, monkey
         order.append(f"typed:{text}")
         return await typed(session_id, text, key=key)
 
-    async def slow_confirm(session_id, text, jsonl_path, initial_pos, is_slash):
+    async def slow_confirm(session_id, text, jsonl_path, initial_pos, is_slash, **_):
         await asyncio.sleep(ENTER_DELAY * 6)
         order.append(f"gave up:{text}")
         return {"ok": True, "confirmed": False}

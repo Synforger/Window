@@ -519,6 +519,7 @@ backend/terminal/chat_content.py | backend/tests/terminal/test_chat_content.py |
 backend/terminal/child_folder.py | backend/tests/terminal/test_child_folder.py | Closing a child removes only what the client wrote for it and keeps any page the child changed.
 backend/terminal/routes.py | backend/tests/terminal/test_closed_tab_is_not_started.py | A tab closed while its terminal starts leaves no terminal behind.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_follows_clear.py | A command that opens a new conversation is confirmed from the new record.
+backend/terminal/confirm.py | backend/tests/terminal/test_confirm_queued.py | A text typed into a running turn stops waiting as soon as Claude Code has queued it, and is answered as not confirmed.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_rescue.py | Confirming a send only watches and never presses a key.
 backend/terminal/confirm.py | backend/tests/terminal/test_confirm_taken.py | A typed message counts as taken only when a row, or a queued row, with its own tag line and words appears after the typing: another message's row, the same words from another sender and a person's words do not count.
 backend/terminal/connect_snapshot.py | backend/tests/terminal/test_connect_snapshot.py | A newly attached terminal gets the current screen at its own size first, then only later output.
