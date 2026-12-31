@@ -174,6 +174,22 @@ def _isolated_list_pins(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_guard_order(monkeypatch, tmp_path_factory):
+    """A test runs on a machine with no guard: the words of a Deck row's screen are typed in the envelope, whatever guard the machine of the run has."""
+    from backend.deck.doors import row_line_guard  # noqa: PLC0415
+
+    monkeypatch.setattr(row_line_guard, "GUARD_ORDER", tmp_path_factory.mktemp("no_guard") / "order.py")
+
+
+@pytest.fixture
+def guard_reads_rows(_no_guard_order):
+    """A guard that reads the line that names a row: the words of a row's screen are typed bare."""
+    from backend.deck.doors import row_line_guard  # noqa: PLC0415
+
+    row_line_guard.GUARD_ORDER.write_text('ROW_SCREEN_LINE = re.compile(r"\\[Deck の行の画面から [^\\n]+#[0-9]+\\]")\n', encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
 def _no_queued_operator_send(monkeypatch):
     """The person's send door remembers, per tab id and for the backend's life, when it last queued the operator's words
     into a turn (`terminal/routes.py`), and the rollover door refuses while they are on their way: start every test with

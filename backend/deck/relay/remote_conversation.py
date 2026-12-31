@@ -115,7 +115,7 @@ async def send_words_that_stay(remote: RemoteBook, item_id: int, text: str) -> d
         chosen = await talk_delivery.choose(place, item_id, tab, _tiers_holding(row, rows), may_place=True, fallback=False)
         if chosen is None:
             raise refusal
-        answer = await talk_delivery.give(place, chosen, item_id=item_id, words=words, talk=None, keeper=remote.machine,
+        answer = await talk_delivery.give(place, chosen, item_id=item_id, title=str(row.get("title") or ""), words=words, talk=None, keeper=remote.machine,
                                           send=True)
         return {"ok": True, **answer, "talk": None}
 

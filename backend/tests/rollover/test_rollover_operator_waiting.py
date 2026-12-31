@@ -25,7 +25,7 @@ import backend.rollover.rollover as watch
 import backend.terminal.first_message as first_message
 import backend.terminal.routes as terminal_routes
 from backend._common.state import SessionDef, StreamState
-from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, CLIENT_NOTICE_OPENING
+from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, CLIENT_NOTICE_OPENING, agent_envelope
 from backend.tests.ticket_answer_sample import ticket_answer_envelope
 from backend.permission_window import window_hold
 from backend.rollover.ahead_envelope import ahead_envelope
@@ -353,6 +353,13 @@ def test_a_notice_of_the_client_kept_at_a_window_is_not_the_operators(tab, monke
     monkeypatch.setattr(window_hold, "_loaded", True)
     monkeypatch.setitem(window_hold._kept, "ses_a", [window_hold.Kept(notice, None, None, CONVERSATION, time.time())])
     assert not _refused(_ask())
+
+
+def test_the_envelope_of_a_rows_screen_kept_at_a_window_is_on_its_way(tab, monkeypatch):
+    sheet = agent_envelope(AGENT_MESSAGE_OPENING, "Deck", "operator", "about", operator_said="待って")
+    monkeypatch.setattr(window_hold, "_loaded", True)
+    monkeypatch.setitem(window_hold._kept, "ses_a", [window_hold.Kept(sheet, None, None, CONVERSATION, time.time())])
+    assert _refused(_ask())
 
 
 # --- 断った後 ---------------------------------------------------------------------------------------------------

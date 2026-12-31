@@ -1,9 +1,11 @@
 """What one machine does with words for a tab of its own: chooses the tab, notes that an answer is waited for, and types the words as the operator's
-(`send`: as they are, with a line that names the row, `_common/typed_words.py`), or only watches for the answer to words the operator typed in the chat. The machine that keeps the book calls it for its own tabs
+(`send`: as they are, with a line that names the row, when the guard of this machine reads that line, `row_line_guard.py`; else in the envelope of a
+message), or only watches for the answer to words the operator typed in the chat. The machine that keeps the book calls it for its own tabs
 (`doors/talk_sending.py`) and takes it as a carried call for a tab of the other machine (`routes/deck_operator.py`).
 """
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from typing import Any, Sequence
@@ -15,15 +17,20 @@ from backend._common.state import sessions_meta
 from backend._common.typed_words import with_row_line
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import talk_record, talk_replies
+from backend.deck.doors.row_line_guard import guard_reads_row_line
 from backend.deck.doors.talk_outbox import may_have_arrived
 from backend.deck.doors.tier_holder import holder_tab, named_tab
 from backend.deck.store import talk_waits
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.talk_waits import TalkWait
 from backend.deck.talk import TalkVia
+from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, agent_envelope
 from backend.routes.agent_messages import deliver_or_keep
 from backend.terminal.routes import before_person_words, note_person_words
 
+# The name and the reply address the envelope of the operator's words carries: Deck is the sender, and there is no tab to answer to (the tab answers in its own conversation).
+SENDER_TITLE = "Deck"
+SENDER_SESSION = "operator"
 #: How far the clock of a row of the record may be behind the time the words were given to it.
 SHEET_SLACK_SEC = 2.0
 #: How long before a keeping of the chat its words may have been typed (the keeping may come late).
@@ -38,6 +45,12 @@ async def choose(place: BookDeclaration, item_id: int, tab: str | None, tiers: S
     if fallback:
         return await holder_tab(list(tiers), place, item=item_id)
     return await named_tab(list(tiers), place, may_place=may_place)
+
+
+def _envelope(place: BookDeclaration, item_id: int, title: str, words: str) -> str:
+    about = (f"Deck の行 {item_id}『{title}』(帳面 {place.name}) の 1 枚から、 操作者が書いて送りました。 操作者の言葉は <operator-said> の中です。 "
+             f"行の中身は `tabs deck show {item_id} --book {place.name}` で読めます")
+    return agent_envelope(AGENT_MESSAGE_OPENING, SENDER_TITLE, SENDER_SESSION, about, operator_said=words)
 
 
 def _book_for_delivery(book: str, machine: str) -> tuple[BookDeclaration, str | None]:
@@ -63,16 +76,19 @@ async def receive(book: str, item_id: int, machine: str, body: dict[str, Any]) -
     if body["words"] is None:
         answer = {"tab": tab, "tab_name": sessions_meta[tab].title if tab in sessions_meta else "", "kept": False}
     else:
-        answer = await give(place, tab, item_id=item_id, words=body["words"], talk=body["talk"], keeper=keeper, send=body["send"])
+        answer = await give(place, tab, item_id=item_id, title=body["title"], words=body["words"], talk=body["talk"], keeper=keeper, send=body["send"])
     return {"ok": True, **answer}
 
 
-async def give(place: BookDeclaration, tab: str, *, item_id: int, words: str, talk: int | None, keeper: str | None,
+async def give(place: BookDeclaration, tab: str, *, item_id: int, title: str, words: str, talk: int | None, keeper: str | None,
                send: bool) -> dict[str, Any]:
     """Type `words` into `tab` as the operator's (`send`), or take them as typed there already; with `talk` (a number of the book `place`, kept by
     `keeper`, None: this machine) the tab's answer is waited for. → `{tab, tab_name, kept}`."""
     via = TalkVia.SHEET if send else TalkVia.CHAT
-    text = with_row_line(words, place.name, item_id) if send else words
+    bare = send and await asyncio.to_thread(guard_reads_row_line)
+    text = words
+    if send:
+        text = with_row_line(words, place.name, item_id) if bare else _envelope(place, item_id, title, words)
     wait = None
     if talk is not None:
         since = time.time() - (SHEET_SLACK_SEC if send else CHAT_LOOKBACK_SEC)
@@ -89,8 +105,10 @@ async def give(place: BookDeclaration, tab: str, *, item_id: int, words: str, ta
             if wait is not None and not may_have_arrived(error):
                 talk_waits.remove(wait.key)
             raise
-        # they are the operator's own words, so what waits for those (a rollover) waits for these too
-        note_person_words(tab, text, answer, before)
+        # typed bare they are read as the operator's words, so what waits for those (a rollover) waits for these too; the record never
+        # holds such words for an envelope, and a wait for them would not end
+        if bare:
+            note_person_words(tab, text, answer, before)
         held = any(answer.get(name) for name in ("kept", "queued", "held"))
         # words that are typed later may land in a later conversation, so only words typed now are tied to the one the tab is in
         if wait is not None and not held and (kept := talk_waits.read(wait.key)) is not None and not kept.claimed:

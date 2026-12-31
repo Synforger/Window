@@ -268,6 +268,12 @@ def client_blocks_in(text) -> tuple[list[tuple[str, str, str]], str]:
     return blocks, rest
 
 
+def carries_operator_said(text) -> bool:
+    """Whether a message between tabs at the head of a prompt carries the operator's words, which only the client writes
+    there (`<operator-said>`)."""
+    return any(tag == AGENT_MESSAGE_TAG and _OPERATOR_SAID_RE.search(block) for _, tag, block in client_blocks_in(text)[0])
+
+
 def rollover_phases_in(text) -> list[tuple[str, str]]:
     """The rollover's envelopes at the head of a prompt, as `(first line, phase)`: an ask to close is
     `(ROLLOVER_OPENING, "close")`, a notice ahead of it `(CLIENT_NOTICE_OPENING, "notice")`, the start of a new

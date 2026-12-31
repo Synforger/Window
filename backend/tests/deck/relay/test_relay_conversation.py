@@ -47,7 +47,7 @@ def test_the_words_written_in_the_sheet_go_to_the_same_tab_as_the_operators_word
     assert sent.status_code == 200 and sent.json()["tab"] == "ses_client"
     machines.machines.flush()
     tab, text = machines.typed[-1]
-    assert tab == "ses_client" and text == f"先にこちらを見てください\n[Deck の行の画面から personal#{ours}]"
+    assert tab == "ses_client" and "<operator-said>\n先にこちらを見てください\n</operator-said>" in text and f"tabs deck show {ours} --book personal" in text
     theirs = _question(machines, "home:ses_far_away")
     assert machines.screen.post(f"/deck/operator/items/personal/{theirs}/message", json={"text": "進めてください"}).json()["tab"] == "ses_deck"
     machines.machines.flush()

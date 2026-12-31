@@ -44,7 +44,7 @@ def _talks(env, row: int, book: str = "personal") -> list[dict]:
 
 def _typed(env) -> str:
     """The last words of the sheet typed into a tab (a notice of Deck may be typed after them)."""
-    return next(text for _, text in reversed(env.typed) if "[Deck の行の画面から " in text)
+    return next(text for _, text in reversed(env.typed) if "<operator-said>" in text)
 
 
 def _answered(env, records, text: str = "it is the map") -> None:

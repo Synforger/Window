@@ -7,16 +7,18 @@ read (`own_words`):
 - the line of a message sent from VS Code (`ide/ide_line.py`).
 
 Used by `jsonl/jsonl_predicates.py` (`operator_words_in`), `deck/doors/talk_delivery.py`, `terminal/first_message.py`,
-`jsonl/routes.py` and `voice_call/rules.py`. Pure; every text is one whose marks of a paste are already taken off.
+`jsonl/routes.py`, `voice_call/rules.py` and `deck/doors/row_line_guard.py`. Pure; every text is one whose marks of a paste are already taken off.
 """
 from __future__ import annotations
 
+import ast
 import re
 
 from backend.ide.ide_line import COMMAND_HEADS, without_ide_line
 
-# A contract with the guard, which reads the same line: the name of the book and the number of the row.
-_ROW_LINE = re.compile(r"\[Deck の行の画面から [^\n]+#[0-9]+\]")
+# A contract with the guard, which reads the same line: its head, then the name of the book and the number of the row.
+ROW_LINE_HEAD = "[Deck の行の画面から "
+_ROW_LINE = re.compile(re.escape(ROW_LINE_HEAD) + r"[^\n]+#[0-9]+\]")
 
 # The head of "Talk ›" in the screen's two languages (`deck.talk_prefill_*` of `frontend/src/i18n`; a test fails when one
 # of them is not taken off). The screen keeps the closing of a head out of the title, so the first closing ends the head.
@@ -31,8 +33,17 @@ def with_row_line(words: str, book: str, item_id: int) -> str:
     of their own that names the row, at their end. Words that begin like a command get it at their head instead, so that
     what was written about a row is never run."""
     words = words.strip()
-    line = f"[Deck の行の画面から {book}#{item_id}]"
+    line = f"{ROW_LINE_HEAD}{book}#{item_id}]"
     return f"{line}\n{words}" if words.startswith(COMMAND_HEADS) else f"{words}\n{line}"
+
+
+def reads_row_line(source: str) -> bool:
+    """Whether the module `source` (the guard's) has a constant that reads the line: a name of its own bound to a pattern
+    that begins with the head of the line. The head quoted in a docstring or a comment is none. Raises `SyntaxError` or
+    `ValueError` for what is not a module."""
+    heads = (ROW_LINE_HEAD, f"\\{ROW_LINE_HEAD}")
+    return any(isinstance(part, ast.Constant) and isinstance(part.value, str) and part.value.startswith(heads)
+               for node in ast.parse(source).body if isinstance(node, ast.Assign) for part in ast.walk(node.value))
 
 
 def is_from_row_screen(text: str) -> bool:
