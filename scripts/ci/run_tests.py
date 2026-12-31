@@ -15,6 +15,8 @@ push (`TEST_BASE`, which ci.yml sets with `ci_push_select: diff`). Every test ru
 hand or by the night's schedule (`workflow_dispatch`), and whenever the change cannot be read. The backend's files are split by seconds (`.tooling/repo/test-seconds.txt`, the template's form) or by size
 without it, heaviest first into the lightest shard; vitest splits its own files with `--shard`. After a backend run it
 prints each file's seconds as `===== <path> (<seconds>s) =====`, which `.tooling/runners/ci_seconds.py` reads from a CI log.
+A test that skips without an optional package is run with the extra of pyproject.toml that holds the package, which uv puts
+into the environment first: skipped it would look green, and an install that fails stops the stage.
 Exit code: the runner's, 0 when nothing is selected.
 """
 
@@ -23,11 +25,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from scripts.ci import related_tests
@@ -69,6 +72,9 @@ BYTES_PER_WEIGHT = 10_000
 # every core would starve them.
 CI_VARIABLE = "GITHUB_ACTIONS"
 CI_VALUE = "true"
+# The packages tests ask for with `pytest.importorskip`, and the extra of pyproject.toml that installs each.
+EXTRA_OF_PACKAGE = {"pipecat": "voice-call", "aiohttp": "voice-call"}
+OPTIONAL_PACKAGE = re.compile(r"""importorskip\(\s*["']([\w.]+)["']""")
 
 
 def read_table_rows(root: Path, table: str) -> tuple[tuple[str, str], ...]:
@@ -301,6 +307,20 @@ def worker_arguments(environment: Mapping[str, str], cpu_count: int | None) -> l
     return ["-n", str(workers)] if workers > 1 else []
 
 
+def optional_packages(text: str) -> set[str]:
+    """The packages a test file's text asks for with `pytest.importorskip`, by their top name."""
+    return {name.split(".")[0] for name in OPTIONAL_PACKAGE.findall(text)}
+
+
+def python_for(texts: Iterable[str]) -> list[str]:
+    """The Python that runs the test files with these texts: this one, or uv's with the extras they need installed."""
+    packages = set().union(*(optional_packages(text) for text in texts))
+    extras = sorted({EXTRA_OF_PACKAGE[package] for package in packages if package in EXTRA_OF_PACKAGE})
+    if not extras:
+        return [sys.executable]
+    return ["uv", "run", "--frozen", *(word for extra in extras for word in ("--extra", extra)), "python"]
+
+
 def run_backend(root: Path, plan: related_tests.Plan, shard: shards.Shard | None, extra: list[str]) -> int:
     """pytest over this job's share of the selected backend tests."""
     files = read_test_files(root)[BACKEND_TABLE] if plan.backend_all else list(plan.backend_files)
@@ -310,7 +330,8 @@ def run_backend(root: Path, plan: related_tests.Plan, shard: shards.Shard | None
         return 0
     junit_file = Path(os.environ.get("TMPDIR", "/tmp")) / f"cpc-pytest-{os.getpid()}.xml"
     workers = worker_arguments(os.environ, os.cpu_count())
-    code = run([sys.executable, "-m", "pytest", "-q", f"--junitxml={junit_file}", *workers, *extra, *mine], root, "test:backend")
+    python = python_for(read_texts(root, [path for path in mine if (root / path).is_file()]).values())
+    code = run([*python, "-m", "pytest", "-q", f"--junitxml={junit_file}", *workers, *extra, *mine], root, "test:backend")
     if junit_file.is_file():
         print_seconds(junit_file, root)
         junit_file.unlink()
