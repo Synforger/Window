@@ -49,7 +49,7 @@
 | Claude のすぐ下に、命令を走らせている shell も `caffeinate` も無い | `processes_running` |
 | `ScheduleWakeup` で起きる予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `wakeup_scheduled` |
 | `CronCreate` で作った予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `cron_scheduled` |
-| 会話の最後の行が、結果のまだ無い道具の呼び出しではない (人の答えや許可を待っていない) | `awaiting_tool_result` |
+| 会話の最後の行が、結果のまだ無い道具の呼び出しではない (人の答えや許可を待っていない)。今の Claude の起動より前の呼び出しは、結果が来ないので数えない | `awaiting_tool_result` |
 | 承認の窓 (実行してよいかの問い) を開いて、 人の答えを待っていない ([permission-window.md](permission-window.md)) | `permission_open` |
 | 声の通話中ではない | `voice_call` |
 | 自動の入れ替えの途中 (締めを頼んだ後、新しい会話が起動するまで) ではない。頼みの期限切れ ([rollover.md](rollover.md#締めの手が止まった時)) は途中と数えない | `rolling_over` |

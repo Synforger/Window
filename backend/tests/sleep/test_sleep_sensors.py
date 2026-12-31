@@ -628,3 +628,41 @@ def test_a_wakeup_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, row):
 def test_a_cron_job_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, tool_input):
     row = _booking("CronCreate", time.time() - 400 * _DAY, **tool_input)
     assert _booked_reasons(monkeypatch, tmp_path, row) == (j.CRON_SCHEDULED,)
+
+
+# --- what an ended claude left behind ---
+
+
+def _left_reasons(monkeypatch, tmp_path, *rows: dict, started: float, **over) -> tuple[str, ...]:
+    """The reasons of a sleep by hand for a tab whose record ends with `rows` and whose claude started at `started`."""
+    _stand_in(monkeypatch, tmp_path, started=started, **over)
+    with (tmp_path / "c.jsonl").open("ab") as fh:
+        fh.write(b"".join(_line(row) for row in rows))
+    sensors._scans.clear()
+    return j.judge(sensors.gather("ses_x", 0, by_hand=True, read_all=True), 0, by_hand=True)
+
+
+def test_a_tool_call_made_before_the_claude_now_running_started_is_not_waited_for(monkeypatch, tmp_path):
+    now = time.time()
+    call = _booking("Bash", now - 600)
+    assert _left_reasons(monkeypatch, tmp_path, call, started=now - 300) == ()
+
+
+@pytest.mark.parametrize("started_ago", [900, None], ids=["the claude that made it", "a start that cannot be read"])
+def test_a_tool_call_of_the_claude_now_running_is_waited_for(monkeypatch, tmp_path, started_ago):
+    now = time.time()
+    started = now - started_ago if started_ago else 0.0
+    assert _left_reasons(monkeypatch, tmp_path, _booking("Bash", now - 600), started=started) == (j.AWAITING_TOOL_RESULT,)
+
+
+def test_a_tool_call_with_no_time_is_waited_for(monkeypatch, tmp_path):
+    call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash"}]}}
+    assert _left_reasons(monkeypatch, tmp_path, call, started=time.time() - 300) == (j.AWAITING_TOOL_RESULT,)
+
+
+@pytest.mark.parametrize("name", ["Bash", "AskUserQuestion", "ExitPlanMode"])
+def test_a_tab_waiting_at_a_window_of_its_claude_is_left_waiting(monkeypatch, tmp_path, name):
+    now = time.time()
+    monkeypatch.setattr(sensors.window_state, "is_open", lambda _sid: True)
+    reasons = _left_reasons(monkeypatch, tmp_path, _booking(name, now - 600), started=now - 900, busy=True)
+    assert set(reasons) == {j.TURN_OPEN, j.PERMISSION_OPEN, j.AWAITING_TOOL_RESULT}

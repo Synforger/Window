@@ -232,7 +232,7 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
                                 ends_in_limit_stop=scanned is not None and scanned.limit_stop is not None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
-    facts = dataclasses.replace(facts, record=scanned.booked_at(time.time(), claude_started) if scanned else None)
+    facts = dataclasses.replace(facts, record=scanned.without_ended(time.time(), claude_started) if scanned else None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
     tree = process_tree(pid)
