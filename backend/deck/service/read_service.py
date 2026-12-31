@@ -5,7 +5,7 @@ only; writes none. Called by the HTTP and command mouths and by the screens.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Callable, Collection, Sequence
+from typing import Callable, Collection, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
@@ -19,6 +19,7 @@ from backend.deck.rules.due_slips import due_slips
 from backend.deck.rules.health_advice import advised_health, late_tasks
 from backend.deck.rules.priority_order import RANKED_LEVELS, priority_order
 from backend.deck.rules.milestone_progress import MilestoneProgress, milestone_progress_all
+from backend.deck.rules.row_tree import children_of
 from backend.deck.rules.rows_under import rows_under
 from backend.deck.rules.situation import Situation, situation_all
 from backend.deck.rules.spent_part import SpentPart
@@ -28,7 +29,7 @@ from backend.deck.rules.totals import Totals, totals_of
 from backend.deck.rules.working_children import working_children
 from backend.deck.store import (calendar_rows, estimate_stamp_rows, event_log, item_rows, label_rows, link_rows, proposal_rows,
                                 spent_part_rows)
-from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.store.deck_database import DeckDatabase, book_name_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Holding, Mark, State
 
 
@@ -144,10 +145,10 @@ def estimate_stamps_of_all(database: DeckDatabase) -> dict[int, dict[str, Stamp]
         return estimate_stamp_rows.by_item(connection)
 
 
-def events_of_rows_carried(database: DeckDatabase) -> list[Event]:
-    """The lines of the rows a tab of another machine ever wrote."""
+def last_events_of_rows_carried(database: DeckDatabase, decides: Callable[[Event], bool]) -> list[Event]:
+    """Of each row a tab of another machine ever wrote, the last line a tab wrote that `decides` takes."""
     with database.reading() as connection:
-        return event_log.read_of_rows_carried(connection)
+        return event_log.read_last_of_rows_carried(connection, decides)
 
 
 def rows_past_split(database: DeckDatabase) -> set[int]:
@@ -207,9 +208,10 @@ def health_advice(database: DeckDatabase, *, today: date | None = None) -> dict[
     """The health Deck advises for each goal and project where it differs from what the owner set."""
     everything = list_items(database)
     day = today or database.today()
+    children = children_of(everything)
     found: dict[int, Health] = {}
     for item in everything:
-        advice = advised_health(item, everything, day)
+        advice = advised_health(item, everything, day, children)
         if advice is not None and advice is not item.health:
             found[item.id or 0] = advice
     return found
@@ -219,15 +221,19 @@ def late_task_titles(database: DeckDatabase, *, today: date | None = None) -> di
     """For each goal and project that has late tasks under it, their titles (the obstacle it shows)."""
     everything = list_items(database)
     day = today or database.today()
-    found = {item.id or 0: [row.title for row in late_tasks(item, everything, day)] for item in everything}
+    children = children_of(everything)
+    found = {item.id or 0: [row.title for row in late_tasks(item, everything, day, children)] for item in everything}
     return {item_id: titles for item_id, titles in found.items() if titles}
 
 
-def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool]) -> dict[int, int]:
-    """For each open task, how many child tabs that took it up are working now (`is_working_child` says it of a conversation)."""
+def working_children_of_tasks(database: DeckDatabase, is_working_child: Callable[[str], bool],
+                              rows_of_tabs: Mapping[str, Sequence[str]]) -> dict[int, int]:
+    """For each open task, how many child tabs opened for it or that took it up are working now (`is_working_child` says it of
+    a conversation, `rows_of_tabs` the rows `<book>#<number>` each tab was opened for)."""
     with database.reading() as connection:
         taken_up = event_log.read_of_kind(connection, EventKind.STARTED)
-    return working_children(list_items(database), taken_up, is_working_child)
+        book = book_name_of(connection)
+    return working_children(list_items(database), taken_up, is_working_child, rows_of_tabs, book)
 
 
 def derived_of_all(database: DeckDatabase) -> dict[int, Derived]:

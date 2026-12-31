@@ -3,9 +3,13 @@ on the sample file."""
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pytest
 
+from backend._common.state import SessionDef
+from backend.deck.book_declaration import BookDeclaration
+from backend.deck.doors import book_picture as book_pictures
 from backend.deck.rules.totals import Amounts
 from backend.deck.sample.task_estimates import UNNAMED_ESTIMATES
 from backend.deck.service import item_service, link_service, read_service
@@ -131,10 +135,30 @@ def test_a_task_counts_the_child_tabs_that_took_it_up_and_are_working_now_and_a_
     for session_id in ("child-1", "child-2", "tier-tab"):
         item_service.start_item(database, writer, rows.task_own_step, session_id)
     is_working_child = lambda session_id: session_id == "child-1"  # noqa: E731
-    assert read_service.working_children_of_tasks(database, is_working_child) == {rows.task_own_step: 1}
-    assert read_service.working_children_of_tasks(database, lambda session_id: False) == {}
+    assert read_service.working_children_of_tasks(database, is_working_child, {}) == {rows.task_own_step: 1}
+    assert read_service.working_children_of_tasks(database, lambda session_id: False, {}) == {}
     item_service.move_state(database, writer, rows.task_own_step, "cancelled", reason="not needed")
-    assert read_service.working_children_of_tasks(database, lambda session_id: True) == {rows.task_plain: 1}
+    assert read_service.working_children_of_tasks(database, lambda session_id: True, {}) == {rows.task_plain: 1}
+
+
+def test_a_child_opened_for_a_row_its_parent_took_up_is_counted_on_it_while_it_works(sample, isolated_state, monkeypatch) -> None:
+    database, rows = sample
+    database.use_book_name("personal")
+    writer = tab("deck", "tab-deck")
+    item_service.update_item(database, writer, rows.task_own_step, dict(ESTIMATES))
+    item_service.start_item(database, writer, rows.task_own_step, "tab-deck")
+    given = f"personal#{rows.task_own_step}"
+    for tab_id, deck_rows in (("tab-deck", []), ("child-given", [given]), ("child-unnamed", []), ("child-elsewhere", [f"team#{rows.task_own_step}"])):
+        isolated_state.sessions_meta[tab_id] = SessionDef(id=tab_id, agent_id="x", title=tab_id, created_at=0, child=tab_id != "tab-deck",
+                                                          deck_rows=deck_rows)
+    working = {"tab-deck", "child-given", "child-unnamed", "child-elsewhere"}
+    monkeypatch.setattr(book_pictures, "is_busy", lambda tab_id: tab_id in working)
+    book = BookDeclaration(name="personal", database_file=Path("unused.sqlite"), place=Path("."), boundary=None)
+    assert book_pictures.book_picture(book, database)["working_children"] == {str(rows.task_own_step): 1}
+    item_service.start_item(database, writer, rows.task_own_step, "child-given")  # it takes the row up itself as well
+    assert book_pictures.book_picture(book, database)["working_children"] == {str(rows.task_own_step): 1}
+    working.remove("child-given")
+    assert book_pictures.book_picture(book, database)["working_children"] == {}
 
 
 def test_totals_add_the_leaves_under_a_row(sample) -> None:

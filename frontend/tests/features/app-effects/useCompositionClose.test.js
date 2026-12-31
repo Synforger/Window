@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { watchCompositionClose } from '../../../src/features/app-effects/useCompositionClose.js'
 import { createKeyboardHistory } from '../../../src/features/app-effects/keyboardHistory.js'
 import { watchKeyboard } from '../../../src/features/app-effects/useKeyboardLog.js'
+import { endComposition } from '../../../src/features/chat/endComposition.js'
 
 let history
 let send
@@ -110,6 +111,41 @@ describe('watchCompositionClose', () => {
 
     expect(document.activeElement).toBe(other)
     expect(counts()).toEqual({ hiddenWhileComposing: 1, closedOnHide: 0 })
+  })
+
+  it('forgets a conversion left behind once its field gets the focus again with none started', () => {
+    focusWithText(field)
+    compose(field)
+    field.blur()
+    field.focus()
+    const select = vi.spyOn(field, 'setSelectionRange')
+    setVisibility('hidden')
+
+    expect(select).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(field)
+    expect(counts()).toEqual({ hiddenWhileComposing: 0, closedOnHide: 0 })
+  })
+
+  it('closes a conversion that goes on after the focus came back', () => {
+    focusWithText(field)
+    compose(field)
+    field.blur()
+    field.focus()
+    field.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'きょう' }))
+    setVisibility('hidden')
+
+    expect(document.activeElement).toBe(document.body)
+    expect(counts()).toEqual({ hiddenWhileComposing: 1, closedOnHide: 1 })
+  })
+
+  it('keeps the conversion over the focus that a send gives back', () => {
+    focusWithText(field)
+    compose(field)
+    endComposition(field, true)
+    setVisibility('hidden')
+
+    expect(document.activeElement).toBe(document.body)
+    expect(counts()).toEqual({ hiddenWhileComposing: 1, closedOnHide: 1 })
   })
 
   it('only counts outside a home screen web app, and leaves the focus and the caret alone', () => {

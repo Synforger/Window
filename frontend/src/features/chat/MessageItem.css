@@ -300,6 +300,13 @@
 }
 .message.attachment-card .tool-attach { color: #d8d8d8; opacity: 0.85; }
 .message.system-note-card .tool-system-note { color: #d8d8d8; opacity: 0.85; }
+/* why a tab woke is one line: the rest of a long one is read by opening the card */
+.message.system-note-card .tool-system-note.tool-wake {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .message.hook-error-card .tool-hook-error {
   color: #e6b43c;
 }

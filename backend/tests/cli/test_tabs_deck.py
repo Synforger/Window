@@ -466,6 +466,25 @@ def test_a_row_in_full_names_its_themes_and_milestones_by_book_and_number() -> N
     assert "  candidates: yes, no" in lines
 
 
+def test_add_and_start_say_how_to_run_a_row_that_holds_words_and_is_not_in_the_run(deck_env, monkeypatch, capsys) -> None:
+    call = _through(deck_env, "ses_deck", monkeypatch)
+    ids = make_tree(deck_env)
+    words = ("add", "task", "Asked in the chat", "--parent", str(ids["project"]), "--assignee", CLIENT_TIER_ID, "--done-condition", "it works",
+             "--start-planned", "2099-12-01", "--due", "2099-12-20", "--no-depends", "--hold-reason", "The day was asked for", *ESTIMATE_WORDS)
+
+    code, out, err = _run(call, capsys, *words, "--operator-said")
+
+    assert (code, err) == (0, "")
+    made = int(out.split("#")[1].split()[0])
+    hint = f'tabs deck run {made} --book personal --operator-quote "<頼みの言葉>"'
+    assert [line for line in out.splitlines() if hint in line] == [out.splitlines()[-1]]
+    code, out, _ = _run(call, capsys, "start", str(made))
+    assert code == 0 and hint in out
+    assert _run(call, capsys, "run", str(made), "--operator-said")[0] == 0
+    code, out, _ = _run(call, capsys, "start", str(made))
+    assert code == 0 and "tabs deck run" not in out
+
+
 def _through(env, tab: str, monkeypatch):
     """A `call` that sends to the real doors, and the way to run a word as `tab`."""
     monkeypatch.setenv("PWA_SID", tab)

@@ -68,12 +68,13 @@ def screen_row(env, title: str, assignee: str = DECK_TIER_ID, needs: tuple[int, 
     return item
 
 
-def tab_row(env, title: str, assignee: str = DECK_TIER_ID, needs: tuple[int, ...] = (), tab: str = "ses_deck") -> int:
-    """A task a tab makes on its own: nobody asked the operator's word of it."""
+def tab_row(env, title: str, assignee: str = DECK_TIER_ID, needs: tuple[int, ...] = (), tab: str = "ses_deck",
+            operator_said: bool = False) -> int:
+    """A task a tab makes: on its own, or on the operator's words with `operator_said`."""
     pass_minutes(env)
-    made = env.client.post("/deck/items", json={"tab": tab, "book": "personal", "depends": list(needs), "fields": {
+    made = env.client.post("/deck/items", json={"tab": tab, "book": "personal", "depends": list(needs), "operator_said": operator_said, "fields": {
         "level": "task", "no_depends": not needs, "parent_id": env.project, "title": title, "assignee": assignee, "done_condition": "it works",
-        "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS}})
+        "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS, **({"hold_reason": HELD} if operator_said else {})}})
     assert made.status_code == 200, made.json()
     return made.json()["item"]["id"]
 

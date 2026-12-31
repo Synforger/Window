@@ -5,6 +5,7 @@ import { TOOL_RESULT_PREVIEW_CHARS } from '../../_common/constants.js'
 import { getEntry as getMessageEntry } from '../../core/messageRegistry.js'
 import { ingestPromptStateEvent } from '../../state/promptState.js'
 import { earlierPos } from './messagePos.js'
+import { placeCard } from './noticeCard.js'
 
 // SSE イベント (1 行 JSON) を受け取って、buffer / messages state に反映する純粋関数。
 // 副作用は deps 経由で渡された setter / ref で行う (テスト時に差し替え可能)。
@@ -44,9 +45,6 @@ function appendSystemMessage(setMessages, sid, kind, extra) {
   setMessages(prev => {
     const arr = prev[sid] || []
     const uuid = extra.uuid || null
-    if (uuid && arr.some(m => m.role === 'system' && m.kind === kind && m.uuid === uuid)) {
-      return prev
-    }
     // ts は必ず持たせる (= 2026-07-27)。 表示は ts で時系列ソートしてから末尾
     // DISPLAY_LIMIT 件を採るので、 ts 無しの bubble は直前要素の実効キーを継ぎ、 配列順が
     // 時系列とズレている場面 (= 履歴 replay 直後) で過去に沈んで表示窓の外へ落ちうる。
@@ -64,7 +62,8 @@ function appendSystemMessage(setMessages, sid, kind, extra) {
     // carry が最新位置に置く。
     const ts = typeof extra.ts === 'number' ? extra.ts : prevTs
     const msg = { id: generateId(), role: 'system', kind, uuid, ...extra, ...(ts != null ? { ts } : {}) }
-    return { ...prev, [sid]: [...arr, msg] }
+    const next = placeCard(arr, msg)
+    return next === arr ? prev : { ...prev, [sid]: next }
   })
 }
 
@@ -135,11 +134,13 @@ export function processStreamEvent(deps, sid, event) {
   }
 
   // system_note: local_command (/model 等) / scheduled_task_fire (/loop wakeup) の発火記録。
-  // 折りたたみで静かに記録。
+  // 折りたたみで静かに記録。 目覚ましの行は、 起こした返事のすぐ上に自分の時刻で立つ。
   if (event.type === 'system_note') {
     cancelAndFlush(sid)
     const entry = getMessageEntry('system_note')
-    appendSystemMessage(setMessages, sid, 'system_note', { uuid: event.uuid || null, pos: event.pos, ...entry.fromEvent(event) })
+    appendSystemMessage(setMessages, sid, 'system_note', {
+      uuid: event.uuid || null, pos: event.pos, ...(typeof event.ts === 'number' ? { ts: event.ts } : {}), ...entry.fromEvent(event),
+    })
     return
   }
 
