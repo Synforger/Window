@@ -7223,6 +7223,11 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
+        } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
