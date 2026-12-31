@@ -261,6 +261,8 @@ def proposals_text(body: dict[str, Any]) -> str:
             if entry.get("problems"):
                 blocked += 1
                 lines.append(f"      ! 通らない項目: {', '.join(entry['problems'])}  (直すか、 `tabs deck withdraw {bundle['book']}/{bundle['id']}` で取り下げて出し直す)")
+            if pressed := entry.get("refused"):
+                lines.append(f"      ! 操作者が押して断られた {pressed['at']}: {pressed['why']}")
     if blocked:
         lines.append(f"通らない項目 {blocked} 件: 操作者が押しても断られます。 出したタブが直すまで、 この束は操作者の「あなたの番」の数に入りません")
     if body.get("check") and not blocked:

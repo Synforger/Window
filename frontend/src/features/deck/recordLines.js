@@ -68,6 +68,7 @@ function whatText(event, { t, titleOf, withAgent }) {
     return t(`deck.sheet_record_${kind}`, { title: titleOf(payload.other_id) || payload.external_db || '' })
   }
   if (kind === 'noted') return t(`deck.sheet_record_noted_${NOTED_WORDS.includes(payload.decision) ? payload.decision : 'decided'}`, { proposal: payload.proposal ?? '', note: payload.note ?? '' })
+  if (kind === 'refused') return t('deck.sheet_record_refused', { proposal: payload.proposal ?? '', why: payload.why ?? '' })
   if (kind === 'dependency_resolved') return t('deck.sheet_record_dependency_resolved', { title: payload.prerequisite_title ?? '' })
   if (kind === 'label_added' || kind === 'label_removed') return t(`deck.sheet_record_${kind}`, { label: payload.name ?? payload.label ?? '' })
   return changeText(payload, { t, withAgent }) || labelOr(t, `deck.sheet_record_kind_${kind}`, kind)

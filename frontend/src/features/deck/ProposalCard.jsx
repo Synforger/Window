@@ -9,6 +9,7 @@
 // that machine, which writes it in its book and tells its tab (proposalDecide.js); a machine that does not answer is said in the row and nothing is written. A proposal that stands under two headings is one: a press holds every place of it (sharedRowState.js).
 // An entry the rules would refuse now (`problems`, said by the backend before anything is pressed) is marked on its row of the tree, in the title cell and in the state column ("N cannot be passed"), and "Pass" decides only the entries
 // that pass (each alone, the sentence with the last; none to pass: it cannot be pressed): the row stays with the ones left for the tab that put them forward to mend, and a bundle that has some is not in the count.
+// Under a refusal the card says when the tab that put the proposal forward has been told of it (the backend says: `told_tab`).
 
 import { useState } from 'react'
 import { applyBundleDecided, applyEntryDecided } from './deckState.js'
@@ -127,6 +128,7 @@ export default function ProposalCard({ turn, places, columns, t }) {
           {errorText(shown, t, titleOf)}
         </p>
       )}
+      {shown?.params?.told_tab && <p className="deck-turn-told" data-testid="deck-proposal-told">{t('deck.proposal_refused_told')}</p>}
       {passing.length > 0 && (
         <div className="deck-do-actions">
           <button type="button" className="deck-turn-button deck-turn-button-primary" disabled={deciding} onClick={passRest} data-testid="deck-proposal-pass-rest">

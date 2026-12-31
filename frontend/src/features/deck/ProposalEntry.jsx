@@ -44,6 +44,7 @@ export default function ProposalEntry({ bundle, entry, t }) {
         </button>
       )}
       {error && <span className="deck-turn-error" role="alert" data-testid="deck-proposal-error">{errorText(error, t, () => entry.item.title)}</span>}
+      {error?.params?.told_tab && <span className="deck-turn-told" data-testid="deck-proposal-told">{t('deck.proposal_refused_told')}</span>}
     </span>
   )
 }
