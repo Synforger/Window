@@ -231,3 +231,20 @@ def test_a_file_reached_by_two_spellings_belongs_to_the_tab_that_confirmed_it_la
     jw.confirm_bind("ses_new", "c", str(tmp_path / "linked" / "c.jsonl"))
     assert jw.get_jsonl_for("ses_new") == tmp_path / "linked" / "c.jsonl"
     assert jw._bindings["ses_old"].jsonl_path is None
+
+
+def test_the_table_is_read_while_another_tab_is_bound(tmp_path, monkeypatch):
+    """読みは event loop の外の thread からも来るので、 読みの途中で別のタブが結び付く。"""
+    for number in (1, 2):
+        record = tmp_path / f"{number}.jsonl"
+        record.write_text("{}\n")
+        jw.confirm_bind(f"ses_{number}", f"claude_{number}", str(record))
+    is_file = jw.Path.is_file
+
+    def is_file_while_a_tab_is_bound(path):
+        jw._bindings.setdefault("ses_meanwhile", jw._ClaudeBinding(
+            tmux_sid="ses_meanwhile", claude_pid=0, claude_cwd=str(tmp_path), start_time=0.0))
+        return is_file(path)
+
+    monkeypatch.setattr(jw.Path, "is_file", is_file_while_a_tab_is_bound)
+    assert {"ses_1", "ses_2"} <= set(jw.list_bindings())

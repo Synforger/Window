@@ -50,6 +50,7 @@ class _ClaudeBinding:
 
 
 # tmux_sid → binding
+# Read from threads too while the event loop binds a tab: go through a copy (`list(...)`), never the table itself.
 _bindings: dict[str, _ClaudeBinding] = {}
 # tmux_sid → 確定 JSONL path (= hook 由来のみ)。 _bindings の jsonl_path が再 attach /
 # restart の race で失われても、 こちらから self-heal で復元する。 PWA_SID 確定だけが
@@ -146,7 +147,7 @@ def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optiona
     # race 救済: on_created の確率マッチが先に走って別 binding (= confirmed でない古いタブ)
     # に同 JSONL が bind されてた場合、 ここで剥がして二重所有を解消する。 同じ JSONL を
     # 2 タブで tail すると同 chat が複数タブに流れる cross-contamination 再発。
-    for other in _bindings.values():
+    for other in list(_bindings.values()):
         if other is binding:
             continue
         if other.jsonl_path is not None and (other.jsonl_path == path or _same_file(other.jsonl_path, path)):
@@ -182,7 +183,7 @@ def list_bindings() -> dict[str, dict]:
             "jsonl_path": str(b.jsonl_path) if b.jsonl_path else None,
             "confirmed": b.confirmed,
         }
-        for sid, b in _bindings.items()
+        for sid, b in list(_bindings.items())
         if b.jsonl_path is None or b.born
     }
 
@@ -234,7 +235,7 @@ def prune_dead_bindings() -> list[str]:
     残しても chat tail は読めず、 健康確認が赤いまま自己修復しない。
     """
     dead = []
-    for sid, b in _bindings.items():
+    for sid, b in list(_bindings.items()):
         if b.jsonl_path is None:
             continue
         if b.jsonl_path.is_file():
@@ -245,7 +246,7 @@ def prune_dead_bindings() -> list[str]:
             dead.append(sid)
     for sid in dead:
         logger.info("jsonl_watcher prune: jsonl gone, dropping binding sid=%s", sid)
-        del _bindings[sid]
+        _bindings.pop(sid, None)     # another thread may have dropped it by now
     if dead:
         _save_bindings()
     return dead
@@ -269,7 +270,7 @@ def _save_bindings() -> None:
                 "jsonl_path": str(b.jsonl_path) if b.jsonl_path else None,
                 "confirmed": b.confirmed,
             }
-            for sid, b in _bindings.items() if b.confirmed
+            for sid, b in list(_bindings.items()) if b.confirmed
         }
         tmp = _PERSIST_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
