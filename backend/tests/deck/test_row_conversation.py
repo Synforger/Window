@@ -171,14 +171,15 @@ def test_an_answered_row_whose_tab_is_there_opens_that_tab(deck_env, woken):
     assert answer["tab"] == "ses_client" and answer["taken_over"] is False
 
 
-def test_an_answered_row_whose_tab_is_gone_opens_the_tab_of_the_tier_that_holds_it_and_hands_it_nothing(deck_env, woken):
+def test_an_answered_row_whose_tab_is_gone_opens_the_tab_that_took_the_answer_and_sends_it_nothing_more(deck_env, woken):
     row = _question(deck_env)
     answered = deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": row, "recommend": True})
     assert answered.status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks) and _counterpart(deck_env, row) == "ses_deck"
     deck_env.typed.clear()
     answer = _open(deck_env, row)
     assert answer.status_code == 200 and answer.json()["tab"] == "ses_deck" and answer.json()["taken_over"] is False
-    assert _counterpart(deck_env, row) == "ses_gone" and woken == ["ses_deck"] and deck_env.typed == []
+    assert _counterpart(deck_env, row) == "ses_deck" and woken == ["ses_deck"] and deck_env.typed == []
 
 
 # A book with a boundary stands in a folder of the agent's tree: when no tier the row names is here, the tier of that folder holds it.

@@ -9,6 +9,7 @@ a tab under the client's own opening line. A machine that does not answer leaves
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from enum import StrEnum
 
 from backend._common import config as _config
@@ -43,6 +44,16 @@ class Carried(StrEnum):
     UNREACHABLE = "unreachable"
 
 
+@dataclass(frozen=True, slots=True)
+class Carry:
+    """What a try to carry a notice came to: `why` says why it was not delivered, as the status and the code of the reply and never its words (they may
+    name a tier); `tab` is the tab of the other machine that took it, when that machine says."""
+
+    outcome: Carried
+    why: str = ""
+    tab: str | None = None
+
+
 def _payload(book: str, pending: PendingNotice, route: NoticeRoute) -> dict:
     notice = pending.notice
     return {"book": book, "notice": pending.id, "kind": notice.kind.value, "item": notice.item_id, "detail": notice.detail,
@@ -54,7 +65,7 @@ def _code_of(reply: PeerReply) -> str | None:
     return detail.get("code") if isinstance(detail, dict) and isinstance(detail.get("code"), str) else None
 
 
-async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str) -> Carried:
+async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str) -> Carry:
     """Carry the owed notice `pending` of `book` to `route.machine`; `text` is what the other machine will type, judged by this machine's message check as a message to that machine is."""
     machine = route.machine or ""
     peer = _config.AGENT_MESSAGE_PEERS[machine]
@@ -64,19 +75,20 @@ async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str
             await judge(name, text, name)
     except Exception as error:  # noqa: BLE001 (a refused or failed check keeps the notice owed, as a failed send does)
         logger.warning("deck notice to %s not carried, the message check stopped it: %s", machine, error)
-        return Carried.FAILED
+        return Carry(Carried.FAILED, "message_check")
     reply = await call_peer(machine, peer, PEER_NOTICE_PATH, _payload(book, pending, route), timeout=PEER_NOTICE_TIMEOUT_SEC)
     if reply.status is None or (reply.status in _PROXY_STATUSES and _code_of(reply) is None):
         await peer_health.record_reply(machine, peer, reply)
-        return Carried.UNREACHABLE
+        return Carry(Carried.UNREACHABLE, "no_answer")
     if reply.status == 200:
         await peer_health.record_reply(machine, peer, reply)
-        return Carried.DELIVERED
+        to = reply.body.get("to")
+        return Carry(Carried.DELIVERED, tab=to if isinstance(to, str) else None)
     # typed in the tab and not confirmed: the other machine counts it delivered, and so does this one (a second copy would be read twice)
     code = _code_of(reply)
     if code == UNCONFIRMED_CODE:
-        return Carried.DELIVERED
-    return Carried.NO_TAB if code == NO_TAB_CODE else Carried.FAILED
+        return Carry(Carried.DELIVERED)
+    return Carry(Carried.NO_TAB if code == NO_TAB_CODE else Carried.FAILED, f"{reply.status} {code or 'no_code'}")
 
 
 def answer_for(book: str, notice_id: int) -> dict[str, object] | None:

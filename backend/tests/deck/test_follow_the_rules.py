@@ -179,12 +179,14 @@ def test_a_send_cut_off_right_after_the_typing_still_marks_the_notice_delivered_
         asyncio.get_running_loop().set_default_executor(pool)
         pool.submit(busy.wait)  # the pool's only worker is held, so whatever the send puts to the pool waits in the queue
         sending = asyncio.create_task(notice_sender.send_one("personal", database, pending))
-        await asyncio.sleep(0.05)
-        assert deck_env.typed != []
-        sending.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await sending
-        busy.set()  # the worker is free only after the cut-off took effect: the queued mark is dropped unless the send made sure of it
+        try:
+            await asyncio.sleep(0.05)
+            assert deck_env.typed != []
+            sending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sending
+        finally:
+            busy.set()  # the worker is free only after the cut-off took effect: the queued mark is dropped unless the send made sure of it
 
     asyncio.run(cut_off())
     pool.shutdown(wait=True)

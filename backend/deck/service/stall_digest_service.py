@@ -17,6 +17,7 @@ from backend.deck.rules.stall_digest import (
     READY_KEY, BookState, Digest, Finding, MachineOf, digests_of, findings_of, projects_no_longer_ready,
 )
 from backend.deck.rules.stall_digest_text import digest_body
+from backend.deck.service.pending_notice_service import MAX_AGE
 from backend.deck.store import event_log, item_rows, pending_notice_rows
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import EventKind, NoticeKind
@@ -65,8 +66,14 @@ def read_state(connection: sqlite3.Connection, today: date, started_at: datetime
     """What the judgement reads of the book of `connection`."""
     since = started_at.isoformat(timespec="seconds")
     return BookState(items=item_rows.list_all(connection), events=event_log.read(connection), done_times=event_log.done_times(connection),
-                     given_up=pending_notice_rows.given_up_since(connection, NoticeKind.ASSIGNED, since), today=today,
+                     undelivered=_undelivered(connection, since, today), today=today,
                      started_at=started_at, machine_of=machine_of)
+
+
+def _undelivered(connection: sqlite3.Connection, since: str, today: date) -> list[PendingNotice]:
+    """The notices still owed that were kept before `today`, and the ones given up for their age since `since`."""
+    owed = [line for line in pending_notice_rows.list_open(connection) if local_day(line.created_at) < today.isoformat()]
+    return [*pending_notice_rows.given_up_since(connection, since, MAX_AGE.days), *owed]
 
 
 def _keep_digest(connection: sqlite3.Connection, digest: Digest, book: str, today: date, now: str) -> PendingNotice:

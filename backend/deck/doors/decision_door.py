@@ -57,12 +57,11 @@ async def decide_entry(declaration: BookDeclaration, database: DeckDatabase, wri
 
 
 async def withdraw(declaration: BookDeclaration, database: DeckDatabase, writer: Writer, proposal: int, note: str | None) -> dict[str, Any]:
-    """Take a proposal back, with the operator's sentence; the tab that put it forward is told (when it is still there)."""
+    """Take a proposal back, with the operator's sentence; the tab that put it forward is told, or its tier when it is closed."""
     if await asyncio.to_thread(proposal_service.get_proposal, database, proposal) is None:
         raise_error(404, "deck_not_found", "その提案はありません", proposal=proposal)
     taken = await _write(declaration, lambda: proposal_service.withdraw_noted(database, writer, proposal, note=note))
-    alive = tuple(notice for notice in taken.notices if notice_sender.tab_for(notice.to) is not None)
-    told = notice_sender.tell(declaration.name, database, alive)
+    told = notice_sender.tell(declaration.name, database, taken.notices)
     return {"ok": True, "taken": taken.taken, "told": told}
 
 

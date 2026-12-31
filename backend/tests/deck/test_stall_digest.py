@@ -196,6 +196,43 @@ def test_an_assigned_notice_given_up_is_told_once_to_the_tier_that_gave_the_row(
     assert _look(database) == {}
 
 
+def _answered(row: int, to: str = "ses_doer"):
+    from backend.deck.notice import Notice
+
+    return Notice(NoticeKind.ANSWERED, to, row, "A")
+
+
+def test_an_answer_that_could_not_be_delivered_for_a_day_is_told_once_to_the_asker_of_the_row(database, clock) -> None:
+    row = _task(database, _tree(database), due="2026-12-30")
+    item_service.move_state(database, DOING, row, State.DOING, session_id="conv")
+    pending_notice_service.keep_notices(database, [_answered(row)])
+    clock.set(1, 12)
+    assert _look(database) == {}
+    clock.set(2, 10)
+    told = _look(database)
+    assert set(told) == {ASKER} and _numbers(told[ASKER], GIVEN_UP) == [row] and f"#{row} 期日 12-30 (操作者の答え)" in told[ASKER]
+    clock.set(3, 10)
+    assert _look(database) == {}
+    clock.set(12, 10)
+    pending_notice_service.give_up_old(database)
+    assert _look(database) == {}
+
+
+def test_an_answer_the_asker_cannot_get_is_told_to_the_top_tier_of_its_agent(database, clock) -> None:
+    row = item_service.create_item(database, ASKING, task(parent_id=_tree(database), assignee=ASKER, due="2026-12-30", **ESTIMATES)).id
+    pending_notice_service.keep_notices(database, [_answered(row, ASKER)])
+    clock.set(2, 10)
+    assert set(_look(database)) == {"a:normal"}
+
+
+def test_a_given_row_that_closed_before_it_could_be_told_is_not_reported(database, clock) -> None:
+    row = _task(database, _tree(database), due="2026-12-30")
+    pending_notice_service.keep_notices(database, [_assigned(row)])
+    item_service.move_state(database, HUMAN, row, State.CANCELLED, reason="not needed")
+    clock.set(2, 10)
+    assert _look(database) == {}
+
+
 def _assigned(row: int):
     from backend.deck.notice import Notice
 

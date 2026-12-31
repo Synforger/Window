@@ -3,24 +3,32 @@
 The other machine keeps the book and the notice (`notice_carry.py`); this machine holds the tab. It takes the notice only when every one of these holds, in this order: the call comes from a
 configured machine (`routes/deck_peer_notices.py`), the body is well formed, that machine says it kept exactly this notice (asked back at `GET <PEER_NOTICE_SENT_PATH>/<book>/<line id>`, so a body
 that nobody there kept is not typed under the client's own opening line), the tab is one of this machine's (or, for a tier, the tab this machine has for that tier) and may talk to that machine
-(the `accounts` of its entry of `agent_message_peers`). The notice is delivered once for each (machine, book, line): a call sent again answers `duplicate` and types nothing. The text is made
+(the `accounts` of its entry of `agent_message_peers`). What the operator settled for a tier with no tab here gets one placed for that tier. The notice is delivered once for each (machine, book, line): a call sent again answers `duplicate` and types nothing. The text is made
 by `notice_sender.notice_text` and checked by this machine's message check, as a message from another machine is. Used by `routes/deck_peer_notices.py`.
 """
 from __future__ import annotations
 
 import hashlib
+import logging
 from typing import Any
 from urllib.parse import quote
 
+from backend._common.config import default_account_id
 from backend._common.errors import raise_error
 from backend._common.state import sessions_meta
 from backend.deck.doors import notice_sender
 from backend.deck.doors.notice_relay.notice_carry import PEER_NOTICE_SENT_PATH
+from backend.deck.doors.tier_id import is_tier_id, split_tier_id
 from backend.deck.notice import Notice
+from backend.deck.rules.notice_rules import RESULT_KINDS
+from backend.deck.store.book_declarations import read_declarations
 from backend.deck.vocabulary import NoticeKind
 from backend.peers.peer_call import PEER_LIST_TIMEOUT_SEC, call_peer
 from backend.peers.seen_message_ids import delivering
 from backend.routes.agent_messages import NOT_SENT_CODE, NOT_SENT_MESSAGE, allowed_for_peer, check, failing_as
+from backend.tier_tabs.tier_tabs import account_of_new_tab
+
+logger = logging.getLogger(__name__)
 
 #: The longest detail a notice carries (a title, an answer or the lines of an `off_rule` notice).
 DETAIL_MAX_CHARS = 20000
@@ -57,10 +65,29 @@ async def _asked_back(machine: str, peer: dict, notice: dict[str, Any]) -> bool:
     return same_words and same_address
 
 
-def _tab_of(notice: dict[str, Any]) -> str:
-    """The id of the tab of this machine that is to be told: the tab named, or the tab this machine has for the tier. 404 `deck_notice_no_tab` when there is none."""
+async def _placed(book: str, tier_id: str, peer: dict) -> str | None:
+    """A tab placed for the tier itself, None when this machine cannot, or when a tab placed for it could not talk to that machine."""
+    from backend.deck.doors.tier_holder import named_tab  # noqa: PLC0415 (`tier_holder` reads `notice_sender`)
+    declaration = read_declarations().find(book)
+    parts = split_tier_id(tier_id)
+    if declaration is None or parts is None or not is_tier_id(tier_id):
+        return None
+    try:
+        if peer.get("accounts") is not None and (account_of_new_tab(*parts) or default_account_id()) not in peer["accounts"]:
+            return None
+        return await named_tab([tier_id], declaration, may_place=True)
+    except Exception:  # noqa: BLE001 (answered as no tab: the machine that owes the notice decides where else it goes)
+        logger.warning("deck notice: no tab could be placed for a result of book %s", book, exc_info=True)
+        return None
+
+
+async def _tab_of(notice: dict[str, Any], peer: dict) -> str:
+    """The id of the tab of this machine that is to be told: the tab named, or the tab this machine has for the tier (one is placed for what the operator
+    settled). 404 `deck_notice_no_tab` when there is none."""
     named = notice["tab"] or notice["tier"]
     tab_id = notice["tab"] if notice["tab"] in sessions_meta else notice_sender.tab_for(notice["tier"]) if notice["tier"] else None
+    if tab_id is None and notice["tier"] and notice["kind"] in RESULT_KINDS:
+        tab_id = await _placed(notice["book"], notice["tier"], peer)
     if tab_id is None:
         raise_error(404, "deck_notice_no_tab", f"この機械に、 知らせの宛先のタブがありません: {named}", to=named)
     return tab_id
@@ -76,7 +103,7 @@ async def take(machine: str, peer: dict, body: dict) -> dict[str, Any]:
     notice = _shape(body)
     if not await _asked_back(machine, peer, notice):
         raise_error(403, "deck_notice_unverified", f"{machine} の機械が、 この知らせを運んだと認めませんでした", machine=machine)
-    tab_id = _tab_of(notice)
+    tab_id = await _tab_of(notice, peer)
     if not allowed_for_peer(peer, tab_id):
         raise_error(403, "agent_message_peer_not_allowed", f"宛先のタブは {machine} の機械と連絡できません", peer=machine)
     text = notice_sender.notice_text(Notice(notice["kind"], tab_id, notice["item"], notice["detail"]), notice["book"])

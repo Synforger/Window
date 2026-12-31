@@ -1,6 +1,6 @@
 """What the once-a-day digest of what stands still tells, and to whom: tasks and requests past their due day (to the tier that holds them, and from two days
-past to the tier that asked), rows done (to the tier that asked), projects with everything under them done (to their owner) and `assigned` notices given up
-(to the tier that gave the row). What was told once is a `patrolled` line of the record of the row. Pure: it takes the rows, the record and the day and
+past to the tier that asked), rows done (to the tier that asked), projects with everything under them done (to their owner) and notices that could not be
+delivered for a day (to the tier that asked for the row; when that is the tier that cannot be reached, to the tier that holds it, else to the agent's top tier). What was told once is a `patrolled` line of the record of the row. Pure: it takes the rows, the record and the day and
 answers. Used by `service/stall_digest_service.py`; the words are `rules/stall_digest_text.py`.
 """
 from __future__ import annotations
@@ -14,11 +14,12 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.pending_notice import PendingNotice
 from backend.deck.rules.dates import parse_date, parse_time
+from backend.deck.rules.notice_rules import stale_reason
 from backend.deck.rules.derived_progress import DerivedState, derive_all
 from backend.deck.rules.party_form import DEFAULT_TIER, SEPARATOR, TIERS_FOLDER
 from backend.deck.rules.request_recheck import giving_line_of
 from backend.deck.rules.tier_writers import last_writers_of_tiers
-from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, State, WriterKind
+from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, NoticeKind, State, WriterKind
 
 # How many days past its due a row is before the tier that asked for it is told too.
 LATE_DAYS_FOR_REQUESTER = 2
@@ -26,11 +27,14 @@ LATE_DAYS_FOR_REQUESTER = 2
 LINES_PER_SECTION = 25
 
 # The keys of the `patrolled` lines that keep what was told: the due day the asker was told of, that a done row was told, that a project was
-# told as ready (False once it is not ready any more) and the id of the given up notice that was told.
+# told as ready (False once it is not ready any more) and the id of the undelivered notice that was told.
 LATE_KEY = "digest_late"
 DONE_KEY = "digest_done"
 READY_KEY = "digest_done_ready"
 GIVEN_UP_KEY = "digest_gave_up"
+
+# What Deck says on its own (a digest, the rows off the rules, the orders of a run) was asked for by nobody, and is said again by a later look.
+_OWN_WORDS = frozenset({NoticeKind.DIGEST, NoticeKind.OFF_RULE, NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP})
 
 _ROW_LEVELS = frozenset({Level.TASK})
 _STALLED_STATES = frozenset({State.TODO, State.DOING})
@@ -51,13 +55,13 @@ class Section(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class BookState:
-    """What the judgement reads of a book. `events` are all the lines of the record, oldest first; `given_up` the `assigned` notices given up since
-    the first look; `started_at` that first look (nothing done before it is told)."""
+    """What the judgement reads of a book. `events` are all the lines of the record, oldest first; `undelivered` the notices owed since before today and
+    the ones given up for their age since the first look; `started_at` that first look (nothing done before it is told)."""
 
     items: Sequence[Item]
     events: Sequence[Event]
     done_times: Mapping[int, str]
-    given_up: Sequence[PendingNotice]
+    undelivered: Sequence[PendingNotice]
     today: date
     started_at: datetime
     machine_of: MachineOf
@@ -65,13 +69,15 @@ class BookState:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """One row one recipient is to be told of; `mark` is the line to keep once it is told (None for what is told every day)."""
+    """One row one recipient is to be told of; `mark` is the line to keep once it is told (None for what is told every day); `kind` is the kind of the
+    notice that did not arrive."""
 
     to: str
     section: Section
     item_id: int
     due: str | None = None
     mark: tuple[str, Any] | None = None
+    kind: NoticeKind | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +102,7 @@ def findings_of(state: BookState) -> list[Finding]:
         if item.level in _ROW_LEVELS:
             found += _of_row(state, places, item, record.get(item.id or 0, ()))
     found += _ready_projects(state, places, record)
-    found += _given_up(state, places, record)
+    found += _undelivered(state, places, record)
     return found
 
 
@@ -132,6 +138,14 @@ class _Places:
     def __init__(self, state: BookState) -> None:
         self._machine_of = state.machine_of
         self._writers = last_writers_of_tiers(state.events, {item.id or 0: item.assignee for item in state.items})
+        self._tiers = {event.writer_id: str(event.payload["by_tier"]) for event in state.events if isinstance(event.payload.get("by_tier"), str)}
+
+    def tier_of(self, party: str) -> str | None:
+        """The tier a notice owed to `party` was meant for: the tier it names (with a machine's name or not), else the tier of the tab it names."""
+        if _is_tier(party):
+            return party
+        rest = party.partition(SEPARATOR)[2]
+        return rest if _is_tier(rest) else self._tiers.get(party)
 
     def holder(self, tier: str) -> str:
         """The tier `tier` on the machine its tab wrote from last."""
@@ -197,20 +211,40 @@ def _ready_projects(state: BookState, places: _Places, record: Mapping[int, Sequ
             if item.level is Level.PROJECT and _is_tier(item.owner) and _is_ready(item, derived) and not _was_told_ready(record.get(item.id or 0, ()))]
 
 
-def _given_up(state: BookState, places: _Places, record: Mapping[int, Sequence[Event]]) -> list[Finding]:
-    """The rows whose `assigned` notice never arrived, still open and still the tier's, to the tier that gave them."""
-    by_id = {item.id: item for item in state.items}
+def _undelivered(state: BookState, places: _Places, record: Mapping[int, Sequence[Event]]) -> list[Finding]:
+    """The notices that did not arrive and are still of use, each told once, to someone other than the tier they could not reach."""
+    by_id = {item.id or 0: item for item in state.items}
     found: list[Finding] = []
-    for pending in state.given_up:
-        item = by_id.get(pending.notice.item_id)
-        if item is None or not _is_held_row(item) or item.state in CLOSED_STATES or item.state is State.WAITING or item.assignee != pending.notice.to:
+    for pending in state.undelivered:
+        notice = pending.notice
+        item = by_id.get(notice.item_id)
+        if notice.kind in _OWN_WORDS or item is None or stale_reason(notice, by_id) is not None:
+            continue
+        if notice.kind is NoticeKind.ASSIGNED and (not _is_held_row(item) or item.state is State.WAITING):
             continue
         lines = record.get(item.id or 0, ())
-        asker = places.requester(item, lines)
-        if asker is None or asker[0] == item.assignee or _was_told(lines, GIVEN_UP_KEY, pending.id):
+        if _was_told(lines, GIVEN_UP_KEY, pending.id) or (to := _who_hears(places, item, lines, notice.kind, notice.to)) is None:
             continue
-        found.append(Finding(asker[1], Section.GIVEN_UP, item.id or 0, item.due, (GIVEN_UP_KEY, pending.id)))
+        found.append(Finding(to, Section.GIVEN_UP, item.id or 0, item.due, (GIVEN_UP_KEY, pending.id), notice.kind))
     return found
+
+
+def _who_hears(places: _Places, item: Item, lines: Sequence[Event], kind: NoticeKind, to: str) -> str | None:
+    """Who is told that a notice of `kind` owed to `to` did not arrive: the tier that asked for the row. When that is the tier that cannot be reached
+    (not for a row given to a tier, which only its giver can give again), the tier that holds the row, else the top tier of its agent."""
+    meant_for = places.tier_of(to)
+    asker = places.requester(item, lines)
+    if asker is not None and asker[0] != meant_for:
+        return asker[1]
+    if kind is NoticeKind.ASSIGNED:
+        return None
+    holder = item.assignee if _is_tier(item.assignee) else item.owner
+    if holder is not None and _is_tier(holder) and holder != meant_for:
+        return places.holder(holder)
+    if meant_for is None:
+        return None
+    top = f"{meant_for.partition(SEPARATOR)[0]}{SEPARATOR}{DEFAULT_TIER}"
+    return top if top != meant_for else None
 
 
 def _was_told(record: Sequence[Event], key: str, value: Any) -> bool:
