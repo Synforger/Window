@@ -657,6 +657,9 @@ async def monitor_all_sessions_loop():
         while True:
             try:
                 on_period = await _wait_for_signal(wake, next_period_at)
+                if on_period:
+                    # 先に進めておく: この周が途中で落ちても、 次の周が眠らずに回り続けない。
+                    next_period_at = time.monotonic() + POLL_INTERVAL
                 from backend._common.state import sessions_meta as _sessions_meta  # 動的参照
                 # 削除済み session の追跡 entry を刈り取る (= 無停止運用での単調増加防止)
                 for stale in [s for s in states if s not in _sessions_meta]:
@@ -678,7 +681,6 @@ async def monitor_all_sessions_loop():
                 now_mono = time.monotonic()
                 if on_period:
                     due = list(_sessions_meta.keys())
-                    next_period_at = now_mono + POLL_INTERVAL
                 else:
                     # 読めずにいるタブは周期の読みだけで試す (= 信号で試す回数を増やさない)。
                     due = [sid for sid in woken if sid in _sessions_meta and not states[sid].consecutive_failures]
