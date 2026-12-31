@@ -7,12 +7,21 @@ from typing import Any, Coroutine
 
 
 def run(coroutine: Coroutine[Any, Any, Any]) -> Any:
-    """The result of `coroutine`, run to its end."""
+    """The result of `coroutine`, run to its end. The tasks it left are stopped and ended before the loop is closed, as
+    `asyncio.run` does: one left half stopped is reported as an error in whatever test runs when it is collected."""
     loop = asyncio.new_event_loop()
     try:
         return loop.run_until_complete(coroutine)
     finally:
+        loop.run_until_complete(_stop_the_rest())
         loop.close()
+
+
+async def _stop_the_rest() -> None:
+    left = asyncio.all_tasks() - {asyncio.current_task()}
+    for task in left:
+        task.cancel()
+    await asyncio.gather(*left, return_exceptions=True)
 
 
 def run_and_settle(coroutine: Coroutine[Any, Any, Any]) -> Any:

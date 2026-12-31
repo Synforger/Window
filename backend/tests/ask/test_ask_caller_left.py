@@ -110,9 +110,13 @@ def test_the_wait_for_the_escape_has_a_limit_and_leaves_the_clearing_running(hea
         clearings.append(clearing)
     head.after_escape = press
     head.after_typing = lambda: caller.leave_in(0.02)
-    started = time.monotonic()
-    _left(ask_turn.ask(TAB, "hello", timeout_sec=30, gone=caller.gone))
-    assert time.monotonic() - started < 0.25 and not clearings[0].done() and not clearings[0].cancelled()
+
+    async def scenario() -> None:
+        started = time.monotonic()
+        with pytest.raises(HTTPException):
+            await ask_turn.ask(TAB, "hello", timeout_sec=30, gone=caller.gone)
+        assert time.monotonic() - started < 0.25 and not clearings[0].done() and not clearings[0].cancelling()
+    run(scenario())
 
 
 def test_the_next_ask_goes_through_once_the_stopped_one_is_over(head, caller):
