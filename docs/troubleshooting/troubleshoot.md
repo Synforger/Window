@@ -132,10 +132,21 @@ backend の process は生きているのに何も答えなくなった時、 la
 答え続けている間は何も出さないので、 launchd の log は増えません。
 
 ```
-2026-12-19T22:50:01+09:00 watchdog com.claudepwa.client: no answer from http://127.0.0.1:8765/healthz within 10s, counting from now
-2026-12-19T22:52:01+09:00 watchdog com.claudepwa.client: no answer for 120s; woke with `/bin/launchctl kickstart -k gui/501/com.claudepwa.client`
+2026-12-19T22:50:01+09:00 watchdog com.claudepwa.client: no answer from http://127.0.0.1:8765/healthz (connection refused), counting from now
+2026-12-19T22:52:01+09:00 watchdog com.claudepwa.client: no answer for 120s (last: silent for 10s); woke with `/bin/launchctl kickstart -k gui/501/com.claudepwa.client`
 2026-12-19T22:53:01+09:00 watchdog com.claudepwa.client: answering again 60s after the wake
 ```
+
+`no answer` の行の括弧の中は、 その時に見た理由です。
+
+| 理由 | 起きていること |
+|---|---|
+| `connection refused` | 待ち受けが無い。 入れ直しの最中か、 backend が起きていない |
+| `silent for 10s` | つながったのに 10 秒答えない。 固まっている |
+| `answered <status>, not 200` | 答えたが 200 でない |
+| `request failed: <名前>` | そのほかの失敗 (途中で切れた等) |
+
+どの理由でも、 起こすかどうかの判定は同じです。
 
 **宣言の例** (backend の plist と並べて置く、 見張りの LaunchAgent。 `/path/to/claude-pwa-client` は自分の置き場に書き換える):
 
