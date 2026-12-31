@@ -280,7 +280,7 @@ iPhone の app (`shell/`) が `cpc device notify post` で出す通知は、 Web
 人にしか答えられない問い (`needs_human`) は、 操作者の画面か、 操作者が答えた発話を `--operator-quote` で引いたタブだけが書けます (`human_answer_required`)。 最後の発話は問いと関係の無い物かもしれないので、 この問いの根拠にはしません。 人の答えが入る前に `--box3` なしで訊き直しても、 `needs_human` は立ったまま残ります。
 書けるのは操作者、 問いを出したタブ (`counterpart_tab`)、 タスクを持つ段のタブだけです (`not_the_asker`)。 答えの無い問いが無いタスクへの答えは `not_asking` です (答え済みの問いに 2 度目の答えは書けません)。
 
-**問いを出している行** は、 操作者を待っていて、 最後の問いにまだ答えが無い行だけです (判定は `backend/deck/rules/question_rules.py` の 1 か所で、 あなたの番・1 枚・命令・通知が読みます)。 答え済みの問いの推奨・候補・結論・訊いた時の文は、 行の読み (画面も命令も) では空で、 問いの履歴の中にだけ出ます (行の読みに残るのは `answer`)。 問いも操作者の「やる」も無いまま操作者を待っている行は、 あなたの番に釦の無い「待ち」(`kind` は `wait`) として出て、 帯の数と端末への知らせには入らず、 持ち主の「決まりに合わない行」に `question_not_on_this_row` で並びます。
+**問いを出している行** は、 操作者を待っていて、 最後の問いにまだ答えが無い行だけです (判定は `backend/deck/rules/question_rules.py` の 1 か所で、 あなたの番・1 枚・命令・通知が読みます)。 答え済みの問いの推奨・候補・結論・訊いた時の文は、 行の読み (画面も命令も) では空で、 問いの履歴の中にだけ出ます (行の読みに残るのは `answer`)。 問いも操作者の「やる」も無いまま操作者を待っている行は、 あなたの番に出ず (帯の数と端末への知らせにも入りません)、 表・カンバン・行の 1 枚には出て、 持ち主の「決まりに合わない行」に `question_not_on_this_row` で並びます。
 問いと答えは問いの表の行と、 記録 (`events`) の状態の行・タスクの待ちの欄の行 (`waiting_on`・`wait_condition`) に残り、
 操作者の発話を添えて書いた答えの行には、 その発話が `operator_said` として付きます。 タスクが置き場 (`work_path`) を持てば、 `log.md` に `問い: <問い> / 答え: <答え>` の 1 件も足します (応答の `log_written`。 置き場の無いタスクに folder は作りません)。
 
@@ -307,8 +307,8 @@ iPhone の app (`shell/`) が `cpc device notify post` で出す通知は、 Web
 | 問いの答えと一緒に作る | `tabs deck answer <タスク> <答え> [--operator-said \| --operator-quote <原文>] --operator-does "<やる事の題>" --due <日> --done-condition "<済の条件>" [--check "<種類> <引数>"]`。 答えを書くのと **同じ 1 回** (1 つの transaction) で、 そのタスクの隣にやるのタスクを作り、 `related` で結んで、 答えを書いたタブを `counterpart_tab` にします。 `--operator-does` を付けたら `--due` と `--done-condition` が必須で、 欠ければ `missing_field:due`・`missing_field:done_condition` で答えも書かず断ります。 タスクの問い以外へは `operator_does_only_on_a_task` です。 タスクは進行中 (`doing`) へ戻ります。 やるを待つ必要がある時は、 タブが `link <タスク> depends <やる>` を引きます。 HTTP は `POST /deck/items/{book}/{item}/answer` の `operator_does`・`does_due`・`does_done_condition`・`does_check` です |
 | 閉じる | 4 つだけです。 ① 操作者が画面の「やった」を押す (`POST /deck/operator/items/{book}/{item}/state` の `to: done`。 横のひとことがあれば `evidence` になり、 作ったタブへ `did` の知らせ (`<deck-notice kind="did">`「操作者が『<やる事の題>』をやったと押しました: <ひとこと>」。 ひとことが無ければ末尾なし) で届きます。 同じ押しで同じタブの行の前提が解けた時は、 1 通にまとめます) ② 機械の確かめ (`--check`) が当たる (Deck の書き手 `deck-check`、 下の「操作者のタスクの確かめと閉じ忘れ」) ③ 作ったタブが操作者の言葉 (`--operator-said` か `--operator-quote`) を添えて `tabs deck done <番号>` する。 ④ 操作者が `!` を付けて命令を打った後に、 作ったタブが結果を確かめて `tabs deck done <番号> --operator-ran --evidence <確かめた結果の 1 文>` する (下の「`!` で打った命令の後に閉じる」)。 ③④ のどちらでもない時は `operator_words_required:do`、 作ったタブでも担当でもない時は `not_the_closer:task` で断ります |
 
-**あなたの番の返り値** (`GET /deck/operator/your-turn`): `open` の行ごとに `kind` (`question`・`do`・何も訊かず待っているだけの `wait`) を付けて返し、 画面が欄を分けます。 `kind` を言わない機械 (やるの前の版) の行は問いと読みます。
-帳面の行の読み (`GET /deck/operator/items` など) の行も、 同じ判定の値を `turn_kind` (`question`・`do`・`wait`・どれでもなければ `null`) で持ちます。 判定は `backend/deck/rules/operator_do.py` の `turn_kind` の 1 つで、 画面は値を読むだけです。
+**あなたの番の返り値** (`GET /deck/operator/your-turn`): `open` の行ごとに `kind` (`question` か `do`) を付けて返し、 画面が欄を分けます。 `kind` を言わない機械 (やるの前の版) の行は問いと読みます。
+帳面の行の読み (`GET /deck/operator/items` など) の行も、 同じ判定の値を `turn_kind` (`question`・`do`・どちらでもなければ `null`) で持ちます。 判定は `backend/deck/rules/operator_do.py` の `turn_kind` の 1 つで、 画面は値を読むだけです。
 
 **やるの行の表示**: 行の下の操作の行に「会話へ ›」・「やった」・ひとこと・タブへ送る 1 行の欄が並びます。 ▸ の引き出しは問いの行と同じ部品 (`RowDrawer.jsx`) で、 済の条件・期限・作ったタブ・なぜ・出どころ・目的・誰のためと、 PC の前が要る行の説明が出ます。 問いではないので、 下の「概要の説明文」は出しません。
 答えた task の行 (`answered`) は、 答えの後に task が置かれた所を `item` (状態・担当の段) から読ませ、 その下にまだ開いているやるの行を `dos` (`{id, title, state}`) で返します。

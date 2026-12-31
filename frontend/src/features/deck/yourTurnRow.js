@@ -4,7 +4,7 @@
 import { dayText } from './listFormat.js'
 import { touchIsKnown, touchOf } from './lastTouch.js'
 import { lookAtOf } from './lookAt.js'
-import { WAIT, kindOf } from './yourTurnData.js'
+import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 import { isOperatorName } from './holderLabel.js'
 import { evidenceWrittenAt, rowWrittenAt } from './refs/writtenAt.js'
@@ -82,9 +82,6 @@ function wayOf(path) {
 export function rowOf(entry, today = null) {
   const { item, path } = entry
   const tier = ownTierOf(item)
-  const kind = kindOf(entry)
-  // a row that waits with no open question says what it waits for, as a row of another level does
-  const asks = item.level === 'task' && kind !== WAIT
   return {
     key: `${item.machine || ''}:${item.book}:${item.id}`,
     // The machine a row of another machine's Deck is kept on, and the page of the row in that machine's client; both null for a row of this machine.
@@ -97,7 +94,7 @@ export function rowOf(entry, today = null) {
     state: item.state,
     level: item.level,
     // What the row asks of the operator: `question` (answer it) or `do` (do it and press "did it").
-    kind,
+    kind: kindOf(entry),
     // The way from the goal down to (not including) the row, one step for each level, and the row's own title apart: the screen
     // nests the steps under their level's line and draws the title innermost.
     way: wayOf(path),
@@ -108,10 +105,10 @@ export function rowOf(entry, today = null) {
     lookAt: lookAtOf(item),
     conclusion: clean(item.conclusion),
     // What a task asks: its `wait_condition` is the question, and `title` stays the task's own. A row of another level says what it waits for instead.
-    question: asks ? clean(item.wait_condition) : '',
-    waiting: asks ? '' : clean(item.wait_condition),
+    question: item.level === 'task' ? clean(item.wait_condition) : '',
+    waiting: item.level === 'task' ? '' : clean(item.wait_condition),
     // Whom such a row waits for, as the row keeps the name: said when it names nothing it waits for.
-    waitingOn: asks ? '' : clean(item.waiting_on),
+    waitingOn: item.level === 'task' ? '' : clean(item.waiting_on),
     answer: clean(item.answer),
     // The tab that made this request is checking whether it is still needed (the request is open past its due day and that tab was asked): the card says so and stays in the list.
     recheck: entry.recheck === true,

@@ -8,7 +8,6 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-from backend.deck.rules.operator_do import WAIT
 from backend.deck.vocabulary import OPERATOR, Level
 
 # The mark that says a book was looked at once: what was in it then is marked without being told (the first look must not send a
@@ -48,9 +47,9 @@ def _asks(row: Mapping[str, Any]) -> bool:
 
 
 def turn_lines(book: str, your_turn: Mapping[str, Any]) -> list[PushLine]:
-    """The lines of the picture of "your turn" (`doors/your_turn.py`, which says what waits for the operator): the open rows that ask something of them,
-    then the bundles of proposals, in its order. A row that only waits (`kind` `wait`) has nothing to push."""
-    lines = [PushLine(turn_key(book, row["item"]), turn_title(row["item"])) for row in your_turn["open"] if row.get("kind") != WAIT]
+    """The lines of the picture of "your turn" (`doors/your_turn.py`, which says what waits for the operator): the open rows, then
+    the bundles of proposals, in its order."""
+    lines = [PushLine(turn_key(book, row["item"]), turn_title(row["item"])) for row in your_turn["open"]]
     for bundle in your_turn["proposals"]:
         title = bundle["summary"] or (bundle["entries"][0]["item"]["title"] if bundle["entries"] else bundle["name"])
         lines.append(PushLine(f"proposal:{book}:{LOOSE_BUNDLE if bundle['id'] is None else bundle['id']}", title))

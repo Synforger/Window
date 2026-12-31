@@ -217,6 +217,20 @@ describe('the questions and the deliverables of the open sheet', () => {
     expect(api.fetchQuestionsOf.mock.calls[0][0]).toEqual([{ book: 'personal', id: 4 }])
   })
 
+  it('shows what an answered question offered, and nothing of it for one that waits', async () => {
+    const asked = { item_id: 4, candidates: ['Now', 'Later'], recommendation: 'Now', conclusion: 'It is cheap', needs_human: false }
+    api.fetchQuestionsOf.mockResolvedValue([
+      { ...asked, id: 2, title: 'Still open?', answer: null, answered_at: null, asked_at: '2026-12-21T10:00:00+09:00' },
+      { ...asked, id: 1, title: 'Write it?', answer: 'Later', answered_at: '2026-12-20T22:29:00+09:00', asked_at: '2026-12-20T20:00:00+09:00' },
+    ])
+    await open(3)
+    await act(async () => {})
+    const shown = screen.getAllByTestId('deck-sheet-question-asked')
+    expect(shown).toHaveLength(1)
+    expect(shown[0].textContent).toContain('Now / Later')
+    expect(shown[0].textContent).toContain('It is cheap')
+  })
+
   it('has no section for a row that was never asked', async () => {
     await open(3)
     await act(async () => {})

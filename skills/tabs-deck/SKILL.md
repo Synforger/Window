@@ -144,7 +144,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   `doing`. When they answer on the screen you are told in one line (`<deck-notice kind="answered" ...>`) and read it with `tabs deck show <id>`.
   **A row asks only while its last question has no answer.** Once answered, the recommendation, the candidates and the conclusion are shown in the history of the
   questions alone, and a second `answer` is refused (`not_asking`); to ask again, `ask` again. A row that waits on the operator with no open question and no
-  task of theirs shows as waiting with no button and is listed under `決まりに合わない行` of `mine` (`question_not_on_this_row`): ask on it, or make the task they do, or
+  task of theirs is not on their turn and is listed under `決まりに合わない行` of `mine` (`question_not_on_this_row`): ask on it, or make the task they do, or
   take the wait off (`set <id> --waiting-on ""`, then `todo` or `start`).
   The question and the answer stay in the record (`tabs deck record <id>`), and a task that has a folder (`work_path`) gets the entry
   `問い: ... / 答え: ...` in its `log.md`.

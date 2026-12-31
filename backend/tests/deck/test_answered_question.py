@@ -1,5 +1,5 @@
 """A question the operator answered is not asked again: a row asks only while it waits on them and its last question has no answer. A tab's write that puts a row on
-the operator with no question and no do of theirs is refused, and a row that stands so is a wait with no button, listed to its holder as off the rules."""
+the operator with no question and no do of theirs is refused, and a row that stands so is not on their turn and is listed to its holder as off the rules."""
 from __future__ import annotations
 
 import pytest
@@ -88,14 +88,12 @@ def test_an_answered_question_is_not_on_the_turn_again(database: DeckDatabase) -
     row = stray(database, ids)
 
     picture = turn(database)
-    [entry] = [one for one in picture["open"] if one["item"]["id"] == row]
-    assert entry["kind"] == "wait"
-    shown = entry["item"]
-    assert shown["recommendation"] is None and shown["conclusion"] is None and shown["candidates"] == [] and shown["outcomes"] == []
-    assert picture["count"] == 0
-    assert [line.key for line in turn_lines("personal", picture)] == []
+
+    assert picture["open"] == [] and picture["answered"] == [] and picture["count"] == 0
+    assert turn_lines("personal", picture) == []
     [read] = [one for one in read_rows(database, "personal") if one["id"] == row]
-    assert read["turn_kind"] == "wait" and read["recommendation"] is None
+    assert read["turn_kind"] is None and read["waiting_on"] == OPERATOR
+    assert read["recommendation"] is None and read["conclusion"] is None and read["candidates"] == [] and read["outcomes"] == []
     [history] = read_history(database, row)
     assert (history.recommendation, history.candidates, history.answer) == ("A", ("A", "B"), "B")
 

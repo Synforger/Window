@@ -13,7 +13,7 @@ import { useGoToConversation } from './useGoToConversation.js'
 import { useKeptBody } from './useKeptBody.js'
 import { useRowTalks } from './useRowTalks.js'
 
-/** @param {{ item: { book: string, id: number, level: string, title: string, turn_kind?: 'question' | 'do' | 'wait' | null, recommendation?: string | null }, t: Function }} props */
+/** @param {{ item: { book: string, id: number, level: string, title: string, turn_kind?: string | null, recommendation?: string | null }, t: Function }} props */
 export default function SheetTalk({ item, t }) {
   const { go, opening, error } = useGoToConversation(null, { book: item.book, id: item.id }, null, rowPrefill(item, t))
   const { talks, failed, add, reload } = useRowTalks({ book: item.book, id: item.id })
