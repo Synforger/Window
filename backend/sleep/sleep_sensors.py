@@ -181,12 +181,34 @@ def _quiet_since(activity: float | None, started: float) -> float | None:
     return (time.time() - max(activity, started)) / 60 if activity is not None else None
 
 
-def _turn_open(session_id: str) -> bool:
+def _turn_open(session_id: str, pid: int) -> bool:
     """Whether claude is answering or a message waits in its queue. This is what the hooks tell (= the last one is not
     a `Stop`, or a `UserPromptSubmit` came after it), read from the state they and the record leave: the busy flag
-    that a `Stop` ends and a `UserPromptSubmit` sets again, and the count of messages queued behind a turn."""
+    that a `Stop` ends and a `UserPromptSubmit` sets again, and the count of messages queued behind a turn. A mark left
+    by a claude that ended is not a turn of the claude `pid`."""
     state = stream_states.get(session_id)
-    return is_busy(session_id) or (state is not None and state.queued_sends > 0)
+    if state is not None and state.queued_sends > 0:
+        return True
+    return is_busy(session_id) and not _is_mark_of_an_ended_claude(session_id, pid)
+
+
+def _is_mark_of_an_ended_claude(session_id: str, pid: int) -> bool:
+    """Whether the working mark stands only for a turn that a claude before `pid` never finished: the record ends in a
+    tool call made before `pid` started (the mark is worked out from the record too, `jsonl/session_status.py`), the
+    screen shows no spinner and no prompt was given to `pid`. A prompt raises the mark before its row is written, so
+    the record alone does not tell."""
+    state = stream_states.get(session_id)
+    started = claude_started_at(pid)
+    if state is not None and (state.pane_working or (state.prompted_at is not None and state.prompted_at >= started)):
+        return False
+    record = jsonl_watcher.get_jsonl_for(session_id)
+    if record is None:
+        return False
+    try:
+        scanned = record_facts_of(record)
+    except OSError:
+        return False
+    return scanned.awaiting_tool_result and not scanned.without_ended(time.time(), started).awaiting_tool_result
 
 
 def _account_pending(session_id: str) -> bool:
@@ -206,7 +228,7 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
     facts = SleepFacts(claude_running=pid is not None)
     if pid is None:
         return facts
-    facts = dataclasses.replace(facts, starting=not input_ready.is_ready(session_id), turn_open=_turn_open(session_id),
+    facts = dataclasses.replace(facts, starting=not input_ready.is_ready(session_id), turn_open=_turn_open(session_id, pid),
                                 on_voice_call=is_session_on_call(session_id),
                                 account_pending=_account_pending(session_id),
                                 permission_open=window_state.is_open(session_id))
@@ -232,7 +254,7 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
                                 ends_in_limit_stop=scanned is not None and scanned.limit_stop is not None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
-    facts = dataclasses.replace(facts, record=scanned.booked_at(time.time(), claude_started) if scanned else None)
+    facts = dataclasses.replace(facts, record=scanned.without_ended(time.time(), claude_started) if scanned else None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
     tree = process_tree(pid)
