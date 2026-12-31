@@ -10,6 +10,7 @@ import {
   setOverlay,
 } from '../../state/ui.js'
 import { isHomeFolder, shortenHomePath } from '../../_common/homeFolder.js'
+import { peerRefusal, withPeerTab } from '../../_common/peerTab.js'
 import './FileTreePanel.css'
 
 const HOME = '~'
@@ -33,17 +34,21 @@ function parentPath(p) {
 // initialPath = `ui.overlays.treeOpen` を subscribe、
 // onOpenFile = path 末尾 '/' 判定で `setOverlay('treeOpen', path)` / `setOverlay('previewPath', path)` 切替 (= 旧 AppShell handleOpenPath 移送)、
 // onClose = `setOverlay('treeOpen', null)` 直呼出。
+// With `ui.overlays.treeTab` the folders are those of that peer tab's machine. The favorites are a list of paths of this
+// machine, so that tree shows none and marks none.
 export default function FileTreePanel() {
   const ui = useSyncExternalStore(subscribeUi, getUiSnapshot)
   const initialPath = ui.overlays.treeOpen
-  const onOpenFile = useCallback((path) => openPath(path), [])
+  const tabId = ui.overlays.treeTab
+  const onOpenFile = useCallback((path) => openPath(path, { tabId }), [tabId])
   const onClose = useCallback(() => setOverlay('treeOpen', null), [])
   if (!initialPath) return null
 
-  return <FileTreePanelBody initialPath={initialPath} onOpenFile={onOpenFile} onClose={onClose} />
+  // The same path is another folder on another machine, so the body starts over when the tab changes
+  return <FileTreePanelBody key={tabId || ''} tabId={tabId} initialPath={initialPath} onOpenFile={onOpenFile} onClose={onClose} />
 }
 
-function FileTreePanelBody({ onOpenFile, onClose, initialPath }) {
+function FileTreePanelBody({ onOpenFile, onClose, initialPath, tabId }) {
   const t = useT()
   const [currentPath, setCurrentPath] = useState(initialPath || HOME)
   const [entries, setEntries] = useState([])
@@ -68,15 +73,15 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath }) {
   const loadDir = useCallback((path) => {
     setLoading(true)
     setError(null)
-    apiFetch(`/files/tree?path=${encodeURIComponent(path)}`)
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    apiFetch(withPeerTab(`/files/tree?path=${encodeURIComponent(path)}`, tabId))
+      .then(async r => r.ok ? r.json() : Promise.reject(await peerRefusal(tabId, r) ?? r.status))
       .then(data => {
         setCurrentPath(data.path)
         setEntries(data.entries)
       })
-      .catch(e => setError(t('file_tree.load_error', { detail: e })))
+      .catch(e => setError(typeof e === 'string' ? e : t('file_tree.load_error', { detail: e })))
       .finally(() => setLoading(false))
-  }, [t])
+  }, [t, tabId])
 
   useEffect(() => {
     setHistory([])
@@ -122,6 +127,7 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath }) {
 
   const displayPath = shortenHomePath(currentPath)
   const currentIsFav = isFav(currentPath)
+  const marksFavorites = tabId === null
 
   return (
     <div className="tree-overlay" onClick={onClose} data-testid="file-tree-modal">
@@ -135,15 +141,17 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath }) {
             >←</button>
             <span className="tree-path">{displayPath}</span>
           </div>
-          <button
-            className={`tree-fav-toggle ${currentIsFav ? 'on' : ''}`}
-            onClick={() => toggleFav(currentPath, true, displayPath.split('/').filter(Boolean).pop() || currentPath)}
-            title={currentIsFav ? t('file_preview.favorite_remove') : t('file_preview.favorite_add')}
-            aria-label="favorite-current"
-          >{currentIsFav ? '★' : '☆'}</button>
+          {marksFavorites && (
+            <button
+              className={`tree-fav-toggle ${currentIsFav ? 'on' : ''}`}
+              onClick={() => toggleFav(currentPath, true, displayPath.split('/').filter(Boolean).pop() || currentPath)}
+              title={currentIsFav ? t('file_preview.favorite_remove') : t('file_preview.favorite_add')}
+              aria-label="favorite-current"
+            >{currentIsFav ? '★' : '☆'}</button>
+          )}
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
-        {favs.length > 0 && (
+        {marksFavorites && favs.length > 0 && (
           <div className={`tree-favs ${favsOpen ? 'open' : 'closed'}`}>
             <button
               type="button"
@@ -191,11 +199,13 @@ function FileTreePanelBody({ onOpenFile, onClose, initialPath }) {
               >
                 <span className="tree-icon">{entry.is_dir ? '📁' : '📄'}</span>
                 <span className="tree-name">{entry.name}</span>
-                <button
-                  className={`tree-fav-row ${favored ? 'on' : ''}`}
-                  onClick={(e) => { e.stopPropagation(); toggleFav(entry.path, entry.is_dir, entry.name) }}
-                  aria-label="favorite-entry"
-                >{favored ? '★' : '☆'}</button>
+                {marksFavorites && (
+                  <button
+                    className={`tree-fav-row ${favored ? 'on' : ''}`}
+                    onClick={(e) => { e.stopPropagation(); toggleFav(entry.path, entry.is_dir, entry.name) }}
+                    aria-label="favorite-entry"
+                  >{favored ? '★' : '☆'}</button>
+                )}
               </div>
             )
           })}

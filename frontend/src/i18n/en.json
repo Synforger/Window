@@ -1501,7 +1501,6 @@
   "peer.name.home": "home",
   "peer.name.company": "company",
   "peer.unreachable": "Not reachable",
-  "peer.open_on_peer": "Open this file on the screen of the {peer} machine",
   "backend.peer_tab_not_here": "Do this on the screen of the {peer} machine",
   "backend.peer_tab_screen_only": "Tabs of another machine cannot be used through the address this screen is connected to",
   "backend.peer_tab_unreachable": "Cannot reach the {peer} machine. Nothing was delivered",
