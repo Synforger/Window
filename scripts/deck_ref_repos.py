@@ -1,11 +1,12 @@
 """Keep the repository table of Deck's reference links in step with the platform manifest.
 
 Deck writes a pull request or a commit as a number or a hash next to a word that names the repository (`client #735`).
-`frontend/src/features/deck/refs/refRepos.js` (a module that exports one object) holds two tables: `repos` (a repository's name in the manifest -> its
-GitHub `owner/repo`), which this script writes from the manifest's `repos.toml`, and `words` (a word a book uses for a
-repository -> that repository's name), which a person keeps. The code of the screen reads the file and names no repository.
+`frontend/src/features/deck/refs/refRepos.js` (a module that exports one object) holds three tables: `repos` (a repository's name in the manifest -> its
+GitHub `owner/repo`), which this script writes from the manifest's `repos.toml`, `words` (a word a book uses for a
+repository -> that repository's name) and `rebuilt` (a repository's name -> when it was made again on GitHub), which a
+person keeps. The code of the screen reads the file and names no repository.
 
-    python3 scripts/deck_ref_repos.py [--manifest PATH]   write `repos`, and refuse a word that names no repository
+    python3 scripts/deck_ref_repos.py [--manifest PATH]   write `repos`, and refuse a word or a time of no repository
     python3 scripts/deck_ref_repos.py --check             exit 1 when the file is not what the manifest says
 
 Run by hand when the manifest gains or loses a repository; `--check` is what a person runs before committing the file.
@@ -41,8 +42,9 @@ def split_module(text: str) -> tuple[str, dict]:
 
 
 def unknown_words(refs: dict) -> list[str]:
-    """The words of the file that name a repository the file's `repos` does not hold."""
-    return sorted(word for word, name in refs["words"].items() if name not in refs["repos"])
+    """The words of the file that name a repository the file's `repos` does not hold, and the repositories of `rebuilt` it does not hold."""
+    words = [word for word, name in refs["words"].items() if name not in refs["repos"]]
+    return sorted(words + [name for name in refs.get("rebuilt", {}) if name not in refs["repos"]])
 
 
 def main(argv: list[str]) -> int:
@@ -52,12 +54,12 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     header, current = split_module(REFS_FILE.read_text(encoding="utf-8"))
-    wanted = {"words": current["words"], "repos": dict(sorted(github_slugs(args.manifest).items()))}
+    wanted = {**current, "repos": dict(sorted(github_slugs(args.manifest).items()))}
     text = header + "export default " + json.dumps(wanted, ensure_ascii=False, indent=2) + "\n"
 
     bad = unknown_words(wanted)
     if bad:
-        print(f"words naming no repository of the manifest: {', '.join(bad)}", file=sys.stderr)
+        print(f"words or times naming no repository of the manifest: {', '.join(bad)}", file=sys.stderr)
         return 1
     if args.check:
         return 0 if REFS_FILE.read_text(encoding="utf-8") == text else 1

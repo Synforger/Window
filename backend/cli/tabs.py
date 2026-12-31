@@ -573,6 +573,8 @@ def send(to: str, file: Path, operator_said: bool = False, hands_work: bool = Tr
             print(f"預かりました: {body.get('to')} ({said}。 宛先は承認の窓などが開いているので、 窓が閉じたら届けます)")
         elif body.get("duplicate"):
             print(f"届きました: {body.get('to')} (同じ連絡が既に届いていたので、 打ち直していません)")
+        elif body.get("in_claude_queue"):
+            print(f"列に入りました: {body.get('to')} ({said}。 宛先は起動の途中か返事の始めで、 その返事が終わったら読みます)")
         else:
             print(f"届きました: {body.get('to')} ({said})")
         if body.get("stopped"):

@@ -9,11 +9,12 @@ import { dueKindText } from './dueKind.js'
 import { originOf } from './originView.js'
 import { hasEstimateBelow } from './sheetEdit.js'
 import { startedByText } from './startedBy.js'
+import { evidenceWrittenAt, rowWrittenAt } from './refs/writtenAt.js'
 import { counterpartOf, tabName } from './yourTurnRow.js'
 
 const SEPARATOR = ' › '
 
-/** @typedef {{ key: string, lines: (string | { text: string, href: string })[], scroll?: boolean }} SheetField `lines` are the lines of the value, none for a field with nothing in it; a line given as `{ text, href }` is a link (to a web address, or a conversation: `external: false` opens in the same window); `scroll` keeps a long value inside the field */
+/** @typedef {{ key: string, lines: (string | { text: string, href: string })[], scroll?: boolean, writtenAt?: string | null }} SheetField `lines` are the lines of the value, none for a field with nothing in it; a line given as `{ text, href }` is a link (to a web address, or a conversation: `external: false` opens in the same window); `scroll` keeps a long value inside the field; `writtenAt` is when the lines were written (`refs/writtenAt.js`; none for a field of an event) */
 
 const lines = (value) => (value === null || value === undefined || value === '' ? [] : [String(value)])
 
@@ -79,6 +80,15 @@ function talkingTab(item, tabs) {
   return tabName(counterpartOf(item.counterpart_tab, item.machine ? null : tabs[item.counterpart_tab] ?? null))
 }
 
+/** When the words of the field `key` were written: the proof as `refs/writtenAt.js` says, what a row above wrote when that row was made. */
+function writtenAtOf(item, key, byId) {
+  if (key === 'done_evidence') return evidenceWrittenAt(item)
+  if (!(item.why?.from_above ?? []).includes(key)) return rowWrittenAt(item)
+  let above = byId.get(item.parent_id)
+  for (let steps = 1; above && !above[key] && steps < byId.size; steps += 1) above = byId.get(above.parent_id)
+  return rowWrittenAt(above)
+}
+
 /**
  * Every field of a row, as the sheet writes them.
  * @param {import('./boardData.js').Item} item
@@ -89,7 +99,7 @@ function talkingTab(item, tabs) {
 export function sheetFields(item, { t, today, byId, links, withAgent, tabs = {} }) {
   const words = { t, withAgent, machine: item.machine || null }
   const why = whyFields(item, t)
-  return [
+  const fields = [
     { key: 'path', lines: lines(pathText(item, byId)) },
     ...(item.level === 'goal' ? [{ key: 'overview', lines: lines(item.overview) }] : []),
     { key: 'description', lines: lines(item.description) },
@@ -133,4 +143,5 @@ export function sheetFields(item, { t, today, byId, links, withAgent, tabs = {} 
     { key: 'updated_at', lines: lines(item.updated_at && timeText(item.updated_at)) },
     { key: 'where', lines: lines(`${item.book} #${item.id}`) },
   ]
+  return fields.map((field) => ({ ...field, writtenAt: writtenAtOf(item, field.key, byId) }))
 }

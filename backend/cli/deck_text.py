@@ -75,6 +75,9 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
     if count:
         lines.append(f"仮 {count} 件 (操作者の確定待ち。 着手しない)")
     lines += [f"{_note_heading(note)} [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
+    if unreached := body.get("unreached") or []:
+        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (もう 1 台へは運ばず、 打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
+        lines += [f"  {one['book']}#{one['id']} ({one['about']}): {one['why']}" for one in unreached]
     off = body.get("off_rule") or []
     if off:
         lines.append(f"決まりに合わない行 {len(off)} 本 (今の決まりだと断られます。 `tabs deck show <番号>` で読んで直します。 直るまで出続けます):")
@@ -258,6 +261,8 @@ def proposals_text(body: dict[str, Any]) -> str:
             if entry.get("problems"):
                 blocked += 1
                 lines.append(f"      ! 通らない項目: {', '.join(entry['problems'])}  (直すか、 `tabs deck withdraw {bundle['book']}/{bundle['id']}` で取り下げて出し直す)")
+            if pressed := entry.get("refused"):
+                lines.append(f"      ! 操作者が押して断られた {pressed['at']}: {pressed['why']}")
     if blocked:
         lines.append(f"通らない項目 {blocked} 件: 操作者が押しても断られます。 出したタブが直すまで、 この束は操作者の「あなたの番」の数に入りません")
     if body.get("check") and not blocked:

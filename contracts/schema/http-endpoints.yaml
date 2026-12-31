@@ -2548,7 +2548,7 @@ endpoints:
               state_at:              { type: string, nullable: true, description: "when the last line of the record that moved the row into its state was written; only on the rows of a book read" }
               due_kind:              { type: string, nullable: true, enum: [sure, estimate], description: "`sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read" }
               due_follow:            { type: object, nullable: true, description: "what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read", properties: { kind: { type: string, enum: [deadline, event, after, operator] }, target: { type: string, nullable: true }, title: { type: string, nullable: true } } }
-              turn_kind:             { type: string, nullable: true, enum: [question, do], description: "what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read" }
+              turn_kind:             { type: string, nullable: true, enum: [question, do], description: "what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read" }
               held_by:               { type: array, items: { type: string, enum: [assignee, owner] }, description: "only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds" }
               labels:                { type: array, items: { type: string } }
               marks:                 { type: array, items: { type: string }, description: "the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday)" }
@@ -3413,7 +3413,7 @@ endpoints:
       properties:
         unreachable_books: *unreachable_books
         ok:        { type: boolean }
-        proposals: { type: array, items: { type: object }, description: "each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`)" }
+        proposals: { type: array, items: { type: object }, description: "each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`); an entry the operator pressed to pass and was refused also holds `refused` (`{at, why}`, the last such press)" }
         check:     { type: boolean, description: "whether only the entries that would be refused are in `proposals`" }
       required: [ok, proposals, check]
     response_kind: json
@@ -4012,7 +4012,10 @@ endpoints:
       type: object
       properties:
         holder: { type: string, nullable: true, description: "the tier id that holds the row, whose accounts' windows the % is of" }
-        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string }, children_end: { type: string, description: "up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none)" } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone" }
+        spans:  { type: array, items: { type: object, properties: { tab: { type: string, description: "the tab's id on this machine" }, start: { type: string }, end: { type: string }, children_end: { type: string, description: "up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none)" }, since: { type: string, description: "when the tab took the row up: the time before the first answer of the stretch is counted from there; `start` when absent" }, hands: { type: integer, description: "how many rows the tab had in hand, this one among them; sent with `others_done`" }, others_done: { type: array, items: { type: string }, description: "when those of the other rows that were done before this one were: what a child tab that keeps no rows uses after that is weighed up to the rows left" } }, required: [tab, start, end] }, description: "the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share" }
+        row:    { type: string, description: "the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none)" }
+        row_spans: { type: array, items: { type: object }, description: "every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time" }
+        count_given: { type: boolean, description: "count the child tabs opened for the row as well, answered apart in `given`" }
       required: [holder, spans]
     response:
       type: object
@@ -4023,6 +4026,8 @@ endpoints:
         substituted: { type: object, description: "actual field to the models counted at another's price (model to that one)" }
         blocked:     { type: string, nullable: true, description: "the reason code when nothing at all could be counted (the values then mean nothing)" }
         parts:       { type: array, items: { type: object, properties: { side: { type: string, enum: [head, children] }, account: { type: string, nullable: true }, machine: { type: string }, day: { type: string, description: "YYYY-MM-DD, in Japan" }, pct: { type: number, nullable: true }, cost_per_pct: { type: number, nullable: true, description: "what made 1% of the account's window" }, hours: { type: number, nullable: true }, assumed: { type: boolean }, provisional: { type: boolean } }, required: [side, account, machine, day, assumed] }, description: "what the values are made of, by account and day (a version before this gave none)" }
+        knows_rows:  { type: boolean, description: "this machine reads `row` and `row_spans` (a version before this says nothing)" }
+        given:       { type: object, description: "what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked" }
       required: [ok, values, why, substituted]
     response_kind: json
     auth: peer
@@ -4156,7 +4161,7 @@ endpoints:
               order_key: { type: array, items: { anyOf: [{ type: integer }, { type: string }] }, description: "[blocked (0 or 1), no deadline within 3 days (0 or 1), the place (`rank`) in its own book, the due day (9999-12-31 when none), the book, the id]: compared part by part, it puts the rows of every book in the one order of what to do, and the screen puts rows read at different times together by it" }
               waiting_since: { type: string, nullable: true, description: "when the row began to wait for the operator, read from its record (the last line that put `waiting_on` on the operator, gave the row to them, or made it for them; the row's own `created_at` when the record says none): the screen's order of who has waited longest" }
               milestones: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string }, due: { type: string, nullable: true } }, required: [id, title] }, description: "the milestones not yet closed that the project above the row works toward (the nearest project of its `path`), by their day: the screen groups the questions by them" }
-              kind: { type: string, enum: [question, do], description: "what the row asks of the operator: `question` (a task that waits on them: they answer it) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press \"did it\")" }
+              kind: { type: string, enum: [question, do], description: "what the row asks of the operator: `question` (a task that waits on them with a question that has no answer yet, or a milestone Deck asks about; a task that names them and asks no open question is not in `open`) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press \"did it\")" }
               recheck: { type: boolean, description: "true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card \"the maker is checking\" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's" }
               last_touch: { type: object, nullable: true, properties: { at: { type: string }, words: { type: string } }, required: [at, words], description: "the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it" }
             required: [item, path, order_key]
@@ -5070,6 +5075,7 @@ endpoints:
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard; the record says a human wrote every line"
       - "an entry that the rules refuse (a row that still lacks a field its level must hold, a date over a deadline above it) makes the whole decision a refusal (409/400 deck_refused with the code) and nothing is written"
+      - "a refusal that names entries is kept as a line of the record of each refused row and told to the tab that put the proposal forward, once for the same refusal until it is mended; the error then holds `params.told_tab`"
       - "a proposal that does not exist is 404 deck_not_found"
     implementation: backend/routes/deck_operator.py
 
@@ -5094,6 +5100,7 @@ endpoints:
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard"
       - "an entry that is not in the proposal is 404 deck_not_found"
+      - "a refused entry is kept and told as a refused whole decision is (`params.told_tab`)"
     implementation: backend/routes/deck_operator.py
 
   - method: POST

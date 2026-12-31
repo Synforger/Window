@@ -1443,7 +1443,7 @@ export interface GetDeckItemsResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
       held_by?: ("assignee" | "owner")[]
@@ -1649,7 +1649,7 @@ export interface GetDeckItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -1934,7 +1934,7 @@ export interface GetDeckMineResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
       held_by: ("assignee" | "owner")[]
@@ -2189,7 +2189,7 @@ export interface GetDeckOrderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
       held_by?: ("assignee" | "owner")[]
@@ -2406,7 +2406,7 @@ export interface GetDeckReviewResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -2661,7 +2661,7 @@ export interface PostDeckItemsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -2882,7 +2882,7 @@ export interface PatchDeckItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -3121,7 +3121,7 @@ export interface PostDeckItemsBookItemStateResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -3357,7 +3357,7 @@ export interface PostDeckItemsBookItemStartResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -3637,7 +3637,7 @@ export interface PostDeckItemsBookItemActualResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -3856,7 +3856,7 @@ export interface PostDeckItemsBookItemWorkResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -4078,7 +4078,7 @@ export interface PostDeckItemsBookItemLogResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -4310,7 +4310,7 @@ export interface PostDeckItemsBookItemAskResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -4535,7 +4535,7 @@ export interface PostDeckItemsBookItemAnswerResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -4755,7 +4755,7 @@ export interface PostDeckItemsBookReorderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
       held_by?: ("assignee" | "owner")[]
@@ -4989,7 +4989,7 @@ export interface PostDeckProposalsBookRowsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -5187,7 +5187,7 @@ export interface GetDeckProposalsResponse {
       last_seen?: string | null
     })[]
   ok: boolean
-  /** each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`) */
+  /** each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`); an entry the operator pressed to pass and was refused also holds `refused` (`{at, why}`, the last such press) */
   proposals: (Record<string, unknown>)[]
   /** whether only the entries that would be refused are in `proposals` */
   check: boolean
@@ -5599,7 +5599,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -5813,7 +5813,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -6035,7 +6035,7 @@ export interface GetAgentMessagesDeckItemsResponse {
             target?: string | null
             title?: string | null
           } | null
-          /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+          /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
           /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
           held_by?: ("assignee" | "owner")[]
@@ -6232,7 +6232,7 @@ export interface GetAgentMessagesDeckAccountsResponse {
 export interface PostAgentMessagesDeckActualsRequest {
   /** the tier id that holds the row, whose accounts' windows the % is of */
   holder?: string | null
-  /** the stretches to count, times with a zone */
+  /** the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share */
   spans: ({
       /** the tab's id on this machine */
       tab: string
@@ -6240,7 +6240,19 @@ export interface PostAgentMessagesDeckActualsRequest {
       end: string
       /** up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none) */
       children_end?: string
+      /** when the tab took the row up: the time before the first answer of the stretch is counted from there; `start` when absent */
+      since?: string
+      /** how many rows the tab had in hand, this one among them; sent with `others_done` */
+      hands?: number
+      /** when those of the other rows that were done before this one were: what a child tab that keeps no rows uses after that is weighed up to the rows left */
+      others_done?: string[]
     })[]
+  /** the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none) */
+  row?: string
+  /** every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time */
+  row_spans?: (Record<string, unknown>)[]
+  /** count the child tabs opened for the row as well, answered apart in `given` */
+  count_given?: boolean
 }
 
 /** POST /agent-messages/deck/actuals response */
@@ -6268,6 +6280,10 @@ export interface PostAgentMessagesDeckActualsResponse {
       assumed: boolean
       provisional?: boolean
     })[]
+  /** this machine reads `row` and `row_spans` (a version before this says nothing) */
+  knows_rows?: boolean
+  /** what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked */
+  given?: Record<string, unknown>
 }
 
 /** POST /agent-messages/deck/relay request body */
@@ -6515,7 +6531,7 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -6590,7 +6606,7 @@ export interface GetDeckOperatorYourTurnResponse {
           title: string
           due?: string | null
         })[]
-      /** what the row asks of the operator: `question` (a task that waits on them: they answer it) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press "did it") */
+      /** what the row asks of the operator: `question` (a task that waits on them with a question that has no answer yet, or a milestone Deck asks about; a task that names them and asks no open question is not in `open`) or `do` (a task assigned to them with everything it needs closed and no question waiting: they do it with their own hands and press "did it") */
       kind?: "question" | "do"
       /** true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card "the maker is checking" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's */
       recheck?: boolean
@@ -6750,7 +6766,7 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -6990,7 +7006,7 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -7232,7 +7248,7 @@ export interface GetDeckOperatorYourTurnResponse {
               target?: string | null
               title?: string | null
             } | null
-            /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+            /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
             turn_kind?: "question" | "do" | null
             /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
             held_by?: ("assignee" | "owner")[]
@@ -7513,7 +7529,7 @@ export interface GetDeckOperatorChangesResponse {
           target?: string | null
           title?: string | null
         } | null
-        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+        /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
         held_by?: ("assignee" | "owner")[]
@@ -7762,7 +7778,7 @@ export interface GetDeckOperatorItemsResponse {
             target?: string | null
             title?: string | null
           } | null
-          /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+          /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
           /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
           held_by?: ("assignee" | "owner")[]
@@ -7988,7 +8004,7 @@ export interface GetDeckOperatorItemsResponse {
                 target?: string | null
                 title?: string | null
               } | null
-              /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+              /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
               turn_kind?: "question" | "do" | null
               /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
               held_by?: ("assignee" | "owner")[]
@@ -8516,7 +8532,7 @@ export interface PostDeckOperatorAnswerResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -8884,7 +8900,7 @@ export interface PostDeckOperatorConfirmResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -9155,7 +9171,7 @@ export interface PostDeckOperatorItemsResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -9367,7 +9383,7 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -9583,7 +9599,7 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       target?: string | null
       title?: string | null
     } | null
-    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+    /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
     held_by?: ("assignee" | "owner")[]
@@ -9826,7 +9842,7 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         target?: string | null
         title?: string | null
       } | null
-      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
       held_by?: ("assignee" | "owner")[]

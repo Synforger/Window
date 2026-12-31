@@ -7,6 +7,7 @@ import { lookAtOf } from './lookAt.js'
 import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 import { isOperatorName } from './holderLabel.js'
+import { evidenceWrittenAt, rowWrittenAt } from './refs/writtenAt.js'
 
 /** The ` › ` that stands between the steps of the way. */
 export const PATH_SEPARATOR = ' › '
@@ -98,6 +99,8 @@ export function rowOf(entry, today = null) {
     // nests the steps under their level's line and draws the title innermost.
     way: wayOf(path),
     title: item.title,
+    writtenAt: rowWrittenAt(item),
+    evidenceWrittenAt: evidenceWrittenAt(item),
     // What the operator opens to see what the row is about (a plan, a page), and the tab whose machine the paths are read on.
     lookAt: lookAtOf(item),
     conclusion: clean(item.conclusion),

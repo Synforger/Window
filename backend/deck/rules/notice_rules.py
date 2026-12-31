@@ -12,9 +12,9 @@ from backend.deck.rules.notices import together_of
 from backend.deck.rules.request_recheck import recheck_day
 from backend.deck.vocabulary import CLOSED_STATES, NoticeKind, State
 
-#: What the operator settled for a tab that asked: an answer, a "did it", the decision or the taking back of a proposal. It reaches the tier of that tab
+#: What the operator settled for a tab that asked: an answer, a "did it", the decision or the taking back of a proposal, a decision that was refused. It reaches the tier of that tab
 #: when the tab is closed, and it is never dropped for the state of its row (a "did it" is about a row it closed).
-RESULT_KINDS = frozenset({NoticeKind.ANSWERED, NoticeKind.DID, NoticeKind.DECIDED, NoticeKind.WITHDRAWN})
+RESULT_KINDS = frozenset({NoticeKind.ANSWERED, NoticeKind.DID, NoticeKind.DECIDED, NoticeKind.WITHDRAWN, NoticeKind.REFUSED})
 
 # What asks the reader to work on its row: of no use once the row moved on.
 _ASKS_FOR_WORK = frozenset({NoticeKind.ASSIGNED, NoticeKind.UNBLOCKED, NoticeKind.NEXT_CHECK, NoticeKind.DUE_FOLLOW, NoticeKind.RECHECK})

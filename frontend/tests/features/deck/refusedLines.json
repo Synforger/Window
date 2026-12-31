@@ -1,0 +1,17 @@
+[
+  {
+    "rows": { "missing_field:purpose": ["personal#85 項目 43", "personal#86 項目 44"], "missing_field:due": ["personal#85 項目 43"] },
+    "titles": { "85": "地図の画面", "86": "" },
+    "lines": ["『地図の画面』は 目的・期日 が空 なので確定できません", "『#86』は 目的 が空 なので確定できません"]
+  },
+  {
+    "rows": { "dependency_open:7": ["personal#85 項目 43"], "evidence_required": ["personal#85 項目 43"], "waiting_on_left": ["personal#85 項目 43"], "parent_must_be:project_or_goal_or_milestone": ["personal#85 項目 43"] },
+    "titles": { "85": "地図の画面" },
+    "lines": ["『地図の画面』は 依存先 #7 がまだ済になっていない・済の証拠が無い・待ちの相手がまだ書いてある・付け先の親が合いません (タスクは PJ・テーマ・マイルストーンのどれか、PJ はテーマかマイルストーンの下です) なので確定できません"]
+  },
+  {
+    "rows": { "parent_closed:3": ["company#12 項目 5"], "open_row_below:9": ["company#12 項目 5"], "invalid_date:due": ["company#12 項目 5"], "missing_field:unheard_of": ["company#12 項目 5"] },
+    "titles": { "12": "凡例" },
+    "lines": ["『凡例』は unheard_of が空・付け先の親 #3 が取りやめか済です・下に開いた行 #9 が残っています・条件が合わない (invalid_date:due) なので確定できません"]
+  }
+]

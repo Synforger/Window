@@ -6,7 +6,8 @@ behind the ones already kept for it), and marked delivered when that took it. A 
 counted, so that they are dropped or joined here once it may run. What is made after the sends of a pass (the day's digests) is told which notices wait for such a tab. A notice that could not be sent stays owed: the
 patrol of `loops.py` sends it again, at the start of the backend and every few minutes, for a week (what waits for a held tab is not given up): a refused one waits longer after each refusal, and those
 that only tell one tab of this machine something go as one message (`rules/resend_rules.py`). A notice whose row moved on before it could be sent is
-given up unsent (`rules/notice_rules.py`). The message carries
+given up unsent (`rules/notice_rules.py`). A notice of a book with a boundary is never carried to the other machine: with no tab or tier of
+it on this one it is finished at once, and its row says so. The message carries
 the book and the row's id only, no title or answer: the tab reads those with `tabs deck show`, which judges what it may
 read (a notice that the operator saw or put back a change, or did a thing, names the card or the thing in its detail). A
 notice of an ended wait also says, to a reader of the book alone (`closed_words_door.py`), the head of the proof or reason
@@ -133,6 +134,7 @@ NOTED_SENTENCES = {
     NoticeKind.SEEN: "操作者が変更『{detail}』を見た: {note}",
     NoticeKind.REVERTED: "操作者が変更『{detail}』を戻した: {note}",
     NoticeKind.DID: "操作者が『{detail}』をやったと押しました: {note}",
+    NoticeKind.REFUSED: "操作者が提案『{detail}』を通そうとして、 断られました。 画面に出た文:\n{note}\n直して出し直してください",
 }
 # What stands in the detail of a `did` before the numbers of the rows the same press freed for the same tab, and what is then said of them.
 FREED_BREAK = "\x1f"
@@ -278,7 +280,7 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         if (first := closed_words.read_first(closed)) is not None:
             sentence = _followed(sentence, first)
         sentence = _followed(sentence, RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)]))
-    if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
+    if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN, NoticeKind.REFUSED):
         return _block(notice, book, f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます")
     return _block(notice, book, _followed(sentence, f"中身は `tabs deck show {notice.item_id} --book {book}` で読めます"))
 
@@ -311,10 +313,11 @@ def tab_for(to: str) -> str | None:
 
 
 async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRoute:
-    """Where the owed notice goes: to the other machine for a tab of it, or for a tier whose row that machine's tab wrote last; else to this machine."""
+    """Where the owed notice goes: to the other machine for a tab of it, or for a tier whose row that machine's tab wrote last; else to this machine.
+    A notice of a book with a boundary always goes to this machine."""
     machines = _config.AGENT_MESSAGE_PEERS
     to = pending.notice.to
-    if not machines or to in sessions_meta:
+    if not machines or database.is_company or to in sessions_meta:
         return NoticeRoute()
     of_the_run = run_state.asks_to_start(pending.notice) or pending.notice.kind in (NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED)
     if of_the_run and split_tier_id(to) is not None:
@@ -328,9 +331,10 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
 
 async def run_route(database: DeckDatabase, tier_id: str, item_id: int) -> NoticeRoute:
     """Where a notice of the run for the tier `tier_id` goes. A row last written by a tab of that tier goes as any notice of it does; a row last written
-    from another tier (or by a tab nothing says the tier of) goes to this machine when the tier is here, else to the other one."""
+    from another tier (or by a tab nothing says the tier of) goes to this machine when the tier is here, else to the other one. A row of a book with
+    a boundary goes to this machine."""
     machines = _config.AGENT_MESSAGE_PEERS
-    if not machines:
+    if not machines or database.is_company:
         return NoticeRoute()
     events = await asyncio.to_thread(read_service.events_of, database, item_id)
     writer = notice_route.last_tab_writer(events)
@@ -358,6 +362,34 @@ def _tier_is_here(tier_id: str) -> bool:
     parts = split_tier_id(tier_id)
     config = tier_agents().get(parts[0]) if parts is not None else None
     return parts is not None and config is not None and parts[1] in folder_tiers(Path(config["cwd"]).expanduser())
+
+
+def _has_no_place_here(database: DeckDatabase, notice: Notice) -> bool:
+    """Whether a notice of a book with a boundary has neither a tab nor a tier on this machine to go to. Such a book is never carried to the other
+    machine, so nothing would ever take the notice."""
+    to = notice.to
+    if not database.is_company or to in sessions_meta:
+        return False
+    if is_remote_tab(to):
+        return True
+    named = notice_route.remote_tier_of(to, _config.AGENT_MESSAGE_PEERS)
+    if split_tier_id(tier_id := named[1] if named is not None else to) is not None:
+        return not _tier_is_here(tier_id)
+    # a tab of this machine that is closed: what the operator settled goes on to the tier that asked (`notice_heir.py`)
+    if notice.kind not in RESULT_KINDS:
+        return True
+    from backend.deck.doors import notice_heir  # noqa: PLC0415 (`notice_heir` reads this module)
+    asking = notice_heir.asking_tier(database, to, notice.item_id)
+    return asking is None or not _tier_is_here(asking)
+
+
+def _finish_unreached(book: str, database: DeckDatabase, pending: PendingNotice) -> bool:
+    """Finish, unsent, a notice with no place on this machine (`_has_no_place_here`). → whether it did."""
+    if not _has_no_place_here(database, pending.notice):
+        return False
+    pending_notice_service.give_up_unreached(database, pending)
+    logger.info("deck notice finished with no place on this machine book=%s notice=%s kind=%s", book, pending.id, pending.notice.kind.value)
+    return True
 
 
 async def _placed_holder(book: str, tier_id: str) -> str | None:
@@ -449,7 +481,7 @@ async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *,
         return False
     _in_flight.add(key)
     try:
-        if _drop_if_stale(book, database, pending):
+        if _drop_if_stale(book, database, pending) or _finish_unreached(book, database, pending):
             return False
         route = await route_of(database, pending)
         if route.machine is not None:
@@ -700,7 +732,7 @@ async def resend_owed(make_notices: MakeNotices | None = None) -> int:
             if listed.notice.kind is NoticeKind.DIGEST:
                 waiting.add((str(database.path), listed.notice.to))
             pending = _still_owed(database, listed)
-            if pending is None or _drop_if_stale(declaration.name, database, pending):
+            if pending is None or _drop_if_stale(declaration.name, database, pending) or _finish_unreached(declaration.name, database, pending):
                 continue
             if not resend_rules.is_due(pending, parse_time(database.now())):
                 # not tried while it waits out a refusal, yet what is made after the sends has to know that its tab is held
