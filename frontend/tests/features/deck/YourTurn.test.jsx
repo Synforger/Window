@@ -4,7 +4,7 @@
 // drawer of a row (first what it asks and why in sentences, then its conclusion, recommendation, candidates, days, who asked and why) with the one button
 // that decides by the recommendation; every row of every group has a "Talk ›" that goes to the conversation of its tab, opening the tab first when it sleeps or is gone,
 // writes the question's sentence in its input field and keeps which question the talk is about.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, waitFor } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({
@@ -159,6 +159,8 @@ describe('the rows', () => {
   })
 
   it('keeps an answered row with its answer line, "Answered" and the time it was answered as its state, and its own due day', async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo') // the time is written in the zone of the device, and the sample says 01:00 UTC
+    onTestFinished(() => { vi.unstubAllEnvs() })
     await show()
     const row = screen.getByTestId('deck-answered-row')
     expect(row.textContent).toContain('Name of the table')

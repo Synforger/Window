@@ -72,6 +72,12 @@ def see(database: DeckDatabase, item_id: int, talk_ids: Sequence[int]) -> int:
         return talk_rows.mark_seen(connection, item_id, talk_ids, database.now())
 
 
+def discard(database: DeckDatabase, item_id: int, talk_id: int) -> bool:
+    """Delete words of a row that are not known to be in a tab, unsent. → whether they were deleted now."""
+    with database.transaction() as connection:
+        return talk_rows.delete_unsent(connection, item_id, talk_id)
+
+
 def drop(database: DeckDatabase, talk_id: int) -> None:
     """Take back a talk whose words were not sent."""
     with database.transaction() as connection:

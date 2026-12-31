@@ -1434,6 +1434,7 @@
   "deck.talk_failed": "Not delivered: {why}",
   "deck.talk_unsure": "Not known whether it arrived: {why}. Look at the conversation before sending again",
   "deck.talk_resend": "Send again",
+  "deck.talk_discard": "Delete",
   "deck.talk_reason_agent_message_receiver_not_ready": "the tab did not take input",
   "deck.talk_reason_agent_message_receiver_not_running": "claude could not be started in the tab",
   "deck.talk_reason_agent_message_not_sent": "it failed before anything was typed",

@@ -9172,6 +9172,11 @@ export interface PostDeckOperatorItemsBookItemTalksTalkResendResponse {
   tab_name: string
 }
 
+/** POST /deck/operator/items/{book}/{item}/talks/{talk}/discard response */
+export interface PostDeckOperatorItemsBookItemTalksTalkDiscardResponse {
+  ok: boolean
+}
+
 /** POST /deck/operator/items/{book}/{item}/talks/seen request body */
 export interface PostDeckOperatorItemsBookItemTalksSeenRequest {
   /** the `id` of each talk whose answer was shown */

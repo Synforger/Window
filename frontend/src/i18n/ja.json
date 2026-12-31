@@ -1434,6 +1434,7 @@
   "deck.talk_failed": "届きませんでした: {why}",
   "deck.talk_unsure": "入ったか分かりません: {why}。会話を見てから、送り直してください",
   "deck.talk_resend": "もう一度送る",
+  "deck.talk_discard": "消す",
   "deck.talk_reason_agent_message_receiver_not_ready": "相手のタブが入力を受け付けませんでした",
   "deck.talk_reason_agent_message_receiver_not_running": "相手のタブで claude を起動できませんでした",
   "deck.talk_reason_agent_message_not_sent": "打つ前に失敗しました",

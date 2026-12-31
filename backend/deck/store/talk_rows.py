@@ -88,5 +88,12 @@ def send_again(connection: sqlite3.Connection, talk_id: int, at: str, tab: str, 
     return cursor.rowcount > 0
 
 
+def delete_unsent(connection: sqlite3.Connection, item_id: int, talk_id: int) -> bool:
+    """Delete a talk of a row whose words are not known to be in a tab. → False when there is no such talk in such a state (another call took it)."""
+    cursor = connection.execute(f"DELETE FROM talks WHERE id = ? AND item_id = ? AND state IN ({_marks(UNSENT_STATES)})",
+                                (talk_id, item_id, *(found.value for found in UNSENT_STATES)))
+    return cursor.rowcount > 0
+
+
 def delete(connection: sqlite3.Connection, talk_id: int) -> None:
     connection.execute("DELETE FROM talks WHERE id = ?", (talk_id,))

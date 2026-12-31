@@ -4996,6 +4996,23 @@ endpoints:
     implementation: backend/routes/deck_operator.py
 
   - method: POST
+    path: /deck/operator/items/{book}/{item}/talks/{talk}/discard
+    description: "the operator deletes words that did not get through, without sending them: the talk leaves the row, `unsent` of your-turn and its count"
+    response:
+      type: object
+      properties:
+        ok: { type: boolean }
+      required: [ok]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard"
+      - "only words that are not known to be in a tab (`failed`, `unsure`) are deleted: words on their way or arrived are 409 deck_talk_not_unsent, a talk the row does not have is 404 deck_not_found"
+      - "of a resend and a delete of one talk that meet, only one takes"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
     path: /deck/operator/items/{book}/{item}/talks/seen
     description: "the screen showed these answers of a row to the operator: the mark of a reply leaves the row, on every screen"
     request_body:
