@@ -26,7 +26,7 @@ tests that reach it. A changed path is decided in this order:
 
 The tests that look over the whole backend (the patrol folders) join whenever a backend test is selected. A push to the
 base branch runs the same selection on what the push changed (`ci_push_select: diff`), so a test this misses is caught by the
-run of every test: the night's (nightly.yml, which runs once its file is on the default branch) or one started by
+run of every test: the night's (started by nightly.yml, which works once its file is on the default branch) or one started by
 hand (`gh workflow run ci.yml --ref develop`, or TEST_SELECT=all).
 """
 

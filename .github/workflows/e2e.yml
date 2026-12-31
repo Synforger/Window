@@ -2,10 +2,10 @@ name: E2E
 
 # The end-to-end scenarios of tests/e2e/ in full, in both Playwright projects (chromium-desktop and webkit-mobile).
 # They are not part of `task ci` and a pull request into the base branch does not run them (scripts/ci/related_tests.py
-# leaves tests/e2e/ out of what it selects). They run at two times, and there is no start by hand:
-# - every night, over the newest commit of develop. GitHub runs a schedule from the workflow file of the default branch
-#   (main), so the night starts once this file is on it, and its run is listed as a run of main. A night on which develop
-#   has not moved since an earlier night's run runs no scenario and ends as that run did (see the job `night`).
+# leaves tests/e2e/ out of what it selects). They run at two times:
+# - every night, over the newest commit of develop. nightly.yml starts it on main, so its run is listed as a run of
+#   main. Only nightly.yml starts it: people and tabs do not start it by hand. A night on which develop has not moved
+#   since an earlier night's run runs no scenario and ends as that run did (see the job `night`).
 # - when a version is cut: on the pull request that promotes the base branch into main from a `release/v<version>` branch
 #   (titled `release: v<version>`). Any other pull request into main skips the jobs.
 # The browser is an axis of the matrix, so each browser's time shows on its own jobs; each of them is split into
@@ -14,8 +14,7 @@ name: E2E
 on:
   pull_request:
     branches: [main]
-  schedule:
-    - cron: '17 19 * * *'   # 04:17 in Japan
+  workflow_dispatch:   # the night, started by nightly.yml
 
 # A newer push to the same pull request makes the older run stale. A night's run is on the ref of main and a pull
 # request's on its own merge ref, so neither cancels the other; a second night waits for the first instead of cancelling.
@@ -32,7 +31,7 @@ jobs:
   # run failed, so that the newest night stays red until develop moves. A cancelled run covered nothing.
   night:
     name: night (the commit to test)
-    if: ${{ github.event_name == 'schedule' && !github.event.repository.private }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
