@@ -20,6 +20,7 @@ from backend.deck.doors import notice_sender
 from backend.deck.doors.notice_relay.notice_carry import PEER_NOTICE_SENT_PATH
 from backend.deck.doors.tier_id import is_tier_id, split_tier_id
 from backend.deck.notice import Notice
+from backend.deck.rules import closed_words
 from backend.deck.rules.notice_rules import RESULT_KINDS
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.vocabulary import NoticeKind
@@ -42,22 +43,26 @@ def _shape(body: dict) -> dict[str, Any]:
     """The notice as the other machine kept it, or a 400 `deck_notice_bad` for a body that is not one (it names exactly one of a tab and a tier)."""
     book, line, kind, item, detail = (body.get(name) for name in ("book", "notice", "kind", "item", "detail"))
     tab, tier = body.get("tab"), body.get("tier")
+    closed = body.get("closed", [])
+    said = [closed_words.from_json(one) for one in closed] if isinstance(closed, list) else [None]
     named = [one for one in (tab, tier) if isinstance(one, str) and one.strip()]
     bad = (not isinstance(book, str) or not book.strip() or not _whole(line) or not _whole(item) or not isinstance(detail, str) or len(detail) > DETAIL_MAX_CHARS
-           or kind not in {one.value for one in NoticeKind} or len(named) != 1 or (tab is not None and tier is not None))
+           or kind not in {one.value for one in NoticeKind} or len(named) != 1 or (tab is not None and tier is not None)
+           or any(one is None for one in said) or sum(len(one.words or "") for one in said if one is not None) > DETAIL_MAX_CHARS)
     if bad:
         raise_error(400, "deck_notice_bad", "相手の機械から届いた知らせの形が正しくありません")
-    return {"book": book, "line": line, "kind": NoticeKind(kind), "item": item, "detail": detail, "tab": tab, "tier": tier}
+    return {"book": book, "line": line, "kind": NoticeKind(kind), "item": item, "detail": detail, "tab": tab, "tier": tier, "closed": closed, "said": said}
 
 
 async def _asked_back(machine: str, peer: dict, notice: dict[str, Any]) -> bool:
-    """Whether the machine says it kept exactly this notice for the tab or the tier: it answers the ask-back with the same kind, row and detail, and the address (`to`) of the tab (after its machine's name) or the tier."""
+    """Whether the machine says it kept exactly this notice for the tab or the tier: it answers the ask-back with the same kind, row and detail, the same words of the rows waited for (`closed`), and the address (`to`) of the tab (after its machine's name) or the tier."""
     reply = await call_peer(machine, peer, f"{PEER_NOTICE_SENT_PATH}/{quote(notice['book'], safe='')}/{notice['line']}", timeout=PEER_LIST_TIMEOUT_SEC)
     kept = reply.body
     owed_to = kept.get("to")
     if reply.status != 200 or not isinstance(owed_to, str):
         return False
-    same_words = (kept.get("kind"), kept.get("item"), kept.get("detail")) == (notice["kind"].value, notice["item"], notice["detail"])
+    same_words = ((kept.get("kind"), kept.get("item"), kept.get("detail"), kept.get("closed", []))
+                  == (notice["kind"].value, notice["item"], notice["detail"], notice["closed"]))
     if notice["tier"] is not None:  # the tier, or the tier written with this machine's name (a digest)
         same_address = notice["tier"] in (owed_to, owed_to.partition(":")[2])
     else:
@@ -108,7 +113,7 @@ async def take(machine: str, peer: dict, body: dict) -> dict[str, Any]:
         raise_error(403, "agent_message_peer_not_allowed", f"宛先のタブは {machine} の機械と連絡できません", peer=machine)
     if await notice_sender.is_held(tab_id):
         raise_error(409, "deck_notice_held", "宛先のタブは口座の線で止まっています。 解けた後に送り直してください")
-    text = notice_sender.notice_text(Notice(notice["kind"], tab_id, notice["item"], notice["detail"]), notice["book"])
+    text = notice_sender.notice_text(Notice(notice["kind"], tab_id, notice["item"], notice["detail"]), notice["book"], closed=notice["said"])
     with delivering(_message_id(machine, notice)) as first:
         if not first:
             return {"ok": True, "duplicate": True, "to": tab_id}

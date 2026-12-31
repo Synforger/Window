@@ -12,15 +12,16 @@ import pytest
 from fastapi import HTTPException
 from starlette.testclient import TestClient
 
+from backend._common.errors import raise_error
 from backend._common.state import SessionDef
 from backend.deck.doors import notice_sender, open_books
-from backend.deck.doors.notice_relay import notice_carry
+from backend.deck.doors.notice_relay import notice_carry, notice_take
 from backend.deck.service import pending_notice_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.peers import peer_call, peer_health
 from backend.routes import deck_peer_notices
-from backend.tests.deck.builders import ESTIMATES, asked_form
-from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, age_last_tries, deck_env, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
+from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, COMPANY_TIER_ID, age_last_tries, deck_env, holding_project, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.held_env import hold  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, record_placing
 
@@ -343,3 +344,118 @@ def test_a_notice_older_than_a_week_is_not_given_up_while_the_company_tab_is_hel
     assert asyncio.run(notice_sender.resend_owed()) == 0 and len(_owed(machines)) == 1
     hold.lift()
     assert asyncio.run(notice_sender.resend_owed()) == 1 and [tab for tab, _ in machines.typed] == ["ses_deck"] and _owed(machines) == []
+
+
+WORDS = "差し戻す: the second case is red https://example.test/run"
+
+
+def _end_the_wait_with_words(env, blocker: int):
+    return env.client.post(f"/deck/items/personal/{blocker}/state", json={"tab": "ses_deck", "to": "done", "evidence": WORDS})
+
+
+def _carried_calls(env) -> list[str]:
+    return [method for method, _ in env.state["calls"]]
+
+
+def test_the_words_of_the_row_waited_for_are_carried_with_the_notice_and_asked_back(machines):
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: machines.typed)
+    (tab, text), = machines.typed
+    assert tab == "ses_client" and text.count(WORDS) == 1 and f"#{blocker} は済です" in text
+    assert _carried_calls(machines) == ["POST", "GET"] and wait_for(lambda: not _owed(machines))
+
+
+def test_a_machine_that_is_not_trusted_to_call_for_its_tabs_is_carried_no_words(machines):
+    machines.guard.configure(machine_name="home", agent_message_peers={"company": {"url": PEER_URL, "address": PEER_ADDRESS, "operator_said": False}})
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: machines.typed)
+    (_, text), = machines.typed
+    assert WORDS not in text and "は済です" not in text and _carried_calls(machines) == ["POST", "GET"]
+
+
+@pytest.mark.parametrize("titles", [("Waits",), ("Waits", "Waits too")], ids=["one", "together"])
+def test_the_words_of_a_book_with_a_boundary_never_leave_this_machine(machines, monkeypatch, titles):
+    """The call for a notice of such a book goes out, and the other machine types nothing of it (the ask-back answers for the books given to it alone):
+    what the call holds has left this machine all the same."""
+    project = holding_project(machines, "ses_company", "company")
+    fields = {"level": "task", "parent_id": project, "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS}
+    front = machines.client.post("/deck/items", json={"tab": "ses_company", "book": "company", "fields": {
+        **fields, "no_depends": True, "title": "Front", "assignee": COMPANY_TIER_ID}}).json()["item"]["id"]
+    remote = _company_tab(machines, "ses_client")
+    for title in titles:
+        made = machines.client.post("/deck/items", json={"tab": remote, "book": "company", "depends": [front], "fields": {**fields, "title": title, "assignee": CLIENT_TIER_ID}})
+        assert made.status_code == 200, made.json()
+    _forget(machines, remote)
+    assert wait_for(lambda: not notice_sender._tasks)
+    machines.typed.clear()
+    machines.state["calls"].clear()
+    sent: list[dict | None] = []
+    answer_as_before = peer_call._call_peer
+
+    def written_down(url, payload, timeout):
+        sent.append(payload)
+        return answer_as_before(url, payload, timeout)
+
+    monkeypatch.setattr(peer_call, "_call_peer", written_down)
+
+    done = machines.client.post(f"/deck/items/company/{front}/state", json={"tab": "ses_company", "to": "done", "evidence": WORDS})
+    assert done.status_code == 200, done.json()
+
+    assert wait_for(lambda: sent) and wait_for(lambda: not notice_sender._tasks)
+    carried = [payload for payload in sent if payload is not None]
+    assert carried and all("closed" not in payload and "example.test/run" not in str(payload) for payload in carried)
+
+
+def _refusing(word: str, code: str, status: int):
+    """A message check that does not pass a text holding `word`."""
+    async def check(*arguments) -> None:
+        if any(word in argument for argument in arguments if isinstance(argument, str)):
+            raise_error(status, code, "no")
+
+    return check
+
+
+@pytest.mark.parametrize("code, status", [("agent_message_refused", 403), ("agent_message_check_failed", 503), ("deck_notice_bad", 400)])
+def test_a_notice_the_receiving_machines_check_does_not_pass_is_carried_once_more_without_the_words(machines, monkeypatch, code, status):
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    monkeypatch.setattr(notice_take, "check", _refusing(WORDS, code, status))
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: machines.typed) and wait_for(lambda: not _owed(machines))
+    (_, text), = machines.typed
+    assert WORDS not in text and 'kind="unblocked"' in text and _carried_calls(machines) == ["POST", "GET", "POST", "GET"]
+
+
+def test_a_notice_the_receiving_check_passes_in_neither_form_is_one_counted_try(machines, monkeypatch):
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    monkeypatch.setattr(notice_take, "check", _refusing("unblocked", "agent_message_refused", 403))
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks) and machines.typed == []
+    assert [owed.attempts for owed in _owed(machines)] == [1] and _carried_calls(machines) == ["POST", "GET", "POST", "GET"]
+
+
+@pytest.mark.parametrize("code, status", [("agent_message_refused", 403), ("agent_message_check_failed", 503)])
+def test_a_notice_the_sending_check_does_not_pass_is_carried_without_the_words(machines, monkeypatch, code, status):
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    monkeypatch.setattr(notice_carry._config, "AGENT_MESSAGE_CHECK", ["judge"])
+    monkeypatch.setattr(notice_carry, "judge", _refusing(WORDS, code, status))
+    monkeypatch.setattr(notice_take, "check", _refusing(WORDS, code, status))
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: machines.typed) and wait_for(lambda: not _owed(machines))
+    (_, text), = machines.typed
+    assert WORDS not in text and 'kind="unblocked"' in text and _carried_calls(machines) == ["POST", "GET"]
+
+
+def test_words_the_sending_machine_did_not_send_are_not_typed(machines):
+    _, blocker = _row_waiting_written_by_the_company_tab(machines)
+    machines.state["down"] = urllib.error.URLError("no route")
+    assert _end_the_wait_with_words(machines, blocker).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks)
+    machines.state["down"] = None
+    (owed,) = _owed(machines)
+    body = {"book": "personal", "notice": owed.id, "kind": owed.notice.kind.value, "item": owed.notice.item_id, "detail": owed.notice.detail,
+            "tab": None, "tier": owed.notice.to, "closed": [{"item_id": blocker, "done": True, "words": "words nobody kept", "cut": False}]}
+    answer = machines.other.post(notice_carry.PEER_NOTICE_PATH, json=body)
+    assert answer.status_code == 403 and answer.json()["detail"]["code"] == "deck_notice_unverified" and machines.typed == []
+    assert machines.other.post(notice_carry.PEER_NOTICE_PATH, json={**body, "closed": [{"item_id": "1"}]}).status_code == 400
