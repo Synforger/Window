@@ -16,6 +16,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any, TypeVar
 
+from backend._common.within import within
 from backend._internal.stop_signal import BackendStopping
 
 _T = TypeVar("_T")
@@ -97,7 +98,7 @@ class TurnWaiter:
                 return False
             self._opened.clear()
             try:
-                await asyncio.wait_for(self._opened.wait(), remaining)
+                await within(self._opened.wait(), remaining)
             except asyncio.TimeoutError:
                 # benign: the time is up; the loop looks at the openings once more and answers False.
                 pass

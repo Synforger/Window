@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from backend._common.within import within
 from backend.ide import query_table, window_table
 from backend.ide.hands import Hand
 from backend.ide.query_table import NoAnswer, QueryFailed, Unsupported
@@ -19,7 +20,7 @@ async def ask(tab: str, hand: Hand, args: dict) -> object:
     query_id, answered = query_table.open_query(window)
     try:
         window_table.send_query(tab, window_table.QueryFrame(query_id, hand.kind, args))
-        answer = await asyncio.wait_for(answered, hand.wait_sec)
+        answer = await within(answered, hand.wait_sec)
     except asyncio.TimeoutError:
         window_table.cancel_query(window, query_id)
         raise NoAnswer(tab) from None

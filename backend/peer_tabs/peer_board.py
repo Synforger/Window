@@ -20,6 +20,7 @@ from functools import partial
 from backend import api_tabs
 from backend._common import config as _config
 from backend._common.state import sessions_meta, sessions_overview
+from backend._common.within import within
 from backend.peer_tabs import row_store
 from backend.peer_tabs.peer_http import PeerUnconfirmed, PeerUnreachable, ask
 from backend.peer_tabs.peer_stream import PeerStream
@@ -180,7 +181,7 @@ class PeerBoard:
             except Exception:
                 logger.exception("peer tabs: reading the list of %s failed", name)
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(watch.stale.wait(), LIST_EVERY_SEC)
+                await within(watch.stale.wait(), LIST_EVERY_SEC)
 
     async def _read_list(self, name: str, watch: _Watch) -> None:
         peer = shown_peers().get(name)
