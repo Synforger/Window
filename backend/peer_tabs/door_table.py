@@ -47,6 +47,7 @@ class Door:
 
 DOORS: tuple[Door, ...] = (
     Door("GET", "/jsonl/history/{sid}"),
+    Door("WS", "/ws/pty/{sid}"),  # the terminal: joined, not passed on (`peer_socket.py`)
     Door("POST", "/pty/{sid}/send", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/send-with-files", body=FORM_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/send-raw-key", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),

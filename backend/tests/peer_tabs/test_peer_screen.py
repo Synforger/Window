@@ -188,6 +188,8 @@ def test_the_controls_of_a_screen_go_to_the_tabs_machine(peers):
             await until(lambda: peers.home.jsonl_streams())
             (link,) = peers.home.jsonl_streams()
             assert link.offsets == {TIER_TAB: 50}
+            # before the machine's greeting is in, changes are gathered and told in an order of their own
+            await until(lambda: unified._conns[screen.conn].peers._links["home"].is_ready)
             await screen.control({"op": "jsonl", "sids": [{"sid": TIER_TAB, "from": 50},
                                                           {"sid": NORMAL_TAB, "from": None}]})
             await screen.control({"op": "view", "sid": TIER_TAB})

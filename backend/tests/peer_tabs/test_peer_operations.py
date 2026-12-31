@@ -29,7 +29,7 @@ def _answer(row: dict) -> tuple[int, dict, bytes]:
     return 200, JSON_TYPE, json.dumps(row).encode()
 
 
-@pytest.mark.parametrize("door", [door for door in DOORS if door.handling == FORWARD],
+@pytest.mark.parametrize("door", [door for door in DOORS if door.handling == FORWARD and door.method != "WS"],
                          ids=lambda door: f"{door.method} {door.template}")
 def test_every_passed_on_door_reaches_the_tabs_machine_as_it_was_asked(screen, peers, door):
     path = door.template.replace("{sid}", CHILD_TAB).replace("{run_id}", "wf_1").replace("{agent_id}", "a1")

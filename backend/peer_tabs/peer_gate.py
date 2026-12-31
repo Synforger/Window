@@ -30,6 +30,7 @@ from backend.peer_tabs.door_table import (
 )
 from backend.peer_tabs.peer_board import ShownPeer, board
 from backend.peer_tabs.peer_http import PeerAnswer, PeerUnconfirmed, PeerUnreachable, ask
+from backend.peer_tabs.peer_socket import relay
 from backend.peer_tabs.request_rewrite import (
     carried_answer_headers,
     carried_request_headers,
@@ -131,6 +132,9 @@ class PeerGate:
         _name_route(scope)
         is_program_here = from_this_machine_scope(scope)
         if scope["type"] == "websocket":
+            if not is_program_here and open_door("WS", get_route_path(scope), tab_id):
+                await self._join(scope, receive, send, peer)
+                return
             code = refusals.SCREEN_ONLY if is_program_here else refusals.NOT_HERE
             await send({"type": "websocket.close", "code": WEBSOCKET_POLICY_VIOLATION, "reason": code})
             return
@@ -143,6 +147,14 @@ class PeerGate:
             await self.app(scope, receive, send)
         else:
             await self._pass_on(scope, receive, send, door, peer, tab_id)
+
+    async def _join(self, scope: Scope, receive: Receive, send: Send, peer: ShownPeer) -> None:
+        query = scope.get("query_string", b"").decode("latin-1")
+        target = quote(get_route_path(scope)) + (f"?{query}" if query else "")
+        _, detail = refusals.refusal(refusals.UNREACHABLE, peer.name)
+        if not await relay(peer.url, target, receive, send, lost_reason=refusals.UNREACHABLE,
+                           lost_message=detail["message"]):
+            board.note_unreachable(peer.name)
 
     async def _pass_on(self, scope: Scope, receive: Receive, send: Send, door: Door, peer: ShownPeer,
                        tab_id: str) -> None:

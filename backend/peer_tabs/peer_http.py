@@ -2,6 +2,8 @@
 stays free while the other machine takes its time. Used by `peer_board.py`, `screen_follow.py` and `peer_gate.py`,
 and `connect` by `peer_stream.py`.
 
+The answer is asked for compressed, since a conversation's history is some MB of JSON, and is handed back unpacked.
+
 A request is sent once. Whether it may have arrived is told apart by the exception: `PeerUnreachable` (no connection, so
 nothing was sent) and `PeerUnconfirmed` (sent, and no answer came: a 502 is one too, since it is the word of the proxy in
 front of a backend that is stopped or went away in the middle).
@@ -9,10 +11,12 @@ front of a backend that is stopped or went away in the middle).
 from __future__ import annotations
 
 import asyncio
+import gzip
 import http.client
 import socket
 import threading
 import urllib.parse
+import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TypeVar
@@ -91,10 +95,13 @@ def _send_once(url: str, method: str, target: str, headers: Iterable[tuple[str, 
     try:
         connection.sock.settimeout(timeout_sec)
         cut.hold(connection.sock)
-        connection.request(method, prefix + target, body=body, headers=dict(headers))
+        connection.request(method, prefix + target, body=body, headers={**dict(headers), "accept-encoding": "gzip"})
         response = connection.getresponse()
-        answer = PeerAnswer(response.status, response.getheaders(), response.read())
-    except (OSError, ValueError, http.client.HTTPException) as error:
+        answered = response.read()
+        if (response.getheader("content-encoding") or "").lower() == "gzip":
+            answered = gzip.decompress(answered)
+        answer = PeerAnswer(response.status, response.getheaders(), answered)
+    except (OSError, EOFError, ValueError, zlib.error, http.client.HTTPException) as error:
         raise PeerUnconfirmed(str(error)) from error
     finally:
         connection.close()
