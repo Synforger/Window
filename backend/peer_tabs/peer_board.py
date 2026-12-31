@@ -1,8 +1,9 @@
 """The tabs of other machines this screen lists, and their marks. While one screen or more is connected, each peer with
 `show_tabs` has its tab list read (at the start, every `LIST_EVERY_SEC` and when the tabs it streams change) and one
 stream without a conversation held open for their status and overview. With no screen, nothing is asked of any machine;
-what was read last stays, and the rows are kept in a file (`row_store.py`) so that a restart still has them. Used by the
-list, the stream, the voice doors and `peer_gate.py`.
+what was read last stays, and the rows are kept in a file (`row_store.py`) so that a restart still has them, with the
+tabs pinned on this screen and the tabs made from it. Used by the list, the stream, the voice doors, `peer_gate.py` and
+`pin_here.py`.
 
 Changed on the event loop only; each value a worker thread reads is replaced whole.
 """
@@ -19,6 +20,7 @@ from functools import partial
 
 from backend import api_tabs
 from backend._common import config as _config
+from backend._common import list_pins
 from backend._common.state import sessions_meta, sessions_overview
 from backend._common.within import within
 from backend.peer_tabs import row_store
@@ -60,7 +62,8 @@ class PeerBoard:
 
     def __init__(self) -> None:
         self._screens = 0
-        self._watches = {name: _Watch(rows=rows) for name, rows in row_store.load().items()}
+        self._watches = {name: _Watch(rows=kept.rows, pinned=kept.pinned, made=kept.made)
+                         for name, kept in row_store.load().items()}
         self._owners: dict[str, str] = {}
         self._listeners: set[Callable[[], None]] = set()
         self._reown()
@@ -101,7 +104,7 @@ class PeerBoard:
             for row in self._rows_of(peer):
                 owner = self.owner_of(row["id"])
                 if owner is not None and owner.name == name:
-                    rows.append(listed_row(row, name, peer.as_agent))
+                    rows.append(listed_row(row, name, peer.as_agent, list_pins.fields_of(row["id"])))
         return rows
 
     def overview_rows(self) -> dict[str, dict]:
@@ -139,13 +142,41 @@ class PeerBoard:
         old = {kept["id"]: kept for kept in watch.rows or []}
         row = {**old.get(row["id"], {}), **row}
         self._replace(watch, list({**old, row["id"]: row}.values()))
-        return listed_row(row, name, peer.as_agent)
+        return listed_row(row, name, peer.as_agent, list_pins.fields_of(row["id"]))
+
+    def add_made(self, name: str, row: dict) -> dict | None:
+        """A tab was made on the peer `name` from this screen: keep it listed until it is closed. → its row as this
+        screen lists it, None when the peer is no longer shown."""
+        watch = self._watches.setdefault(name, _Watch())
+        watch.made |= {row["id"]}
+        return self.adopt(name, row)
 
     def forget(self, name: str, tab_id: str) -> None:
         """The tab `tab_id` of the peer `name` is closed."""
         watch = self._watches.get(name)
         if watch is not None:
+            watch.pinned -= {tab_id}
+            watch.made -= {tab_id}
             self._replace(watch, [row for row in watch.rows or [] if row["id"] != tab_id])
+
+    def row_of(self, peer: ShownPeer, tab_id: str) -> dict:
+        """The kept row of the listed tab `tab_id` of `peer`, an empty one when it is not listed."""
+        return next((row for row in self._rows_of(peer) if row["id"] == tab_id), {})
+
+    def note_pin(self, name: str, tab_id: str, is_pinned: bool) -> None:
+        """The tab `tab_id` of the peer `name` is pinned on this screen's list, or no longer is."""
+        watch = self._watches.get(name)
+        if watch is None:
+            return
+        pinned = watch.pinned | {tab_id} if is_pinned else watch.pinned - {tab_id}
+        if pinned != watch.pinned:
+            watch.pinned = pinned
+            self._keep()
+
+    def pinned_tabs(self) -> set[str]:
+        """The tabs of other machines that are pinned here and may still be open: a machine whose list was not read, or
+        that does not answer, keeps all of its own."""
+        return set().union(*(watch.pinned for watch in list(self._watches.values())))
 
     def read_again(self, name: str) -> None:
         """Read the tab list of the peer `name` now, when it is being read at all."""
@@ -162,7 +193,7 @@ class PeerBoard:
         """The kept rows of `peer` that the configuration still asks for: they are chosen again from what was kept, so a
         tier or an agent taken out of `show_tabs` lists nothing, before the list is read again too."""
         watch = self._watches.get(peer.name)
-        return choose_rows(watch.rows or [], peer.agent, peer.tiers) if watch else []
+        return choose_rows(watch.rows or [], peer.agent, peer.tiers, watch.made) if watch else []
 
     def _start(self, peer: ShownPeer, watch: _Watch) -> None:
         watch.stale = asyncio.Event()
@@ -200,9 +231,12 @@ class PeerBoard:
         if watch.edits != edits:  # a door changed the rows while this list was on its way: it may be older
             watch.stale.set()
             return
-        chosen = choose_rows(rows, peer.agent, peer.tiers)
-        is_changed = chosen != watch.rows
-        watch.rows = chosen
+        # A tab pinned or made here that this list, which was read, does not hold is closed there
+        there = {row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)}
+        pinned, made = watch.pinned & there, watch.made & there
+        chosen = choose_rows(rows, peer.agent, peer.tiers, made)
+        is_changed = (chosen, pinned, made) != (watch.rows, watch.pinned, watch.made)
+        watch.rows, watch.pinned, watch.made = chosen, pinned, made
         watch.is_reachable = True
         if is_changed:
             self._keep()
@@ -240,8 +274,10 @@ class PeerBoard:
 
     def _keep(self) -> None:
         shown = shown_peers()
-        row_store.save({name: watch.rows for name, watch in self._watches.items()
-                        if name in shown and watch.rows is not None})
+        machines = {name: row_store.KeptMachine(watch.rows if name in shown else None, watch.pinned, watch.made)
+                    for name, watch in self._watches.items()}
+        row_store.save({name: kept for name, kept in machines.items()
+                        if kept.rows is not None or kept.pinned or kept.made})
 
     def _reown(self) -> None:
         owners: dict[str, str] = {}
@@ -272,6 +308,10 @@ class _Watch:
     rows: list[dict] | None = None
     #: How many times a door has changed the rows.
     edits: int = 0
+    #: The tabs pinned on this screen's list, replaced whole (a worker thread reads it).
+    pinned: frozenset[str] = frozenset()
+    #: The tabs made from this screen.
+    made: frozenset[str] = frozenset()
     status: dict = field(default_factory=dict)
     overview: dict = field(default_factory=dict)
     is_reachable: bool = True

@@ -32,8 +32,9 @@ export const subscribe = (listener) => store.subscribe(listener)
 export function setSessions(sessions) {
   store.setState(prev => ({ ...prev, sessions }))
 }
+/** Put a tab just made at the head. The list read again meanwhile may hold it already: it stands there once. */
 export function appendSession(session) {
-  store.setState(prev => ({ ...prev, sessions: [session, ...prev.sessions] }))
+  store.setState(prev => ({ ...prev, sessions: [session, ...prev.sessions.filter(s => s.id !== session.id)] }))
 }
 export function removeSession(id) {
   store.setState(prev => {

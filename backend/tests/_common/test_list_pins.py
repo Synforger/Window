@@ -69,6 +69,17 @@ def test_the_pins_are_read_back_after_a_restart_with_each_tab_s_place(isolated_s
     assert list_pins.load() == {"agent_a/Platform": ["b", "a"], "~other:agent_a": ["c"]}
 
 
+def test_a_tab_of_another_machine_that_may_be_open_keeps_its_pin(tmp_path, monkeypatch, isolated_state):
+    monkeypatch.setattr(list_pins, "LIST_PINS_PATH", tmp_path / "pins.json")
+    monkeypatch.setattr(list_pins, "_pins", {"f": ["there", "closed"]})
+    monkeypatch.setattr(list_pins, "_also_alive", set)
+    isolated_state.sessions_meta["here"] = isolated_state.SessionDef(id="here", agent_id="agent_a", title="here",
+                                                                    created_at=0)
+    list_pins.keep_also(lambda: {"there"})
+    list_pins.change(PIN, "f", "here")
+    assert json.loads(list_pins.LIST_PINS_PATH.read_text()) == {"f": ["here", "there"]}
+
+
 def test_a_missing_file_is_no_pins(tmp_path, monkeypatch):
     monkeypatch.setattr(list_pins, "LIST_PINS_PATH", tmp_path / "none.json")
     assert list_pins.load() == {}
