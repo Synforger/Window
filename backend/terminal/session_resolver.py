@@ -128,12 +128,17 @@ def _resume_command(session_id: str, claude_sid: str) -> str | None:
     return f"{shlex.quote(_config.CLAUDE_PATH)} --resume {shlex.quote(claude_sid)}"
 
 
-def resume_command_for(session_id: str) -> str | None:
-    """The command that reopens the tab's last conversation (= a fork's starting point, or the conversation the tab
-    last ran), None when there is none to reopen."""
+def reopen_claude_sid(session_id: str) -> str | None:
+    """The conversation a reopening of the tab brings back (= the one it sleeps in, a fork's starting point, or the one
+    the tab last ran), None when there is none."""
     meta = sessions_meta.get(session_id)
-    claude_sid = ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
+    return ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
         or last_resumable_claude_sid(session_id)
+
+
+def resume_command_for(session_id: str) -> str | None:
+    """The command that reopens the tab's last conversation (`reopen_claude_sid`), None when there is none to reopen."""
+    claude_sid = reopen_claude_sid(session_id)
     return _resume_command(session_id, claude_sid) if claude_sid else None
 
 

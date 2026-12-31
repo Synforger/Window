@@ -660,10 +660,10 @@ def _reachable_in(panes: dict[str, PaneState], tab_id: str) -> bool:
 
 def _reopens_in_its_shell(tab_id: str) -> bool:
     """Whether a shell left in the pane is given back the tab's last conversation, not a new one (= a child, an
-    agent without a launcher, a tab put to sleep, or one a move left without its claude: their conversation must come
-    back)."""
+    agent without a launcher, a tab put to sleep, one a move left without its claude, or one cut off in the middle of
+    its work and still to be told (`lost_resume/`): their conversation must come back)."""
     meta = sessions_meta.get(tab_id)
-    return meta is not None and (meta.child or meta.launch_owed or not uses_launcher(tab_id)
+    return meta is not None and (meta.child or meta.launch_owed or meta.lost is not None or not uses_launcher(tab_id)
                                  or meta.sleeping_claude_sid() is not None)
 
 

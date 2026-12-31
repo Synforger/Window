@@ -122,7 +122,7 @@ def stops_at_once(session_id: str) -> dict | None:
     return {"account": account, "name": fallback_settings.display_name_of(account), "instead": instead, "only": only}
 
 
-def _shell_runs_command(session_id: str) -> bool:
+def shell_runs_command(session_id: str) -> bool:
     """Whether a command runs in the shell of the tab's terminal (= a process under the shell: a launch on its way, a
     command someone typed). A process that cannot be read, and a terminal tmux does not tell of, count as a command.
     Blocking."""
@@ -152,7 +152,7 @@ def _is_idle(session_id: str, meta: SessionDef | None) -> bool:
 def _runs_no_claude_and_no_command(session_id: str) -> bool:
     """Whether no claude runs in the tab's terminal, which runs no command either (a launch on its way, one someone
     typed). Blocking (the process table, tmux)."""
-    return claude_pid_in_pane(session_id) is None and not _shell_runs_command(session_id)
+    return claude_pid_in_pane(session_id) is None and not shell_runs_command(session_id)
 
 
 def has_no_conversation_to_resume(session_id: str) -> bool:

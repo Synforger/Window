@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 import backend._common.config as config
@@ -97,6 +98,9 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     previous_copy = meta.fallback_copy
     meta.account_id = account_id
     meta.resume_session_id = claude_id
+    if meta.lost is not None:
+        # the move carries the conversation over: a stop still to be told (`lost_resume/`) is now of the one it opens
+        meta.lost = replace(meta.lost, claude_sid=claude_id)
     meta.fallback_from = fallback_from
     meta.moves_at_break = False
     meta.fallback_copy = str(written.path) if fallback_from is not None and written is not None and written.moved else None
