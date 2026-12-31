@@ -1,5 +1,5 @@
 """Keep the notices a write owes to tabs until they are delivered: keep them (right after the write that named them), list those
-still owed, mark one delivered, count a failed try, and give up a notice that is older than `MAX_AGE` (a tab that never
+still owed (all, or one by its id), mark one delivered, count a refused try, and give up a notice that is older than `MAX_AGE` (a tab that never
 comes back is not tried for ever; the line stays, marked). Called by the mouth that sends the messages (the doors
 and the patrol in `loops.py`); nothing here sends.
 """
@@ -38,6 +38,12 @@ def get_notice(database: DeckDatabase, notice_id: int) -> PendingNotice | None:
     """The kept notice `notice_id` (delivered or not), None when there is none."""
     with database.reading() as connection:
         return pending_notice_rows.get(connection, notice_id)
+
+
+def still_owed(database: DeckDatabase, notice_id: int) -> PendingNotice | None:
+    """The notice `notice_id` as it is now while it is neither delivered nor given up, else None."""
+    with database.reading() as connection:
+        return pending_notice_rows.get_open(connection, notice_id)
 
 
 def sent_details(database: DeckDatabase, kind: NoticeKind) -> list[tuple[str, str]]:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ import backend._common.config as config_mod
 from backend._common.state import SessionDef
 from backend.deck.doors import caller as caller_module
 from backend.deck.doors import change_notice, deck_wake, notice_sender, open_books, operator_words, tier_sight
+from backend.deck.store.book_declarations import read_declarations
 from backend.routes import deck as deck_routes
 from backend.terminal import tab_waking
 from backend.routes import deck_operator as deck_operator_routes
@@ -224,6 +226,15 @@ def wait_for(condition, seconds: float = 3.0) -> bool:
             return True
         time.sleep(0.02)
     return bool(condition())
+
+
+def age_last_tries(ago: timedelta = timedelta(hours=2)) -> None:
+    """Move the last counted try of every owed notice `ago` into the past, so that the patrol meets a refused one that long after it."""
+    when = (datetime.now(timezone.utc) - ago).isoformat(timespec="seconds")
+    for declaration in read_declarations().books:
+        if declaration.database_file.is_file():
+            with open_books.database_of(declaration).transaction() as connection:
+                connection.execute("UPDATE pending_notices SET last_attempt_at = ? WHERE delivered_at IS NULL AND gave_up_at IS NULL", (when,))
 
 
 def record_commands(env, monkeypatch, *rows: tuple[str, str]) -> Path:
