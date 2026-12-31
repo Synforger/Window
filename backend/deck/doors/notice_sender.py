@@ -1,8 +1,9 @@
 """Telling the tab that holds a row after a write that named it: a wait that ended (the tier that holds the row), a question of
 the operator's that was answered (the tab that holds the question; its tier when that tab is closed, `notice_heir.py`), a row given to a tier (the tab of that tier), or the operator's run of rows (start, tell again, stop; a tier with no tab gets one placed to be told to start). The notice is kept in the book first
 (`pending_notices`, the mark of what is owed), then sent as one message with `deliver_or_keep` (which wakes a sleeping tab, and keeps the line
-for a tab the account hold stops), and marked delivered when that took it. A notice that could not be sent stays owed: the
-patrol of `loops.py` sends it again, at the start of the backend and every few minutes, for a week: a refused one waits longer after each refusal, and those
+behind the ones already kept for it), and marked delivered when that took it. A tab the account hold keeps asleep is sent nothing: its notices stay owed, not
+counted, so that they are dropped or joined here once it may run. A notice that could not be sent stays owed: the
+patrol of `loops.py` sends it again, at the start of the backend and every few minutes, for a week (what waits for a held tab is not given up): a refused one waits longer after each refusal, and those
 that only tell one tab of this machine something go as one message (`rules/resend_rules.py`). A notice whose row moved on before it could be sent is
 given up unsent (`rules/notice_rules.py`). The message carries
 the book and the row's id only, no title or answer: the tab reads those with `tabs deck show`, which judges what it may
@@ -304,11 +305,18 @@ def _one_message_for_a_press(notices: Sequence[Notice]) -> list[Notice]:
     return folded
 
 
-async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *, unreachable: set[str] | None = None) -> bool:
+async def is_held(tab_id: str) -> bool:
+    """Whether the account hold keeps the tab of this machine asleep now, no account being clear for it to run on: nothing is sent to it then."""
+    from backend.account_hold import hold_mail  # noqa: PLC0415 (the account hold imports the fallback, which sends through the message route)
+    return await asyncio.to_thread(hold_mail.no_account_clear, tab_id)
+
+
+async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *, unreachable: set[str] | None = None,
+                   held: set[tuple[str, int]] | None = None) -> bool:
     """Send one owed notice. → True when the tab took it (it is marked delivered), or took it maybe (typed, its row did not
     show: marked delivered too). A notice with no tab to go to is left owed and not counted; one that failed is counted and
     left owed. A notice for the other machine is carried there (`unreachable` holds the machines that did not answer in this pass of the patrol: they are not called again, and a machine that
-    does not answer now is added)."""
+    does not answer now is added). One for a tab the account hold keeps asleep, on either machine, is left owed and not counted, and is added to `held`."""
     key = (str(database.path), pending.id)
     if key in _in_flight:
         return False
@@ -318,8 +326,8 @@ async def send_one(book: str, database: DeckDatabase, pending: PendingNotice, *,
             return False
         route = await route_of(database, pending)
         if route.machine is not None:
-            return await _carry_one(book, database, pending, route, unreachable)
-        return await _send_here(book, database, pending)
+            return await _carry_one(book, database, pending, route, unreachable, held)
+        return await _send_here(book, database, pending, held)
     finally:
         _in_flight.discard(key)
 
@@ -335,7 +343,7 @@ def _drop_if_stale(book: str, database: DeckDatabase, pending: PendingNotice) ->
     return True
 
 
-async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice) -> bool:
+async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice, held: set[tuple[str, int]] | None) -> bool:
     """Send an owed notice to a tab of this machine: the tab it names, or the tab of the tier it names (False, owed and not counted, when there is none).
     What the operator settled goes to the tier of a tab that is closed (`notice_heir.py`)."""
     from backend.deck.doors import notice_heir  # noqa: PLC0415 (`notice_heir` reads this module)
@@ -345,6 +353,10 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice) 
     if tab_id is None and run_state.asks_to_start(pending.notice):
         tab_id = await _placed_holder(book, pending.notice.to)
     if tab_id is None:
+        return False
+    if await is_held(tab_id):
+        if held is not None:
+            held.add((str(database.path), pending.id))
         return False
     try:
         await deliver_or_keep(tab_id, notice_text(pending.notice, book, await run_forms(database, pending.notice)))
@@ -364,9 +376,10 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice) 
     return True
 
 
-async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, route: NoticeRoute, unreachable: set[str] | None) -> bool:
+async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, route: NoticeRoute, unreachable: set[str] | None,
+                     held: set[tuple[str, int]] | None) -> bool:
     """Carry an owed notice to the other machine (`notice_relay/notice_carry.py`): delivered there → marked delivered; refused → counted, owed, and the log
-    says why; no answer → owed and not counted (it was not refused: the next pass carries it), and the machine is left alone for the rest of this pass; a tier the other machine has no tab for → sent to this machine's
+    says why; no answer → owed and not counted (it was not refused: the next pass carries it), and the machine is left alone for the rest of this pass; its tab held → owed and not counted, added to `held`; a tier the other machine has no tab for → sent to this machine's
     tab of the tier. What the operator settled for a tab the other machine does not have any more is owed to the tier of that tab from then on, and carried
     as that."""
     from backend.deck.doors import notice_heir  # noqa: PLC0415 (`notice_heir` reads this module)
@@ -382,16 +395,21 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
         if unreachable is not None:
             unreachable.add(machine)
         return False
+    if carried.outcome is Carried.HELD:
+        logger.info("deck notice stays owed, its tab is held on %s book=%s notice=%s", machine, book, pending.id)
+        if held is not None:
+            held.add((str(database.path), pending.id))
+        return False
     if carried.outcome is Carried.NO_TAB and route.tab is not None and pending.notice.kind in RESULT_KINDS:
         tier = await asyncio.to_thread(notice_heir.asking_tier, database, pending.notice.to, pending.notice.item_id)
         if tier is not None:
             to = f"{machine}:{tier}"
             await asyncio.to_thread(pending_notice_service.readdress, database, pending.id, to)
             again = replace(pending, notice=replace(pending.notice, to=to))
-            return await _carry_one(book, database, again, NoticeRoute(machine, tier=tier), unreachable)
+            return await _carry_one(book, database, again, NoticeRoute(machine, tier=tier), unreachable, held)
     if carried.outcome is Carried.NO_TAB and route.tier is not None:
         # a tier whose tab is on neither machine is told by whoever has one: this machine's tab of the tier, and owed (not counted) when it has none either
-        return await _send_here(book, database, pending)
+        return await _send_here(book, database, pending, held)
     if carried.outcome is not Carried.DELIVERED:
         logger.warning("deck notice not delivered book=%s notice=%s kind=%s to=%s on %s: %s", book, pending.id, pending.notice.kind.value,
                        party_in_log(route.tab or route.tier), machine, carried.why)
@@ -443,9 +461,13 @@ async def _joined_tab(database: DeckDatabase, pending: PendingNotice) -> str | N
     return tab_for(pending.notice.to)
 
 
-async def _send_together(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, PendingNotice]]) -> int:
+async def _send_together(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, PendingNotice]], held: set[tuple[str, int]]) -> int:
     """Send the owed notices `lines` (`(book, database, notice)`) of the tab `tab_id` as one message: each block as it would go alone, oldest first. All are
-    marked delivered when the tab took it (or took it maybe), all stay owed and are counted when it did not. → how many were delivered."""
+    marked delivered when the tab took it (or took it maybe), all stay owed and are counted when it did not; a held tab leaves them owed, not counted, and in `held`.
+    → how many were delivered."""
+    if await is_held(tab_id):
+        held.update((str(database.path), listed.id) for _, database, listed in lines)
+        return 0
     claimed: list[tuple[str, DeckDatabase, PendingNotice]] = []
     try:
         for book, database, listed in sorted(lines, key=lambda line: resend_rules.age_order(line[2])):
@@ -476,19 +498,43 @@ async def _send_together(tab_id: str, lines: Sequence[tuple[str, DeckDatabase, P
             _in_flight.discard((str(database.path), pending.id))
 
 
+async def _waits_for_a_held_tab(database: DeckDatabase, pending: PendingNotice, held: set[tuple[str, int]]) -> bool:
+    """Whether the owed notice waits for a held tab: a send of this pass found it so, or the tab of this machine it goes to is held (one not tried in this pass)."""
+    if (str(database.path), pending.id) in held:
+        return True
+    if (await route_of(database, pending)).machine is not None:
+        return False
+    tab_id = tab_for(pending.notice.to)
+    return tab_id is not None and await is_held(tab_id)
+
+
+async def _give_up_week_old(book: str, database: DeckDatabase, held: set[tuple[str, int]]) -> None:
+    """Give up what has been owed for longer than `MAX_AGE`, except what waits for a held tab."""
+    now = parse_time(database.now())
+    for pending in await asyncio.to_thread(pending_notice_service.owed_notices, database):
+        kept = parse_time(pending.created_at)
+        if now is None or kept is None or now - kept <= pending_notice_service.MAX_AGE:
+            continue
+        if await _waits_for_a_held_tab(database, pending, held):
+            continue
+        await asyncio.to_thread(pending_notice_service.give_up, database, pending.id)
+        logger.warning("deck notice given up book=%s notice=%s to=%s", book, pending.id, party_in_log(pending.notice.to))
+
+
 async def resend_owed() -> int:
-    """Send again what is owed in every declared book whose file is there, after giving up what is a week old. → how many
-    were delivered. Called at the start of the backend and by the patrol. A refused notice is left until its wait is over, and the ones that may share a message
-    are gathered over all the books and sent after the rest, one message for each tab."""
+    """Send again what is owed in every declared book whose file is there, then give up what is a week old, so that the first pass after a long hold sends what
+    waited it out. → how many were delivered. Called at the start of the backend and by the patrol. A refused notice is left until its wait is over, and the ones that
+    may share a message are gathered over all the books and sent after the rest, one message for each tab."""
     delivered = 0
     unreachable: set[str] = set()
+    held: set[tuple[str, int]] = set()
+    books: list[tuple[str, DeckDatabase]] = []
     joined: dict[str, list[tuple[str, DeckDatabase, PendingNotice]]] = {}
     for declaration in read_declarations().books:
         if not declaration.database_file.is_file():
             continue
         database = await asyncio.to_thread(database_of, declaration)
-        for gone in await asyncio.to_thread(pending_notice_service.give_up_old, database):
-            logger.warning("deck notice given up book=%s notice=%s to=%s", declaration.name, gone.id, party_in_log(gone.notice.to))
+        books.append((declaration.name, database))
         for listed in await asyncio.to_thread(pending_notice_service.owed_notices, database):
             pending = _still_owed(database, listed)
             if (pending is None or _drop_if_stale(declaration.name, database, pending)
@@ -497,12 +543,14 @@ async def resend_owed() -> int:
             if (tab_id := await _joined_tab(database, pending)) is not None:
                 joined.setdefault(tab_id, []).append((declaration.name, database, pending))
             elif (again := _still_owed(database, pending)) is not None:  # read again: the route was looked up since
-                delivered += await send_one(declaration.name, database, again, unreachable=unreachable)
+                delivered += await send_one(declaration.name, database, again, unreachable=unreachable, held=held)
     for tab_id, lines in joined.items():
         if len(lines) > 1:
-            delivered += await _send_together(tab_id, lines)
+            delivered += await _send_together(tab_id, lines, held)
             continue
         book, database, listed = lines[0]
         if (pending := _still_owed(database, listed)) is not None:
-            delivered += await send_one(book, database, pending, unreachable=unreachable)
+            delivered += await send_one(book, database, pending, unreachable=unreachable, held=held)
+    for book, database in books:
+        await _give_up_week_old(book, database, held)
     return delivered

@@ -1,5 +1,6 @@
 """What the patrol does with the notices still owed: a refused one waits longer after each refusal, and the ones that tell one tab of this machine
-something to read go as one message, while what the operator settled and the orders of a run go one by one."""
+something to read go as one message, while what the operator settled and the orders of a run go one by one. A tab the account hold keeps asleep is sent
+nothing: what is owed to it stays owed until it may run."""
 from __future__ import annotations
 
 import asyncio
@@ -16,6 +17,7 @@ from backend.deck.store.book_declarations import read_declarations
 from backend.deck.vocabulary import NoticeKind
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, operator_words_in
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, age_last_tries, deck_env, make_tree  # noqa: F401
+from backend.tests.deck.held_env import hold  # noqa: F401
 
 NOT_READY = HTTPException(409, detail={"code": "agent_message_receiver_not_ready", "message": "nothing typed"})
 UNCONFIRMED = HTTPException(500, detail={"code": "agent_message_unconfirmed", "message": "may have arrived"})
@@ -37,6 +39,12 @@ def _pass() -> int:
 
 def _keep(*notices: Notice) -> list:
     return pending_notice_service.keep_notices(_database(), list(notices))
+
+
+def _keep_eight_days_old(*notices: Notice) -> list:
+    database = _database()
+    at = (database.today() - timedelta(days=8)).isoformat() + "T00:00:00+00:00"
+    return pending_notice_service.keep_notices(database, list(notices), at=at)
 
 
 def _three_for_the_client(env) -> list:
@@ -146,3 +154,73 @@ def test_the_send_right_after_a_write_is_one_message_for_each_notice(deck_env):
 
     asyncio.run(write_and_send())
     assert [tab for tab, _ in deck_env.typed] == ["ses_client", "ses_client"] and _owed() == []
+
+
+def test_notices_for_a_held_tab_wait_uncounted_and_go_as_one_message_in_the_first_pass_after_the_hold(deck_env, hold):
+    _three_for_the_client(deck_env)
+    hold.stop("ses_client")
+    assert _pass() == 0 and _pass() == 0 and deck_env.typed == []
+    assert [pending.attempts for pending in _owed()] == [0, 0, 0]
+    hold.lift()
+    assert _pass() == 3 and _owed() == []
+    (tab, text), = deck_env.typed
+    assert tab == "ses_client" and text.count(CLIENT_NOTICE_OPENING) == 3
+
+
+def test_the_send_right_after_a_write_leaves_a_held_tab_alone_too(deck_env, hold):
+    ids = make_tree(deck_env)
+    hold.stop("ses_client")
+
+    async def write_and_send() -> None:
+        notice_sender.tell("personal", _database(), [Notice(NoticeKind.ANSWERED, "ses_client", ids["task"])])
+        await asyncio.gather(*notice_sender._tasks)
+
+    asyncio.run(write_and_send())
+    assert deck_env.typed == [] and [pending.attempts for pending in _owed()] == [0]
+
+
+def test_a_row_closed_while_its_tab_was_held_is_not_told_after_the_hold(deck_env, hold):
+    kept = _three_for_the_client(deck_env)
+    hold.stop("ses_client")
+    assert _pass() == 0
+    closed = deck_env.screen.post(f"/deck/operator/items/personal/{kept[0].notice.item_id}/state", json={"to": "cancelled", "reason": "not needed"})
+    assert closed.status_code == 200, closed.text
+    hold.lift()
+    assert _pass() == 2 and _owed() == []
+    (text,) = [text for tab, text in deck_env.typed if tab == "ses_client"]
+    assert 'kind="unblocked"' not in text and 'kind="digest"' in text
+
+
+def test_an_answer_older_than_a_week_waits_out_the_hold_and_goes_in_the_first_pass_after_it(deck_env, hold):
+    ids = make_tree(deck_env)
+    _keep_eight_days_old(Notice(NoticeKind.ANSWERED, "ses_client", ids["task"]))
+    hold.stop("ses_client")
+    assert _pass() == 0 and len(_owed()) == 1
+    hold.lift()
+    assert _pass() == 1 and _owed() == [] and [tab for tab, _ in deck_env.typed] == ["ses_client"]
+
+
+def test_only_what_waits_for_a_held_tab_outlives_the_week(deck_env, hold):
+    ids = make_tree(deck_env)
+    held, _, _ = _keep_eight_days_old(Notice(NoticeKind.ANSWERED, "ses_client", ids["task"]), Notice(NoticeKind.ANSWERED, "ses_deck", ids["task"]),
+                                      Notice(NoticeKind.UNBLOCKED, "agent_a:tiers/Nowhere", ids["task"], "x"))
+    hold.stop("ses_client")
+    deck_env.fail["ses_deck"] = NOT_READY
+    assert _pass() == 0 and [pending.id for pending in _owed()] == [held.id]
+
+
+def test_a_notice_still_waiting_after_a_refusal_is_not_given_up_while_its_tab_is_held(deck_env, hold):
+    ids = make_tree(deck_env)
+    (kept,) = _keep_eight_days_old(Notice(NoticeKind.ANSWERED, "ses_client", ids["task"]))
+    pending_notice_service.count_failed_try(_database(), kept.id)
+    hold.stop("ses_client")
+    assert _pass() == 0 and [pending.id for pending in _owed()] == [kept.id]
+
+
+def test_an_answer_for_a_closed_tab_is_not_given_up_while_the_tab_that_takes_it_over_is_held(deck_env, hold):
+    ids = make_tree(deck_env)
+    _keep_eight_days_old(Notice(NoticeKind.ANSWERED, "ses_gone", ids["task"]))
+    hold.stop("ses_deck")
+    assert _pass() == 0 and len(_owed()) == 1 and deck_env.typed == []
+    hold.lift()
+    assert _pass() == 1 and [tab for tab, _ in deck_env.typed] == ["ses_deck"]
