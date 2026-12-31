@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import sqlite3
 
-from backend.deck.talk import Talk, TalkState, TalkVia
+from backend.deck.talk import UNSENT_STATES, Talk, TalkState, TalkVia
 
 
 def _talk(row: sqlite3.Row) -> Talk:
     return Talk(row["id"], row["item_id"], row["words"], row["sent_at"], TalkVia(row["via"]), row["tab"], row["tab_name"], TalkState(row["state"]),
-                row["reply"], row["replied_at"])
+                row["reply"], row["replied_at"], row["reason"])
 
 
-def add(connection: sqlite3.Connection, item_id: int, words: str, at: str, via: TalkVia, tab: str, tab_name: str) -> int:
-    """Keep a sentence that waits for its answer. → its number."""
+def add(connection: sqlite3.Connection, item_id: int, words: str, at: str, via: TalkVia, tab: str, tab_name: str, state: TalkState) -> int:
+    """Keep a sentence. → its number."""
     cursor = connection.execute("INSERT INTO talks (item_id, words, sent_at, via, tab, tab_name, state) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                (item_id, words, at, via.value, tab, tab_name, TalkState.WAITING.value))
+                                (item_id, words, at, via.value, tab, tab_name, state.value))
     return int(cursor.lastrowid or 0)
 
 
@@ -33,10 +33,43 @@ def set_tab(connection: sqlite3.Connection, talk_id: int, tab: str, tab_name: st
     connection.execute("UPDATE talks SET tab = ?, tab_name = ? WHERE id = ?", (tab, tab_name, talk_id))
 
 
-def finish(connection: sqlite3.Connection, talk_id: int, state: TalkState, reply: str | None, at: str) -> bool:
-    """End a talk that waits; one that was ended before is left as it is. → whether it was ended now."""
-    cursor = connection.execute("UPDATE talks SET state = ?, reply = ?, replied_at = ? WHERE id = ? AND state = ?",
-                                (state.value, reply, at, talk_id, TalkState.WAITING.value))
+def _marks(states: tuple[TalkState, ...]) -> str:
+    return ", ".join("?" for _ in states)
+
+
+def list_in_states(connection: sqlite3.Connection, states: tuple[TalkState, ...]) -> list[Talk]:
+    """The talks of every row that are in one of `states`, the oldest first."""
+    found = connection.execute(f"SELECT * FROM talks WHERE state IN ({_marks(states)}) ORDER BY id", tuple(state.value for state in states))
+    return [_talk(row) for row in found]
+
+
+def finish(connection: sqlite3.Connection, talk_id: int, state: TalkState, reply: str | None, at: str, ended: tuple[TalkState, ...]) -> bool:
+    """End a talk that is in one of the states `ended`; another one is left as it is. → whether it was ended now."""
+    cursor = connection.execute(f"UPDATE talks SET state = ?, reply = ?, replied_at = ?, reason = '' WHERE id = ? AND state IN ({_marks(ended)})",
+                                (state.value, reply, at, talk_id, *(found.value for found in ended)))
+    return cursor.rowcount > 0
+
+
+def arrive(connection: sqlite3.Connection, talk_id: int, reason: str) -> bool:
+    """The words on their way are in the tab, or kept for it: the talk waits for the answer. → whether it was on its way still."""
+    cursor = connection.execute("UPDATE talks SET state = ?, reason = ? WHERE id = ? AND state = ?",
+                                (TalkState.WAITING.value, reason, talk_id, TalkState.SENDING.value))
+    return cursor.rowcount > 0
+
+
+def miss(connection: sqlite3.Connection, talk_id: int, state: TalkState, reason: str) -> bool:
+    """The words on their way are not known to be in the tab (`state` is one of `UNSENT_STATES`); a talk that was answered is left. → whether it
+    was written."""
+    cursor = connection.execute("UPDATE talks SET state = ?, reason = ?, reply = NULL, replied_at = NULL WHERE id = ? AND state != ?",
+                                (state.value, reason, talk_id, TalkState.ANSWERED.value))
+    return cursor.rowcount > 0
+
+
+def send_again(connection: sqlite3.Connection, talk_id: int, at: str, tab: str, tab_name: str) -> bool:
+    """Put words that are not known to be in a tab on their way once more. → False when they are not in such a state (another call took them)."""
+    cursor = connection.execute(
+        f"UPDATE talks SET state = ?, reason = '', sent_at = ?, tab = ?, tab_name = ? WHERE id = ? AND state IN ({_marks(UNSENT_STATES)})",
+        (TalkState.SENDING.value, at, tab, tab_name, talk_id, *(found.value for found in UNSENT_STATES)))
     return cursor.rowcount > 0
 
 

@@ -1,4 +1,4 @@
-// The "your turn" view, with a switch between the four groups of what the operator does here: the questions to answer (and under them the rows already
+// The "your turn" view: over every group, the words the operator sent that did not reach a tab (`UnsentWords.jsx`), and a switch between the four groups of what the operator does here: the questions to answer (and under them the rows already
 // answered), the things they do with their own hands, the proposals the tabs put forward to decide, and what they only look at (the rows they asked for that were done and the changes a tab already wrote).
 // Every group is the same table as the tasks' (turn/TurnTable.jsx), with one choice of how it shows: a row of it stands in the columns the face chooses (where it belongs, state, due, deadline, counterpart tab, holder, and
 // the way to the conversation where the row has no line of actions that holds it), under the headings and in the order the face stacks (the bands of the due day, nearest first, to begin with).
@@ -42,6 +42,7 @@ import { useSplitScope } from './useSplitScope.js'
 import ViewBand from './table/ViewBand.jsx'
 import TurnFace from './turn/TurnFace.jsx'
 import TurnTable from './turn/TurnTable.jsx'
+import UnsentWords from './UnsentWords.jsx'
 import { ANSWERED_ROW, CHANGED_ROW, DO_ROW, NEWS_ROW, PROPOSAL_ROW, QUESTION_ROW } from './turn/turnRows.js'
 import { changedSources, entrySources, newsSources, proposalSources } from './turn/turnSources.js'
 import { placesResolverOf } from './turn/turnPlaces.js'
@@ -145,6 +146,7 @@ function TurnPane() {
           </div>
         )}
         <PeerDownNote down={peers.down} t={t} />
+        {turn.unsent.length > 0 && <UnsentWords lines={turn.unsent} t={t} />}
         {!loaded && !readFailure && <span className="dim" data-testid="deck-loading">{t('deck.loading')}</span>}
         {view === TURN_PROPOSALS && (
           <div className="deck-inbox" data-testid="deck-inbox">

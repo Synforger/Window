@@ -1,17 +1,17 @@
 """Keeping and ending the talks of the rows of one book. A talk changes no row and writes no line of the record: it is the operator's screen's own.
-Used by the doors of the talks (`doors/talk_sending.py`, `doors/talk_replies.py`).
+Used by the doors of the talks (`doors/talk_sending.py`, `doors/talk_outbox.py`, `doors/talk_replies.py`) and by `doors/your_turn.py`.
 """
 from __future__ import annotations
 
 from backend.deck.rules.dates import parse_time
 from backend.deck.store import talk_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.talk import Talk, TalkState, TalkVia
+from backend.deck.talk import UNSENT_STATES, Talk, TalkState, TalkVia
 
 
-def keep(database: DeckDatabase, item_id: int, words: str, via: TalkVia, tab: str, tab_name: str = "") -> int:
+def keep(database: DeckDatabase, item_id: int, words: str, via: TalkVia, tab: str, tab_name: str = "", state: TalkState = TalkState.WAITING) -> int:
     with database.transaction() as connection:
-        return talk_rows.add(connection, item_id, words, database.now(), via, tab, tab_name)
+        return talk_rows.add(connection, item_id, words, database.now(), via, tab, tab_name, state)
 
 
 def place(database: DeckDatabase, talk_id: int, tab: str, tab_name: str) -> None:
@@ -20,9 +20,40 @@ def place(database: DeckDatabase, talk_id: int, tab: str, tab_name: str) -> None
         talk_rows.set_tab(connection, talk_id, tab, tab_name)
 
 
-def finish(database: DeckDatabase, talk_id: int, state: TalkState, reply: str | None = None) -> bool:
+def finish(database: DeckDatabase, talk_id: int, state: TalkState, reply: str | None = None, *, is_arrival_known: bool = False) -> bool:
+    """End a talk with the outcome of its tab. Words that are not known to have arrived are ended only by an outcome that shows they did: an
+    answer, or `is_arrival_known`; any other end would take them from the operator's sight."""
+    ended = (TalkState.SENDING, TalkState.WAITING)
+    if state is TalkState.ANSWERED or is_arrival_known:
+        ended = (*ended, TalkState.UNSURE)
     with database.transaction() as connection:
-        return talk_rows.finish(connection, talk_id, state, reply, database.now())
+        return talk_rows.finish(connection, talk_id, state, reply, database.now(), ended)
+
+
+def arrive(database: DeckDatabase, talk_id: int, reason: str = "") -> bool:
+    with database.transaction() as connection:
+        return talk_rows.arrive(connection, talk_id, reason)
+
+
+def miss(database: DeckDatabase, talk_id: int, state: TalkState, reason: str) -> bool:
+    with database.transaction() as connection:
+        return talk_rows.miss(connection, talk_id, state, reason)
+
+
+def send_again(database: DeckDatabase, talk_id: int, tab: str, tab_name: str) -> bool:
+    with database.transaction() as connection:
+        return talk_rows.send_again(connection, talk_id, database.now(), tab, tab_name)
+
+
+def list_sending(database: DeckDatabase) -> list[Talk]:
+    with database.reading() as connection:
+        return talk_rows.list_in_states(connection, (TalkState.SENDING,))
+
+
+def list_unsent(database: DeckDatabase) -> list[Talk]:
+    """The talks of every row whose words are not known to be in a tab, the oldest first."""
+    with database.reading() as connection:
+        return talk_rows.list_in_states(connection, UNSENT_STATES)
 
 
 def drop(database: DeckDatabase, talk_id: int) -> None:

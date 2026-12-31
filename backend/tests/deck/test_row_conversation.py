@@ -12,7 +12,7 @@ import asyncio
 import pytest
 
 from backend._common.state import SessionDef
-from backend.deck.doors import notice_sender, tab_opener, talk_delivery, tier_holder
+from backend.deck.doors import notice_sender, tab_opener, talk_delivery, talk_outbox, tier_holder
 from backend.terminal import tab_waking
 from backend.tests.deck.builders import ESTIMATES, asked_form
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_do, make_tree, wait_for  # noqa: F401
@@ -271,7 +271,9 @@ def delivered(deck_env, monkeypatch) -> None:
 
 
 def _send(deck_env, row: int, text: str, book: str = "personal"):
-    return deck_env.screen.post(f"/deck/operator/items/{book}/{row}/message", json={"text": text})
+    sent = deck_env.screen.post(f"/deck/operator/items/{book}/{row}/message", json={"text": text})
+    deck_env.client.portal.call(talk_outbox.settled)      # the words are typed after the door has answered
+    return sent
 
 
 def test_words_written_in_the_sheet_go_to_the_tab_of_the_row_as_the_operators_words_and_take_nothing_over(deck_env, woken, delivered):

@@ -47,7 +47,9 @@ def _counterpart(env, row: int) -> str | None:
 
 
 def _send(env, row: int, machine: str = "company"):
-    return _on(env, machine, lambda: env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": "go on"}))
+    sent = _on(env, machine, lambda: env.screen.post(f"/deck/operator/items/personal/{row}/message", json={"text": "go on"}))
+    env.machines.flush()
+    return sent
 
 
 def _open(env, row: int, machine: str = "company"):

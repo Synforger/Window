@@ -4095,6 +4095,20 @@ endpoints:
               dos: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string }, state: { type: string } }, required: [id, title, state] }, description: "the dos that stand under the answered task and are not closed (what the operator still does after this answer), in the order they were made" }
             required: [item, path]
           description: "answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`"
+        unsent:
+          type: array
+          items:
+            type: object
+            properties:
+              item: { type: object, properties: { book: { type: string }, id: { type: integer }, title: { type: string } }, required: [book, id, title] }
+              talk: { type: integer }
+              words: { type: string }
+              sent_at: { type: string }
+              state: { type: string, enum: [failed, unsure] }
+              reason: { type: string }
+              tab_name: { type: string }
+            required: [item, talk, words, sent_at, state, reason, tab_name]
+          description: "the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not"
         news:
           type: array
           items:
@@ -4738,7 +4752,7 @@ endpoints:
 
   - method: POST
     path: /deck/operator/items/{book}/{item}/message
-    description: "the operator writes in the open sheet of a row and sends: the words go to the tab of the row, wherever it is, as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`, and a task keeps them as a talk that waits for the tab's answer"
+    description: "the operator writes in the open sheet of a row and sends: the words are kept as a talk of the row and the door answers; after that they go to the tab of the row, wherever it is, as the operator's words, in the envelope of a message of another tab with the sentence in its `<operator-said>`, and the talk says how far they got"
     request_body:
       type: object
       properties:
@@ -4749,8 +4763,8 @@ endpoints:
       properties:
         ok:       { type: boolean }
         tab:      { type: string, description: "the tab the words were sent to: its id for a tab of the screen's machine, else `<machine>:<id>`" }
-        kept:     { type: boolean, description: "true when the tab was stopped by the account hold and the message waits for it; false when it was delivered" }
-        talk:     { type: integer, nullable: true, description: "the number of the talk that keeps the words; null for a row that has no conversation, and for words the guard keeps out of a book of another machine that reached a tab of this one" }
+        kept:     { type: boolean, description: "true only when the words were typed before the answer (see `talk`) and the account hold keeps them for the tab; else false, and the talk says it" }
+        talk:     { type: integer, nullable: true, description: "the number of the talk that keeps the words; null only for words the guard keeps out of a book of another machine, which are typed into a tab of this one before the answer" }
         tab_name: { type: string, description: "the name of that tab" }
       required: [ok, tab, kept, talk, tab_name]
     response_kind: json
@@ -4762,6 +4776,7 @@ endpoints:
       - "the row's own tab first, on whichever machine it is, else a tab of a tier the row names (one that is there before one that is placed, the screen's machine first); nothing is taken over in the book"
       - "a machine that may hold the row and does not answer is 503 deck_tab_unreachable and no other tab takes the words; a book inside a boundary never leaves its machine"
       - "words handed to another machine are judged by the guard by the machine that hands them over, and a refusal sends nothing there"
+      - "what is refused here keeps no talk; words that were kept and do not get through stay in the talk as `failed` or `unsure` and are never typed again by themselves"
     implementation: backend/routes/deck_operator.py
 
   - method: GET
@@ -4781,9 +4796,10 @@ endpoints:
               via:        { type: string, enum: [sheet, chat] }
               tab:        { type: string, description: "as `tab` of `/message`" }
               tab_name:   { type: string }
-              state:      { type: string, enum: [waiting, answered, elsewhere], description: "elsewhere: the answer is in the tab's conversation and is not copied here" }
+              state:      { type: string, enum: [sending, waiting, answered, elsewhere, failed, unsure], description: "sending: on the way into the tab; waiting: in the tab, or kept for it; elsewhere: the answer is in the tab's conversation and is not copied here; failed: not delivered; unsure: not known whether it arrived" }
               reply:      { type: string, nullable: true }
               replied_at: { type: string, nullable: true }
+              reason:     { type: string, description: "of `failed` and `unsure` the code of why (`backend_stopped` for words a stop of the backend cut off); `kept` of a waiting talk kept for a tab that cannot take it yet; else empty" }
             required: [id, words, sent_at, via, tab, tab_name, state, reply, replied_at]
       required: [talks]
     response_kind: json
@@ -4791,7 +4807,7 @@ endpoints:
     caller: operator
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard: no door of the tabs shows a talk"
-      - "a row that is not in the book is 404 deck_not_found; a row that is no task has an empty list"
+      - "a row that is not in the book is 404 deck_not_found"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -4816,6 +4832,27 @@ endpoints:
       - "under /deck/operator/, closed to the tabs by the guard"
       - "blank words are 400 deck_message_empty, a row that is not there 404 deck_row_gone, a row that is no task 409 deck_no_talks, a tab that is not there 404 deck_tab_gone; words the guard refuses are refused and no talk is kept"
       - "a keeping that comes after the turn that read the words is over takes that turn's answer from the tab's record"
+    implementation: backend/routes/deck_operator.py
+
+  - method: POST
+    path: /deck/operator/items/{book}/{item}/talks/{talk}/resend
+    description: "the operator sends once more the words of a talk that did not get through (`failed`, `unsure`); it answers once they are on their way, as `/message` does"
+    response:
+      type: object
+      properties:
+        ok:       { type: boolean }
+        tab:      { type: string, description: "as `tab` of `/message`" }
+        kept:     { type: boolean }
+        talk:     { type: integer }
+        tab_name: { type: string }
+      required: [ok, tab, kept, talk, tab_name]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "under /deck/operator/, closed to the tabs by the guard"
+      - "words are sent once for one press: a talk that arrived or is on its way already is 409 deck_talk_not_unsent; a talk that is not there is 404 deck_not_found"
+      - "a refusal of `/message` leaves the talk as it was; words that cross to another machine are judged by the guard again"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
