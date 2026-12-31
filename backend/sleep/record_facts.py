@@ -1,6 +1,7 @@
 """What a conversation record says about work that a sleeping claude would lose: a wake-up it scheduled, a cron
-job it created, a tool call that has no result yet; and when the conversation last did anything. Pure: it folds the
-rows of a record one by one and touches no file; `sleep_sensors.py` reads the record and feeds the rows.
+job it created (`bookings.py` says when those two are over), a tool call that has no result yet; and when the
+conversation last did anything. Pure: it folds the rows of a record one by one and touches no file; `sleep_sensors.py`
+reads the record and feeds the rows.
 
 It also keeps what the warm of a quiet tab reads (`backend/cache_warm/`): when the conversation last called the API,
 whether its last turn ended cleanly, and the warms since the last row that was not one. A usage limit or an API error
@@ -12,6 +13,7 @@ Used by the sleep judgement (`sleep_judgement.py`) and the warm (`cache_warm/war
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,6 +29,16 @@ from backend.jsonl.jsonl_predicates import (
     is_sidechain,
     is_user_prompt,
     queued_prompt_text,
+)
+from backend.sleep.bookings import (
+    CronJob,
+    Wakeup,
+    cron_job_of,
+    is_cron_job_over,
+    is_wakeup_over,
+    wakeup_of,
+    with_job_ids,
+    without_cron_job,
 )
 
 # The `model` of an assistant row Claude Code wrote itself, with no call to the API behind it.
@@ -69,8 +81,11 @@ class ErrorStop:
 class RecordFacts:
     """The state the rows read so far leave behind.
 
-    cron_open:            CronCreate calls not yet matched by a CronDelete (= session-only jobs, gone when claude exits)
-    wakeup_pending:       a ScheduleWakeup was called after the last user prompt (= nothing delivered it yet)
+    cron_open:            CronCreate calls not yet matched by a CronDelete; `booked_at` leaves out the ones over
+    wakeup_pending:       a ScheduleWakeup was called after the last user prompt (= nothing delivered it yet) and not
+                          stopped; `booked_at` sets it back once the wake-up is over
+    wakeup:               the latest ScheduleWakeup, None when its row has no time (= then it is never over)
+    cron_jobs:            the jobs behind `cron_open`, as far as they were read
     awaiting_tool_result: the last row of the conversation is a tool call that has no result yet (= claude waits for
                           an answer, a permission, or a tool that is still running)
     limit_stop:           the usage-limit stop the conversation ends in, None when it does not (= a limit row, the
@@ -140,6 +155,16 @@ class RecordFacts:
     warm_broken: bool = False
     warm_broke_by: str = ""
     warm_stopped: bool = False
+    wakeup: Wakeup | None = None
+    cron_jobs: tuple[CronJob, ...] = ()
+
+    def booked_at(self, now: float, claude_started_at: float) -> "RecordFacts":
+        """These facts as they stand at `now` for a claude started at `claude_started_at` (unix seconds, 0 when
+        unknown): without the wake-up and the cron jobs that are over (`bookings.py`)."""
+        jobs = tuple(job for job in self.cron_jobs if not is_cron_job_over(job, now))
+        woken = self.wakeup is not None and is_wakeup_over(self.wakeup, now, claude_started_at)
+        return dataclasses.replace(self, cron_jobs=jobs, cron_open=self.cron_open - (len(self.cron_jobs) - len(jobs)),
+                                   wakeup_pending=self.wakeup_pending and not woken)
 
     @property
     def stopped_by_limit(self) -> bool:
@@ -147,11 +172,30 @@ class RecordFacts:
         return self.limit_stop is not None
 
 
-def _tool_names(row: dict) -> list[str]:
+def _tool_calls(row: dict) -> list[dict]:
     content = (row.get("message") or {}).get("content")
     if not isinstance(content, list):
         return []
-    return [block.get("name") or "" for block in content if isinstance(block, dict) and block.get("type") == "tool_use"]
+    return [block for block in content if isinstance(block, dict) and block.get("type") == "tool_use"]
+
+
+def _note_booking(facts: RecordFacts, row: dict, call: dict, stamp: float | None) -> None:
+    """Note a tool call that books or drops a wake-up or a cron job."""
+    name = call.get("name")
+    tool_input = call.get("input")
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    if name == SCHEDULE_WAKEUP:
+        facts.wakeup_pending = tool_input.get("stop") is not True
+        facts.wakeup = wakeup_of(tool_input, stamp) if stamp is not None else None
+        return
+    if name == CRON_CREATE:
+        job = cron_job_of(str(call.get("id") or ""), tool_input, stamp, row.get("version"))
+        facts.cron_jobs = (*facts.cron_jobs, job)
+    elif name == CRON_DELETE:
+        facts.cron_jobs = without_cron_job(facts.cron_jobs, tool_input.get("id"))
+    else:
+        return
+    facts.cron_open = len(facts.cron_jobs)
 
 
 def row_time(row: dict) -> float | None:
@@ -346,6 +390,7 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
             facts.turn_started_at = stamp
         facts.awaiting_tool_result = False
         facts.limit_stop = None
+        facts.cron_jobs = with_job_ids(facts.cron_jobs, row)
         if settles_a_limit_stop(row):
             facts.continuation_owed = None
         if is_user_prompt(row):
@@ -377,13 +422,9 @@ def _fold_message(facts: RecordFacts, row: dict, stamp: float | None) -> None:
         _open_limit_stop(facts, row, stamp)
         return
     facts.limit_stop = None
-    names = _tool_names(row)
+    calls = _tool_calls(row)
+    names = [call.get("name") or "" for call in calls]
     _note_answer(facts, row, stamp, names)
     facts.awaiting_tool_result = bool(names)
-    for name in names:
-        if name == SCHEDULE_WAKEUP:
-            facts.wakeup_pending = True
-        elif name == CRON_CREATE:
-            facts.cron_open += 1
-        elif name == CRON_DELETE:
-            facts.cron_open = max(0, facts.cron_open - 1)
+    for call in calls:
+        _note_booking(facts, row, call, stamp)

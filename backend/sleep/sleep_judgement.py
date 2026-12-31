@@ -97,10 +97,12 @@ UNREADABLE = "?"
 @dataclass(frozen=True)
 class ProcessNode:
     """One process under a claude: the names it goes by (its own first, then those of its first arguments), its
-    children, and whether it is the file watch Claude Code keeps running (`git fsmonitor--daemon run`)."""
+    children, whether it is the file watch Claude Code keeps running (`git fsmonitor--daemon run`), and when it started
+    (unix seconds, None when unreadable)."""
     names: tuple[str, ...]
     children: tuple["ProcessNode", ...] = ()
     is_file_watch: bool = False
+    started_at: float | None = None
 
 
 def foreign_processes(nodes: tuple[ProcessNode, ...]) -> tuple[str, ...]:
@@ -147,6 +149,9 @@ class SleepFacts:
                        answer, and the tab must not be slept, moved, stopped or closed over it
     rollover_asks:     how many times the rollover asked the conversation to close since the operator last typed (0..2)
     ends_in_limit_stop: the conversation ends in a usage-limit stop
+    record:             the facts of the conversation record, without the wake-up and the cron jobs that are over
+    processes:          the processes under the claude, which `foreign_processes` names the work of; the sleep does not
+                        judge it, `tab_work/` looks at how long each has run
     """
     claude_running: bool | None = None
     starting: bool | None = None
@@ -163,6 +168,7 @@ class SleepFacts:
     answered_since_start: bool | None = None
     account_pending: bool | None = None
     permission_open: bool | None = None
+    processes: tuple[ProcessNode, ...] | None = None
 
 
 @dataclass(frozen=True)
