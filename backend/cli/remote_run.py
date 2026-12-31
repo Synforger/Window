@@ -15,7 +15,9 @@ there, it prints one line on stderr, `remote-run: <exit code>: <reason>`, and en
                        or the worktree failed there, or its guard gave no answer that can be read. The caller may run the command here
     REFUSED (77)       refused: the repository is not listed, the commit or the label is not of the form, the command is empty,
                        the folder is absolute, leaves the root or is not in the commit, the machine is not one of the peers, the
-                       machine has no guard command for runs, or its guard refused the command
+                       machine has no guard command for runs, or its guard refused the command. Also refused here, before any call:
+                       this machine's guard does not clear the conversation or the folder for another machine
+                       (`_held_here`). The caller may run the command on this machine
     LOST (70)          the run went missing: the other backend restarted, the machine stopped answering, or the wait ran out.
                        The caller may run the command again here
 
@@ -23,11 +25,13 @@ there, it prints one line on stderr, `remote-run: <exit code>: <reason>`, and en
 """
 from __future__ import annotations
 
+import os
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from backend.cli import guard_questions
 from backend.remote_run import request_judgement
 from backend.remote_run.request_judgement import Refusal
 
@@ -48,6 +52,10 @@ READ_TIMEOUT_SEC = 40
 #: The statuses of a start that are a refusal (= the request is wrong); every other failure to start is `NOT_STARTED`
 REFUSED_STATUSES = (400, 403, 422)
 UNKNOWN_RUN = "remote_run_unknown"
+#: The variable that holds the id of the Claude conversation that typed the command
+SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
+#: The name this command asks the guard under: no conversation has it, so as a viewer it has read nothing
+GUARD_VIEWER = "remote-run"
 OPTIONS = {"--repo": "repo", "--ref": "ref", "--label": "label", "--timeout-minutes": "timeout_minutes", "--cwd": "cwd"}
 
 #: The backend's call: (path, form, method, timeout, body) → (HTTP status, JSON body); status 0 when nothing answered
@@ -72,11 +80,28 @@ def run(argv: list[str], call: Call, *, sleep: Callable[[float], None] = time.sl
     judged = request_judgement.judge(arguments.request, None)
     if isinstance(judged, Refusal):
         return _stop(REFUSED, f"{judged.message} [{judged.code}]")
+    held = _held_here()
+    if held is not None:
+        return _stop(REFUSED, held)
     status, body = call(f"/remote-runs/{arguments.machine}", method="POST", body=arguments.request, timeout=START_TIMEOUT_SEC)
     run_id = body.get("run_id") if isinstance(body, dict) else None
     if status not in (200, 202) or not isinstance(run_id, str):
         return _stop(REFUSED if status in REFUSED_STATUSES else NOT_STARTED, _reason(status, body))
     return _wait(arguments, run_id, call, sleep, monotonic)
+
+
+def _held_here() -> str | None:
+    """Why the command may only run on this machine, or None when it may go to another one. Only a Claude conversation
+    on a machine with a guard is asked about; a guard that gives no answer keeps the command here."""
+    conversation = os.environ.get(SESSION_VARIABLE)
+    if not conversation or not guard_questions.PEERS.is_file():
+        return None
+    if not guard_questions.covers(GUARD_VIEWER, conversation):
+        return "the guard did not clear what this conversation has read; run the command on this machine"
+    folder = os.getcwd()
+    if folder not in guard_questions.shown_folders(GUARD_VIEWER, [folder]):
+        return "the guard did not clear the folder this command stands in; run the command on this machine"
+    return None
 
 
 def _read(argv: list[str]) -> _Arguments | None:
