@@ -38,6 +38,7 @@ class BookConnection(sqlite3.Connection):
     book: str = ""
     scales: ScaleSourceReader | None = None
     kept: tuple[tuple[int, int, PartyForm], dict[str, Any]] | None = None
+    made: dict[int, tuple[Any, Any]] | None = None
 
 
 def company_of(connection: sqlite3.Connection) -> bool:
@@ -70,6 +71,17 @@ def kept_of(connection: sqlite3.Connection) -> dict[str, Any] | None:
     if connection.kept is None or connection.kept[0] != state:
         connection.kept = (state, {})
     return connection.kept[1]
+
+
+def made_of(connection: sqlite3.Connection) -> dict[int, tuple[Any, Any]] | None:
+    """Where the rows of a book are kept as values across its writes, by number: `(what the value was made of, the value)`. A reader
+    takes a value only while what it reads from the file is still what it was made of, so this needs no emptying, also not after a
+    write that was rolled back. None for a connection that is not a book's."""
+    if not isinstance(connection, BookConnection):
+        return None
+    if connection.made is None:
+        connection.made = {}
+    return connection.made
 
 
 class DeckDatabase:
