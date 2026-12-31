@@ -90,7 +90,7 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
 
   // WebSocket lifecycle: connect once the terminal is open, reconnect with
   // growing waits on close/error (`_common/reconnectTiming.js`), and pump stdout into xterm.
-  // The disconnection is written only once it has lasted: a restart of the backend leaves the screen as it was.
+  // A disconnection is written only once it has lasted, and once: a restart of the backend leaves the screen as it was.
   useEffect(() => {
     if (!terminal) return undefined
     // A hidden terminal holds no socket (cleanup closes the previous one) and connects again when it
@@ -102,20 +102,11 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
     let cancelled = false
     let failedCount = 0
     let reconnectTimer = null
+    // Set from the first close of a loss until the backend answers again, so that one loss writes one line.
     let lostTimer = null
-    let isLossShown = false
-    let lossReason = ''
-
-    const writeLoss = (delayMs) => {
-      terminal.write(
-        `\r\n\x1b[2m[disconnected: ${lossReason}, retry in ${String(Math.round(delayMs / 100) / 10)}s]\x1b[0m\r\n`,
-      )
-    }
-    // the backend answered on the socket: the loss is over
     const forgetLoss = () => {
       if (lostTimer) clearTimeout(lostTimer)
       lostTimer = null
-      isLossShown = false
     }
 
     const connect = () => {
@@ -155,16 +146,10 @@ function TerminalImpl({ sessionId, wsBase = DEFAULT_WS_BASE, onExit, visible = t
       const scheduleReconnect = (reason) => {
         if (cancelled) return
         if (openedAt !== null && Date.now() - openedAt >= STABLE_CONNECTION_MS) failedCount = 0
-        const delayMs = retryDelayMs(failedCount++)
-        lossReason = reason
-        if (isLossShown) writeLoss(delayMs)
-        else if (!lostTimer) {
-          lostTimer = setTimeout(() => {
-            isLossShown = true
-            writeLoss(retryDelayMs(failedCount))
-          }, LOST_SHOWN_AFTER_MS)
-        }
-        reconnectTimer = setTimeout(connect, delayMs)
+        lostTimer ??= setTimeout(() => {
+          terminal.write(`\r\n\x1b[2m[disconnected: ${reason}, retrying]\x1b[0m\r\n`)
+        }, LOST_SHOWN_AFTER_MS)
+        reconnectTimer = setTimeout(connect, retryDelayMs(failedCount++))
       }
 
       ws.addEventListener('close', (ev) => scheduleReconnect(`close ${String(ev.code)}`))
