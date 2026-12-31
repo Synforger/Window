@@ -66,7 +66,9 @@ def test_every_route_of_a_tab_that_the_table_lacks_is_refused_and_nothing_is_sen
             continue
         refused.append((method, path))
     assert ("WS", f"/ws/pty/{TIER_TAB}") in refused
-    assert ("DELETE", f"/sessions/{TIER_TAB}") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/pin") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/rollover") in refused
+    assert ("POST", f"/sessions/{TIER_TAB}/children/x/sleep") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/voice/synthesis") in refused
     assert peers.home.doors() == []
 
@@ -82,7 +84,7 @@ def test_the_tab_in_the_query_of_another_door_is_refused(screen, peers, method, 
 
 def test_every_open_door_refuses_a_program_on_this_machine(program, peers):
     for door in DOORS:
-        path = door.template.replace("{sid}", TIER_TAB)
+        path = door.template.replace("{sid}", TIER_TAB).replace("{run_id}", "x").replace("{agent_id}", "x")
         params = {"session_id": TIER_TAB, "path": "~/x"} if door.is_named_by_query else None
         response = program.request(door.method, path, params=params, json={},
                                    headers={"X-Cpc-Program": "voice-call", "Origin": "http://testserver"})
