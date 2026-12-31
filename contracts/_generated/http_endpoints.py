@@ -1847,6 +1847,7 @@ class GetDeckOperatorYourTurnResponse(BaseModel):
     """GET /deck/operator/your-turn response"""
     model_config = ConfigDict(extra="forbid")
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
+    elsewhere: Optional[dict[str, Any]] = None  # only with `here`: what the whole read would add
     ok: bool
     open: list[dict[str, Any]]  # not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine
     answered: list[dict[str, Any]]  # answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`
@@ -1895,6 +1896,7 @@ class GetDeckOperatorItemsResponse(BaseModel):
     """GET /deck/operator/items response"""
     model_config = ConfigDict(extra="forbid")
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
+    elsewhere: Optional[dict[str, Any]] = None  # only with `here`: what the whole read would add
     ok: bool
     today: str  # the day on this machine, YYYY-MM-DD
     books: list[dict[str, Any]]

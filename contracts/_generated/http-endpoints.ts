@@ -6018,6 +6018,13 @@ export interface GetDeckOperatorYourTurnResponse {
       why?: string | null
       last_seen?: string | null
     })[]
+  /** only with `here`: what the whole read would add */
+  elsewhere?: {
+    /** the other machines the whole read would ask (none: this answer is the whole) */
+    machines: string[]
+    /** the books of this read that are kept on one of them */
+    books: string[]
+  }
   ok: boolean
   /** not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine */
   open: ({
@@ -7165,6 +7172,13 @@ export interface GetDeckOperatorItemsResponse {
       why?: string | null
       last_seen?: string | null
     })[]
+  /** only with `here`: what the whole read would add */
+  elsewhere?: {
+    /** the other machines the whole read would ask (none: this answer is the whole) */
+    machines: string[]
+    /** the books of this read that are kept on one of them */
+    books: string[]
+  }
   ok: boolean
   /** the day on this machine, YYYY-MM-DD */
   today: string

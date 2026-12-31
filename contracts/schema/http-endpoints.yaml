@@ -4061,10 +4061,12 @@ endpoints:
     description: "the rows of every book that wait for the operator (a task that waits on the operator, and a task of theirs whose turn it is), each with its way from the goal and in the one order of what to do; and the answered ones, which stay with their answer"
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
+      here: { type: boolean, nullable: true, description: "read this machine's own books alone: no other machine is asked, and `elsewhere` says which would be. The screen reads this first, then the whole, so another machine that is slow to answer holds nothing back" }
     response:
       type: object
       properties:
         unreachable_books: *unreachable_books
+        elsewhere: { type: object, description: "only with `here`: what the whole read would add", properties: { machines: { type: array, items: { type: string }, description: "the other machines the whole read would ask (none: this answer is the whole)" }, books: { type: array, items: { type: string }, description: "the books of this read that are kept on one of them" } }, required: [machines, books] }
         ok: { type: boolean }
         open:
           type: array
@@ -4233,10 +4235,12 @@ endpoints:
     description: "every row of the books, with its labels, marks and place in the one order, and the lines between rows, for the list, today and week screens"
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
+      here: { type: boolean, nullable: true, description: "read this machine's own books alone: no other machine is asked, and `elsewhere` says which would be. The screen reads this first, then the whole, so another machine that is slow to answer holds nothing back" }
     response:
       type: object
       properties:
         unreachable_books: *unreachable_books
+        elsewhere: { type: object, description: "only with `here`: what the whole read would add", properties: { machines: { type: array, items: { type: string }, description: "the other machines the whole read would ask (none: this answer is the whole)" }, books: { type: array, items: { type: string }, description: "the books of this read that are kept on one of them" } }, required: [machines, books] }
         ok:    { type: boolean }
         today: { type: string, description: "the day on this machine, YYYY-MM-DD" }
         books:

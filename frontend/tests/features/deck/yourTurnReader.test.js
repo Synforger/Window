@@ -10,7 +10,7 @@ describe('readYourTurn', () => {
     const fetcher = vi.fn().mockResolvedValue(SAMPLE_RESPONSE)
     applyDeckFrame({ revisions: { personal: 1, company: 1 }, your_turn: 2 })
     expect(await readYourTurn({ fetcher })).toBe(true)
-    expect(fetcher).toHaveBeenLastCalledWith(null, undefined)
+    expect(fetcher).toHaveBeenLastCalledWith(null, undefined, { here: true })
 
     expect(await readYourTurn({ fetcher })).toBe(false)
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -18,7 +18,7 @@ describe('readYourTurn', () => {
     applyDeckFrame({ revisions: { personal: 1, company: 2 }, your_turn: 2 })
     fetcher.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [], answered: [], proposals: [] })
     expect(await readYourTurn({ fetcher })).toBe(true)
-    expect(fetcher).toHaveBeenLastCalledWith(['company'], undefined)
+    expect(fetcher).toHaveBeenLastCalledWith(['company'], undefined, { here: true })
     expect(getSnapshot().turn.open.map((entry) => entry.item.id)).toEqual([13, 19])
   })
 
@@ -32,7 +32,7 @@ describe('readYourTurn', () => {
     expect(getSnapshot().turn.open).toHaveLength(2)
     fetcher.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [QUESTION, DECISION] })
     await readYourTurn({ fetcher })
-    expect(fetcher).toHaveBeenLastCalledWith(['personal'], undefined)
+    expect(fetcher).toHaveBeenLastCalledWith(['personal'], undefined, { here: true })
     expect(getSnapshot().readFailure).toBeNull()
   })
 

@@ -79,11 +79,16 @@ export const postJson = (body) => ({
  * What waits for the operator, in the books named (all books when `books` is null).
  * @param {string[] | null} books
  * @param {AbortSignal} [signal]
+ * @param {{ here?: boolean }} [options] `here` reads this machine's own books alone: no other machine is asked, and the answer says which would be (`elsewhere`)
  * @returns {Promise<YourTurnResponse>}
  */
-export function fetchYourTurn(books, signal) {
-  const query = books ? `?book=${encodeURIComponent(books.join(','))}` : ''
-  return call(`/deck/operator/your-turn${query}`, { signal })
+export function fetchYourTurn(books, signal, { here = false } = {}) {
+  return call(`/deck/operator/your-turn${readQuery(books, here)}`, { signal })
+}
+
+function readQuery(books, here) {
+  const parts = [...(books ? [`book=${encodeURIComponent(books.join(','))}`] : []), ...(here ? ['here=true'] : [])]
+  return parts.length > 0 ? `?${parts.join('&')}` : ''
 }
 
 /**
@@ -197,11 +202,11 @@ export function postSeenChanges({ book, eventIds, decision, note, label }) {
  * Every row of the books named (all books when `books` is null), with the lines between rows and the advice on health.
  * @param {string[] | null} books
  * @param {AbortSignal} [signal]
+ * @param {{ here?: boolean }} [options] as for `fetchYourTurn`
  * @returns {Promise<ItemsResponse>}
  */
-export function fetchItems(books, signal) {
-  const query = books ? `?book=${encodeURIComponent(books.join(','))}` : ''
-  return call(`/deck/operator/items${query}`, { signal })
+export function fetchItems(books, signal, { here = false } = {}) {
+  return call(`/deck/operator/items${readQuery(books, here)}`, { signal })
 }
 
 /**

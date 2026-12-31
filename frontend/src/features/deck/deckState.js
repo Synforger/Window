@@ -12,6 +12,7 @@ const INITIAL = {
   revisions: {},        // by book, a number that changes whenever a write went through the backend
   loaded: false,        // there is a "your turn" to show: a read has come back, or the last picture was taken from the device
   stale: false,         // what is shown is from before the screen was opened, and the read of every book asked for since has not come back
+  waitingFor: [],       // the other machines whose rows are still to come since the screen was opened, this machine's being there already
   readRevisions: {},    // the revisions the picture was read at
   turn: EMPTY_TURN,
   peers: { machines: [], down: {} }, // the other machines the last read named, and why one gave no picture
@@ -42,6 +43,7 @@ export function applyRead(books, revisions, response) {
     ...prev,
     loaded: true,
     stale: books === null ? false : prev.stale,
+    waitingFor: [],
     readFailure: null,
     readRevisions: books === null ? revisions : { ...prev.readRevisions, ...Object.fromEntries(books.map((book) => [book, revisions[book]])) },
     turn: mergeRead(prev.turn, books, response),
@@ -50,8 +52,26 @@ export function applyRead(books, revisions, response) {
   }))
 }
 
+/**
+ * The part of that read that is of this machine's books came back first (`elsewhere`: what is still to come): it goes in, and the
+ * other machines' rows stay as they were. They are said to be on their way only when none came since the screen was opened.
+ */
+export function applyReadHere(books, revisions, response, elsewhere) {
+  takeAgentNames(response)
+  store.setState((prev) => ({
+    ...prev,
+    loaded: true,
+    stale: false,
+    waitingFor: !prev.loaded || prev.stale || prev.waitingFor.length > 0 ? elsewhere.machines : [],
+    readFailure: null,
+    readRevisions: books === null ? revisions : { ...prev.readRevisions, ...Object.fromEntries(books.map((book) => [book, revisions[book]])) },
+    turn: mergeRead(prev.turn, books, response, elsewhere),
+    kinds: kindsOf(response, prev.kinds),
+  }))
+}
+
 export function applyReadFailure(code) {
-  store.setState((prev) => ({ ...prev, readFailure: code }))
+  store.setState((prev) => ({ ...prev, readFailure: code, waitingFor: [] }))
 }
 
 /** The operator answered `item`: its row moves to "answered" now, and the count of the band goes down with it. */
