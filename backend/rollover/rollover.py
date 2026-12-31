@@ -81,7 +81,7 @@ from backend.rollover import ahead_notice, compact_first, held_notice
 from backend.rollover.foreground_calls import foreground_calls
 from backend.rollover.operator_waiting import is_waiting, operator_waiting
 from backend.rollover.tool_shells import ProcessRow, ToolShell, tool_shells
-from backend.terminal.pty_discover import claude_in_pane, claude_pid_in_pane
+from backend.terminal.pty_discover import claude_in_pane, look_for_claude
 from backend.terminal.routes import pty_send
 from backend.terminal.session_resolver import agent_setting
 
@@ -327,9 +327,10 @@ class BackgroundShells:
 def background_shells(session_id: str, record: Path) -> BackgroundShells:
     """The tools' shells the tab's claude runs in the background (= what the end of its conversation would stop), the
     foreground calls of its `record` and of its sub-agents left out. Blocking."""
-    pid = claude_pid_in_pane(session_id)
+    look = look_for_claude(session_id)
+    pid = look.pid
     if pid is None:
-        return BackgroundShells(shells=[], is_seen=claude_in_pane(session_id) is False)
+        return BackgroundShells(shells=[], is_seen=look.is_known)
     now = time.time()
     rows: list[ProcessRow] = []
     try:

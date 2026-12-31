@@ -14,7 +14,7 @@ import time
 
 import psutil
 
-from backend.terminal.pty_discover import claude_in_pane, claude_pid_in_pane
+from backend.terminal.pty_discover import look_for_claude
 from backend.terminal.runner import is_tmux_session_gone, kill_tmux_session
 
 logger = logging.getLogger(__name__)
@@ -40,11 +40,11 @@ def stop_claude(session_id: str) -> bool:
     tab's tmux session. False when that claude is still running (the tmux session is then left as it was), and when
     the session could not be seen to be gone, or what the pane runs is not known (nothing is touched then).
     Blocks; callers on the event loop use `stop_tab`."""
-    pid = claude_pid_in_pane(session_id)
-    if pid is None and claude_in_pane(session_id) is not False:
+    look = look_for_claude(session_id)
+    if not look.is_known:
         logger.warning("what the pane of session=%s runs is not known; nothing is stopped", session_id)
         return False
-    if pid is not None and not _end_claude(session_id, pid):
+    if look.pid is not None and not _end_claude(session_id, look.pid):
         return False
     return _remove_session(session_id)
 

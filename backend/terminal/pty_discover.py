@@ -12,7 +12,8 @@ claude に対し `ps -p lstart=` + `lsof -d cwd` を別 subprocess で呼んで�
 
 pane に claude が居るかの答えは 3 つ: 居る (True)・居ない (False)・分からない (None = tmux が答えないか、claude の
 process の cwd が読めない)。起こす・打つ・
-端末を消す・タブを移す呼び手は、「居ない」で動く前に False であることを確かめ、None では何もしない。
+端末を消す・タブを移す呼び手は、「居ない」と分かった時だけ動き、分からなければ何もしない。読みの本体は `_read_claude` の 1 つで、
+pid が要る呼び手は `look_for_claude` で pid と分かったかを 1 回で受ける。
 """
 from __future__ import annotations
 
@@ -61,20 +62,52 @@ async def register_claude_when_ready(
         input_ready.note_give_up(session_id, wait="process", waited_sec=max_wait)
 
 
+class ClaudeLook(NamedTuple):
+    """What one look at a tab's pane says of its claude: the pid of the one seen, and whether that is an answer
+    (`is_known` False: tmux gave none, or a claude there cannot be read; `pid` is None then)."""
+
+    pid: int | None
+    is_known: bool = True
+
+    @property
+    def runs(self) -> bool | None:
+        """Whether a claude runs there, None when not known."""
+        return self.pid is not None if self.is_known else None
+
+
+def look_for_claude(session_id: str) -> ClaudeLook:
+    """Look once at a tab's pane for its claude. Blocks on tmux and the process table, so callers on the event loop run
+    it in a thread."""
+    return _as_look(*_read_claude(tmux_pane_pids(session_id)))
+
+
 def claude_pid_in_pane(session_id: str) -> int | None:
-    """The pid of the claude now running in a tab's pane, or `None` when none is seen there. None is also the answer
-    when tmux gave none: a caller that acts on there being no claude asks `claude_in_pane` for False. Blocks on tmux and
-    the process table, so callers on the event loop run it in a thread."""
-    info = _claude_info_in_pane(session_id)
-    return info[0] if info is not None else None
+    """The pid of the claude now running in a tab's pane, or `None` when none is seen there, also when that is not known:
+    a caller that acts on there being no claude takes `look_for_claude`. Blocks, as that does."""
+    return look_for_claude(session_id).pid
 
 
 def _claude_info_in_pane(session_id: str) -> tuple[int, float, str] | None:
-    for pane_pid in tmux_pane_pids(session_id) or []:
-        info = _find_claude_descendant_info(pane_pid)
+    return _read_claude(tmux_pane_pids(session_id))[0]
+
+
+def _read_claude(
+    pane_pids: list[int] | None, children_of: Callable[[psutil.Process], list[psutil.Process]] | None = None,
+) -> tuple[tuple[int, float, str] | None, bool]:
+    """The one reading of the claude under a tab's panes (`pane_pids` None = tmux gave no answer): what was found of it,
+    and whether the answer is known (not when tmux was silent, or a claude is there that cannot be read)."""
+    if pane_pids is None:
+        return None, False
+    unreadable: list[int] = []
+    for pane_pid in pane_pids:
+        info = _find_claude_descendant_info(pane_pid, children_of=children_of, unreadable=unreadable)
         if info is not None:
-            return info
-    return None
+            return info, True
+    return None, not unreadable
+
+
+def _as_look(info: tuple[int, float, str] | None, is_known: bool) -> ClaudeLook:
+    return ClaudeLook(pid=info[0] if info is not None else None, is_known=is_known)
 
 
 async def refresh_tier(session_id: str) -> None:
@@ -185,19 +218,7 @@ def _find_claude_descendant_info(
 
 def claude_in_pane(session_id: str) -> bool | None:
     """tmux pane の子孫に claude プロセスが居るか (= 画面の真値。 backend の記憶に頼らない)。 分からなければ None。"""
-    pane_pids = tmux_pane_pids(session_id)
-    if pane_pids is None:
-        return None
-    return _any_claude(pane_pids)
-
-
-def _any_claude(pane_pids: list[int],
-                children_of: Callable[[psutil.Process], list[psutil.Process]] | None = None) -> bool | None:
-    unreadable: list[int] = []
-    if any(_find_claude_descendant_info(pid, children_of=children_of, unreadable=unreadable) is not None
-           for pid in pane_pids):
-        return True
-    return None if unreadable else False
+    return look_for_claude(session_id).runs
 
 
 async def look_until_known(look: Callable[[str], bool | None], session_id: str) -> bool | None:
@@ -241,7 +262,8 @@ def scan_panes(session_ids: list[str]) -> dict[str, PaneState]:
     states = {}
     for sid in session_ids:
         pids = panes.get(_tmux_session_name(sid), [])
-        states[sid] = PaneState(has_session=bool(pids), runs_claude=_any_claude(pids, children_of))
+        runs = _as_look(*_read_claude(pids, children_of)).runs
+        states[sid] = PaneState(has_session=bool(pids), runs_claude=runs)
     return states
 
 

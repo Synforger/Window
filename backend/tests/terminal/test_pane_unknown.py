@@ -16,6 +16,7 @@ from fastapi import HTTPException
 import backend.account_hold.new_conversation_account as unstarted
 import backend.error_resume.error_sensors as error_sensors
 import backend.rollover.rollover as rollover
+import backend.sleep.sleep_sensors as sleep_sensors
 import backend.terminal.first_message as fm
 import backend.terminal.input_ready as input_ready
 import backend.terminal.pty_discover as pty_discover
@@ -43,11 +44,13 @@ class Tmux:
         self.silent: set[str] = set()
         self.silent_times = 0              # `list-panes` が、この回数だけ答えない
         self.missing = False
+        self.asked: list[str] = []
         self.keys: list[tuple] = []
         self.killed: list[tuple] = []
 
     def __call__(self, *args: str, timeout: float = 2.0, text: bool = False):
         command = args[0]
+        self.asked.append(command)
         if command in self.silent:
             return None
         if command == "list-panes" and self.silent_times > 0:
@@ -108,6 +111,11 @@ def opener(monkeypatch, tmux):
 
 def test_a_claude_is_seen_while_tmux_answers(tmux, claude):
     assert pty_discover.claude_in_pane(SID) is True
+
+
+def test_a_judgement_on_a_tab_without_a_claude_asks_tmux_once(tmux):
+    assert sleep_sensors.gather(SID, 0).claude_running is False
+    assert tmux.asked == ["list-panes"]
 
 
 def test_a_tab_whose_session_tmux_says_is_gone_has_no_claude(tmux, monkeypatch):

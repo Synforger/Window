@@ -23,7 +23,7 @@ from backend.routes.overview import context_pct_of, is_busy
 from backend.sleep.record_facts import RecordFacts, fold_row
 from backend.sleep.sleep_judgement import ProcessNode, SleepFacts, foreign_processes, judge
 from backend.terminal import input_ready
-from backend.terminal.pty_discover import claude_in_pane, claude_pid_in_pane
+from backend.terminal.pty_discover import look_for_claude
 
 logger = logging.getLogger(__name__)
 
@@ -224,11 +224,10 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
     whose turn a usage limit stopped and `reported` for a child that reported its work done (= `judge`), so the facts
     those leave out are read past, as are the conditions in `ignoring`. `read_all` reads every fact whatever fails
     (= the warm names all its reasons); a tab without a claude still has nothing more to read."""
-    pid = claude_pid_in_pane(session_id)
+    look = look_for_claude(session_id)
+    pid = look.pid
     if pid is None:
-        if claude_in_pane(session_id) is False:
-            return SleepFacts(claude_running=False)
-        return SleepFacts(claude_unknown=True)
+        return SleepFacts(claude_running=False) if look.is_known else SleepFacts(claude_unknown=True)
     facts = SleepFacts(claude_running=True)
     facts = dataclasses.replace(facts, starting=not input_ready.is_ready(session_id), turn_open=_turn_open(session_id, pid),
                                 on_voice_call=is_session_on_call(session_id),
