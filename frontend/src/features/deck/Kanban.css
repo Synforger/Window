@@ -81,7 +81,7 @@
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-marks,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-facts,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-head > *,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-column-note,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban[data-zoom-detail="compact"] .deck-kanban-title,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-column-note { display: none; }
+.deck-kanban[data-zoom-detail="compact"] .deck-kanban-title,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-card { min-height: 10px; padding-top: 4px; padding-bottom: 4px; }

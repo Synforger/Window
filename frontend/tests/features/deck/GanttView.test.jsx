@@ -474,6 +474,12 @@ describe('the width', () => {
     expect(labels().slice(0, 3)).toEqual(['Month 12', 'Month 1', 'Month 2'])
   })
 
+  it('leaves out the last date where the chart ends before its words do, so no date is cut in half', async () => {
+    await show()
+    // the last Monday of the three months (3/1) has five days of the chart left, fewer than "'27 3/1" takes; the Monday before it has twelve
+    expect(labels().at(-1)).toBe("'27 2/22")
+  })
+
   it('moves the bars with the width: the same task is placed by the days of the width', async () => {
     await show()
     fireEvent.click(screen.getByTestId('deck-gantt-width-week'))

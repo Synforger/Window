@@ -19,7 +19,7 @@
 /* The title cell: the title under the line of its level, and the lines that explain it. Spans made into blocks, because the title may be a button and a button holds no block element. */
 .deck-turn-head { display: block; min-width: 0; padding: 0; background: none; border: none; color: var(--text); text-align: left; font: inherit; }
 .deck-turn-head-tap { cursor: pointer; }
-.deck-turn-level { display: block; padding-left: 12px; border-left: 3px solid var(--border, #333); }
+.deck-turn-level { display: block; min-width: 0; padding-left: 12px; border-left: 3px solid var(--border, #333); }
 .deck-turn-level-goal { border-left-color: var(--deck-level-goal); }
 .deck-turn-level-project { border-left-color: var(--deck-level-project); }
 .deck-turn-level-task { border-left-color: var(--deck-level-task); }
@@ -54,6 +54,7 @@
 }
 .deck-turn-toggle:hover, .deck-turn-toggle[aria-expanded="true"] { color: var(--text); }
 .deck-turn-drawer {
+  min-width: 0;
   grid-column: 2 / -1; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 4px; padding-top: 8px;
   border-top: 1px dashed var(--border, #333);
 }
