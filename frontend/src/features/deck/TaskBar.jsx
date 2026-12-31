@@ -1,5 +1,5 @@
 // The bar at the top of the task seat and of the page of a theme, a milestone or a PJ, one bar for the ways to see the rows: the switch of the view ([table | kanban | gantt | running]), the button that picks rows to run, the
-// "Display ▾" button, and the "?" that opens the help of the view (running has no choices to display and no help, so only the switch and the pick button stand there); under them the band that says the headings, the order and the default preset in force (table/ViewBand.jsx). The button opens the face under the bar (table/ViewFace.jsx): the four filters every screen is split
+// "Display ▾" button, and the "?" that opens the help of the view (running has no choices to display and no help, so only the switch and the pick button stand there); under them the band that says the headings, the order and the default preset in force (table/ViewBand.jsx). The button opens the face in a window over the rows (table/ViewFace.jsx): the four filters every screen is split
 // by, the kind of row, the headings, the order, the columns, how done rows show, which kinds of row are open at first, and the presets. The view is kept in seatState.js, the split in splitState.js. A narrow bar (an iPhone) is
 // two lines (the view; "Display ▾" and the "?").
 
@@ -59,7 +59,7 @@ export default function TaskBar({ t, screen = SCREEN_TASKS, pageKind = null }) {
             <HelpButton t={t} open={helpOpen} onToggle={() => setHelpOpen((was) => !was)} testId="deck-task-help" />
           </div>
           <ViewBand t={t} kind={taskView} screen={screen} pageKind={pageKind} onShow={menu.show} />
-          {menu.open && <ViewFace t={t} faceRef={menu.faceRef} kind={taskView} screen={screen} pageKind={pageKind} part={menu.part} />}
+          {menu.open && <ViewFace t={t} faceRef={menu.faceRef} anchorRef={menu.buttonRef} onClose={menu.close} kind={taskView} screen={screen} pageKind={pageKind} part={menu.part} />}
           {helpOpen && <HelpPanel t={t} screen={helpScreen} rows={helpRows(t, helpScreen)} />}
         </>
       )}

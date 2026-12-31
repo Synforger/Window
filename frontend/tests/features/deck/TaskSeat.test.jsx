@@ -96,7 +96,7 @@ describe('the bar', () => {
     expect(bar.className).toContain('deck-task-bar-two')
     const [first, second] = bar.querySelectorAll('.deck-task-bar-line')
     expect(within(first).getByTestId('deck-task-view-table')).toBeTruthy()
-    expect(within(bar).getByTestId(SCOPE)).toBeTruthy()
+    expect(within(screen.getByTestId(FACE)).getByTestId(SCOPE)).toBeTruthy()
     expect(within(second).getByTestId('deck-task-display')).toBeTruthy()
     expect(within(second).getByTestId('deck-task-help')).toBeTruthy()
   })

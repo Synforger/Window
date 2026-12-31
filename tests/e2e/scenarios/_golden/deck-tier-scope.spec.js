@@ -82,6 +82,7 @@ test.describe('golden: the tiers of the bar and the theme that holds only propos
       expect(await byId(page, 'deck-table-row').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-book')))).toEqual(expect.arrayContaining(BOOKS))
 
       // pressing the line goes to the proposals of "your turn"
+      await byId(page, 'deck-display-close').click()
       await line.click()
       await expect(byId(page, 'deck-your-turn')).toBeVisible()
       await expect(byId(page, 'deck-switch-proposals')).toHaveAttribute('aria-selected', 'true')

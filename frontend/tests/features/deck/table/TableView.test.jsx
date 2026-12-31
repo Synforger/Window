@@ -107,7 +107,7 @@ describe('the table of tasks of a book', () => {
     expect([...within(cell).getAllByTestId('deck-table-place')[0].querySelectorAll('.deck-box-label')].map((node) => node.textContent)).toEqual(['One', 'Two', 'Three', 'Four', 'Five'])
   })
 
-  it('goes to the page of a theme, a milestone or a PJ that is pressed, and opens the sheet of a task over the page of its PJ', async () => {
+  it('goes to the page of a theme, a milestone or a PJ that is pressed, and opens the sheet of a task over the table, which stays', async () => {
     await mount()
     fireEvent.click(within(rowOf('Write the table')).getByText('Platform'))
     expect(getPage().page).toEqual({ kind: 'goal', book: 'personal', id: PLATFORM })
@@ -117,7 +117,7 @@ describe('the table of tasks of a book', () => {
     expect(getPage().page).toEqual({ kind: 'project', book: 'personal', id: DECK_TABLE })
     act(() => closePage())
     fireEvent.click(within(rowOf('Write the table')).getByTestId('deck-table-open'))
-    expect(getPage().page).toEqual({ kind: 'project', book: 'personal', id: DECK_TABLE })
+    expect(getPage().page).toBeNull()
     expect(getSheet().target).toMatchObject({ kind: 'row', book: 'personal' })
   })
 

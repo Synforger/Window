@@ -1,6 +1,6 @@
 // Golden path: no screen of Deck lets its content out of its frame, on a phone (390 px) and on a wide screen (1280 px). The notebook is of rows as long as the
 // screens ever meet them (a title of 60 characters, a tier of four names of 20, long labels, reasons and conditions: helpers/load_long_deck_sample.py), and
-// every screen is opened over it with its "?" help open (and the face of its "Display ▾" button, which stays open as the views are switched): your turn (the questions with a row's drawer open, the proposals with the changes), the tasks
+// every screen is opened over it with its "?" help open (and the face of its "Display ▾" button): your turn (the questions with a row's drawer open, the proposals with the changes), the tasks
 // (the list, the kanban, the gantt) and the calendar (today, the week, the month). What counts as sticking out is in helpers/overflow.js.
 //
 // The kanban and the gantt are the two places that move sideways: only their own region does, never the page or the screen of Deck. The test moves the
@@ -30,6 +30,8 @@ async function openDeckAt(page, request, width) {
 // The screens in the order they are opened. Each `open` brings the screen up, and the "?" of a screen is pressed by the step that names it.
 const openSeat = (id) => async (page) => { await byId(page, `deck-nav-${id}`).click() }
 const press = (testid) => async (page) => { await byId(page, testid).first().click() }
+// the window of "Display" lies over the screen: it is shut before the next press
+const shutDisplayThen = (testid) => async (page) => { await press('deck-display-close')(page); await press(testid)(page) }
 const allRows = (testid) => async (page) => { await byId(page, testid).selectOption('all') }
 // Open every card or row that opens and is shut (a card of a proposal or of changes, a row of the questions), so that what is inside them is in the screen.
 const openAll = (scope) => async (page) => {
@@ -41,13 +43,13 @@ const SCREENS = [
   { name: 'turn-questions', open: openSeat('your_turn'), ready: 'deck-row' },
   { name: 'turn-drawer', open: openAll('deck-your-turn'), ready: 'deck-row-drawer' },
   { name: 'turn-display', open: press('deck-turn-display'), ready: 'deck-turn-face' },
-  { name: 'turn-dos', open: press('deck-switch-dos'), ready: 'deck-do-row' },
+  { name: 'turn-dos', open: shutDisplayThen('deck-switch-dos'), ready: 'deck-do-row' },
   { name: 'turn-proposals', open: async (page) => { await press('deck-switch-proposals')(page); await openAll('deck-inbox')(page) }, ready: 'deck-proposal' },
   { name: 'turn-watch', open: async (page) => { await press('deck-switch-watch')(page); await openAll('deck-watch')(page) }, ready: 'deck-changed-body' },
   { name: 'turn-help', open: press('deck-turn-help'), ready: 'deck-help-panel' },
   { name: 'task-table', open: openSeat('tasks'), ready: 'deck-table-row' },
   { name: 'task-table-display', open: press('deck-task-display'), ready: 'deck-display-face' },
-  { name: 'task-table-help', open: press('deck-task-help'), ready: 'deck-help-panel' },
+  { name: 'task-table-help', open: shutDisplayThen('deck-task-help'), ready: 'deck-help-panel' },
   { name: 'task-kanban', open: async (page) => { await press('deck-task-help')(page); await press('deck-task-view-kanban')(page) }, ready: 'deck-kanban-card' },
   { name: 'task-kanban-help', open: press('deck-task-help'), ready: 'deck-help-panel' },
   { name: 'task-gantt', open: async (page) => { await press('deck-task-help')(page); await press('deck-task-view-gantt')(page) }, ready: 'deck-gantt-scroll' },

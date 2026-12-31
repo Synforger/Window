@@ -29,10 +29,10 @@ describe('a press on a title', () => {
     }
   })
 
-  it('opens a task as the sheet of the row over its project\'s page', () => {
+  it('opens a task as the sheet of the row, and the screen under it stays', () => {
     act(() => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: PERSONAL_ITEMS, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
     pressRow({ level: 'task', book: 'personal', id: 5, title: 'T', parent_id: 2 })
-    expect(getPage().page).toEqual({ kind: 'project', book: 'personal', id: 2 })
+    expect(getPage().page).toBeNull()
     expect(getSnapshot().target).toEqual({ kind: 'row', book: 'personal', id: 5 })
   })
 })

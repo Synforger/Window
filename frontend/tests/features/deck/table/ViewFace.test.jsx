@@ -65,6 +65,20 @@ async function open() {
 }
 
 describe('the face of the table', () => {
+  it('stands in a window over the rows, outside the bar, and is shut by its ✕, by a press beside it, by Escape and by the button', async () => {
+    await open()
+    const face = () => screen.queryByTestId('deck-display-face')
+    expect(screen.getByTestId('deck-task-bar').contains(face())).toBe(false)
+    expect(screen.getByTestId('deck-display-window').contains(face())).toBe(true)
+    press('deck-display-window')
+    expect(face()).not.toBeNull()
+    for (const shut of [() => press('deck-display-close'), () => press('deck-display-overlay'), () => fireEvent.keyDown(document.body, { key: 'Escape' }), () => press('deck-task-display')]) {
+      shut()
+      expect(face()).toBeNull()
+      press('deck-task-display')
+    }
+  })
+
   it('has the four filters, the kind of row, the headings, the order, the columns, done rows, provisional and cancelled rows, the label cut, the open kinds, the presets and the button back', async () => {
     await open()
     const face = screen.getByTestId('deck-display-face')
