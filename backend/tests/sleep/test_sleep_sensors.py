@@ -21,6 +21,7 @@ from backend.jsonl.session_status import busy_after_idle, compute_busy_from_tail
 from backend.sleep import sleep_judgement as j
 from backend.sleep import sleep_sensors as sensors
 from backend.sleep.record_facts import RecordFacts, fold_row
+from backend.terminal.pty_discover import ClaudeLook
 
 
 def _line(row: dict) -> bytes:
@@ -311,7 +312,7 @@ def _stand_in(monkeypatch, tmp_path: Path, **over):
             return value
         return read
 
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", note("pid", answers["pid"]))
+    monkeypatch.setattr(sensors, "look_for_claude", note("pid", ClaudeLook(answers["pid"])))
     monkeypatch.setattr(sensors.input_ready, "is_ready", note("ready", answers["ready"]))
     monkeypatch.setattr(sensors, "is_busy", note("busy", answers["busy"]))
     monkeypatch.setattr(sensors, "is_session_on_call", note("call", answers["call"]))

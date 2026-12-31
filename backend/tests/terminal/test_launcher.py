@@ -264,7 +264,7 @@ def test_claude_is_looked_for_under_the_pane_at_the_default_depth(monkeypatch):
     depths: list[int] = []
     monkeypatch.setattr(pd, "tmux_pane_pids", lambda _sid: [101])
 
-    def _find(_pid, max_depth=6):
+    def _find(_pid, max_depth=6, **_looked):
         depths.append(max_depth)
         return None
     monkeypatch.setattr(pd, "_find_claude_descendant_info", _find)

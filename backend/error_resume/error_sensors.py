@@ -21,7 +21,7 @@ from backend.child_watch.child_work import memo_of
 from backend.error_resume.error_judgement import NONE, SEND, WAIT, judge
 from backend.sleep.record_facts import ErrorStop, RecordFacts
 from backend.sleep.sleep_sensors import record_facts_of
-from backend.terminal.pty_discover import claude_pid_in_pane
+from backend.terminal.pty_discover import ClaudeLook, look_for_claude
 from backend.terminal.session_resolver import takes_asks
 from backend.usage.usage import read_all_rate_limits_tail
 
@@ -66,14 +66,16 @@ def look_at_tab(meta: SessionDef, now: float, rows: list[dict] | None = None) ->
         return ErrorLook(NONE)
     stop = facts.error_stop
     asleep = meta.sleep is not None
-    claude_runs = not asleep and claude_pid_in_pane(meta.id) is not None
+    look = ClaudeLook(pid=None) if asleep else look_for_claude(meta.id)
+    claude_runs = look.pid is not None
     answer = judge(
         stop=stop, streak=facts.error_streak, resumed=meta.error_resumed, gave_up=meta.error_gave_up,
         takes_asks=takes_asks(meta.id), reported=meta.child and memo_state(memo_of(meta)) == DONE,
         held=meta.held_at is not None,
         may_run=_may_run(meta, rows if rows is not None else read_all_rate_limits_tail(), now),
         owes_other=meta.owes_carry_on or bool(meta.kept_messages) or meta.lost is not None, asleep=asleep,
-        claude_runs=claude_runs,
+        # not known is neither: the tab is taken for one that answers, and waits for the next look
+        claude_runs=claude_runs or not look.is_known,
         at_break=claude_runs and read_tab_break(meta.id).at_break, now=now)
     return ErrorLook(answer, stop=stop, streak=facts.error_streak, last_row_at=facts.last_row_at)
 

@@ -62,7 +62,7 @@ from backend.terminal import first_task, input_ready, tab_waking
 from backend.terminal.first_task import CHILD_START
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.pane_order import deciding_launch, in_typing_order, is_deciding_launch, run_to_end
-from backend.terminal.pty_discover import claude_in_pane, register_claude_when_ready, scan_panes
+from backend.terminal.pty_discover import claude_in_pane, look_until_known, register_claude_when_ready, scan_panes
 from backend.terminal.runner import tmux_send_keys, wait_until_typeable
 from backend.terminal.session_resolver import (
     ensure_pty_session_for,
@@ -177,6 +177,8 @@ async def settle_restored_launches(session_ids: list[str]) -> None:
     panes = await asyncio.to_thread(scan_panes, session_ids)
     for session_id in session_ids:
         pane = panes.get(session_id)
+        if pane is not None and pane.runs_claude is None:
+            continue        # what the pane holds is not known: the launch stays as it is
         if pane is None or not pane.has_session:
             logger.info("launch marks: the pane is gone, the launch is dropped session=%s", session_id)
             input_ready.mark_ready(session_id)
@@ -232,7 +234,13 @@ async def launch_with_first_message(session_id: str, text: str, send_id: str | N
         # what came while another's launch was being typed waits behind that launch
         if waited and (held := _hold_behind_launch(session_id, text, send_id, sender, hold_id)) is not None:
             return held
-        if not input_ready.is_ready(session_id) or await asyncio.to_thread(claude_in_pane, session_id):
+        if not input_ready.is_ready(session_id):
+            return None
+        runs = await look_until_known(claude_in_pane, session_id)
+        if runs is None:        # typed now, the text could land in a shell, or a launch in a running claude
+            logger.warning("first message: what the pane runs is not known, nothing typed session=%s", session_id)
+            return {"ok": False, "reason": "not_ready"}
+        if runs:
             return None
         # read again: a launch may have started, or the tab closed, during the look
         if not input_ready.is_ready(session_id) or not uses_launcher(session_id):

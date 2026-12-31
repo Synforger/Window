@@ -23,6 +23,7 @@ from backend.accounts.tab_claim import claimed
 from backend.error_resume.error_envelope import resume_envelope
 from backend.error_resume.error_judgement import GIVE_UP, SEND, UNTAKEN_SEC
 from backend.sleep.record_facts import ErrorStop
+from backend.terminal.pty_discover import ClaudeLook
 from backend.terminal.receipt import Stage
 from backend.tests.async_run import run
 from backend.tests.error_resume.samples import CUT_WORDS, error_row, prompt, resume_prompt
@@ -38,7 +39,7 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
                           may_run=True, tmp_path=tmp_path, agent_folder=agent_folder)
     _write(env, prompt("go", now - 300), error_row("e1", now - 120, api_error="connection_failed"))
     monkeypatch.setattr(sensors.jsonl_watcher, "get_jsonl_for", lambda _sid: record)
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", lambda _sid: 99)
+    monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(99))
     monkeypatch.setattr(sensors, "read_tab_break", lambda _sid: TabBreak(None, env.blocked_by))
     monkeypatch.setattr(sensors, "takes_asks", lambda _sid: False)
     monkeypatch.setattr(sensors, "_may_run", lambda _meta, _rows, _now: env.may_run)
@@ -131,7 +132,7 @@ def test_a_tab_another_feature_works_on_is_left_alone(env):
 
 def test_a_sleeping_tab_is_sent_the_message_which_wakes_it(env, monkeypatch):
     monkeypatch.setattr(sensors.jsonl_watcher, "get_jsonl_for", lambda _sid: None)
-    monkeypatch.setattr(sensors, "claude_pid_in_pane", lambda _sid: None)
+    monkeypatch.setattr(sensors, "look_for_claude", lambda _sid: ClaudeLook(None))
     env.tab.sleep = SleepMark(claude_sid="c1", record=str(env.record), slept_at=int(env.now))
     assert run(patrol.tick()) == {env.tab.id: SEND}
 

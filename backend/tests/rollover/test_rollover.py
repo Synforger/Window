@@ -30,6 +30,7 @@ from backend._common import child_role
 from backend._common.state import SessionDef
 from backend.sleep import sleep_judgement as judgement
 from backend.sleep.sleep_judgement import SleepFacts
+from backend.terminal.pty_discover import ClaudeLook
 
 ROOT = Path(__file__).resolve().parents[3]
 SETTINGS = {"working": {"context_pct": 40}}
@@ -894,7 +895,7 @@ class _ShellProcess:
 def _processes(monkeypatch, shells: list[_ShellProcess]) -> None:
     """The watch reads `shells` as claude's children, in place of the stubbed answer of the other tests."""
     monkeypatch.setattr(watch, "background_shells", _REAL_BACKGROUND_SHELLS)
-    monkeypatch.setattr(watch, "claude_pid_in_pane", lambda sid: 100)
+    monkeypatch.setattr(watch, "look_for_claude", lambda sid: ClaudeLook(100))
     monkeypatch.setattr(watch, "psutil", SimpleNamespace(
         Process=lambda pid: SimpleNamespace(children=lambda: shells), pid_exists=lambda pid: True, Error=psutil.Error))
 

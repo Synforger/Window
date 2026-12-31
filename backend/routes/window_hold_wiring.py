@@ -52,7 +52,8 @@ def _conversation_of(session_id: str) -> str | None:
 
 
 async def _tab_has_claude(session_id: str) -> bool:
-    return await asyncio.to_thread(claude_in_pane, session_id)
+    # not known counts as alive: an answer of "none" drops the kept messages
+    return await asyncio.to_thread(claude_in_pane, session_id) is not False
 
 
 def not_delivered_envelope(receiver_title: str, text: str, reason: str) -> str:
