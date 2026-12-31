@@ -85,6 +85,12 @@ describe('state/sessions.js setter contract (unified on the .id key)', () => {
     expect(getSnapshot()).toBe(before)
   })
 
+  it('appendSession lists once a tab that the list, read again meanwhile, already holds', () => {
+    setSessions([{ id: 'a', title: 'A' }, { id: 'b', title: 'B, as listed' }])
+    appendSession({ id: 'b', title: 'B' })
+    expect(getSnapshot().sessions.map(s => [s.id, s.title])).toEqual([['b', 'B'], ['a', 'A']])
+  })
+
   it('appendSession inserts at the head without touching existing sessions', () => {
     setSessions([{ id: 'a', title: 'A' }])
     appendSession({ id: 'b', title: 'B' })
