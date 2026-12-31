@@ -4071,6 +4071,7 @@ endpoints:
     invariants:
       - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a body of another shape is 400 deck_notice_bad"
       - "typed only after the sending machine says it kept exactly this notice (GET /agent-messages/deck/notice-sent/<book>/<notice>: 403 deck_notice_unverified when it does not), for a tab or tier of this machine that may talk to that machine (404 deck_notice_no_tab, 403 agent_message_peer_not_allowed)"
+      - "409 deck_notice_held while the account hold keeps that tab asleep: nothing is typed or remembered, so a later call for the same line delivers it"
       - "typed once for each line of each machine's book: a call sent again answers duplicate and types nothing"
     implementation: backend/routes/deck_peer_notices.py
 

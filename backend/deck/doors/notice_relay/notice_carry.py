@@ -30,16 +30,19 @@ PEER_NOTICE_SENT_PATH = "/agent-messages/deck/notice-sent"
 PEER_NOTICE_TIMEOUT_SEC = 120.0
 #: What the other machine answers when it has no tab for the notice (`notice_take.py`).
 NO_TAB_CODE = "deck_notice_no_tab"
+#: What the other machine answers while the account hold keeps the tab asleep (`notice_take.py`).
+HELD_CODE = "deck_notice_held"
 #: The statuses of the proxy in front of a backend that is not there (with no code of the backend's own).
 _PROXY_STATUSES = (502, 503, 504)
 
 
 class Carried(StrEnum):
-    """How a try to carry a notice ended: `DELIVERED` (taken, or typed and not confirmed: owed no more), `NO_TAB` (the other machine has no tab for what was named: owed, and the sender decides where else it goes), `FAILED` (refused or not understood: owed, counted), `UNREACHABLE` (no answer: owed, and the
+    """How a try to carry a notice ended: `DELIVERED` (taken, or typed and not confirmed: owed no more), `NO_TAB` (the other machine has no tab for what was named: owed, and the sender decides where else it goes), `HELD` (the tab may not run now: owed, not counted), `FAILED` (refused or not understood: owed, counted), `UNREACHABLE` (no answer: owed, and the
     machine is not called again in the same pass)."""
 
     DELIVERED = "delivered"
     NO_TAB = "no_tab"
+    HELD = "held"
     FAILED = "failed"
     UNREACHABLE = "unreachable"
 
@@ -88,7 +91,8 @@ async def carry(book: str, pending: PendingNotice, route: NoticeRoute, text: str
     code = _code_of(reply)
     if code == UNCONFIRMED_CODE:
         return Carry(Carried.DELIVERED)
-    return Carry(Carried.NO_TAB if code == NO_TAB_CODE else Carried.FAILED, f"{reply.status} {code or 'no_code'}")
+    outcome = {NO_TAB_CODE: Carried.NO_TAB, HELD_CODE: Carried.HELD}.get(code or "", Carried.FAILED)
+    return Carry(outcome, f"{reply.status} {code or 'no_code'}")
 
 
 def answer_for(book: str, notice_id: int) -> dict[str, object] | None:
