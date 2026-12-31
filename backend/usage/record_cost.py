@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -91,7 +91,12 @@ def answer_of(line: str, prices: dict) -> Answer | None:
         row = json.loads(line)
     except ValueError:
         return None
-    message = row.get("message") if isinstance(row, dict) else None
+    return answer_of_row(row, prices) if isinstance(row, dict) else None
+
+
+def answer_of_row(row: dict, prices: dict) -> Answer | None:
+    """`answer_of` for a line that is read already (`assistant_rows`)."""
+    message = row.get("message")
     if not isinstance(message, dict) or row.get("type") != "assistant":
         return None
     at = _moment(row.get("timestamp"))
@@ -103,23 +108,40 @@ def answer_of(line: str, prices: dict) -> Answer | None:
     return Answer(message.get("id"), at, cost, model, stood_in if stood_in != model else None, str(row.get("session_id") or ""))
 
 
-def answers_within(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict) -> list[Read]:
+def assistant_rows(record: Path) -> Iterator[dict]:
+    """The lines of the record that may be answers, read into objects, in their order. A byte that is not UTF-8 is read
+    as a replacement character, so that one broken line costs only itself. A record that cannot be read ends where it
+    failed."""
+    try:
+        with record.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if '"assistant"' not in line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    yield row
+    except OSError:
+        logger.info("record not read for its answers: %s", record, exc_info=True)
+
+
+def answers_within(records: Iterable[Path], spans: list[tuple[datetime, datetime]], prices: dict,
+                   *, read: Callable[[Path], Iterable[Answer]] | None = None) -> list[Read]:
     """The answers the records hold within any of `spans`, each
-    once even when two records hold it (= a resumed or forked conversation copies lines). A byte that is not UTF-8 is read
-    as a replacement character, so that one broken line costs only itself."""
+    once even when two records hold it (= a resumed or forked conversation copies lines). `read` gives the answers of a
+    record, in the order of its lines, for a caller that keeps what it has read; None reads the file."""
     seen: set[object] = set()
     found: list[Read] = []
     for record in records:
-        try:
-            with record.open(encoding="utf-8", errors="replace") as handle:
-                for line in handle:
-                    answer = answer_of(line, prices)
-                    if answer is None or answer.id in seen or not any(start <= answer.at < end for start, end in spans):
-                        continue
-                    seen.add(answer.id)
-                    found.append(Read(record, answer))
-        except OSError:
-            logger.info("record not read for cost: %s", record, exc_info=True)
+        answers = (answer for row in assistant_rows(record) if (answer := answer_of_row(row, prices)) is not None) \
+            if read is None else read(record)
+        for answer in answers:
+            if answer.id in seen or not any(start <= answer.at < end for start, end in spans):
+                continue
+            seen.add(answer.id)
+            found.append(Read(record, answer))
     return found
 
 
