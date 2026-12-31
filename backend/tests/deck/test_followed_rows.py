@@ -1,5 +1,5 @@
 """Closing a row starts the one that waited for it, in the closing write and with nobody typing anything: it goes into the run when it follows a row of the
-run under the same parent (or the operator asked for it or answered what it waited on), its tier is told once, and the close says which rows come next."""
+run under the same parent (or the operator made or gave it on the screen or answered what it waited on), its tier is told once, and the close says which rows come next."""
 from __future__ import annotations
 
 import asyncio
@@ -71,14 +71,14 @@ def test_closing_the_front_of_a_chain_starts_the_next_row_and_closing_that_one_t
     assert started(world, last) and starts(world, last) == ["ses_deck"]
 
 
-def row_elsewhere(env, title: str, assignee: str, needs: tuple[int, ...]) -> int:
+def row_elsewhere(env, title: str, assignee: str, needs: tuple[int, ...], operator_said: bool = False) -> int:
     """A task of `assignee` under another project than the one of the other rows."""
     other_parent = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "operator_said": True, "fields": {
         "level": "project", "for_whom": "the team", "origin": "https://example.test/talk", "parent_id": row_of(env, env.project)["parent_id"],
         "title": "Another project", "owner": "me", "deliverable": "a repo", "done_condition": "merged", "purpose": "to ship",
         "start_planned": "2099-12-01", "due": "2099-12-25"}}).json()["item"]["id"]
     env.project, kept = other_parent, env.project
-    row = tab_row(env, title, assignee, needs=needs)
+    row = tab_row(env, title, assignee, needs=needs, operator_said=operator_said)
     env.project = kept
     return row
 
@@ -92,6 +92,16 @@ def test_a_row_of_another_parent_that_nobody_asked_for_is_only_told(world):
 
     assert row_of(world, row)["run"] is None and starts(world, row) == []
     assert len(told(world, "unblocked", row)) == 1
+
+
+def test_the_words_a_freed_row_was_made_on_do_not_put_it_in(world):
+    front = front_in_run(world)
+    row = row_elsewhere(world, "On their words", CLIENT_TIER_ID, (front,), operator_said=True)
+
+    finish(world, front)
+    patrol(world)
+
+    assert row_of(world, row)["run"] is None and starts(world, row) == []
 
 
 def test_a_row_put_away_or_waiting_for_the_operator_does_not_start(world):

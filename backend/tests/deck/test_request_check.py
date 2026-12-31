@@ -1,4 +1,4 @@
-"""Deck looks for the words a row keeps as asked in the conversation the row came out of and marks the row: a row found there goes into the run when it is taken up,
+"""Deck looks for the words a row keeps as asked in the conversation the row came out of and marks the row: a row found there is one the operator asked for and does not go into the run by that,
 what a tab must ask about does not change, another machine's conversation is asked about there (never for a book inside a boundary), and no row is looked at twice."""
 from __future__ import annotations
 
@@ -61,14 +61,14 @@ def look(env) -> int:
     return env.screen.portal.call(request_check.look_in_books)
 
 
-def test_a_row_whose_words_are_found_is_marked_goes_into_the_run_and_asks_nothing_new(deck_env, conversation):
+def test_a_row_whose_words_are_found_is_marked_stays_out_of_the_run_and_asks_nothing_new(deck_env, conversation):
     project = make_tree(deck_env)["project"]
 
     made = add(deck_env, project, "Found")
     item = made["item"]["id"]
 
     assert made["request_found"] is True and marks(deck_env, item) == [SAID]
-    assert take_up(deck_env, item)["kind"] == "talk"
+    assert take_up(deck_env, item) is None
     path = f"/deck/items/personal/{item}"
     assert deck_env.client.patch(path, json={"tab": "ses_deck", "changes": {"title": "Renamed", "done_condition": "it is tidy"}}).status_code == 200
     assert deck_env.client.post(f"{path}/state", json={"tab": "ses_deck", "to": "cancelled", "reason": "not needed"}).status_code == 200
