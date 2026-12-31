@@ -43,7 +43,7 @@
 |---|---|
 | そのタブで Claude が動いている | `claude_not_running` |
 | Claude が端末の入力を受けられる状態にある (起動の途中ではない) | `starting` |
-| Claude が返事を作っていない。返事の後ろに、まだ処理されていない発話も積まれていない | `turn_open` |
+| Claude が返事を作っていない。返事の後ろに、まだ処理されていない発話も積まれていない。起こし直す前の Claude が残した返事中の印 (記録が今の起動より前の道具の呼び出しで終わり、端末に回る表示も、今の Claude への発話も無い) は数えない | `turn_open` |
 | そのタブの会話の記録が見つかる | `no_record` |
 | 会話の記録と、その会話の子の Agent の記録 (記録と同じ名前の folder の `subagents/`) のどちらにも、`minutes` 分のあいだ新しい行が無い。行の新しさは、行が持つ時刻 (`timestamp`) で測る | `not_quiet` |
 | Claude のすぐ下に、命令を走らせている shell も `caffeinate` も無い | `processes_running` |

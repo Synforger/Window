@@ -572,6 +572,9 @@ class StreamState:
     # When an Escape that took the text back last lowered the marks (= unix seconds, `None` before any). A starting row of the
     # record written before it belongs to the turn that was taken back, so the record's watcher does not raise `busy` for it.
     restored_at: float | None = None
+    # When the `UserPromptSubmit` hook last raised the mark (= unix seconds, `None` before any): a mark raised by a prompt
+    # given to the claude now running is its own, whatever the record still ends in (`sleep/sleep_sensors.py`).
+    prompted_at: float | None = None
 
 
 @dataclass
