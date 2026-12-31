@@ -3,11 +3,12 @@
 """
 from __future__ import annotations
 
-from typing import Mapping
+from typing import Collection, Mapping
 
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.rules import run_state
+from backend.deck.rules.notices import together_of
 from backend.deck.rules.request_recheck import recheck_day
 from backend.deck.vocabulary import CLOSED_STATES, NoticeKind, State
 
@@ -21,13 +22,22 @@ _STARTS_ROWS = frozenset({NoticeKind.RUN_START, NoticeKind.RUN_NUDGE})
 
 
 def rows_of(notice: Notice) -> list[int]:
-    """The rows a notice is about: the ones its list names for a start of a run, else its row."""
-    return run_state.numbers_of(notice.detail) if notice.kind in _STARTS_ROWS else [notice.item_id]
-
-
-def stale_reason(notice: Notice, rows: Mapping[int, Item]) -> str | None:
-    """Why `notice` is not worth sending any more, None to send it. `rows` holds the rows of `rows_of(notice)` that are still there."""
+    """The rows a notice is about: the ones its list names for a start of a run or for rows freed together, else its row."""
     if notice.kind in _STARTS_ROWS:
+        return run_state.numbers_of(notice.detail)
+    together = together_of(notice)
+    return together[1] if together is not None else [notice.item_id]
+
+
+def stale_reason(notice: Notice, rows: Mapping[int, Item], *, still_held: Collection[int] | None = None) -> str | None:
+    """Why `notice` is not worth sending any more, None to send it. `rows` holds the rows of `rows_of(notice)` that are still there; `still_held`,
+    for a `run_blocked`, the rows it names that its row still holds back."""
+    if notice.kind is NoticeKind.RUN_BLOCKED:
+        blocker = rows.get(notice.item_id)
+        if blocker is None or blocker.state in CLOSED_STATES:
+            return "row_closed"
+        return "rows_moved" if still_held is not None and not still_held else None
+    if notice.kind in _STARTS_ROWS or together_of(notice) is not None:
         named = [rows.get(number) for number in rows_of(notice)]
         return "row_closed" if named and all(row is None or row.state in CLOSED_STATES for row in named) else None
     if notice.kind not in _ASKS_FOR_WORK:

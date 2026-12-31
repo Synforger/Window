@@ -16,6 +16,11 @@ export function startedByText(startedBy, t) {
     case 'talk': return t('deck.started_talk', { when, words: startedBy.words ?? '' })
     case 'given': return t('deck.started_given', { when })
     case 'needed': return startedBy.title ? t('deck.started_needed', { title: startedBy.title }) : t('deck.started_needed_other')
+    case 'answered': return startedBy.title
+      ? t('deck.started_answered', { title: startedBy.title, when, words: startedBy.words ?? '' })
+      : t('deck.started_answered_other', { when, words: startedBy.words ?? '' })
+    case 'after_done': return startedBy.title ? t('deck.started_after_done', { title: startedBy.title, when }) : t('deck.started_after_done_other', { when })
+    case 'after_cancel': return startedBy.title ? t('deck.started_after_cancel', { title: startedBy.title, when }) : t('deck.started_after_cancel_other', { when })
     default: return t('deck.started_unknown')
   }
 }

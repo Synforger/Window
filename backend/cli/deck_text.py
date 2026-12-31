@@ -147,6 +147,9 @@ def _origin_lines(row: dict[str, Any]) -> list[str]:
     return [*([f"  頼まれた言葉: {words}"] if words else []), *([f"  始まったきっかけ: {_started_words(started)}"] if started else [])]
 
 
+NEXT_MINE = " (あなたの段の行です。 この turn のうちに続けて着手してください)"
+
+
 def _started_words(started: dict[str, Any]) -> str:
     """The words of `started_by` (`rules/run_reason.py`)."""
     kind = started.get("kind")
@@ -160,7 +163,23 @@ def _started_words(started: dict[str, Any]) -> str:
     if kind == "needed":
         title = started.get("title")
         return f"『{title}』に先に要る" if title else "ほかの仕事に先に要る"
+    if kind in ("after_done", "after_cancel"):
+        row = f"#{started['item_id']}" if started.get("item_id") else "手前の行"
+        return f"{row} が{'済んだ' if kind == 'after_done' else '取りやめになった'}{at}"
+    if kind == "answered":
+        row = f"#{started['item_id']}" if started.get("item_id") else "問い"
+        return f"{row} への操作者の答え{at}『{started.get('words')}』"
     return "記録なし"
+
+
+def _next_lines(body: dict[str, Any]) -> str:
+    """What the close of a row says comes next: the rows it started (the ones of the caller's tier to be taken up in this turn), else the rows of that
+    tier left beside it."""
+    started = [f"  #{row['id']} {row['title']}{NEXT_MINE if row.get('mine') else ''}" for row in body.get("started_next") or []]
+    beside = [f"  #{row['id']} {row['title']}" for row in body.get("candidates") or []]
+    if started:
+        return "\n".join(("", "次に始まった行:", *started))
+    return "\n".join(("", "続きの候補 (始めていません):", *beside)) if beside else ""
 
 
 def _short_time(at: str) -> str:
@@ -361,7 +380,7 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         logged = f"  (置き場の log.md に「{'問いと答え' if verb == ANSWER_VERB else '済'}」の 1 件を足しました)" if body.get("log_written") else ""
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}{_request_words_line(body)}"
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}{_next_lines(body)}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

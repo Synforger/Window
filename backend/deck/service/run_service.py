@@ -1,7 +1,8 @@
 """Put rows into the run (the operator's press, or a tab's add of what was asked for in a conversation) and take them out (`items.run_at`), and keep, as lines of
 the record, when their holders were told to start. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`). Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
-tell the same row to start twice. Nothing is sent here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py` and
-`service/item_service.py` (a row asked for by the operator goes into the run when it is taken up).
+tell the same row to start twice. The patrol also finds the rows of the run held back by a row that nobody moves (`rules/held_rows.py`). Nothing is sent
+here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py`, `service/item_service.py` (a row asked for by the
+operator goes into the run when it is taken up) and `service/wait_release_service.py` (a row freed by the closing of others goes in).
 """
 from __future__ import annotations
 
@@ -14,13 +15,15 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
-from backend.deck.rules import run_reason, run_state
-from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator
+from backend.deck.rules import ended_waits, held_rows, run_reason, run_state
+from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator, writer_words
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
+from backend.deck.rules.ended_waits import Answer
+from backend.deck.rules.notices import is_release
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import CLOSED_STATES, EventKind, LinkKind, NoticeKind, State
+from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
 
 
@@ -75,6 +78,8 @@ class Patrolled:
     to_start: tuple[Call, ...] = ()
     to_nudge: tuple[Call, ...] = ()
     stuck: tuple[int, ...] = ()
+    #: The `run_blocked` notices owed.
+    blocked: tuple[Notice, ...] = ()
 
 
 class _Board:
@@ -91,6 +96,8 @@ class _Board:
             if link.kind is LinkKind.DEPENDS and link.other_id is not None and link.other_id not in self.items:
                 if (hidden := item_rows.get(connection, link.other_id)) is not None:
                     self.items[link.other_id] = hidden
+        #: The rows each row needs.
+        self.needs = held_rows.needs_of(self.links)
 
     def record(self, item_id: int) -> list[Event]:
         if item_id not in self._records:
@@ -119,12 +126,56 @@ class _Board:
                 found[item_id] = _ToRead(self.last_line(item_id), frozenset(run_state.taken_up_by(self.record(item_id))))
         return found
 
-    def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool]:
-        """`run_state.is_stuck` and `run_state.in_hand` of the row."""
+    def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool, int | None]:
+        """`run_state.is_stuck` and `run_state.in_hand` of the row, and the row that holds it back when that is why it is stuck."""
         found = self.trace(item)
         working = self.is_at_work(item.id or 0, at_work)
-        stuck = run_state.is_stuck(item, self.links, self.items, found, at_work=working)
-        return stuck, run_state.in_hand(item, found, now, stuck=stuck, at_work=working)
+        blocker = self.red_blocker(item, now, at_work)
+        stuck = blocker is not None or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
+        # a press of a row the operator holds in its wait adds something: it lets the row go on
+        return stuck, not self.is_stopped_on_words(item) and run_state.in_hand(item, found, now, stuck=stuck, at_work=working), blocker
+
+    def is_held(self, item: Item) -> bool:
+        """Whether a line holds the row of the run back, its holder has not put it to wait and the operator does not hold it in its wait."""
+        return (held_rows.may_be_held(item, self.needs, self.items)
+                and not held_rows.put_to_wait_by_holder(item, self.record(item.id or 0)) and not self.is_stopped_on_words(item))
+
+    def holders_below(self, item: Item) -> list[int]:
+        return held_rows.holders_below(item.id or 0, self.needs, self.items)
+
+    def stood_since(self, item_id: int, now: datetime) -> int | None:
+        """The number of the line that last moved the row, when that is `NUDGE_AFTER` old; None while it is newer."""
+        line = held_rows.last_move(self.items[item_id], self.record(item_id))
+        if line is None:
+            return 0
+        return line.id if run_state.is_due(line, now) else None
+
+    def red_blocker(self, item: Item, now: datetime, at_work: AtWork) -> int | None:
+        """The row that holds the held row `item` back and has made it stuck, None when it is not stuck that way."""
+        if not self.is_held(item) or (item.state is State.DOING and self.is_at_work(item.id or 0, at_work)):
+            return None
+        record = self.record(item.id or 0)
+        for blocker in self.holders_below(item):
+            since = self.stood_since(blocker, now)
+            if since is None or (self.items[blocker].state is State.DOING and self.is_at_work(blocker, at_work)):
+                continue
+            if held_rows.mark(record, held_rows.STUCK, blocker, max(since, held_rows.last_put_in(record))) is not None:
+                return blocker
+        return None
+
+    def tabs_of_held(self) -> set[str]:
+        """The tabs a look at the held rows asks about: those of the held rows being worked on and of the rows being worked on that may hold one."""
+        asked: set[int] = set()
+        for item_id in self.shown:
+            item = self.items[item_id]
+            if held_rows.may_be_held(item, self.needs, self.items):
+                asked |= {number for number in (item_id, *self.holders_below(item)) if self.items[number].state is State.DOING}
+        return {tab for number in asked for tab in run_state.taken_up_by(self.record(number))}
+
+    def project_owner(self, item: Item) -> str | None:
+        """The tier that owns the project (or milestone) the row is under, None when no tier does."""
+        parent = self.items.get(item.parent_id or 0)
+        return run_state.tier_named(parent.owner) if parent is not None else None
 
     def asked_by_operator(self, item_id: int) -> bool:
         return was_asked_by_operator(self.record(item_id))
@@ -136,9 +187,14 @@ class _Board:
     def stopped_by_operator(self, item_id: int) -> bool:
         return run_state.stopped_by_operator(self.record(item_id))
 
-    def note(self, item_id: int, now: str, word: str) -> None:
+    def is_stopped_on_words(self, item: Item) -> bool:
+        """Whether the operator holds the row in its wait (`ended_waits.stopped_on_words`); the record is read only of a row that waits."""
+        return item.state is State.WAITING and ended_waits.stopped_on_words(item, self.record(item.id or 0))
+
+    def note(self, item_id: int, now: str, word: str, *, blocker: int | None = None) -> None:
         """Write a line of the run on the row (Deck's own, which is no touch of the row)."""
-        event_log.append(self._connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word})
+        about = {} if blocker is None else {held_rows.BLOCKER_KEY: blocker}
+        event_log.append(self._connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word, **about})
         self._records.pop(item_id, None)
 
     def set_run_at(self, item: Item, now: str, writer: Writer, run_at: str | None, reason: Mapping[str, Any] | None = None) -> Item:
@@ -146,7 +202,10 @@ class _Board:
         after = item.with_changes(run_at=run_at, updated_at=now)
         item_rows.replace(self._connection, after)
         why = {run_reason.REASON_KEY: dict(reason)} if reason else {}
-        event_log.append(self._connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED, {"run_at": {"from": item.run_at, "to": run_at}, **why})
+        # the words of a tab that puts the row in on them lift a wait the operator holds it in
+        words = writer_words(writer) if run_at and writer.operator_said else {}
+        event_log.append(self._connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED,
+                         {"run_at": {"from": item.run_at, "to": run_at}, **why, **words})
         self.items[item.id or 0] = after
         self._records.pop(item.id or 0, None)
         return after
@@ -216,7 +275,7 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
             else:
                 codes[item_id] = run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES)
         candidates = [item_id for item_id, code in codes.items() if code is None]
-        stopped = {item_id for item_id in candidates if board.stopped_by_operator(item_id)}
+        stopped = {item_id for item_id in candidates if board.stopped_by_operator(item_id) or board.is_stopped_on_words(board.items[item_id])}
         in_run = [item_id for item_id, item in board.items.items() if run_state.is_in_run(item)]
         grounded = run_state.grounded_adds(
             candidates, on_words=writer.answers_for_human, asked_by_operator=[item_id for item_id in candidates if board.asked_by_operator(item_id)],
@@ -240,6 +299,53 @@ def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer
     if (item is not None and run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is None and board.asked_by_operator(item_id)
             and not board.stopped_by_operator(item_id)):
         board.set_run_at(item, now, writer, now, run_reason.by_tab(board.record(item_id), carried=None, needed_by=None))
+
+
+# A row Deck frees: its number, the rows whose closing freed it, and the answer of the operator's on one of them (None when there is none).
+Freed = tuple[int, Sequence[int], Answer | None]
+
+
+def add_freed_within(connection: sqlite3.Connection, now: str, freed: Sequence[Freed]) -> None:
+    """Put the rows the closing of others freed into the run, inside the transaction that freed them: a row of a tier that the operator asked for, whose
+    wait was on a row they answered, or that follows a row of the run under the same parent, and that they neither stopped nor are asked about. Its
+    holder is told by the notice of the end of the wait (`claim_starts`)."""
+    if not freed:
+        return
+    board = _Board(connection)
+    for item_id, ended, answer in freed:
+        item = board.items.get(item_id)
+        if (item is None or run_state.holder_of(item) is None or run_state.waits_on_the_operator(item)
+                or run_state.refusal(item, board.links) is not None or board.stopped_by_operator(item_id)):
+            continue
+        if board.asked_by_operator(item_id):
+            reason = run_reason.by_tab(board.record(item_id), carried=None, needed_by=None)
+        elif answer is not None:
+            reason = run_reason.by_answer(answer.item_id, answer.words, answer.at)
+        elif (before := ended_waits.followed_row(item, ended, board.items)) is not None:
+            reason = run_reason.by_closed(before, cancelled=board.items[before].state is State.CANCELLED, at=now)
+        else:
+            continue
+        board.set_run_at(item, now, CHECK_WRITER, now, reason)
+
+
+def left_beside(database: DeckDatabase, closed_id: int, tier: str) -> list[Item]:
+    """The rows of `tier` that are not taken up and need nothing more, under the same parent as the row `closed_id`: what its holder may go on with."""
+    with database.reading() as connection:
+        board = _Board(connection)
+        closed = board.items.get(closed_id)
+        if closed is None or closed.parent_id is None:
+            return []
+        return [item for number, item in sorted(board.items.items())
+                if number in board.shown and number != closed_id and item.parent_id == closed.parent_id and item.level is Level.TASK
+                and item.state is State.TODO and item.assignee == tier and not held_rows.open_needs(number, board.needs, board.items)]
+
+
+def still_held(database: DeckDatabase, blocker: int, item_ids: Sequence[int]) -> list[int]:
+    """The rows of `item_ids` that are held back and that `blocker` may be holding, as the book stands now."""
+    with database.reading() as connection:
+        board = _Board(connection)
+        return [item_id for item_id in item_ids if (item := board.items.get(item_id)) is not None and board.is_held(item)
+                and blocker in board.holders_below(item)]
 
 
 def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, reasons: Mapping[int, Mapping[str, Any]],
@@ -332,7 +438,8 @@ def _withdraw_stops(connection: sqlite3.Connection, now: str, pressed: set[int])
 
 def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Notice]:
     """The notices about to be kept, with what the run adds to them: an `unblocked` or `answered` of a run row that may go on also says to start it (and
-    is written down as the telling), and an `unblocked` whose row was already told so since its wait ended is left out."""
+    is written down as the telling), and an `unblocked` whose row was already told so since its wait ended is left out, unless it says that Deck took
+    the wait off the row: that one goes without the word to start."""
     if not any(notice.kind in (NoticeKind.UNBLOCKED, NoticeKind.ANSWERED) for notice in notices):
         return list(notices)
     now = database.now()
@@ -342,11 +449,15 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
         for notice in notices:
             item = board.items.get(notice.item_id)
             if (notice.kind not in (NoticeKind.UNBLOCKED, NoticeKind.ANSWERED) or item is None
-                    or not run_state.may_go_on(item, board.links, board.items)):
+                    or not run_state.may_go_on(item, board.links, board.items)
+                    # the operator holds it in its wait: it hears that what it needs is closed, with no word to start
+                    or (notice.kind is NoticeKind.UNBLOCKED and board.is_stopped_on_words(item))):
                 claimed.append(notice)
             elif notice.kind is NoticeKind.ANSWERED or board.trace(item).told is None:
                 board.note(notice.item_id, now, run_state.TOLD)
                 claimed.append(run_state.with_start_mark(notice))
+            elif is_release(notice):
+                claimed.append(notice)
     return claimed
 
 
@@ -356,14 +467,18 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
     and once told, only a tab that answers or has work of its own still to come counts as moving again (a tab that just replied does not). Nor is one its
     holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself.
 
+    Then the rows a line holds back (`_look_at_held`).
+
     The tabs of the rows being worked on are read with the book free, since that reads processes and conversation records; what was read then decides
     inside one transaction, and a row written on in between is left to the next look."""
     with database.reading() as connection:
         if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
         moment = parse_time(database.now())
-        to_read = _Board(connection).to_read(moment) if moment is not None else {}
-    looks = {tab: look(tab) for tab in sorted({tab for row in to_read.values() for tab in row.tabs})}
+        board = _Board(connection)
+        to_read = board.to_read(moment) if moment is not None else {}
+        tabs = {tab for row in to_read.values() for tab in row.tabs} | board.tabs_of_held()
+    looks = {tab: look(tab) for tab in sorted(tabs)}
     now = database.now()
     moment = parse_time(now)
     to_start: list[Call] = []
@@ -373,7 +488,8 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
         board = _Board(connection)
         for item_id in sorted(board.shown):
             item = board.items[item_id]
-            if moment is None or not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES):
+            if (moment is None or not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES)
+                    or board.is_stopped_on_words(item)):
                 continue
             read = to_read.get(item_id)
             if read is not None and read.last_line != board.last_line(item_id):
@@ -405,7 +521,55 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
             elif found.stuck is None and run_state.is_due(found.nudged, moment):
                 board.note(item_id, now, run_state.STUCK)
                 stuck.append(item_id)
-    return Patrolled(tuple(to_start), tuple(to_nudge), tuple(stuck))
+        blocked, held_stuck = _look_at_held(board, now, moment, looks) if moment is not None else ((), ())
+    return Patrolled(tuple(to_start), tuple(to_nudge), (*stuck, *held_stuck), tuple(blocked))
+
+
+def _look_at_held(board: _Board, now: str, moment: datetime, looks: Mapping[str, run_state.TabWork]) -> tuple[list[Notice], list[int]]:
+    """Look at the rows of the run that a line holds back: once the row that holds one has stood for `NUDGE_AFTER`, write that it is told, and `NUDGE_AFTER`
+    later that the held row is stuck. A row being worked on, held or holding, counts only while its tabs do not: answering or with work still to come, and
+    before anything is told, having just replied. → the notices owed (`_blocked_notices`) and the rows found stuck."""
+
+    def moves(item_id: int, told: bool) -> bool:
+        if board.items[item_id].state is not State.DOING:
+            return False
+        work = run_state.together(looks.get(tab, run_state.TabWork()) for tab in run_state.taken_up_by(board.record(item_id)))
+        return work.working or (not told and work.recent)
+
+    newly: dict[int, list[int]] = {}
+    stuck: list[int] = []
+    for item_id in sorted(board.shown):
+        item = board.items[item_id]
+        if not board.is_held(item):
+            continue
+        record = board.record(item_id)
+        for blocker in board.holders_below(item):
+            since = board.stood_since(blocker, moment)
+            if since is None:
+                continue
+            told = held_rows.mark(record, held_rows.TOLD, blocker, max(since, held_rows.last_put_in(record)))
+            if moves(blocker, told is not None) or moves(item_id, told is not None):
+                continue
+            if told is None:
+                board.note(item_id, now, held_rows.TOLD, blocker=blocker)
+                newly.setdefault(blocker, []).append(item_id)
+            elif run_state.is_due(told, moment) and held_rows.mark(record, held_rows.STUCK, blocker, told.id) is None:
+                board.note(item_id, now, held_rows.STUCK, blocker=blocker)
+                stuck.append(item_id)
+    return _blocked_notices(board, newly), stuck
+
+
+def _blocked_notices(board: _Board, held: Mapping[int, Sequence[int]]) -> list[Notice]:
+    """One notice for each tier and each row that holds others (`held`, the rows by the row that holds them): to the tier of that row, to the tiers of the
+    held rows and to the owners of their projects, the last marked as holding none of them."""
+    notices: list[Notice] = []
+    for blocker, item_ids in held.items():
+        rows = [board.items[item_id] for item_id in item_ids]
+        holders = [tier for row in (board.items[blocker], *rows) if (tier := run_state.holder_of(row)) is not None]
+        owners = [tier for row in rows if (tier := board.project_owner(row)) is not None and tier not in holders]
+        notices += [Notice(NoticeKind.RUN_BLOCKED, tier, blocker, run_state.blocked_detail(item_ids, holds=tier in holders))
+                    for tier in dict.fromkeys((*holders, *owners))]
+    return notices
 
 
 def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWork) -> dict[int, dict[str, Any]]:
@@ -421,6 +585,7 @@ def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWo
             item = board.items.get(item_id)
             if item is None:
                 continue
-            stuck, in_hand = board.stuck_and_in_hand(item, moment, at_work)
-            fields[item_id] = {"run": run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=stuck), "in_hand": in_hand}
+            stuck, in_hand, blocker = board.stuck_and_in_hand(item, moment, at_work)
+            run = run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=stuck, blocker=blocker)
+            fields[item_id] = {"run": run, "in_hand": in_hand}
     return fields

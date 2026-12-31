@@ -31,6 +31,11 @@ describe('how the started rows stand', () => {
     expect(statusOf(plan({ 103: run({}, { state: 'waiting', waiting_on: 'operator', needs_human: false }) }), 103)).toBe('ask')
   })
 
+  it('names the row that holds a stuck one back, and none for a row stuck by itself', () => {
+    const result = plan({ 101: run({}, { state: 'waiting' }), 102: run({ stuck: true, blocker: 101 }), 103: run({ stuck: true, blocker: 9999 }), 205: run({ stuck: true }) })
+    expect([102, 103, 205].map((id) => result.cards.get(key(id)).heldUp)).toEqual([{ title: 'Write the dependencies' }, { title: null }, null])
+  })
+
   it('takes a waiting row whose needs are all done as one that can go', () => {
     const result = plan({ 101: run({}, { state: 'done' }), 102: run({}, { state: 'waiting' }), 205: run({ stuck: true }, { state: 'waiting' }) })
     expect([statusOf(result, 102), statusOf(result, 205)]).toEqual(['ready', 'stuck'])

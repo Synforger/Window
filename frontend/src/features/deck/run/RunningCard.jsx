@@ -1,4 +1,4 @@
-// A card of "Running": a started row with how it stands, why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
+// A card of "Running": a started row with how it stands (a stuck one that another row holds back names that row), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
 // pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
 // is waited for and does not run. Used by `RunView.jsx`.
 
@@ -9,10 +9,22 @@ import { hasQuestion } from './runRows.js'
 import { spanText } from './runText.js'
 
 const MS_PER_HOUR = 3_600_000
+// The most characters of the title of the row that holds a card back that its two lines of status have room for, between the words around it.
+const HELD_UP_TITLE_CHARS = 10
 
 /** The name a card has room for: the innermost name of a tier, else the words of the holder. The whole name is in the card's tooltip. */
 function shortName(holder, words) {
   return holder?.kind === 'tier' && holder.tier.names.length > 0 ? holder.tier.names.at(-1) : words
+}
+
+/** What a card says whose row another row holds back, with `title` of that row (null when it was not read). */
+function heldUpText(title, t) {
+  return title ? t('deck.run_card_held_up', { title }) : t('deck.run_card_held_up_other')
+}
+
+function shortTitle(title) {
+  const chars = [...(title ?? '')]
+  return chars.length > HELD_UP_TITLE_CHARS ? `${chars.slice(0, HELD_UP_TITLE_CHARS).join('')}…` : title
 }
 
 /** What a row being worked on says: who, for how long and the estimate ("45 min / 1.5 h"), as they are (no time left is guessed). */
@@ -29,7 +41,7 @@ function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
   if (card.status === 'later') return t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
-  if (card.status === 'stuck') return t('deck.run_card_stuck')
+  if (card.status === 'stuck') return card.heldUp ? heldUpText(shortTitle(card.heldUp.title), t) : t('deck.run_card_stuck')
   if (card.status === 'doing') return doingLine(card.row, who, now, t)
   return t(`deck.state_${card.row.item.state}`)
 }
@@ -39,9 +51,10 @@ function HoldLine({ reason, t }) {
   return reason ? <span className="deck-run-card-hold" data-testid="deck-run-card-hold">{t('deck.run_card_hold', { text: reason })}</span> : null
 }
 
-/** The tooltip of a card, a line each: its title, who holds it, why it was started (a card cuts it at two lines) and the whole reason it is held back. */
-function tooltipOf(item, holderWords, t) {
-  return [item.title, holderWords, startedByText(item.started_by, t), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
+/** The tooltip of a card, a line each: its title, who holds it, why it was started (a card cuts it at two lines), the whole reason it is held back and
+ * the row that holds it back (`heldUp`). */
+function tooltipOf(item, holderWords, t, heldUp = null) {
+  return [item.title, holderWords, startedByText(item.started_by, t), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason }), heldUp && heldUpText(heldUp.title, t)].filter(Boolean).join('\n')
 }
 
 /** @param {{ card: object, t: Function, now: number, withAgent: boolean, style?: object, isOpen: boolean, onResult: (key: string) => void }} props */
@@ -61,11 +74,12 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
   const whole = holder ? holderText(holder, { t, withAgent }) : ''
   const words = lineOf(card, shortName(holder, whole), now, t)
   const startedBy = startedByText(item.started_by, t)
-  const shared = { className: `deck-run-card deck-run-card-${card.status}${item.hold_reason ? ' deck-run-card-held' : ''}`, title: tooltipOf(item, whole, t), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
+  const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${card.heldUp ? ' deck-run-card-held-up' : ''}`
+  const shared = { className: `deck-run-card deck-run-card-${card.status}${marks}`, title: tooltipOf(item, whole, t, card.heldUp), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
   const body = (
     <>
       <b>{item.title}</b>
-      <span>{words}</span>
+      <span className={card.heldUp ? 'deck-run-card-why' : undefined}>{words}</span>
       {startedBy && <span className="deck-run-card-start" data-testid="deck-run-card-start">{startedBy}</span>}
       <HoldLine reason={item.hold_reason} t={t} />
     </>

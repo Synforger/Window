@@ -251,6 +251,14 @@ describe('"Running"', () => {
     expect(within(cardOf('Sort the questions')).queryByTestId('deck-run-card-start')).toBeNull()
   })
 
+  it('names on a stuck card the row that holds it back, a long title cut on the card and whole in the tooltip', async () => {
+    const title = 'Write down every dependency there is'
+    await open(changed({ 101: { run: null, state: 'waiting', title }, 102: { run: started({ stuck: true, blocker: 101 }), in_hand: false }, 111: { run: started({ stuck: true }) } }, RUNNING))
+    expect(cardOf('Add the order').textContent).toContain('! “Write down…”, needed first, has stopped')
+    expect(cardOf('Add the order').title).toContain(`! “${title}”, needed first, has stopped`)
+    expect(cardOf('Decide the order of questions').textContent).toContain('! Could go, but stopped')
+  })
+
   it('says on a card why it is held back, the whole of it in the tooltip, also on a row that is only waited for', async () => {
     const reason = 'The store review is not back yet'
     await open(changed({ 112: { run: started(), hold_reason: reason }, 101: { run: null, state: 'waiting', hold_reason: reason } }, RUNNING))

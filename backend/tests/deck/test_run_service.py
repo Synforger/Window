@@ -104,7 +104,9 @@ def test_the_end_of_a_wait_tells_a_row_of_the_run_to_start_once_and_other_rows_n
     first = made(database, project)
     second = made(database, project, BETA_TIER, needs=(first,))
     plain = made(database, project, BETA_TIER, needs=(first,))
-    press(database, [first, second])
+    press(database, [first, second, plain])
+    # a row the operator took out of the run does not come back by itself
+    run_service.stop(database, HUMAN, [plain])
 
     claimed = run_service.claim_starts(database, finish(database, first))
 
@@ -120,6 +122,9 @@ def test_a_press_that_meets_the_end_of_a_wait_tells_the_row_once(book) -> None:
     database, project = book
     first = made(database, project)
     second = made(database, project, BETA_TIER, needs=(first,))
+    # taken out of the run before, so the end of its wait does not put it in by itself
+    press(database, [second])
+    run_service.stop(database, HUMAN, [second])
     # the wait ends, the press comes before the notice of the end is kept
     notices = finish(database, first)
     pressed = press(database, [second])

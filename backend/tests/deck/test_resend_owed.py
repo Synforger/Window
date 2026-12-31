@@ -149,7 +149,7 @@ def test_the_send_right_after_a_write_is_one_message_for_each_notice(deck_env):
 
     async def write_and_send() -> None:
         notice_sender.tell("personal", _database(), [Notice(NoticeKind.UNBLOCKED, "ses_client", ids["task"], "x"),
-                                                     Notice(NoticeKind.UNBLOCKED, "ses_client", ids["project"], "y")])
+                                                     Notice(NoticeKind.OFF_RULE, "ses_client", ids["project"], "#2 : missing_field:due")])
         await asyncio.gather(*notice_sender._tasks)
 
     asyncio.run(write_and_send())

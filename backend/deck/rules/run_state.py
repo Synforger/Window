@@ -1,7 +1,8 @@
 """What the run is worked out from, with nothing read or written: why a row cannot be run, which rows a tab may put in, whether a run row may be started, what the
 record says its holder was already told, whether somebody has a started row in hand, the words a notice of the run carries in its detail, and the `run` field of a row as the screen reads it. The only column of
 a run is `items.run_at` (the time the row was put in: run pressed on the screen, or added by a tab for a request made in a conversation); everything else, which of
-the two it was among it, is read from the record. Used by `service/run_service.py` and `doors/notice_sender.py`.
+the two it was among it, is read from the record. Used by `service/run_service.py`,
+`service/wait_release_service.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -30,6 +31,10 @@ RUN_KEY = "run"
 TOLD = "told"
 NUDGED = "nudged"
 STUCK = "stuck"
+# The key of the line by which Deck takes a wait off a row: what the holder wrote before it was about that wait, not about the work.
+RELEASED_KEY = "wait_released"
+# The key the same line also carries when the row had no line to what it waited for.
+BY_WORDS_KEY = "wait_by_words"
 # A look found a conversation of a row being worked on at work again, after the row had been told again: the telling starts over.
 MOVED = "moved"
 
@@ -44,9 +49,13 @@ RUNNABLE_STATES = frozenset({State.TODO, State.WAITING})
 TAB_RUNNABLE_STATES = RUNNABLE_STATES | {State.DOING}
 # The end of the detail of an `unblocked` or `answered` notice that also tells its holder to start (it crosses to the other machine with the detail).
 _START_MARK = "\x1frun"
+# What keeps the rows of a `run_blocked` apart from the word that its reader holds none of them or the row that holds them.
+_WATCHING = ";watching"
 # What keeps the two lists of a stop apart in the detail of its notice.
 _STOP_SEPARATOR = ";"
 _NUMBER_SEPARATOR = ","
+# What a list of rows in a detail is followed by when more is said about them (`rules/notices.py` `freed_together`).
+_PART_MARK = "\x1e"
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,8 +92,13 @@ class Trace:
 
 def holder_of(item: Item) -> str | None:
     """The tier that runs the row, None for the operator, nobody or a person (no tab is told). A tier id is `<agent>:<tier>` (`doors/tier_id.py`)."""
-    agent, separator, tier = (item.assignee or "").partition(":")
-    return item.assignee if agent and separator and tier else None
+    return tier_named(item.assignee)
+
+
+def tier_named(word: str | None) -> str | None:
+    """`word` when it is a tier id (`<agent>:<tier>`), else None."""
+    agent, separator, tier = (word or "").partition(":")
+    return word if agent and separator and tier else None
 
 
 def waits_on_the_operator(item: Item) -> bool:
@@ -199,7 +213,7 @@ def taken_up_by(events: Sequence[Event]) -> set[str]:
             for name in (line.writer_id, line.payload.get("session_id")) if isinstance(name, str)}
 
 
-def _put_in_line(events: Sequence[Event]) -> Event | None:
+def put_in_line(events: Sequence[Event]) -> Event | None:
     """The last line of the record that put the row into the run."""
     return max((line for line in events if isinstance(line.payload.get("run_at"), dict) and line.payload["run_at"].get("to")),
                key=lambda line: line.id, default=None)
@@ -207,7 +221,7 @@ def _put_in_line(events: Sequence[Event]) -> Event | None:
 
 def reason_of_run(events: Sequence[Event]) -> Mapping[str, Any] | None:
     """The reason (`rules/run_reason.py`) kept on the line that last put the row into the run; None for a line written before it was kept."""
-    put_in = _put_in_line(events)
+    put_in = put_in_line(events)
     return put_in.payload.get(REASON_KEY) if put_in is not None else None
 
 
@@ -229,9 +243,12 @@ def needer_in(item_id: int, roots: Collection[int], links: Sequence[Link]) -> in
 def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]], *, doing: bool = False) -> Trace:
     """The `Trace` of a row from its record (`events`) and the records of the rows it needs. A row that waits to be started is told again once after the
     line that told it to start; a row being worked on (`doing`) is told no start, so what counts is what came after its last sign."""
-    put_in = _put_in_line(events)
+    put_in = put_in_line(events)
     pressed = put_in.id if put_in else 0
-    floor = max([pressed, *(line.id for record in prerequisite_events for line in record if _moved_to(line, CLOSED_STATES))])
+    released = max((line.id for line in events if RELEASED_KEY in line.payload), default=0)
+    # a wait by words alone has no prerequisite whose closing could be read: its release is where what made the row wait ended
+    by_words = max((line.id for line in events if BY_WORDS_KEY in line.payload), default=0)
+    floor = max([pressed, by_words, *(line.id for record in prerequisite_events for line in record if _moved_to(line, CLOSED_STATES))])
     told = _latest(events, TOLD, floor)
     moved = _latest(events, MOVED, floor)
     work = _last(*(line for line in events if _is_work(line)))
@@ -242,10 +259,10 @@ def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]
         nudged = _latest(events, NUDGED, told.id) if told else None
     stuck = _latest(events, STUCK, nudged.id) if nudged else None
     return Trace(told, nudged, stuck,
-                 worked=told is not None and work is not None and work.id > told.id,
+                 worked=told is not None and work is not None and work.id > max(told.id, released),
                  taken_up=any(line.id > pressed and (line.kind is EventKind.STARTED or _moved_to(line, (State.DOING,))) for line in events),
                  sign=_last(put_in, told, moved, work),
-                 known=work is not None and work.id > floor)
+                 known=work is not None and work.id > max(floor, released))
 
 
 def is_due(line: Event, now: datetime) -> bool:
@@ -283,8 +300,9 @@ def in_hand(item: Item, found: Trace, now: datetime, *, stuck: bool, at_work: bo
     return item.state is State.DOING and is_moving(found, now, at_work=at_work)
 
 
-def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool) -> dict[str, Any] | None:
-    """`{at, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
+def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool,
+              blocker: int | None = None) -> dict[str, Any] | None:
+    """`{at, done_event_id, seen, stuck, blocker}` of the row, `blocker` being the row that holds it back when that is why it is stuck; None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
     seen, as does one done longer ago than the news of it is kept."""
     if item.run_at is None or item.state in (State.CANCELLED, State.SOMEDAY):
         return None
@@ -292,7 +310,7 @@ def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], 
     line = closing_line(events) if done else None
     closed_at = parse_time(line.at) if line is not None else None
     seen = done and (line is None or line.id in seen_lines or (closed_at is not None and now - closed_at >= timedelta(days=DONE_NEWS_DAYS)))
-    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
+    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck, "blocker": blocker}
 
 
 def with_start_mark(notice: Notice) -> Notice:
@@ -317,7 +335,21 @@ def numbers_detail(item_ids: Sequence[int]) -> str:
 
 
 def numbers_of(detail: str) -> list[int]:
-    return [int(word) for word in detail.split(_NUMBER_SEPARATOR) if word.isdigit()]
+    """The rows a detail lists: what stands before the first mark."""
+    return [int(word) for word in detail.partition(_PART_MARK)[0].split(_NUMBER_SEPARATOR) if word.isdigit()]
+
+
+def blocked_detail(item_ids: Sequence[int], *, holds: bool) -> str:
+    """The detail of a `run_blocked`: the rows held back; `holds` is whether its reader holds one of them or the row that holds them."""
+    return numbers_detail(item_ids) + ("" if holds else _WATCHING)
+
+
+def blocked_numbers(detail: str) -> list[int]:
+    return numbers_of(detail.removesuffix(_WATCHING))
+
+
+def reader_holds_a_row(detail: str) -> bool:
+    return not detail.endswith(_WATCHING)
 
 
 def stop_detail(working: Sequence[int], queued: Sequence[int]) -> str:

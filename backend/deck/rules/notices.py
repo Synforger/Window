@@ -1,6 +1,7 @@
 """Whom a write tells: the tab whose row was blocked once the last thing it waited for is done or cancelled, the tab that holds a question
 of the operator's once the operator answers, and the tab of the tier a row was given to. Pure: it names the tab, the mouth sends.
-Used by `service/item_service.py`.
+Also the marks an `unblocked` carries in its detail, and the one message that the rows freed together are said in. Used by `service/item_service.py`, `service/link_service.py`,
+`service/wait_release_service.py`, `service/run_service.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -8,11 +9,67 @@ from typing import Mapping, Sequence
 
 from backend.deck.item import Item
 from backend.deck.link import Link
+from backend.deck.rules import run_state
 from backend.deck.rules.prerequisites import holds_back
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, LinkKind, NoticeKind
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.writer import Writer
+
+
+# What keeps the marks at the end of the detail of an `unblocked`, before the start mark of a run: whether Deck took the wait off its row, and the row
+# whose answer is to be read before the work begins. They cross to the other machine with the detail.
+_MARKS = "\x1e"
+_RELEASED = "wait_released"
+
+
+def with_marks(notice: Notice, *, released: bool, answered: int | None) -> Notice:
+    """`notice` saying that Deck took the wait off its row (`released`), and which row's answer is to be read first (`answered`)."""
+    if not released and answered is None:
+        return notice
+    marks = f"{_RELEASED if released else ''}:{'' if answered is None else answered}"
+    return Notice(notice.kind, notice.to, notice.item_id, f"{notice.detail}{_MARKS}{marks}")
+
+
+def is_release(notice: Notice) -> bool:
+    return release_of(notice)[1]
+
+
+def release_of(notice: Notice) -> tuple[Notice, bool, int | None]:
+    """`notice` without the marks, whether Deck took the wait off, and the row whose answer is to be read (None when there is none)."""
+    detail, _, marks = notice.detail.partition(_MARKS)
+    released, _, answered = marks.partition(":")
+    return Notice(notice.kind, notice.to, notice.item_id, detail), released == _RELEASED, int(answered) if answered.isdigit() else None
+
+
+# The end of the detail of an `unblocked` that names several rows at once, and what keeps apart the parts of the detail of a `run_start` of rows freed
+# together (`freed_together`).
+_TOGETHER = "\x1etogether"
+
+
+def freed_together(notices: Sequence[Notice], starting: Sequence[bool]) -> Notice:
+    """The one message for the `unblocked` notices one write owes a tier: `starting` says of each whether it tells its holder to start. When any does it
+    is a `run_start` of those rows, which also names the rest and says whether a wait was taken off; else one `unblocked` of all of them."""
+    started = [notice.item_id for notice, starts in zip(notices, starting) if starts]
+    back = [notice.item_id for notice, starts in zip(notices, starting) if not starts]
+    released = "1" if any(is_release(notice) for notice in notices) else ""
+    answered = [number for notice, starts in zip(notices, starting) if starts and (number := release_of(notice)[2]) is not None]
+    to = notices[0].to
+    parts = _MARKS.join((run_state.numbers_detail(started), run_state.numbers_detail(back), released,
+                         run_state.numbers_detail(list(dict.fromkeys(answered)))))
+    if started:
+        return Notice(NoticeKind.RUN_START, to, started[0], parts)
+    return Notice(NoticeKind.UNBLOCKED, to, back[0], f"{parts}{_TOGETHER}")
+
+
+def together_of(notice: Notice) -> tuple[list[int], list[int], bool, list[int]] | None:
+    """The rows to start, the rows only told, whether a wait was taken off and the rows whose answers are to be read, of a notice `freed_together` made;
+    None for any other."""
+    grouped = notice.kind is NoticeKind.UNBLOCKED and notice.detail.endswith(_TOGETHER)
+    if not grouped and not (notice.kind is NoticeKind.RUN_START and _MARKS in notice.detail):
+        return None
+    started, back, released, answered = notice.detail.removesuffix(_TOGETHER).split(_MARKS)
+    return run_state.numbers_of(started), run_state.numbers_of(back), bool(released), run_state.numbers_of(answered)
 
 
 def dependents_of(closed_id: int, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Item]:
