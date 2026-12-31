@@ -1332,6 +1332,8 @@ export interface GetDeckItemsResponse {
       updated_at?: string
       /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
       /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -1521,6 +1523,8 @@ export interface GetDeckItemsBookItemResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -1789,6 +1793,8 @@ export interface GetDeckMineResponse {
       updated_at?: string
       /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
       /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -2027,6 +2033,8 @@ export interface GetDeckOrderResponse {
       updated_at?: string
       /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
       /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -2227,6 +2235,8 @@ export interface GetDeckReviewResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -2388,7 +2398,7 @@ export interface PostDeckItemsRequest {
   tab: string
   /** the book to write; left out, the tab's default book */
   book?: string | null
-  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
+  /** the fields of the row: level, parent_id, title, and any of description, purpose, owner, assignee, counterpart_tab, waiting_on, wait_condition, deliverable, done_condition, state, start_planned, due, deadline, deadline_with, estimate_head_pct, estimate_children_pct, estimate_hours, needs_human, conclusion, recommendation, candidates, look_at, next_step, origin, for_whom, next_check (the day a waiting row is looked at next; asked when the row is put into waiting), due_follows (what the due day is fitted to: `deadline:<row>`, `event:<id>`, `after:<row>` or `operator`), overview (the overview of a theme), no_depends, hold_reason (why the row is held back; a tab says it in the write that holds a row the operator asked for), and request_text (the first words of a request as they were said: only when the row is made). An owner, an assignee or a counterpart_tab may be written `me` (the asking tab's tier, its tab; a child tab's tier is its parent's), `operator`, a tier id, or the id or name of a tab */
   fields: Record<string, unknown>
   /** rows of the book the row needs done first, drawn as `depends` lines in the same write (`dependency_loop`, `depends_same_level`); a task a tab makes names them or declares `fields.no_depends` (400 `missing_field:depends`), and not both (`depends_and_no_depends`) */
   depends?: number[] | null
@@ -2465,6 +2475,8 @@ export interface PostDeckItemsResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -2669,6 +2681,8 @@ export interface PatchDeckItemsBookItemResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -2889,6 +2903,8 @@ export interface PostDeckItemsBookItemStateResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -3095,6 +3111,8 @@ export interface PostDeckItemsBookItemStartResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -3335,6 +3353,8 @@ export interface PostDeckItemsBookItemActualResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -3537,6 +3557,8 @@ export interface PostDeckItemsBookItemWorkResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -3742,6 +3764,8 @@ export interface PostDeckItemsBookItemLogResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -3894,6 +3918,8 @@ export interface PostDeckItemsBookItemAskRequest {
   now_state?: string | null
   /** for each candidate, in the same number and order as `candidates`, what the operator would see happen if they chose it; a question is refused without them (`missing_field:outcomes`) */
   outcomes?: string[] | null
+  /** what the operator opens to see what the question is about, each `<title>: <path or URL>` (= `--see`); kept in the row, and what the row has stays when none is given */
+  look_at?: string[] | null
   /** true writes again a question the task asks now (= `tabs deck ask --rewrite`), by the tab that asked it, its tier or the operator, with the answer still waiting; a task that asks none is refused `not_asking` */
   rewrite?: boolean | null
   /** true makes it a question only a human answers (= `--box3`: money, what reaches others, the guard's yes, the operator's keys) */
@@ -3955,6 +3981,8 @@ export interface PostDeckItemsBookItemAskResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -4163,6 +4191,8 @@ export interface PostDeckItemsBookItemAnswerResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -4366,6 +4396,8 @@ export interface PostDeckItemsBookReorderResponse {
       updated_at?: string
       /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
       /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -4583,6 +4615,8 @@ export interface PostDeckProposalsBookRowsResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -5176,6 +5210,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -5373,6 +5409,8 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -5578,6 +5616,8 @@ export interface GetAgentMessagesDeckItemsResponse {
           updated_at?: string
           /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
           request_text?: string | null
+          /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+          look_at?: string[]
           /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
           next_step?: string | null
           /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -6032,6 +6072,8 @@ export interface GetDeckOperatorYourTurnResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -6250,6 +6292,8 @@ export interface GetDeckOperatorYourTurnResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -6459,6 +6503,8 @@ export interface GetDeckOperatorYourTurnResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -6684,6 +6730,8 @@ export interface GetDeckOperatorYourTurnResponse {
             updated_at?: string
             /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
             request_text?: string | null
+            /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+            look_at?: string[]
             /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
             next_step?: string | null
             /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -6948,6 +6996,8 @@ export interface GetDeckOperatorChangesResponse {
         updated_at?: string
         /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
         request_text?: string | null
+        /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+        look_at?: string[]
         /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
         next_step?: string | null
         /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -7173,6 +7223,8 @@ export interface GetDeckOperatorItemsResponse {
           updated_at?: string
           /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
           request_text?: string | null
+          /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+          look_at?: string[]
           /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
           next_step?: string | null
           /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -7382,6 +7434,8 @@ export interface GetDeckOperatorItemsResponse {
               updated_at?: string
               /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
               request_text?: string | null
+              /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+              look_at?: string[]
               /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
               next_step?: string | null
               /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -7893,6 +7947,8 @@ export interface PostDeckOperatorAnswerResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -8232,6 +8288,8 @@ export interface PostDeckOperatorConfirmResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -8486,6 +8544,8 @@ export interface PostDeckOperatorItemsResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -8681,6 +8741,8 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -8880,6 +8942,8 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     updated_at?: string
     /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
     request_text?: string | null
+    /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+    look_at?: string[]
     /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
     next_step?: string | null
     /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
@@ -9106,6 +9170,8 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       updated_at?: string
       /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
       request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
       /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
       next_step?: string | null
       /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */

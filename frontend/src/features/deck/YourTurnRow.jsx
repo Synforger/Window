@@ -14,6 +14,7 @@ import RowCells, { TalkThere } from './RowCells.jsx'
 import RecommendLine from './RecommendLine.jsx'
 import RowHead from './RowHead.jsx'
 import RowSend from './RowSend.jsx'
+import LookAt from './LookAt.jsx'
 import { touchText } from './lastTouch.js'
 import { questionPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
@@ -53,6 +54,7 @@ export default function YourTurnRow({ turn, places, columns, today, t }) {
     <div className={`deck-table-row deck-turn-row${row.state === 'waiting' ? ' deck-turn-row-waiting' : ''}`} data-testid="deck-row" data-book={row.book} data-item={row.id} data-machine={row.machine || undefined}>
       <DrawerToggle open={open} onToggle={() => setOpen(!open)} title={row.title} t={t} />
       <RowHead row={row} onGo={go} places={places} lock={row.needsHuman ? t('deck.turn_human_mark') : undefined}>
+        <LookAt lookAt={row.lookAt} t={t} />
         {row.touchKnown && <span className="deck-turn-line deck-turn-touch" data-testid="deck-row-touch">{touchText(row.touch, t)}</span>}
         {row.recommendation && <RecommendLine text={row.recommendation} t={t} />}
         {row.question && <span className="deck-turn-line deck-turn-question" data-testid="deck-row-question">{t('deck.turn_asks', { text: row.question })}</span>}
