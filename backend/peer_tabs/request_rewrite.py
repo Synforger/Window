@@ -1,7 +1,7 @@
 """What of a request and of an answer crosses between the two machines. Pure. Called by `peer_gate.py`.
 
-Of the settings only one tab's entry crosses back. `ide_window` names a VS Code window of this machine, so it never crosses: it is taken out of a JSON body and out of a
-form. A body that cannot be read is not passed on.
+Of the settings only one tab's entry crosses back. `ide_window` names a VS Code window of this machine, so it never
+crosses: it is taken out of a JSON body and out of a form. A body that cannot be read is not passed on.
 """
 from __future__ import annotations
 

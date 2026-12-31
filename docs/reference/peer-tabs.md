@@ -43,7 +43,7 @@
 
 | 口 | 扱い |
 |---|---|
-| `GET /jsonl/history/{id}` (「チャットを再取得」もこの口) | 相手へ |
+| `GET /jsonl/history/{id}` (「チャットを再取得」もこの口) | 相手へ。相手の答えを 35 秒まで待ちます |
 | `WS /ws/pty/{id}` (端末の画面) | 相手の同じ口へつなぎます (下の「端末の画面」) |
 | `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とします |
 | `POST /pty/{id}/send-raw-key`、`/pty/{id}/permission/answer` | 相手へ |

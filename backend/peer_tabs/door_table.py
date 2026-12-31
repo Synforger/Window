@@ -26,6 +26,9 @@ TAB_CLOSED = "tab_closed"
 TAB_SETTINGS = "tab_settings"
 #: How long to wait for the answer of closing a tier: the other machine moves a folder with its history.
 CLOSE_TIMEOUT_SEC = 180.0
+#: How long to wait for a conversation's history, which a busy machine takes long to put together. The screen waits 40
+#: seconds for it (`frontend/src/features/chat/historyCatchUp.js`), so that this backend gives up first and says why.
+HISTORY_TIMEOUT_SEC = 35.0
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,7 @@ class Door:
 
 
 DOORS: tuple[Door, ...] = (
-    Door("GET", "/jsonl/history/{sid}"),
+    Door("GET", "/jsonl/history/{sid}", timeout_sec=HISTORY_TIMEOUT_SEC),
     Door("WS", "/ws/pty/{sid}"),  # the terminal: joined, not passed on (`peer_socket.py`)
     Door("POST", "/pty/{sid}/send", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/pty/{sid}/send-with-files", body=FORM_BODY, timeout_sec=SEND_TIMEOUT_SEC),
