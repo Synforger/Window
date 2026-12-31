@@ -165,6 +165,14 @@ export interface GetPeerTabsAgentsResponseItem {
 
 export type GetPeerTabsAgentsResponse = GetPeerTabsAgentsResponseItem[]
 
+/** GET /peer-tabs/here response */
+export interface GetPeerTabsHereResponse {
+  /** machine_name, the name the other machines call this one by */
+  machine: string
+  /** machine_display_name, machine_name when none is set */
+  display_name: string
+}
+
 /** GET /accounts response[i] */
 export interface GetAccountsResponseItem {
   id: string

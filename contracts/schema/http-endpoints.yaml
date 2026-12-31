@@ -357,6 +357,22 @@ endpoints:
     implementation: backend/peer_tabs/agent_choices.py
 
   - method: GET
+    path: /peer-tabs/here
+    description: "what this machine is called: the list names the folder of its own tabs so when a tab of another machine heads their tier"
+    response:
+      type: object
+      properties:
+        machine:      { type: string, description: "machine_name, the name the other machines call this one by" }
+        display_name: { type: string, description: "machine_display_name, machine_name when none is set" }
+      required: [machine, display_name]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "answered from this machine's settings; no other machine is asked"
+    implementation: backend/peer_tabs/agent_choices.py
+
+  - method: GET
     path: /accounts
     description: "OAuth account 選択肢"
     request_query:

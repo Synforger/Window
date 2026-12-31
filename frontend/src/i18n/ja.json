@@ -120,6 +120,7 @@
   "drawer.child_account.label": "子の口座:",
   "drawer.child_account.by_tier": "段の表に従う",
   "drawer.child_account.overridden": "この階層は {account}のみなので、この選びは効きません",
+  "drawer.here.folder": "この機械",
   "drawer.other.folder": "その他",
   "drawer.other.move_in": "その他へ",
   "drawer.other.move_out": "上へ戻す",

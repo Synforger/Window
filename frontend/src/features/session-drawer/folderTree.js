@@ -11,8 +11,10 @@
 // folder is its key), the other tabs of the tier and the tiers below; its ⑂N folds its forks (kept under the tab's
 // id, as for any parent tab); its ↳N folds its child tabs (kept under `childrenKey`). Its forks and child tabs come
 // right under it even while the folder is folded, then the other tabs of the tier, then the folders of the tiers
-// below. The tab that stands for the same tier on another machine (= a peer tab, when a tab of this machine heads the
-// folder) folds its ⑂N and ↳N apart in the same way, as it does on its own machine. A folder without
+// below. When the tab of the tier is one of another machine (= a peer tab), it is the heading all the same, and the tabs
+// this machine has in that tier are in the folder of this machine (`HERE_FOLDER`) at the end of the agent's folder, side
+// by side: the settings list the tier as that machine's, so its row does not move when a tab of the tier is opened here.
+// A tab that stands for its tier there folds its ⑂N and ↳N apart in the same way. A folder without
 // such a tab (an agent, a `list_folder`, "Other", a tier whose tab is not placed yet) keeps its heading row.
 // An agent with `list_folder` (`<agent id>/<folder>/...`) puts its
 // tabs in that folder instead of its own, with the folders of their tiers below it, so the tabs of several agents
@@ -36,6 +38,10 @@ export const TOGGLED_FOLDERS_KEY = 'cpc.drawer.toggled-folders'
 
 // The key of the folder "Other"; the key of a folder inside it is this, `:` and the key it would have above
 export const OTHER_FOLDER_KEY = '~other'
+
+// The folder of this machine: the tabs of this machine whose tier has a tab of another machine at its head. The screen
+// names it after the machine; its key is that of the folder it is in, `/` and this.
+export const HERE_FOLDER = '~here'
 
 // The folder that holds the tiers below an agent or a tier (= the grammar of `terminal/tier.py`)
 const TIERS_FOLDER = 'tiers'
@@ -116,18 +122,44 @@ function keysOnTheWay({ inOther, agentKey, folders }) {
   return keys
 }
 
+// Whether `s` is the tab the backend placed for the tier it is in, neither a fork nor a child
+function standsForTier(s) {
+  return s.tier_tab === (s.tier || 'normal') && !s.child && !s.parent_id
+}
+
+// The folder of `top` and the agent it is of, as one word: tabs of two agents can share a folder (`list_folder`)
+function tierPlace(top, at) {
+  return `${top.agent_id}\n${keysOnTheWay(at).at(-1)}`
+}
+
+// Each tab with its placement. A fork or child tab goes where its parent is, so it always stays under the parent (its own
+// tier may not be read yet, or may differ). A tab of this machine goes to the folder of this machine when a peer tab of
+// the same agent stands for its tier; in the folder of the agent itself, which no tab heads, only the one that stands for
+// `normal` does, and the operator's other tabs stay.
+function placements(sessions, agentsById) {
+  const byId = new Map(sessions.map(s => [s.id, s]))
+  const tops = sessions.map(s => topParent(s, byId))
+  const placedAt = new Map(tops.map(top => [top.id, placement(top, agentsById)]))
+  const headedByPeer = new Set(tops.filter(top => peerOf(top) !== null && standsForTier(top))
+    .map(top => tierPlace(top, placedAt.get(top.id))))
+  const isSetApart = (top, at) => peerOf(top) === null && headedByPeer.has(tierPlace(top, at))
+    && (Boolean(at.tiers.at(-1)) || standsForTier(top))
+  return sessions.map((s, i) => {
+    const at = placedAt.get(tops[i].id)
+    return [s, isSetApart(tops[i], at) ? { ...at, folders: [HERE_FOLDER], tiers: [null] } : at]
+  })
+}
+
 // tier = the tier the folder stands for (null for the folder of an agent, of a `list_folder` and "Other")
 function newFolder(key, name, tier = null) {
   return { key, name, tier, sessions: [], folders: new Map() }
 }
 
 // The tab the backend placed for the tier of `folder` and that sits in it as its own: neither a fork nor a child. The
-// first of `ordered` (= the tabs of the folder in landing order) when several were placed, a tab of this machine ahead
-// of a peer tab.
+// first of `ordered` (= the tabs of the folder in landing order) when several were placed.
 function tierTabOf(folder, ordered) {
   if (folder.tier === null) return null
-  const placed = ordered.filter(s => s.tier_tab === folder.tier && !s.child && !s.parent_id)
-  return placed.find(s => !peerOf(s)) ?? placed[0] ?? null
+  return ordered.find(s => s.tier_tab === folder.tier && !s.child && !s.parent_id) ?? null
 }
 
 // The tab that stands for the tier of `folder` on each machine other than `head`'s: the first placed one of that machine
@@ -177,6 +209,10 @@ function isFolderFolded(key, toggled) {
   return toggled.has(key) ? !startsFolded : startsFolded
 }
 
+function isHere(folder) {
+  return folder.key.endsWith(`/${HERE_FOLDER}`)
+}
+
 function mostUrgent(badges) {
   for (const kind of BADGE_ORDER) {
     const found = badges.find(b => b?.kind === kind)
@@ -188,8 +224,8 @@ function mostUrgent(badges) {
 // sorted = the tabs in the order the tabs below one parent keep. agents = the configured agents, in the
 // order the folders of agents follow. order = the ordering fields the screen settled on (`orderFieldsOf`), by tab id.
 // Rows are either
-//   { kind: 'folder', key, name (= empty for "Other", which the screen names), depth, folded, count (= tabs below),
-//     badge (= only when folded) }
+//   { kind: 'folder', key, name (= empty for "Other" and the folder of this machine, which the screen names),
+//     isHere (= the folder of this machine), depth, folded, count (= tabs below), badge (= only when folded) }
 //   { kind: 'session', session, depth, children, folded, hidden, nested (= under its parent tab), inOther,
 //     badge (= when folded, the most urgent of its own and those it hides),
 //     folderKey (= the folder it is listed in), pinned (= pinned in that folder), pinFirst / pinLast (= the first and
@@ -198,13 +234,12 @@ function mostUrgent(badges) {
 //     tierHead (= the tab that stands for the folder of its tier: it is in the place of the heading row, at the depth of
 //     the folder, and `folded` / `hidden` are the folder's), heldCount (= with tierHead, the tabs its ▾ folds: the other
 //     tabs of the tier and the tiers below; its fold mark is only there when this is above 0),
-//     tierTab (= the tab that stands for the tier on a machine other than the head's, listed under the head) }
+//     tierTab (= a tab that stands for its tier and does not head its folder: one of a third machine, listed under the
+//     head, or one in the folder of this machine) }
 export function folderTree(sorted, { agents = [], toggledFolders = new Set(), openedSessions = new Set(), badges = {}, order = {} } = {}) {
   const agentsById = new Map(agents.map(a => [a.id, a]))
   const byId = new Map(sorted.map(s => [s.id, s]))
-  // A fork or child tab goes where its parent is, so it always stays under the parent (its own tier may not be
-  // read yet, or may differ).
-  const placed = sorted.map(s => [s, placement(topParent(s, byId), agentsById)])
+  const placed = placements(sorted, agentsById)
   // Counted over the whole list, so that moving tabs into "Other" does not change the folders of those left above
   const showAgents = new Set(placed.map(([, at]) => at.agentKey)).size > 1
   const root = newFolder('', '')
@@ -227,7 +262,8 @@ export function folderTree(sorted, { agents = [], toggledFolders = new Set(), op
     return at === -1 ? agents.length : at
   }
   const subfolders = (folder, isAgentLevel) => [...folder.folders.entries()]
-    .sort(([a, x], [b, y]) => (isAgentLevel ? agentOrder(a) - agentOrder(b) : 0) || x.name.localeCompare(y.name))
+    .sort(([a, x], [b, y]) => (isAgentLevel ? agentOrder(a) - agentOrder(b) : 0)
+      || (a === HERE_FOLDER) - (b === HERE_FOLDER) || x.name.localeCompare(y.name))
     .map(([, f]) => f)
   const tabsBelow = folder => folder.sessions.length
     + [...folder.folders.values()].reduce((n, f) => n + tabsBelow(f), 0)
@@ -245,8 +281,10 @@ export function folderTree(sorted, { agents = [], toggledFolders = new Set(), op
   }
   const walk = (folder, depth, isAgentLevel) => {
     const pins = pinnedIds(folder.sessions, folder.key, order)
-    for (const row of sessionTree(orderByLanding(folder.sessions, folder.key, order), openedSessions)) {
-      addSession(folder, row, depth, pins)
+    const ordered = orderByLanding(folder.sessions, folder.key, order)
+    const tierTabs = new Set(isHere(folder) ? ordered.filter(standsForTier).map(s => s.id) : [])
+    for (const row of foldedApart(ordered, tierTabs, openedSessions)) {
+      addSession(folder, row, depth, pins, tierTabs.has(row.session.id) ? { tierTab: true } : {})
     }
     for (const sub of subfolders(folder, isAgentLevel)) addFolder(sub, depth, false)
   }
@@ -286,7 +324,8 @@ export function folderTree(sorted, { agents = [], toggledFolders = new Set(), op
     rows.push({
       kind: 'folder',
       key: folder.key,
-      name: folder.name,
+      name: isHere(folder) ? '' : folder.name,
+      isHere: isHere(folder),
       depth,
       folded,
       count: tabsBelow(folder),
@@ -307,10 +346,8 @@ export function loadToggledFolders() {
 // Every folder the tabs make, folded or hidden under a folded one (= the same keys `folderTree` gives)
 function folderKeys(sessions, agents) {
   const agentsById = new Map(agents.map(a => [a.id, a]))
-  const byId = new Map(sessions.map(s => [s.id, s]))
   const keys = new Set()
-  for (const s of sessions) {
-    const at = placement(topParent(s, byId), agentsById)
+  for (const [, at] of placements(sessions, agentsById)) {
     if (at.inOther) keys.add(OTHER_FOLDER_KEY)
     for (const key of keysOnTheWay(at)) keys.add(key)
   }
