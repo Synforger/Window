@@ -96,13 +96,13 @@ export function parseTabOpen(text) {
   return { tier: line ? line.slice('tier='.length).trim() : null }
 }
 
-// backend が自分で書いて打つ連絡 (= 口座を移した時の続けての連絡、 上限が戻った時の連絡、 口座の止める線で止める連絡と続ける連絡、
+// backend が自分で書いて打つ連絡 (= 口座を移した時の続けての連絡、 上限が戻った時の連絡、 ログインが戻った時と API の誤りの後の続けての連絡、 口座の止める線で止める連絡と続ける連絡、
 // 裏の命令で入れ替えを待たせた連絡、 報告せずに止まった子の連絡、 消費の線を越えた子の連絡、 別の機械への預かりの連絡、 以前の記録に残る票の連絡 (= `ticket-answer`・`ticket-returned`・`ticket-overturn`、 今は届かない))。 1 行目は backend の
 // `jsonl/jsonl_predicates.py` と同じ文字列で、 backend の test が両者の一致を見ている。 連絡の種類は次の block が言う。
 export const CLIENT_NOTICE_OPENING = 'Sent by the client (the operator did not type this):'
 
 // `session-rollover` here is the notice ahead of the rollover's line (`phase="notice"`), typed with this opening.
-const NOTICE = /^<(account-move|account-hold|limit-resume|rollover-held|session-rollover|child-stopped|child-usage|peer-outbox|ticket-answer|ticket-returned|ticket-overturn)((?: [a-z_]+="[^"\n]*")*)>\n([\s\S]*)\n<\/\1>\s*$/
+const NOTICE = /^<(account-move|account-hold|limit-resume|login-resume|api-error-resume|rollover-held|session-rollover|child-stopped|child-usage|peer-outbox|ticket-answer|ticket-returned|ticket-overturn)((?: [a-z_]+="[^"\n]*")*)>\n([\s\S]*)\n<\/\1>\s*$/
 
 /** client の連絡なら { kind, from, to, account, phase, title, usedPct, contextPct, commandCount, ticket, text } (= 連絡の種類 (block の名前) /
  *  口座を移した連絡の移る前と後の口座、 別の機械への連絡の宛先 / 止める線の連絡と上限が戻った連絡の口座 / 止める線の連絡の
@@ -137,6 +137,10 @@ export function noticeLabel(notice, t) {
     case 'account-hold':
       return t(notice.phase === 'continue' ? 'chat.notice_account_hold_continue' : 'chat.notice_account_hold_stop',
         { account: notice.account ?? '?' })
+    case 'login-resume':
+      return t('chat.notice_login_resume')
+    case 'api-error-resume':
+      return t('chat.notice_api_error_resume')
     case 'rollover-held':
       return t('chat.notice_rollover_held')
     case 'session-rollover':

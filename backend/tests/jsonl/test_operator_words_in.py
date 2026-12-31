@@ -59,6 +59,7 @@ BUILDERS = {
     "deck-changed": ("deck-notice", lambda text: change_text(ChangeNote("2030-01-01-a", text, text, text), p.CLIENT_NOTICE_OPENING)),
     "api-error-resume": ("api-error-resume", lambda text: error_envelope.resume_envelope(ErrorStop("u", 0.0, text, text, text), 1)),
     "limit-resume": ("limit-resume", limit_envelope.resume_envelope),
+    "login-resume": ("login-resume", lambda text: error_envelope.login_resume_envelope(ErrorStop("u", 0.0, text, text, text))),
     "account-move": ("account-move", lambda text: fallback_envelope.carry_on_envelope(text, text)),
     "account-move-pause": ("account-move", lambda text: fallback_envelope.pause_envelope(text, text, text)),
     "account-move-return": ("account-move", lambda text: fallback_envelope.return_pause_envelope(text, text, text, text)),

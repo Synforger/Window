@@ -343,6 +343,7 @@ ses_c3d4  完了   Claude なし  fix the header
   (= [眠りの判定](sleep.md) を親が手で頼んだ時と同じ。 上限の止まりがそう見せる物は除く)
 - 会話が API の一時の誤りで終わった子のうち、 [API の誤りで切れたターンの続き](error-resume.md) が続けさせている子と、
   諦めて親へ知らせ済みの子ではない
+- ログインの誤り (`authentication_failed`) で終わった子は、[ログインが戻った時の続き](error-resume.md#ログインが戻った時の続き) が受け持つ間 (誤りから 24 時間と、その連絡を打った直後) は対象にしない。 親が仕事を立て直すと、 ログインが戻った後に二重になる
 
 送る連絡は、 [上限が戻った時の続き](limit-resume.md) などと同じく client が書いた物で、 1 行目は
 `Sent by the client (the operator did not type this):` です (= 操作者の発話と区別できる行)。 本文は英語の決まった形です。

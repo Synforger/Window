@@ -105,7 +105,8 @@ def judge(*, stop: ErrorStop | None, tab: TabState, login: FolderLogin | None, f
 
 
 def waits_for_login(stop: ErrorStop | None, sent: LoginResumeMark | None, now: float) -> bool:
-    """Whether a child that stands at `stop` is the login resume's: it may still be carried on, or was a moment ago."""
+    """Whether a tab that stands at `stop` is the login resume's: it may still be carried on, or was a moment ago. The
+    child watch and the limit resume leave such a tab alone."""
     if not is_login_stop(stop):
         return False
     if now - stop.at <= MAX_AGE_SEC:

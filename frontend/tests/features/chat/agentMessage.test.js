@@ -203,6 +203,13 @@ describe('parseClientNotice', () => {
     expect(isClientMessage(stop)).toBe(true)
   })
 
+  it('reads the notices that carry a tab on after its login came back or after an API error', () => {
+    const back = `${CLIENT_NOTICE_OPENING}\n<login-resume error="authentication_failed">\n続けてください\n</login-resume>`
+    const cut = `${CLIENT_NOTICE_OPENING}\n<api-error-resume error="server_error" cause="" streak="0">\nCarry on.\n</api-error-resume>`
+    expect(parseClientNotice(back)).toMatchObject({ kind: 'login-resume', text: '続けてください' })
+    expect(parseClientNotice(cut)).toMatchObject({ kind: 'api-error-resume', text: 'Carry on.' })
+  })
+
   it('is not a notice without the first line, with an unknown block, or with the rollover first line', () => {
     expect(parseClientNotice('<limit-resume account="personal">\nx\n</limit-resume>')).toBeNull()
     expect(parseClientNotice(`${CLIENT_NOTICE_OPENING}\n<something account="a">\nx\n</something>`)).toBeNull()
@@ -243,6 +250,8 @@ describe('noticeLabel', () => {
     expect(label('<account-hold phase="continue" account="work">\nx\n</account-hold>')).toBe('chat.notice_account_hold_continue {"account":"work"}')
     expect(label('<account-hold phase="stop" account="work">\nx\n</account-hold>')).toBe('chat.notice_account_hold_stop {"account":"work"}')
     expect(label('<limit-resume account="work">\nx\n</limit-resume>')).toBe('chat.notice_limit_resume {"account":"work"}')
+    expect(label('<login-resume error="authentication_failed">\nx\n</login-resume>')).toBe('chat.notice_login_resume undefined')
+    expect(label('<api-error-resume error="server_error" streak="0">\nx\n</api-error-resume>')).toBe('chat.notice_api_error_resume undefined')
     expect(label('<rollover-held reason="context" context_pct="67">\nx\n</rollover-held>')).toBe('chat.notice_rollover_held undefined')
     expect(label('<child-stopped child="ses_c" title="parser">\nx\n</child-stopped>')).toBe('chat.notice_child_stopped {"title":"parser"}')
     expect(label('<child-usage child="ses_c" title="parser" used_pct="0.52" step="1">\nx\n</child-usage>')).toBe('chat.notice_child_usage {"title":"parser","pct":"0.52"}')

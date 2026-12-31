@@ -4,9 +4,11 @@ of the process table and the terminal are replaced."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -21,8 +23,9 @@ import backend.tab_stop.login_status as login_status
 from backend._common import state as state_mod
 from backend._common.state import SleepMark, register_session
 from backend.account_fallback.fallback_sensors import TabBreak
-from backend.error_resume.error_envelope import LOGIN_RESUME_WORDS
+from backend.error_resume.error_envelope import LOGIN_RESUME_WORDS, login_resume_envelope, resume_envelope
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
+from backend.sleep.record_facts import ErrorStop
 from backend.terminal.receipt import Stage
 from backend.tests.async_run import run
 from backend.tests.error_resume.samples import error_row, prompt, said
@@ -326,3 +329,12 @@ def test_the_error_resume_s_round_looks_at_the_logins_even_when_its_own_look_fai
     monkeypatch.setattr(error_patrol, "tick", _broken)
     run(error_patrol._round())
     assert len(env.sent) == 1 and LOGIN_RESUME_WORDS in env.sent[0][1]
+
+
+def test_the_screen_reads_the_messages_that_carry_a_tab_on_as_the_client_s():
+    source = (Path(__file__).resolve().parents[3] / "frontend/src/features/chat/agentMessage.js").read_text()
+    pattern = re.search(r"^const NOTICE = /(.*)/$", source, re.MULTILINE).group(1).replace(r"\/", "/")
+    stop = ErrorStop(uuid="e1", at=0.0, error="authentication_failed", cause="", words="Please run /login")
+    for tag, message in (("login-resume", login_resume_envelope(stop)), ("api-error-resume", resume_envelope(stop, 0))):
+        found = re.match(pattern, message.split("\n", 1)[1])
+        assert found and found.group(1) == tag

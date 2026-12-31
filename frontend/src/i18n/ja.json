@@ -302,6 +302,8 @@
   "chat.tab_open": "階層のタブとして起動",
   "chat.notice_account_move": "口座を移しました: {from} → {to}",
   "chat.notice_limit_resume": "上限が戻りました: {account}",
+  "chat.notice_login_resume": "ログインが戻りました",
+  "chat.notice_api_error_resume": "API の誤りの後の続き",
   "chat.notice_account_hold_stop": "口座の線で止めます: {account}",
   "chat.notice_account_hold_continue": "止めていたタブを続けます: {account}",
   "chat.notice_rollover_held": "自動の入れ替え: 待ち",
