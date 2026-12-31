@@ -80,7 +80,7 @@ export function weekFitRatios(wrapper, oneDay, stacked) {
   if (!host || !hours) return []
   const { day, slot } = baseSizes(host)
   const view = wrapper.closest('.deck-view')
-  const room = stacked && view ? roomUnder(view, wrapper, null) - chromeOf(host, hours) : hours.clientHeight
+  const room = stacked && view ? roomUnder(view, wrapper) - chromeOf(host, hours) : hours.clientHeight
   const ratios = [room / (SLOTS * slot)]
   if (!oneDay) {
     const frame = host.querySelector('.fc-view-harness')?.clientWidth ?? 0

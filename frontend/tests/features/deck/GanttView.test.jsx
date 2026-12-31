@@ -4,7 +4,7 @@
 // to the rows that wait for it, a line for today, a flag line for a deadline, an arrow where a bar runs past the edge, and the same bar of tiers as the list. The gantt only looks: a press on a title
 // goes where the row lives (`openRowTarget`).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, fireEvent, screen, act, within } from '@testing-library/react'
+import { render, cleanup, fireEvent, screen, act, waitFor, within } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn() }))
 vi.mock('../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
@@ -804,6 +804,22 @@ describe('the full screen', () => {
     await show()
     fireEvent.click(screen.getByTestId('deck-gantt-full-toggle'))
     expect(() => fireEvent.click(screen.getByTestId('deck-zoom-fit'))).not.toThrow()
+  })
+
+  it('fits the chart under everything that stands over it in the view, the note as well as the bar', async () => {
+    // jsdom lays nothing out: the view is 250 px high and the chart's frame starts 168 px down in it, under the note and the bar of the chart.
+    const tops = { 'deck-gantt': 10, 'deck-gantt-scroll': 168 }
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() { return { top: tops[this.dataset?.testid] ?? 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 } })
+    const view = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'deck-view' }))
+    Object.defineProperty(view, 'clientHeight', { value: 250 })
+    render(<GanttView view={viewOf()} />, { container: view })
+    await screen.findByTestId('deck-gantt-chart')
+    fireEvent.click(screen.getByTestId('deck-zoom-fit'))
+    // 250 - 168 - 2 of border = 80 px of room for an axis of 24 and five rows of 28: rows of 13.7 px would be drawn 14 and stand past it, so 13 (46%)
+    await waitFor(() => expect(screen.getByTestId('deck-zoom-reset').textContent).toBe('46%'))
+    rects.mockRestore()
+    cleanup()
+    view.remove()
   })
 
   it('has the words of the button in Japanese and English', () => {
