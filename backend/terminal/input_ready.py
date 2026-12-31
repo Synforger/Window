@@ -33,6 +33,7 @@ from backend._common.paths import LAUNCH_MARKS_PATH
 from backend._common.state import atomic_write_text, sessions_meta, sessions_overview
 from backend._common.within import within
 from backend._internal.stop_signal import BackendStopping, until_stop
+from backend.terminal import launch_give_up
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,8 @@ _events: dict[str, asyncio.Event] = {}
 _launch_started: dict[str, float] = {}
 # The same launches by the wall-clock time they were typed (`time.time()`), which is what the file holds.
 _marks: dict[str, float] = {}
+# What kind of command the launch in flight was typed as (`typed_kind`).
+_typed: dict[str, str] = {}
 
 
 def _slot(session_id: str) -> asyncio.Event:
@@ -69,6 +72,7 @@ def mark_starting(session_id: str) -> None:
     経路だけが呼ぶ。 alias を投入しない再 attach は既に claude が走っているので対象外。"""
     _slot(session_id).clear()
     _launch_started[session_id] = time.monotonic()
+    _typed.pop(session_id, None)
     sessions_overview.notify()      # the lists show a sleeping tab whose launch is on its way as waking
 
 
@@ -76,6 +80,7 @@ def mark_ready(session_id: str) -> None:
     """claude が起動を通知した (= 打鍵してよい)。 SessionStart hook から呼ぶ。"""
     _slot(session_id).set()
     _launch_started.pop(session_id, None)
+    _typed.pop(session_id, None)
     _drop_mark(session_id)
     sessions_overview.notify()
 
@@ -84,6 +89,7 @@ def forget(session_id: str) -> None:
     """session ごと消える時に旗も落とす (= delete 経路)。"""
     _events.pop(session_id, None)
     _launch_started.pop(session_id, None)
+    _typed.pop(session_id, None)
     _drop_mark(session_id)
 
 
@@ -96,15 +102,35 @@ def abandon_launch(session_id: str) -> None:
     sessions_overview.notify()
 
 
-def note_launch_typed(session_id: str) -> None:
+def note_launch_typed(session_id: str, command: str) -> None:
     """The launch typed into the tab's pane was taken by the shell: write when, so that a backend that starts again
     knows the launch is still on its way. Called right after the typing succeeded (= not from `mark_starting`: a launch
     that was never typed leaves no mark). Nothing is written when the launch is not in flight any more (= its claude
     announced itself while the keys were typed)."""
     if session_id not in _launch_started:
         return
+    note_launch_kind(session_id, command)
     _marks[session_id] = time.time()
     _save_marks()
+
+
+def note_launch_kind(session_id: str, command: str) -> None:
+    """Remember whether the command typed for the launch in flight reopens a conversation or starts a new one. The
+    command itself is not kept."""
+    if session_id in _launch_started:
+        _typed[session_id] = "resume" if "--resume" in command.split() else "new"
+
+
+def typed_kind(session_id: str) -> str:
+    """`new` or `resume` (what was typed for the launch in flight), `before-restart` (the backend before this one typed
+    it) or `nothing` (no command went into the pane)."""
+    return _typed.get(session_id, "nothing")
+
+
+def note_give_up(session_id: str, *, wait: str, waited_sec: float) -> None:
+    """Write down that the wait `wait` for the tab's claude gave up after `waited_sec` (`launch_give_up`). Every wait
+    that gives up calls this."""
+    launch_give_up.write_later(session_id, wait=wait, waited_sec=waited_sec, typed=typed_kind(session_id))
 
 
 def restore_launch_marks() -> list[str]:
@@ -129,6 +155,7 @@ def restore_launch_marks() -> list[str]:
         if well_formed and session_id in sessions_meta and 0 <= wall - typed_at < LAUNCH_GIVE_UP_SEC:
             _marks[session_id] = float(typed_at)
             _launch_started[session_id] = mono - (wall - typed_at)
+            _typed[session_id] = "before-restart"
             restored.append(session_id)
     if len(restored) != len(stored):
         _save_marks()
@@ -164,7 +191,10 @@ async def wait_launched(session_id: str) -> bool:
     it was given up after `LAUNCH_GIVE_UP_SEC`."""
     while launching(session_id):
         await asyncio.sleep(LAUNCH_LOOK_SEC)
-    return session_id not in _launch_started
+    if session_id not in _launch_started:
+        return True
+    note_give_up(session_id, wait="launch", waited_sec=LAUNCH_GIVE_UP_SEC)
+    return False
 
 
 def is_ready(session_id: str) -> bool:
@@ -195,11 +225,8 @@ async def wait_ready(session_id: str, timeout: float | None = None) -> bool:
                     session_id)
         return False
     except asyncio.TimeoutError:
-        logger.warning(
-            "input_ready: claude did not report startup within %.1fs session=%s; "
-            "refusing to type into a pane that is not listening yet",
-            timeout, session_id,
-        )
+        # Nothing is typed into a pane that is not listening yet: the caller is told False.
+        note_give_up(session_id, wait="keys", waited_sec=timeout)
         ev.set()
         return False
 

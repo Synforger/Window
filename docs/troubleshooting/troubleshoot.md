@@ -77,6 +77,20 @@ cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00
 - `head=` の無い行は、 時間を測る所を通らずに返した要求 (外側の門が断った物・想定していない失敗の 500)。 上の命令は数えない
 - どの口の値も小さいのに画面が重い時は、 本体の転送か画面の側、 または下の節の event loop の停止を当たる
 
+## タブの claude が起きない
+
+起動した claude を待つのを backend が諦めるたびに、 `backend.error.log` に 1 行出る。 画面の中身は写さない。
+
+```
+gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume pane=yes claude=no
+```
+
+| 欄 | 値 |
+|---|---|
+| `wait` | 諦めた待ち。 `keys` = 打鍵の前の待ち (20 秒)、 `launch` = 起動の知らせの待ち (10 分)、 `process` = claude の process を探す待ち、 `wake` = 別のタブの伝言が宛先を起こす待ち |
+| `typed` | pane に打った起動の命令。 `new` = 新しい会話、 `resume` = 会話の開き直し、 `nothing` = 打てていない、 `before-restart` = backend を入れ直す前に打った (種類は分からない) |
+| `pane` / `claude` | 諦めた時に、 タブの tmux の pane が在ったか / その中で claude が動いていたか (`unknown` = 見られなかった) |
+
 ## backend: しばらく何も答えなくなる (機械が重い時など)
 
 画面が固まる・送信が返らない・タブへの連絡が遅れる時は、 backend の event loop が止まっていないかを見る。 loop が

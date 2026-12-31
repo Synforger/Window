@@ -284,7 +284,7 @@ async def _type_launch(session_id: str, command: str, held: _Held | None) -> _La
             session_id,
             lambda: tmux_send_keys(session_id, key="C-u") and tmux_send_keys(session_id, text=command, enter=True)):
         return None
-    input_ready.note_launch_typed(session_id)
+    input_ready.note_launch_typed(session_id, command)
     asyncio.create_task(register_claude_when_ready(session_id, max_wait=LAUNCH_DISCOVER_SEC))
     if held is None:
         return _LaunchTyped()

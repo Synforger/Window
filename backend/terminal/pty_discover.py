@@ -21,6 +21,7 @@ from typing import NamedTuple
 import psutil
 
 from backend._common.state import sessions_overview
+from backend.terminal import input_ready
 from backend.terminal.tab_page import make_page
 from backend.terminal.tab_tier import record_tier
 
@@ -46,6 +47,9 @@ async def register_claude_when_ready(
         if _record_tier_and_make_page(session_id, claude_pid):
             sessions_overview.notify()
         return
+    # A look at a pane nothing was typed into (a re-attach to a shell) is no wait for a launch.
+    if input_ready.launching(session_id):
+        input_ready.note_give_up(session_id, wait="process", waited_sec=max_wait)
 
 
 def claude_pid_in_pane(session_id: str) -> int | None:

@@ -711,6 +711,7 @@ async def _join_wake(tab_id: str) -> bool:
     try:
         return await within(asyncio.shield(waking), wait_sec)
     except asyncio.TimeoutError:
+        input_ready.note_give_up(tab_id, wait="wake", waited_sec=wait_sec)
         raise_error(409, "agent_message_receiver_not_ready",
                     f"宛先の claude が {wait_sec:.0f} 秒以内に起動しませんでした。 もう一度送ってください")
 
@@ -789,7 +790,7 @@ async def _reopen_in_shell(tab_id: str) -> bool:
                 tab_id, lambda: tmux_send_keys(tab_id, key="C-u") and tmux_send_keys(tab_id, text=command, enter=True)):
             input_ready.mark_ready(tab_id)
             raise_error(409, "agent_message_receiver_not_ready", "宛先の claude を起動できませんでした。 もう一度送ってください")
-        input_ready.note_launch_typed(tab_id)
+        input_ready.note_launch_typed(tab_id, command)
         logger.info("agent message: reopened the last conversation in the shell session=%s", tab_id)
         asyncio.create_task(register_claude_when_ready(tab_id, max_wait=LAUNCH_DISCOVER_SEC))
         return True
