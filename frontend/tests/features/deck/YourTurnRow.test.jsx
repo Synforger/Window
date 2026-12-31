@@ -137,7 +137,7 @@ describe('the drawer', () => {
   })
 
   it('opens with what the row asks and why in sentences above the fields, made from what the row holds', async () => {
-    const asked = { ...QUESTION, item: { ...QUESTION.item, owner: 'agent_a:tiers/AP/tiers/Deck', request_text: 'Decide where the books live' } }
+    const asked = { ...QUESTION, item: { ...QUESTION.item, owner: 'agent_a:tiers/AP/tiers/Deck', asked_words: 'Decide where the books live' } }
     api.fetchYourTurn.mockResolvedValue({ ...SAMPLE_RESPONSE, open: [asked] })
     await show()
     open('Where do the books live?')

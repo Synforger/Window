@@ -8,6 +8,8 @@ import { timeText } from './recordLines.js'
 import { dueKindText } from './dueKind.js'
 import { originOf } from './originView.js'
 import { hasEstimateBelow } from './sheetEdit.js'
+import { startedByText } from './startedBy.js'
+import { counterpartOf, tabName } from './yourTurnRow.js'
 
 const SEPARATOR = ' › '
 
@@ -72,14 +74,19 @@ function whyFields(item, t) {
   }
 }
 
+/** The name of the tab a row talks with, as "your turn" writes it: none for a tab that is not listed, one of another machine among them. */
+function talkingTab(item, tabs) {
+  return tabName(counterpartOf(item.counterpart_tab, item.machine ? null : tabs[item.counterpart_tab] ?? null))
+}
+
 /**
  * Every field of a row, as the sheet writes them.
  * @param {import('./boardData.js').Item} item
- * @param {{ t: Function, today: string | null, byId: Map<number, import('./boardData.js').Item>, links: object[], withAgent: boolean }} context
- *   `today` is the day on the backend's machine (the list's way of writing a day), `byId` are the rows of the row's book (for the path and the titles of what it depends on), `links` the lines between them
+ * @param {{ t: Function, today: string | null, byId: Map<number, import('./boardData.js').Item>, links: object[], withAgent: boolean, tabs?: Record<string, object> }} context
+ *   `today` is the day on the backend's machine (the list's way of writing a day), `byId` are the rows of the row's book (for the path and the titles of what it depends on), `links` the lines between them, `tabs` the tabs of the list by id
  * @returns {SheetField[]}
  */
-export function sheetFields(item, { t, today, byId, links, withAgent }) {
+export function sheetFields(item, { t, today, byId, links, withAgent, tabs = {} }) {
   const words = { t, withAgent, machine: item.machine || null }
   const why = whyFields(item, t)
   return [
@@ -111,9 +118,11 @@ export function sheetFields(item, { t, today, byId, links, withAgent }) {
     { key: 'labels', lines: (item.labels ?? []).map((label) => `#${label}`) },
     { key: 'owner', lines: lines(whoText(item.owner, words)) },
     { key: 'assignee', lines: lines(whoText(item.assignee, words)) },
-    { key: 'counterpart_tab', lines: lines(item.counterpart_tab) },
+    { key: 'counterpart_tab', lines: lines(talkingTab(item, tabs)) },
     { key: 'situation', lines: situationLines(item, t) },
     { key: 'cancel_reason', lines: lines(item.cancel_reason) },
+    { key: 'started_by', lines: lines(startedByText(item.started_by, t)) },
+    { key: 'asked_words', lines: lines(item.asked_words) },
     { key: 'request_text', lines: lines(item.request_text) },
     { key: 'work_path', lines: lines(item.work_path) },
     { key: 'question_due', lines: lines(dayText(item.question_due, today)) },

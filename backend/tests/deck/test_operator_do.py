@@ -236,12 +236,21 @@ def a_row(ids: dict[str, int], **changes):
 
 def test_a_task_the_operator_asked_for_that_someone_else_did_is_news_until_seen_and_for_fourteen_days(database: DeckDatabase) -> None:
     ids = build_tree(database)
-    asked = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please write the note", hold_reason="its day is set")).id
+    on_their_words = ALPHA.with_operator_said("Please write the note")
+    asked = item_service.create_item(database, on_their_words, a_row(ids, request_text="Please write the note", hold_reason="its day is set")).id
     item_service.move_state(database, ALPHA, asked, State.DOING)
     item_service.move_state(database, ALPHA, asked, State.DONE, evidence="Written https://example.test/proof")
     (news,) = read_your_turn([("personal", database)])["news"]
     assert news["item"]["id"] == asked and read_your_turn([("personal", database)])["count"] == 0, "a row done is only looked at"
     review_service.look_at_changes(database, HUMAN, [news["event_id"]], how="seen")
+    assert read_your_turn([("personal", database)])["news"] == []
+
+
+def test_a_text_only_a_tab_wrote_does_not_make_a_done_row_news(database: DeckDatabase) -> None:
+    ids = build_tree(database)
+    written = item_service.create_item(database, ALPHA, a_row(ids, request_text="Please write the note", hold_reason="its day is set")).id
+    item_service.move_state(database, ALPHA, written, State.DOING)
+    item_service.move_state(database, ALPHA, written, State.DONE, evidence="Written https://example.test/proof")
     assert read_your_turn([("personal", database)])["news"] == []
 
 

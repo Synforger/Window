@@ -3,6 +3,7 @@ in words, the outlook of each account, what a write did, and a book of the other
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 # The marks of a row said in words (the codes are those of `backend/deck/vocabulary.py`).
@@ -24,6 +25,8 @@ BACK_MARK = f"  [{BACK_MARK_WORD}: 形の確定待ち]"
 WHY_LABELS = {"origin": "出どころ", "purpose": "目的", "for_whom": "誰のため"}
 FROM_ABOVE = " (上の行から)"
 OPERATOR_WORD = "操作者"
+# What `request_text` is called in `show`: the text a tab wrote, not what the backend read the operator say.
+REQUEST_TEXT_LABEL = "タブが書いた元の文"
 # What a due day is fitted to, said in a line of `show`.
 FOLLOW_WORDS = {"deadline": "締切", "event": "予定の時刻", "after": "先の行の期日", "operator": "操作者の言葉"}
 LEVEL_WORDS = {"goal": "テーマ", "project": "プロジェクト", "task": "タスク"}
@@ -108,9 +111,10 @@ def one_text(body: dict[str, Any]) -> str:
     way = " › ".join(step["title"] for step in body.get("path") or [])
     lines = [row_line(row), *([f"道筋: {way}"] if way else [])]
     for name, value in row.items():
-        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", *WHY_LABELS) or value in (None, "", [], False):
+        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", *WHY_LABELS) or value in (None, "", [], False):
             continue
-        lines.append(f"  {name}: {_field_text(row, name, value)}")
+        lines.append(f"  {REQUEST_TEXT_LABEL if name == 'request_text' else name}: {_field_text(row, name, value)}")
+    lines += _origin_lines(row)
     lines += _why_lines(row.get("why") or {})
     lines += _day_lines(row)
     if row.get("labels"):
@@ -134,6 +138,38 @@ def _day_lines(row: dict[str, Any]) -> list[str]:
     elif row.get("due_kind") == "estimate":
         lines.append("  期日の種類: 目安")
     return lines
+
+
+def _origin_lines(row: dict[str, Any]) -> list[str]:
+    """The lines that say the words the operator asked for the row in and why it is in the run, as the screen says them."""
+    words = row.get("asked_words")
+    started = row.get("started_by")
+    return [*([f"  頼まれた言葉: {words}"] if words else []), *([f"  始まったきっかけ: {_started_words(started)}"] if started else [])]
+
+
+def _started_words(started: dict[str, Any]) -> str:
+    """The words of `started_by` (`rules/run_reason.py`)."""
+    kind = started.get("kind")
+    at = f" ({_short_time(started['at'])})" if started.get("at") else ""
+    if kind == "screen":
+        return f"画面で押した{at}"
+    if kind == "talk":
+        return f"会話の頼み{at}『{started.get('words')}』"
+    if kind == "given":
+        return f"画面で渡した行{at}"
+    if kind == "needed":
+        title = started.get("title")
+        return f"『{title}』に先に要る" if title else "ほかの仕事に先に要る"
+    return "記録なし"
+
+
+def _short_time(at: str) -> str:
+    """`M/D HH:MM` on this machine's clock; the text as it is when it is not a time."""
+    try:
+        moment = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return at
+    return f"{moment.month}/{moment.day} {moment:%H:%M}"
 
 
 def _why_lines(why: dict[str, Any]) -> list[str]:

@@ -11,7 +11,7 @@ from typing import Sequence
 from backend.deck.event import Event
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.rules.dates import local_day, parse_time
-from backend.deck.rules.done_news import done_news, is_asked_for_and_done, seen_lines
+from backend.deck.rules.done_news import done_news, is_done_by_others, seen_lines
 from backend.deck.rules.proposal_rules import one_line
 from backend.deck.rules.review_lines import unseen_lines
 from backend.deck.store import event_log, item_rows
@@ -29,13 +29,14 @@ def unseen_changes(database: DeckDatabase) -> list[Event]:
 def unseen_done_within(connection: sqlite3.Connection, now: str) -> list[Event]:
     """The lines that closed the rows the operator asked for and has not marked seen (`rules/done_news.py`), newest first. `now` is the time the days are counted to."""
     stamp = parse_time(now)
-    asked = [item for item in item_rows.list_all(connection) if is_asked_for_and_done(item)]
-    if stamp is None or not asked:
+    done = [item for item in item_rows.list_all(connection) if is_done_by_others(item)]
+    if stamp is None or not done:
         return []
-    closes: dict[int, list[Event]] = {}
-    for line in event_log.read_moves(connection, [item.id or 0 for item in asked], State.DONE):
-        closes.setdefault(line.item_id, []).append(line)
-    return done_news(asked, closes, seen_lines(event_log.read_review_lines(connection)), stamp)
+    numbers = [item.id or 0 for item in done]
+    records: dict[int, list[Event]] = {}
+    for line in [*event_log.read_moves(connection, numbers, State.DONE), *event_log.read_origin_lines(connection, numbers)]:
+        records.setdefault(line.item_id, []).append(line)
+    return done_news(done, records, seen_lines(event_log.read_review_lines(connection)), stamp)
 
 
 def unseen_done(database: DeckDatabase) -> list[Event]:

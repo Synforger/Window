@@ -27,7 +27,7 @@ from backend.deck.rules.request_recheck import is_rechecked, recheck_is_open
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.waiting_since import waiting_since
 from backend.deck.rules.review_lines import sitting_count
-from backend.deck.service import read_service, review_service, talk_service
+from backend.deck.service import read_service, review_service, row_origin_service, talk_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.link import Link
 from backend.deck.vocabulary import CLOSED_STATES, Level, LinkKind, State
@@ -55,9 +55,11 @@ def _events_by_row(database: DeckDatabase, item_ids: set[int]) -> dict[int, list
     return found
 
 
-def _entry(book: str, item: Item, labels: dict[int, Any], by_id: dict[int | None, Item], ranks: dict[int | None, int], *, company_book: bool) -> dict[str, Any]:
+def _entry(book: str, item: Item, labels: dict[int, Any], by_id: dict[int | None, Item], ranks: dict[int | None, int], origins: dict[int, dict[str, Any]], *,
+           company_book: bool) -> dict[str, Any]:
     """The row as the screen reads it, with its way from the goal and its why (its origin, purpose and whom it is for, from the row above when it holds none)."""
-    return {"item": {**row_json(book, item, labels.get(item.id or 0, ()), rank=ranks.get(item.id)), "why": why_json(item, by_id, company_book=company_book)},
+    return {"item": {**row_json(book, item, labels.get(item.id or 0, ()), rank=ranks.get(item.id)), "why": why_json(item, by_id, company_book=company_book),
+                     **origins[item.id or 0]},
             "path": path_of(item, by_id)}
 
 
@@ -85,9 +87,11 @@ def _dos_for(links: Sequence[Link], by_id: dict[int | None, Item]) -> dict[int, 
     return found
 
 
-def _news_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item], labels: dict[int, Any]) -> list[dict[str, Any]]:
+def _news_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item], labels: dict[int, Any],
+             origins: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows the operator asked for that were done by someone else and not marked seen, as `{event_id, at, writer_id, item}`, newest first."""
-    return [{"event_id": line.id, "at": line.at, "writer_id": line.writer_id, "item": row_json(name, by_id[line.item_id], labels.get(line.item_id, ()))}
+    return [{"event_id": line.id, "at": line.at, "writer_id": line.writer_id,
+             "item": {**row_json(name, by_id[line.item_id], labels.get(line.item_id, ())), **origins[line.item_id]}}
             for line in review_service.unseen_done(database) if line.item_id in by_id]
 
 
@@ -155,7 +159,8 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
     kinds = {item.id: kind for item in items if (kind := turn_kind(item, links, waited_by_id))}
     answered_ids = {item.id for item in items if item.id not in kinds and _is_answered_candidate(item)}
     dos = _dos_for(links, by_id)
-    news = _news_of(name, database, by_id, labels)
+    origins = row_origin_service.origins(database, items)
+    news = _news_of(name, database, by_id, labels, origins)
     asked_ids = {item.id for item in items if is_rechecked(item)}
     shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
     # only the records something below reads: a book keeps tens of thousands of lines
@@ -167,7 +172,7 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
         if item.state is State.PROVISIONAL:
             continue
         if item.id in kinds:
-            asked = _entry(name, item, labels, by_id, ranks, company_book=database.is_company)
+            asked = _entry(name, item, labels, by_id, ranks, origins, company_book=database.is_company)
             asked["kind"] = kinds[item.id]
             asked["order_key"] = order_key(heads.get(item.id, NO_PLACE_HEAD), ranks.get(item.id), asked["item"])
             asked["waiting_since"] = waiting_since(records.get(item.id or 0, ()), asked["item"]["created_at"])
@@ -176,7 +181,7 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
             asked["last_touch"] = row_touch(records.get(item.id or 0, ()), asked["item"]["created_at"])
             open_rows.append(asked)
         elif item.id in answered_ids and (now is None or answer_is_shown(item, records.get(item.id or 0, ()), now)):
-            answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
+            answered.append({**_entry(name, item, labels, by_id, ranks, origins, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
     proposals = [{**bundle, "last_touch": _bundle_touch(bundle, by_id, records)} for bundle in shown_proposals]
     return {"open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": _unsent_of(name, database, by_id),
             "changed_count": changed_count}

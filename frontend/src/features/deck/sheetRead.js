@@ -4,7 +4,7 @@
 const READ_ORDER = [
   'done_evidence', 'done_condition', 'deliverable', 'next_step', 'wait', 'hold_reason', 'next_check', 'situation',
   'assignee', 'owner', 'due', 'due_kind', 'deadline', 'start_planned', 'start_actual', 'estimate', 'actual', 'dependency',
-  'overview', 'description', 'purpose', 'origin', 'for_whom', 'request_text', 'conclusion', 'recommendation', 'candidates', 'answer',
+  'overview', 'description', 'purpose', 'origin', 'for_whom', 'started_by', 'asked_words', 'request_text', 'conclusion', 'recommendation', 'candidates', 'answer',
 ]
 
 /** @param {import('./sheetFields.js').SheetField[]} fields every field of the row, as `sheetFields` gives them */

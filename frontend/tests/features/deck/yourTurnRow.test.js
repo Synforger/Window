@@ -32,8 +32,8 @@ describe('rowOf', () => {
   })
 
   it('keeps the words a row was asked in, and none for a row that has none', () => {
-    expect(rowOf({ ...QUESTION, item: { ...QUESTION.item, request_text: ' Decide the place ' } }, TODAY).requestText).toBe('Decide the place')
-    expect(rowOf(QUESTION, TODAY).requestText).toBe('')
+    expect(rowOf({ ...QUESTION, item: { ...QUESTION.item, asked_words: ' Decide the place ' } }, TODAY).askedWords).toBe('Decide the place')
+    expect(rowOf({ ...QUESTION, item: { ...QUESTION.item, request_text: 'A text only a tab wrote' } }, TODAY).askedWords).toBe('')
   })
 
   it('reads the time an answered row was written, and its answer', () => {

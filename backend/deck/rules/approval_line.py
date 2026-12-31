@@ -26,6 +26,9 @@ NOT_THE_REQUESTER = "not_the_requester"
 REVIEW_KEY = "review"
 # The mark of Deck's own look for the words of a row's request in the conversation: the part the operator said, or null.
 REQUEST_WORDS_KEY = "request_words"
+# When the found words were said, on the same line, and when the words a write carries were said (`writer_words`); each absent when it was not read.
+REQUEST_WORDS_AT_KEY = "request_words_at"
+SAID_AT_KEY = "operator_said_at"
 # The words of a row that make what was asked: the title and the done condition. A project's deliverable is told too.
 GUARDED_TEXT_FIELDS = ("title", "done_condition")
 PROJECT_REVIEWED_FIELDS = ("deliverable",)
@@ -85,10 +88,33 @@ def was_asked_by_operator(events: Sequence[Event]) -> bool:
     return False
 
 
+@dataclass(frozen=True, slots=True)
+class Words:
+    """The operator's words as the backend read them from the record of a conversation, and when they were said (None when that was not read)."""
+
+    text: str
+    at: str | None = None
+
+
+def asked_words(events: Sequence[Event]) -> Words | None:
+    """The words the operator asked in for the row the record `events` belongs to: those on the last line that made the row or gave it with words,
+    else those Deck found for the row's request. Never the row's `request_text` itself, which is a tab's text."""
+    for event in reversed(events):
+        if event.kind in (EventKind.CREATED, EventKind.ASSIGNEE_CHANGED) and event.payload.get("operator_said"):
+            return Words(event.payload["operator_said"], event.payload.get(SAID_AT_KEY))
+    for event in events:
+        if event.kind is EventKind.PATROLLED and event.payload.get(REQUEST_WORDS_KEY):
+            return Words(event.payload[REQUEST_WORDS_KEY], event.payload.get(REQUEST_WORDS_AT_KEY))
+    return None
+
+
 def writer_words(writer: Writer) -> dict[str, str]:
     """What a line of the record keeps of who asked: the tier of the writing tab (`by_tier`) and the operator's words it wrote on
-    (`operator_said`), so that `requester_of` can tell later who asked for the row."""
-    return {**({"by_tier": writer.tier} if writer.tier else {}), **({"operator_said": writer.operator_said} if writer.operator_said else {})}
+    (`operator_said`, with when they were said), so that `requester_of` can tell later who asked for the row."""
+    said = {"operator_said": writer.operator_said} if writer.operator_said else {}
+    if said and writer.operator_said_at:
+        said[SAID_AT_KEY] = writer.operator_said_at
+    return {**({"by_tier": writer.tier} if writer.tier else {}), **said}
 
 
 def is_own_proposal(before: Item | None, after: Item) -> bool:

@@ -455,7 +455,7 @@ def test_a_row_of_mine_says_how_it_is_held_and_a_row_in_full_shows_its_request()
     assert row_line({**row, "held_by": ["assignee"]}).endswith("T  [担当]")
     assert row_line({**row, "held_by": ["owner"]}).endswith("T  [持ち主]")
     assert row_line({**row, "held_by": ["assignee", "owner"]}).endswith("T  [担当・持ち主]")
-    assert "request_text: Make it by Friday" in one_text({"item": {**row, "request_text": "Make it by Friday"}})
+    assert "タブが書いた元の文: Make it by Friday" in one_text({"item": {**row, "request_text": "Make it by Friday"}})
 
 
 def test_a_row_in_full_names_its_themes_and_milestones_by_book_and_number() -> None:
@@ -598,7 +598,7 @@ def test_a_request_kept_with_add_is_not_changed_and_a_box3_question_is_not_answe
                           "--hold-reason", "The day was asked for", *ESTIMATE_WORDS)
     assert (code, err) == (0, "")
     row = int(out.split("#")[1].split()[0])
-    assert "request_text: Do this by Friday" in _run(call, capsys, "show", str(row))[1]
+    assert "タブが書いた元の文: Do this by Friday" in _run(call, capsys, "show", str(row))[1]
     assert _run(call, capsys, "set", str(row), "--title", "Renamed")[0] == 0
     goal_id = ids["goal"]
     refused_title = _run(call, capsys, "set", str(goal_id), "--title", "Renamed")

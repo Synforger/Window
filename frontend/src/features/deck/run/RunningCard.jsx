@@ -1,9 +1,10 @@
-// A card of "Running": a started row with how it stands, a mark when it came in from a conversation and why it is held back when it says so. A done card is
+// A card of "Running": a started row with how it stands, why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
 // pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
 // is waited for and does not run. Used by `RunView.jsx`.
 
 import { holderText } from '../holderLabel.js'
 import { openRow } from '../sheetState.js'
+import { startedByText } from '../startedBy.js'
 import { hasQuestion } from './runRows.js'
 import { spanText } from './runText.js'
 
@@ -38,9 +39,9 @@ function HoldLine({ reason, t }) {
   return reason ? <span className="deck-run-card-hold" data-testid="deck-run-card-hold">{t('deck.run_card_hold', { text: reason })}</span> : null
 }
 
-/** The tooltip of a card, a line each: its title, who holds it, that it came in from a conversation (the mark is last on the card's line, and a narrow card cuts it) and the whole reason it is held back. */
+/** The tooltip of a card, a line each: its title, who holds it, why it was started (a card cuts it at two lines) and the whole reason it is held back. */
 function tooltipOf(item, holderWords, t) {
-  return [item.title, holderWords, item.run?.by === 'talk' && t('deck.run_from_talk'), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
+  return [item.title, holderWords, startedByText(item.started_by, t), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason })].filter(Boolean).join('\n')
 }
 
 /** @param {{ card: object, t: Function, now: number, withAgent: boolean, style?: object, isOpen: boolean, onResult: (key: string) => void }} props */
@@ -59,14 +60,13 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
   const { item, holder } = card.row
   const whole = holder ? holderText(holder, { t, withAgent }) : ''
   const words = lineOf(card, shortName(holder, whole), now, t)
+  const startedBy = startedByText(item.started_by, t)
   const shared = { className: `deck-run-card deck-run-card-${card.status}${item.hold_reason ? ' deck-run-card-held' : ''}`, title: tooltipOf(item, whole, t), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
   const body = (
     <>
       <b>{item.title}</b>
-      <span>
-        {words}
-        {item.run.by === 'talk' && <>{t('deck.run_join')}<em className="deck-run-from-talk" data-testid="deck-run-from-talk">{t('deck.run_from_talk')}</em></>}
-      </span>
+      <span>{words}</span>
+      {startedBy && <span className="deck-run-card-start" data-testid="deck-run-card-start">{startedBy}</span>}
       <HoldLine reason={item.hold_reason} t={t} />
     </>
   )

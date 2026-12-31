@@ -242,13 +242,13 @@ describe('"Running"', () => {
     expect(getSheet().target).toEqual({ kind: 'row', book: 'personal', id: 111 })
   })
 
-  it('marks a card that came in from a conversation, and none that was pressed on the screen or comes from an older backend', async () => {
-    await open(changed({ 102: { run: started({ by: 'talk' }) }, 111: { run: started({ by: 'screen' }) } }, RUNNING))
-    expect(within(cardOf('Add the order')).getByTestId('deck-run-from-talk').textContent).toBe('From talk')
-    expect(cardOf('Add the order').querySelector('span').textContent).toMatch(/^▶ .*From talk$/)
-    expect(cardOf('Add the order').title).toContain('From talk')
-    expect(within(cardOf('Decide the order of questions')).queryByTestId('deck-run-from-talk')).toBeNull()
-    expect(within(cardOf('Sort the questions')).queryByTestId('deck-run-from-talk')).toBeNull()
+  it('says on a card why it was started, the whole of it in the tooltip, and nothing for a row of an older backend', async () => {
+    const startedBy = { kind: 'talk', at: null, words: 'do all of it', item_id: null, title: null }
+    await open(changed({ 102: { started_by: startedBy }, 111: { started_by: { ...startedBy, kind: 'unknown', words: null } } }, RUNNING))
+    expect(within(cardOf('Add the order')).getByTestId('deck-run-card-start').textContent).toBe('Asked in a conversation: “do all of it”')
+    expect(cardOf('Add the order').title).toContain('do all of it')
+    expect(within(cardOf('Decide the order of questions')).getByTestId('deck-run-card-start').textContent).toBe('No record')
+    expect(within(cardOf('Sort the questions')).queryByTestId('deck-run-card-start')).toBeNull()
   })
 
   it('says on a card why it is held back, the whole of it in the tooltip, also on a row that is only waited for', async () => {

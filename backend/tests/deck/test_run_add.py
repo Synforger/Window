@@ -99,7 +99,7 @@ def test_a_row_the_tab_asked_another_tier_for_is_put_in_and_its_holder_told(deck
 
     assert settled()
     (tab_id, text), = told(deck_env, "run_start")
-    assert tab_id == "ses_client" and f"#{asked}" in text and "操作者が画面で実行を押した行か、 会話の頼みで実行中に入った行です" in text
+    assert tab_id == "ses_client" and f"#{asked}" in text and "会話の頼みで実行中に入った行です" in text
 
 
 def test_the_tabs_own_row_is_written_down_as_told_and_nothing_is_sent(deck_env):

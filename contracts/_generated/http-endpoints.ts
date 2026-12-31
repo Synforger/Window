@@ -1384,6 +1384,16 @@ export interface GetDeckItemsResponse {
       no_depends?: boolean
       /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
       /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -1579,6 +1589,16 @@ export interface GetDeckItemsBookItemResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -1853,6 +1873,16 @@ export interface GetDeckMineResponse {
       no_depends?: boolean
       /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
       /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -2097,6 +2127,16 @@ export interface GetDeckOrderResponse {
       no_depends?: boolean
       /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
       /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -2303,6 +2343,16 @@ export interface GetDeckReviewResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -2547,6 +2597,16 @@ export interface PostDeckItemsResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -2757,6 +2817,16 @@ export interface PatchDeckItemsBookItemResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -2983,6 +3053,16 @@ export interface PostDeckItemsBookItemStateResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -3195,6 +3275,16 @@ export interface PostDeckItemsBookItemStartResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -3441,6 +3531,16 @@ export interface PostDeckItemsBookItemActualResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -3649,6 +3749,16 @@ export interface PostDeckItemsBookItemWorkResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -3860,6 +3970,16 @@ export interface PostDeckItemsBookItemLogResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -4081,6 +4201,16 @@ export interface PostDeckItemsBookItemAskResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -4295,6 +4425,16 @@ export interface PostDeckItemsBookItemAnswerResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -4504,6 +4644,16 @@ export interface PostDeckItemsBookReorderResponse {
       no_depends?: boolean
       /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
       /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -4727,6 +4877,16 @@ export interface PostDeckProposalsBookRowsResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -5326,6 +5486,16 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -5529,6 +5699,16 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -5740,6 +5920,16 @@ export interface GetAgentMessagesDeckItemsResponse {
           no_depends?: boolean
           /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
           run_at?: string | null
+          /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+          asked_words?: string | null
+          /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+          started_by?: {
+            kind: "screen" | "talk" | "given" | "needed" | "unknown"
+            at?: string | null
+            words?: string | null
+            item_id?: number | null
+            title?: string | null
+          } | null
           /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
           hold_reason?: string | null
           /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -6209,6 +6399,16 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -6433,6 +6633,16 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -6662,6 +6872,16 @@ export interface GetDeckOperatorYourTurnResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -6893,6 +7113,16 @@ export interface GetDeckOperatorYourTurnResponse {
             no_depends?: boolean
             /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
             run_at?: string | null
+            /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+            asked_words?: string | null
+            /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+            started_by?: {
+              kind: "screen" | "talk" | "given" | "needed" | "unknown"
+              at?: string | null
+              words?: string | null
+              item_id?: number | null
+              title?: string | null
+            } | null
             /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
             hold_reason?: string | null
             /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -7163,6 +7393,16 @@ export interface GetDeckOperatorChangesResponse {
         no_depends?: boolean
         /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
         run_at?: string | null
+        /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+        asked_words?: string | null
+        /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+        started_by?: {
+          kind: "screen" | "talk" | "given" | "needed" | "unknown"
+          at?: string | null
+          words?: string | null
+          item_id?: number | null
+          title?: string | null
+        } | null
         /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
         hold_reason?: string | null
         /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -7401,6 +7641,16 @@ export interface GetDeckOperatorItemsResponse {
           no_depends?: boolean
           /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
           run_at?: string | null
+          /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+          asked_words?: string | null
+          /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+          started_by?: {
+            kind: "screen" | "talk" | "given" | "needed" | "unknown"
+            at?: string | null
+            words?: string | null
+            item_id?: number | null
+            title?: string | null
+          } | null
           /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
           hold_reason?: string | null
           /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -7616,6 +7866,16 @@ export interface GetDeckOperatorItemsResponse {
               no_depends?: boolean
               /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
               run_at?: string | null
+              /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+              asked_words?: string | null
+              /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+              started_by?: {
+                kind: "screen" | "talk" | "given" | "needed" | "unknown"
+                at?: string | null
+                words?: string | null
+                item_id?: number | null
+                title?: string | null
+              } | null
               /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
               hold_reason?: string | null
               /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -8133,6 +8393,16 @@ export interface PostDeckOperatorAnswerResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -8490,6 +8760,16 @@ export interface PostDeckOperatorConfirmResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -8750,6 +9030,16 @@ export interface PostDeckOperatorItemsResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -8951,6 +9241,16 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -9156,6 +9456,16 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     no_depends?: boolean
     /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
     run_at?: string | null
+    /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+    asked_words?: string | null
+    /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+    started_by?: {
+      kind: "screen" | "talk" | "given" | "needed" | "unknown"
+      at?: string | null
+      words?: string | null
+      item_id?: number | null
+      title?: string | null
+    } | null
     /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
     hold_reason?: string | null
     /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */
@@ -9388,6 +9698,16 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       no_depends?: boolean
       /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
       run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk`; `item_id` and `title` of the row that needs it, of `needed`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
       /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
       hold_reason?: string | null
       /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `by` is `screen` when the operator pressed run and `talk` when a tab put it in (the writer of the last line that wrote `run_at`); `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it. Only on the rows the screen reads */

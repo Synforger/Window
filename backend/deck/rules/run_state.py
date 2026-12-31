@@ -16,6 +16,7 @@ from backend.deck.notice import Notice
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import DONE_NEWS_DAYS, closing_line
 from backend.deck.rules.prerequisites import holds_back
+from backend.deck.rules.run_reason import REASON_KEY
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, NoticeKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
@@ -206,6 +207,27 @@ def _put_in_line(events: Sequence[Event]) -> Event | None:
     """The last line of the record that put the row into the run."""
     return max((line for line in events if isinstance(line.payload.get("run_at"), dict) and line.payload["run_at"].get("to")),
                key=lambda line: line.id, default=None)
+
+
+def reason_of_run(events: Sequence[Event]) -> Mapping[str, Any] | None:
+    """The reason (`rules/run_reason.py`) kept on the line that last put the row into the run; None for a line written before it was kept."""
+    put_in = _put_in_line(events)
+    return put_in.payload.get(REASON_KEY) if put_in is not None else None
+
+
+def needer_in(item_id: int, roots: Collection[int], links: Sequence[Link]) -> int | None:
+    """The nearest row of `roots` that needs `item_id` first, directly or through others; None when none does."""
+    needed_by: dict[int, list[int]] = {}
+    for link in links:
+        if link.kind is LinkKind.DEPENDS and link.other_id is not None:
+            needed_by.setdefault(link.other_id, []).append(link.item_id)
+    seen, layer = {item_id}, [item_id]
+    while layer:
+        layer = sorted({above for one in layer for above in needed_by.get(one, ()) if above not in seen})
+        if found := [above for above in layer if above in roots]:
+            return found[0]
+        seen.update(layer)
+    return None
 
 
 def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]], *, doing: bool = False) -> Trace:
