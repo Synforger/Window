@@ -25,6 +25,7 @@ backend/_common/config.py | backend/tests/_common/test_projects_shared.py | Two 
 backend/_common/prose_language.py | backend/tests/_common/test_prose_language.py | With Japanese configured only English prose is held as foreign, while Japanese, English that was asked for and lists of names pass.
 backend/_common/state.py | backend/tests/_common/test_state.py | The state of a tab (title, notifications, sleep mark, account pin) survives a restart, and a state file is replaced whole or not at all.
 backend/_common/tab_list_file.py | backend/tests/_common/test_tab_list_file.py | A saved tab list that cannot be read is kept aside, never written over, and the tabs come back from its copy; a row that is no tab is left out alone, with the file as it was kept aside.
+backend/_common/within.py | backend/tests/_common/test_within.py | A wait with a limit that is cancelled ends, also when what it waited for comes at the same moment, and no module of the backend waits with `asyncio.wait_for`, which loses that cancel on Python 3.11.
 backend/tests/conftest.py | backend/tests/_common/test_test_isolation.py | A test run writes no log and no data into the repository, and carries no patched setting and no noted record into the next test.
 
 # --- internal parts of the web app ---

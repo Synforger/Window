@@ -52,6 +52,7 @@ backend は機能ごとのサブパッケージ + 中立基盤 `_common/` で構
 |---|---|
 | `paths.py` | backend 配下の全 file path (= `DATA_DIR` / `SECRETS_DIR` / `LOGS_DIR` / `SESSION_META_PATH` / `VAPID_PATH` / `SUBSCRIPTIONS_PATH` 等) の single source of truth。 各 module で `Path(__file__).parent[.parent]` を書くとサブパッケージ化や file 移動で段数が狂って "vapid.json が見つからない" 系の事故が再発するため、 path 追加 / 移動は必ずここを起点にする |
 | `tab_list_file.py` | タブの一覧の file を読み、 読めない時は控えから読んで、 読めなかった file を脇へ残す ([data-schemas.md](../../reference/data-schemas.md#タブの一覧の-file-が読めない時)) |
+| `within.py` | 時間の上限つきで待つ。 `asyncio.wait_for` は Python 3.11 で cancel を失うことがあるので、 backend の待ちは全部これを通す |
 | `state.py` | プロセス共有状態 (`sessions_meta` / `stream_states` / `agent_status` / `session_states` / `views_by_conn` / `sessions_overview` broadcaster 等)。 session 操作 helper (`register_session` / `unregister_session` / `rename_session` / `set_notify_mode` / `demote_fork_to_normal`) も同梱 |
 | `config.py` | `config.json` の遅延 lookup (= PEP 562 `__getattr__`)。 test 中の `monkeypatch.setattr` で config 切替できるよう **module 上端で AGENTS を bind しない**。 各 module は `import backend._common.config as _config` → `_config.AGENTS` の都度引きを徹底する |
 | `pty_discover.py` | tmux pane 配下の claude プロセス探索 (= terminal が直接使うが、 lsof / ps 経由の OS 依存層を単独 file に隔離) |

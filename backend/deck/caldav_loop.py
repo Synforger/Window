@@ -10,6 +10,7 @@ import logging
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+from backend._common.within import within
 from backend.caldav import CalDavCalendar, CalDavFailure
 from backend.deck import caldav_wake
 from backend.deck.book_declaration import BookDeclaration
@@ -84,7 +85,7 @@ async def caldav_loop(books: CaldavBooks = declared_caldav_books, *, open_book: 
             except Exception:
                 logger.exception("deck caldav loop iteration failed")
             try:
-                await asyncio.wait_for(wake.wait(), interval_sec)
+                await within(wake.wait(), interval_sec)
             except asyncio.TimeoutError:
                 pass  # benign: no change asked for a look, so the interval has run out and the next look is due
     except asyncio.CancelledError:

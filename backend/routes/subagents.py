@@ -17,6 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend._common.within import within
 from backend.jsonl.events import subagent_line_to_events
 from backend.jsonl.session_status import scan_single_agent_file
 from backend._common.state import stream_states
@@ -340,14 +341,14 @@ async def _awatch_with_heartbeat(awatch, dirs: list[Path], step: float):
     """awatch を回しつつ `step` 秒ごとに必ず 1 回 wake up して heartbeat 判定の機会を与える。
 
     awatch 単独では change が無い限り永遠に止まるので、 30s heartbeat を打てない。
-    `asyncio.wait_for` で短い timeout を被せて、 タイムアウトを heartbeat 判定の wake と
+    `within` で短い timeout を被せて、 タイムアウトを heartbeat 判定の wake と
     みなして yield する (= caller 側は signature 不変なら heartbeat を出す)。
     recursive=True で配下の動的生成 (= subagents/workflows/<run>/ 作成) も拾う。
     """
     gen = awatch(*dirs, step=200, recursive=True)
     while True:
         try:
-            await asyncio.wait_for(gen.__anext__(), timeout=step)
+            await within(gen.__anext__(), step)
         except asyncio.TimeoutError:
             yield None
             continue

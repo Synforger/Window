@@ -30,6 +30,7 @@ from fastapi.responses import StreamingResponse
 from backend._common import state
 from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
+from backend._common.within import within
 from backend.ide import ask_window, query_table, tell_window, window_table
 from backend.ide.hands import HANDS, BadArgs, Hand
 from backend.ide.query_table import Busy, NoAnswer, QueryFailed, UnknownQuery, Unsupported, WindowLeft
@@ -181,7 +182,7 @@ async def _actions_stream(window: str) -> AsyncIterator[str]:
         yield _frame({"type": "ping"})
         while True:
             try:
-                item = await asyncio.wait_for(actions.get(), timeout=PING_SEC)
+                item = await within(actions.get(), PING_SEC)
             except asyncio.TimeoutError:
                 yield _frame({"type": "ping"})
                 continue

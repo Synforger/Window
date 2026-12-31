@@ -72,6 +72,7 @@ from typing import NoReturn
 from fastapi import APIRouter, Body, Form, HTTPException, Query, Request
 
 from backend._common.local_door import require_this_machine
+from backend._common.within import within
 from backend._internal.check_process import run_check_process
 from backend._internal.stop_signal import BackendStopping, until_stop
 from backend.jsonl.jsonl_predicates import (
@@ -708,7 +709,7 @@ async def _join_wake(tab_id: str) -> bool:
     waking = tab_waking.start(tab_id, _wake)
     wait_sec = FALLING_ASLEEP_WAIT_SEC + LAUNCH_DISCOVER_SEC + SCREEN_WAIT_SEC
     try:
-        return await asyncio.wait_for(asyncio.shield(waking), wait_sec)
+        return await within(asyncio.shield(waking), wait_sec)
     except asyncio.TimeoutError:
         raise_error(409, "agent_message_receiver_not_ready",
                     f"宛先の claude が {wait_sec:.0f} 秒以内に起動しませんでした。 もう一度送ってください")

@@ -23,6 +23,7 @@ import logging
 
 from fastapi import APIRouter, Body, HTTPException, Request, WebSocket, WebSocketDisconnect
 
+from backend._common.within import within
 from backend.device.boards import DEFAULT_BOARD, BadBoard, BoardStore
 from backend.device.hub import DeviceFailed, DeviceHub, DeviceOffline, DeviceTimeout, UnknownOp
 from backend.device.screen import NotJpeg, ScreenStore, settings
@@ -46,7 +47,7 @@ boards = BoardStore(DATA_DIR / "device_boards.json")
 async def device_socket(ws: WebSocket) -> None:
     await ws.accept()
     try:
-        hello = json.loads(await asyncio.wait_for(ws.receive_text(), HELLO_TIMEOUT_S))
+        hello = json.loads(await within(ws.receive_text(), HELLO_TIMEOUT_S))
     except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
         await ws.close(code=4000, reason="hello expected")
         return
