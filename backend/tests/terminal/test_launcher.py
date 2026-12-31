@@ -280,6 +280,7 @@ class _AwakeMeta:
         self.tier_tab = None
         self.tier = None
         self.parent_id = None
+        self.task_owed = False
 
     def sleeping_claude_sid(self):
         return None

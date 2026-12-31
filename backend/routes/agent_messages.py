@@ -104,7 +104,7 @@ from backend.peers.peer_call import (  # noqa: F401 (= re-exported: the tests an
 from backend.peers import seen_message_ids
 from backend.peers.seen_message_ids import delivering, release
 from backend.routes import e2e_wake
-from backend.terminal import input_ready, tab_waking
+from backend.terminal import first_task, input_ready, tab_waking
 from backend.terminal.first_message import LAUNCH_DISCOVER_SEC
 from backend.terminal.pane_order import deciding_launch, in_typing_order
 from backend.terminal.pty_discover import PaneState, claude_in_pane, register_claude_when_ready, scan_panes
@@ -826,6 +826,8 @@ async def deliver_staged(tab_id: str, text: str, woke: bool, *, hold: bool = Fal
     except BackendStopping as stop:
         return Delivery(Stage.MAYBE_TYPED, stop=stop)
     if taken.stage:
+        if not taken.result.get("held"):
+            first_task.settle_by_message(tab_id, text, sender)
         return Delivery(Stage.DELIVERED, {key: value for key, value in taken.result.items() if key not in TYPING_POSITION})
     if not taken.result.get("ok"):
         return Delivery(taken.stage, error=untyped_refusal(taken.result))

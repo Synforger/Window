@@ -21,6 +21,11 @@ claude も、 端末の入力を読む外の道具も、 「人が打った文�
 子が走る口座は、 立てる前にも `GET /sessions/{親}/child-account` で訊ける (= `tabs child-account`)。 答えは立てる口と
 同じ 2 つの関数 (= 本来の口座は `_account_of_new_child`、 走る口座は `account_to_start_on`) で決め、 何も書かない。
 
+backend の再起動と重なっても、 子は 1 つで、 仕事は 1 回だけ渡る。 `tabs new` は request ごとの id (`request_id`) を
+送り、 返事が無い時と backend が止まる所の時は同じ id で打ち直す (`cli/child_open.py`)。 止まる所の backend はタブを
+立てずに 503 で断る。 立てた後に停止が来て仕事を打てなかった時は、 タブに未達の印 (`terminal/first_task.py`) が残り、
+同じ id の request がそのタブへ打つ。 同じ id の request は 2 つ目のタブを作らず、 本文の検査は毎回通す。
+
 子のタブの agent は、 呼び手が `agent_id` で選ぶか、 親の agent の設定の `child_agent` (= 子のタブはこの agent で
 立てる) が決める。 どちらも無ければ親と同じ agent で立てる。 1 つのタブが同時に持てる子の数は
 `child_sessions_max` が決める (= 書かなければ上限なし。 数を書いた時だけその数で止める)。 閉じるのは今までの
@@ -39,11 +44,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Form, Request
 
 from backend._common.local_door import require_this_machine
 from backend._common.errors import raise_error
+from backend._internal.stop_signal import is_stopping
 from backend.account_fallback import fallback_settings
 from backend.account_fallback.fallback_sensors import read_tab_break
 from backend.account_fallback.fallback_settings import display_name_of
@@ -61,6 +68,7 @@ from backend._common.state import (
     sessions_overview,
 )
 from backend.sleep.sleeper import sleep_now
+from backend.terminal import first_task
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
 from backend.terminal.session_resolver import ensure_pty_session_for
@@ -69,10 +77,25 @@ from backend.terminal.tab_tier import tab_tier
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# One at a time per request of a parent, so that a request asked again while the first still runs waits for it.
+_openings: WeakValueDictionary[tuple[str, str | None], asyncio.Lock] = WeakValueDictionary()
+# The children whose task this process keeps for a launch that is still starting (= an agent without `launcher`, whose
+# claude is started with its terminal): `terminal/first_message.py` types it once, so a request asked again must not
+# hand it over a second time. A restart drops the kept text and empties this, and the next request hands it over.
+_kept_for_launch: set[str] = set()
+
 
 def children_of(parent_id: str) -> list[str]:
     """そのタブの子のタブの id (= 立てた順)。 フォークのタブは数えない。"""
     return [m.id for m in sessions_meta.values() if m.child and m.parent_id == parent_id]
+
+
+def _opened_by(parent_id: str, request_id: str | None) -> SessionDef | None:
+    """The child the parent's request `request_id` opened already, None when there is none."""
+    if not request_id:
+        return None
+    return next((m for m in sessions_meta.values()
+                 if m.child and m.parent_id == parent_id and m.open_request == request_id), None)
 
 
 def _parent_tab(session_id: str) -> SessionDef:
@@ -120,6 +143,7 @@ async def post_child_session(
     text: str = Form(...),
     title: str | None = Form(None),
     account: str | None = Form(None),
+    request_id: str | None = Form(None),
 ) -> dict:
     """タブの中の claude が、 子のタブを立てて最初の発話を渡す。 → 立てたタブの記録 (= `GET /sessions` の 1 件)。
 
@@ -130,18 +154,17 @@ async def post_child_session(
         title    (str): 子のタブの名前 (= 省くと agent の既定の名前)
         account  (str): 子のタブの口座 (= `config.json` の `accounts` の key)。 省くと親のタブの `child_account`、
                         それも無ければ親の段の口座の表の子の口座 (表が無ければ既定の口座)
+        request_id (str): この頼みの id。 同じ親の同じ id の request は 2 つ目のタブを作らず、 仕事がまだ渡っていない
+                        子にはそこで渡す
 
     答えは立てたタブの記録に `started` (= 最初の発話を渡せたか)・`stops_at_once` (= 子の口座が止める線の上で、
-    立った直後の区切りで止まる時の口座。 そうでなければ null) と `account_override` (= 段が子に強いた口座が上書きした
-    名指しや親の選びを言う 1 行。 無ければ null) を足した物。 本文の頭の `<child-start>` の塊に親が選んだ model と effort が在れば、
+    立った直後の区切りで止まる時の口座。 そうでなければ null)、 `account_override` (= 段が子に強いた口座が上書きした
+    名指しや親の選びを言う 1 行。 無ければ null) と `stopping` (= backend が止まる所。 `started` が偽でこれが真なら、
+    同じ `request_id` で打ち直すと渡る) を足した物。 backend が止まる所で、 まだタブが無ければ 503
+    (`child_session_backend_stopping`) で何も立てない。 本文の頭の `<child-start>` の塊に親が選んだ model と effort が在れば、
     タブの記録に覚える (= 入れ替えで起き直した子も同じ値で起動する。 `routes/rollover.py`)。
     """
-    from backend._common.config import AGENT_MESSAGE_CHECK, AGENTS, CHILD_SESSIONS_MAX  # noqa: PLC0415
-    # The account hold imports the account fallback, which sends its messages through the message route.
-    from backend.account_hold.new_conversation_account import (  # noqa: PLC0415
-        choose_account_for_new_conversation,
-        stops_at_once,
-    )
+    from backend._common.config import AGENTS  # noqa: PLC0415
     require_this_machine(request, "child_session_local_only")
     parent = _parent_tab(session_id)
     agent_id = agent_id or (AGENTS.get(parent.agent_id) or {}).get("child_agent") or parent.agent_id
@@ -150,24 +173,61 @@ async def post_child_session(
     if not text.strip():
         raise_error(400, "child_session_empty", "本文が空です")
     account = _named_account(account)
+    key = (session_id, request_id)
+    lock = _openings.get(key) if request_id else None
+    if lock is None:
+        lock = asyncio.Lock()
+        if request_id:
+            _openings[key] = lock
+    async with lock:
+        await _judge_task(session_id, text)
+        # The child works in its parent's tier from the start: its memo, its top page and `tabs list` know the tier
+        # before its claude reports it, and a message that wakes it later starts it there.
+        chosen = _account_of_new_child(parent, account)
+        meta = _opened_by(session_id, request_id)
+        if meta is None:
+            _refuse_over_limit(session_id)
+            if is_stopping():
+                raise_error(503, "child_session_backend_stopping",
+                            "backend が止まる所なので、 子のタブは立てていません。 起動し直してから、 もう一度立ててください")
+            meta = register_session(agent_id, (title or "").strip() or None, parent_id=session_id,
+                                    account_id=chosen.account, child=True, tier=tab_tier(session_id),
+                                    account_pinned=chosen.pinned, parent_home=home_account(parent),
+                                    child_settings=read_settings(text), account_named=chosen.named,
+                                    open_request=request_id, task_owed=True)
+        started = not meta.task_owed or meta.id in _kept_for_launch or await _hand_task(meta, session_id, text)
+    from backend.account_hold.new_conversation_account import stops_at_once  # noqa: PLC0415
+    return {**meta.to_dict(), "started": started, "stopping": is_stopping(),
+            "stops_at_once": await asyncio.to_thread(stops_at_once, meta.id), "account_override": override_note(chosen)}
+
+
+def _refuse_over_limit(session_id: str) -> None:
+    """409 when the tab holds as many children as the settings allow."""
+    from backend._common.config import CHILD_SESSIONS_MAX  # noqa: PLC0415
     held = children_of(session_id)
     if CHILD_SESSIONS_MAX is not None and len(held) >= CHILD_SESSIONS_MAX:
         raise_error(409, "child_session_limit",
                     f"このタブの子は {len(held)} 個で、 上限 ({CHILD_SESSIONS_MAX}) に届いています。 終わった子を閉じてから立ててください",
                     limit=CHILD_SESSIONS_MAX, children=", ".join(held))
-    if AGENT_MESSAGE_CHECK:
-        # 子は親の仕事の続き (= 同じ階層で立ち、 同じ境界を読む)。 宛先は親の今の会話にする。 記録が無い時だけ、
-        # この機械のどの会話でもない名前 (= 何も読んでいない相手) で通す。
-        record = jsonl_path_for_session(session_id)
-        name = record.stem if record is not None else f"child:{session_id}"
-        await judge(name, text, session_id)
-    # The child works in its parent's tier from the start: its memo, its top page and `tabs list` know the tier
-    # before its claude reports it, and a message that wakes it later starts it there.
-    chosen = _account_of_new_child(parent, account)
-    meta = register_session(agent_id, (title or "").strip() or None, parent_id=session_id,
-                            account_id=chosen.account, child=True, tier=tab_tier(session_id),
-                            account_pinned=chosen.pinned, parent_home=home_account(parent),
-                            child_settings=read_settings(text), account_named=chosen.named)
+
+
+async def _judge_task(session_id: str, text: str) -> None:
+    """The guard's check of the task, when the settings name one."""
+    from backend._common.config import AGENT_MESSAGE_CHECK  # noqa: PLC0415
+    if not AGENT_MESSAGE_CHECK:
+        return
+    # 子は親の仕事の続き (= 同じ階層で立ち、 同じ境界を読む)。 宛先は親の今の会話にする。 記録が無い時だけ、
+    # この機械のどの会話でもない名前 (= 何も読んでいない相手) で通す。
+    record = jsonl_path_for_session(session_id)
+    name = record.stem if record is not None else f"child:{session_id}"
+    await judge(name, text, session_id)
+
+
+async def _hand_task(meta: SessionDef, parent_id: str, text: str) -> bool:
+    """Make the child's terminal and type its task into it. → whether it was taken (= typed, or kept for the launch that
+    runs, which takes the mark off once it has typed it)."""
+    # The account hold imports the account fallback, which sends its messages through the message route.
+    from backend.account_hold.new_conversation_account import choose_account_for_new_conversation  # noqa: PLC0415
     with claimed(meta.id):
         # a new conversation: while the child's own account is near its line it starts on the fallback
         if await asyncio.to_thread(choose_account_for_new_conversation, meta.id) is not None:
@@ -178,11 +238,14 @@ async def post_child_session(
             logger.exception("child session spawn failed for %s", meta.id)
     # 子は親が立てたので、 封筒には親のタブ名をそのまま出す (= 送り主の名前を伏せる検査は、 相手を知らない
     # 連絡のための物)。
-    result = await pty_send(meta.id, {"text": envelope(session_id, text), "enter": True}, None)
+    result = await pty_send(meta.id, {"text": envelope(parent_id, text), "enter": True}, None)
+    if result.get("ok") and result.get("hold_id"):
+        _kept_for_launch.add(meta.id)
+    elif result.get("ok") and not result.get("held"):
+        first_task.settle(meta.id)
     logger.info("child session parent=%s child=%s agent=%s account=%s pinned=%s chars=%d started=%s",
-                session_id, meta.id, agent_id, meta.account_id, meta.account_pinned, len(text), result.get("ok"))
-    return {**meta.to_dict(), "started": bool(result.get("ok")),
-            "stops_at_once": await asyncio.to_thread(stops_at_once, meta.id), "account_override": override_note(chosen)}
+                parent_id, meta.id, meta.agent_id, meta.account_id, meta.account_pinned, len(text), result.get("ok"))
+    return bool(result.get("ok"))
 
 
 @router.get("/sessions/{session_id}/child-account")
