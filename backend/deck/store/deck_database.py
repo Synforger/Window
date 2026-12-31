@@ -9,7 +9,7 @@ import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterator, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 from backend.deck.refused import Refused
 from backend.deck.rules.party_form import IDENTITY, PartyForm
@@ -37,6 +37,7 @@ class BookConnection(sqlite3.Connection):
     company: bool = False
     book: str = ""
     scales: ScaleSourceReader | None = None
+    kept: tuple[tuple[int, int, PartyForm], dict[str, Any]] | None = None
 
 
 def company_of(connection: sqlite3.Connection) -> bool:
@@ -57,6 +58,18 @@ def scales_of_book(connection: sqlite3.Connection) -> ScaleSourceReader | None:
 def parties_of(connection: sqlite3.Connection) -> PartyForm:
     """The form tiers are written in the book `connection` is of (no word changed for a connection that is not a book's)."""
     return getattr(connection, "parties", IDENTITY)
+
+
+def kept_of(connection: sqlite3.Connection) -> dict[str, Any] | None:
+    """Where a reader keeps what it made of the whole book for as long as the book stays as it is: emptied by a write through this
+    connection, by a commit of another one, and by another form for tiers. None inside a write (what is read there may yet be rolled
+    back) and for a connection that is not a book's. Ask and fill it while the book is held (`DeckDatabase.reading`)."""
+    if not isinstance(connection, BookConnection) or connection.in_transaction:
+        return None
+    state = (connection.total_changes, connection.execute("PRAGMA data_version").fetchone()[0], connection.parties)
+    if connection.kept is None or connection.kept[0] != state:
+        connection.kept = (state, {})
+    return connection.kept[1]
 
 
 class DeckDatabase:
