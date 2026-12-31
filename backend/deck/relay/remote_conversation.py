@@ -3,7 +3,8 @@
 The doors that go to a tab (`routes/deck_operator.py`: "to the conversation" of a row and of a proposal) are not carried to the machine that keeps the
 book. They read the row (or the proposal) there, through the doors of the screen that read (`relay_send.py`). A tab of this machine that the row names (a tab that asked from here is
 written `<this machine's name>:<its id>` in a book of the other machine, `relayed_caller.py`) is opened here; a tab of another machine is answered as the page of its
-conversation there, once that machine says it is there; else the tab of the tier that holds the row is found and placed here (`doors/tier_holder.py`). A proposal keeps to
+conversation there, once that machine says it is there; else the tab of a tier is found and placed here, chosen as for a book of this machine
+(`doors/row_conversation.py`). A proposal keeps to
 this machine: its tab when it is here, else the tab of its tier. Nothing is taken over (nothing is written in the book). The words written in the sheet of a row are
 carried to the keeper (`doors/talk_sending.py`), which is told them, so they are judged here first. Used by `routes/deck_operator.py`.
 """
@@ -18,6 +19,7 @@ from backend._common.errors import raise_error
 from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
 from backend.deck.doors import peer_books, tab_opener, talk_delivery
+from backend.deck.doors.row_conversation import tier_tab_for_talk
 from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.doors.tier_holder import holder_tab
 from backend.deck.doors.tier_id import split_tier_id
@@ -85,7 +87,7 @@ async def open_row_conversation(remote: RemoteBook, item_id: int) -> dict[str, A
                 return _page(machine, remote, item_id, row.get("title"))
         elif tab in sessions_meta:
             return {**await tab_opener.open_tab(tab), "taken_over": False}
-    tab = await holder_tab(_tiers_holding(row, rows), _stand_in(remote), item=item_id)
+    tab = await tier_tab_for_talk(_stand_in(remote), level=row["level"], owner=row.get("owner"), holding=_tiers_holding(row, rows), item=item_id)
     return {**await tab_opener.open_tab(tab), "taken_over": False}
 
 

@@ -134,6 +134,7 @@ NOTED_SENTENCES = {
     NoticeKind.SEEN: "操作者が変更『{detail}』を見た: {note}",
     NoticeKind.REVERTED: "操作者が変更『{detail}』を戻した: {note}",
     NoticeKind.DID: "操作者が『{detail}』をやったと押しました: {note}",
+    NoticeKind.REFUSED: "操作者が提案『{detail}』を通そうとして、 断られました。 画面に出た文:\n{note}\n直して出し直してください",
 }
 # What stands in the detail of a `did` before the numbers of the rows the same press freed for the same tab, and what is then said of them.
 FREED_BREAK = "\x1f"
@@ -279,7 +280,7 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         if (first := closed_words.read_first(closed)) is not None:
             sentence = _followed(sentence, first)
         sentence = _followed(sentence, RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)]))
-    if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
+    if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN, NoticeKind.REFUSED):
         return _block(notice, book, f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます")
     return _block(notice, book, _followed(sentence, f"中身は `tabs deck show {notice.item_id} --book {book}` で読めます"))
 

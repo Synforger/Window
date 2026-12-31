@@ -5,12 +5,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, waitFor, within } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), fetchTimeline: vi.fn(), fetchQuestionsOf: vi.fn(), fetchViewPresets: vi.fn(), putViewPresets: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), fetchTimeline: vi.fn(), fetchQuestionsOf: vi.fn(), fetchViewPresets: vi.fn(), putViewPresets: vi.fn(), postOpenRowConversation: vi.fn() }))
 vi.mock('../../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
 vi.mock('../../../../src/features/deck/pages/pageApi.js', () => ({ fetchTimeline: api.fetchTimeline, fetchQuestionsOf: api.fetchQuestionsOf }))
 vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: () => true }))
 
 import { applyBoardRead, resetBoard } from '../../../../src/features/deck/boardState.js'
+import { DeckApiError } from '../../../../src/features/deck/deckApi.js'
 import { resetDeck } from '../../../../src/features/deck/deckState.js'
 import { chooseDisplay, getSnapshot as getDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
 import { resetPresets } from '../../../../src/features/deck/table/presetState.js'
@@ -21,6 +22,8 @@ import PageHost from '../../../../src/features/deck/pages/PageHost.jsx'
 import { resetListOrder } from '../../../../src/features/deck/listOrderState.js'
 import { closePage, getSnapshot as getPage, openPage } from '../../../../src/features/deck/pages/pageState.js'
 import { closeSheet, getSnapshot as getSheet } from '../../../../src/features/deck/sheetState.js'
+import { takePrefill } from '../../../../src/state/inputPrefill.js'
+import { getSnapshot as getSessions, setSessions } from '../../../../src/state/sessions.js'
 import { OUTLOOK_RESPONSE, TIER_DECK, TODAY, row } from '../sampleBoard.js'
 import { expectButtonsZoom, frameOf, keep, kept, percentOf, zoomOf, useDeviceStorage } from '../zoomAssert.js'
 
@@ -78,6 +81,28 @@ afterEach(() => {
   act(() => { closePage(); closeSheet(); resetBoard(); resetDeck(); resetSeats(); resetSort(); resetDisplay(); resetPresets(); resetOpenedPresets(); resetListOrder() })
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('"Talk ›" at the head of a page', () => {
+  it.each([['goal', 1, 'One place for rows'], ['project', 2, 'Make Deck'], ['milestone', 10, 'Ship the rebuild']])(
+    'goes from the page of a %s to the conversation of its row, with the field of the conversation naming it', async (kind, id, title) => {
+      setSessions([{ id: `ses_${kind}`, name: kind }])
+      api.postOpenRowConversation.mockResolvedValue({ ok: true, tab: `ses_${kind}` })
+      await show({ kind, id })
+      await act(async () => fireEvent.click(screen.getByTestId('deck-page-talk')))
+      expect(api.postOpenRowConversation).toHaveBeenCalledWith({ book: 'personal', id })
+      expect(getSessions().activeId).toBe(`ses_${kind}`)
+      expect(takePrefill(`ses_${kind}`)).toBe(`About the row '${title}': `)
+    })
+
+  it('says why under the head when no tab can be had, and keeps the page', async () => {
+    api.postOpenRowConversation.mockRejectedValue(new DeckApiError('deck_no_conversation', 'x', 409))
+    await show({ kind: 'project', id: 2 })
+    await act(async () => fireEvent.click(screen.getByTestId('deck-page-talk')))
+    expect(screen.getByTestId('deck-page-talk-failed').textContent).toBe('No tab on this machine can hold this row')
+    expect(screen.getByTestId('deck-page-talk').disabled).toBe(false)
+    expect(screen.getByTestId('deck-page-title').textContent).toBe('Make Deck')
+  })
 })
 
 describe('the page of a project', () => {
