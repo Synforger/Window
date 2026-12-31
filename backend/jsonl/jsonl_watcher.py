@@ -102,12 +102,12 @@ def unregister(tmux_sid: str) -> None:
         _save_bindings()
 
 
-def _parent_of(pwa_sid: str) -> str:
-    """The tab that opened `pwa_sid` when it is a child tab, else the empty text."""
+def _as_child(pwa_sid: str) -> tuple[str, list[str]]:
+    """The tab that opened `pwa_sid` and the Deck rows it was opened for when it is a child tab, else the empty text and none."""
     from backend._common.state import sessions_meta
 
     meta = sessions_meta.get(pwa_sid)
-    return (meta.parent_id or "") if meta is not None and meta.child else ""
+    return (meta.parent_id or "", list(meta.deck_rows)) if meta is not None and meta.child else ("", [])
 
 
 def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optional[Path]:
@@ -138,7 +138,7 @@ def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optiona
     # うち 1 セッションだけで 1,055 回)。 変化が無いなら状態も log も disk も触らない。
     if binding.confirmed and binding.jsonl_path == path and _confirmed_paths.get(pwa_sid) == path:
         return path
-    add_tab_record(pwa_sid, path, _parent_of(pwa_sid))
+    add_tab_record(pwa_sid, path, *_as_child(pwa_sid))
     binding.jsonl_path = path
     binding.confirmed = True
     binding.born = path.is_file()

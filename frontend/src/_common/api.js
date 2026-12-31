@@ -1,4 +1,5 @@
 import { API_BASE } from './constants.js'
+import { untilServed } from '../transport/awayRetry.js'
 
 // backend URL 組み立ての単一の seam。 各所に直書きされていた `${API_BASE}/...` を
 // ここに集約し、 base URL / 共通ヘッダ等を将来 1 箇所で変えられるようにする。
@@ -27,6 +28,7 @@ function isIdempotent(method) {
  * fetch の薄いラッパ。 既定で:
  *   - AbortSignal + 10s timeout (= 永遠 pending 防止)
  *   - idempotent な動詞は 1 回だけ自動 retry (= backend 再起動直後の race 吸収)
+ *   - idempotent な動詞は、 backend が居ない間は戻るまで待って打ち直す (= transport/awayRetry.js。 `retry: 0` なら待たない)
  *
  * options:
  *   - timeoutMs: number (= 既定 10_000、 false 指定で timeout 無効、 SSE / WS には使わない)
@@ -48,6 +50,12 @@ export async function apiFetch(path, options = {}) {
     ? retry
     : (isIdempotent(rest.method) ? 1 : 0)
 
+  const send = () => sendWithRetries(url, rest, { timeoutMs, retryCount, externalSignal })
+  if (!isIdempotent(rest.method) || retry === 0) return send()
+  return untilServed(send, { signal: externalSignal })
+}
+
+async function sendWithRetries(url, rest, { timeoutMs, retryCount, externalSignal }) {
   let lastErr
   for (let attempt = 0; attempt <= retryCount; attempt++) {
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null

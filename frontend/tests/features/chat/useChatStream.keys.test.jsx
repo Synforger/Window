@@ -26,7 +26,8 @@ vi.mock('../../../src/transport/select.ts', () => ({
     flushOffsets: vi.fn(),
   },
 }))
-vi.mock('../../../src/transport/connectionStatus.js', () => ({ useConnectionStatus: () => true }))
+const connection = { isOnline: true }
+vi.mock('../../../src/transport/connectionStatus.js', () => ({ useConnectionStatus: () => connection.isOnline }))
 vi.mock('../../../src/features/voice/index.js', () => ({
   observeVoiceEvent: vi.fn(),
   subscribeVoice: () => () => {},
@@ -58,7 +59,7 @@ function backend() {
   return state
 }
 
-function mountTab() {
+function mountTab({ sendStopIntent = () => {} } = {}) {
   return renderHook(() => {
     const [messages, setMessages] = useState({
       [SID]: [{ id: 'q', role: 'agent', askUserQuestion: { tool_use_id: 'tool-1' } }],
@@ -70,7 +71,7 @@ function mountTab() {
       input, setInput,
       attachments: {}, clearAttachments: () => {},
       scrollToBottom: () => {}, isAtBottomRef: { current: true },
-      sendStopIntent: () => {}, onSendFailed: () => {}, onStopUnavailable: () => {},
+      sendStopIntent, onSendFailed: () => {}, onStopUnavailable: () => {},
     })
     return { messages: messages[SID], ...stream }
   })
@@ -83,6 +84,7 @@ const question = (view) => view.result.current.messages.find(m => m.askUserQuest
 beforeEach(() => {
   vi.useFakeTimers()
   apiFetch.mockReset()
+  connection.isOnline = true
   vi.stubGlobal('alert', vi.fn())
   setLang('en')
 })
@@ -218,6 +220,67 @@ describe('a stop pressed while the backend restarts', () => {
     await pass(12_000)
     expect(tries).toBe(1)
     expect(globalThis.alert.mock.calls).toEqual([[UNCONFIRMED]])
+  })
+})
+
+describe('the stop told to the backend (its Escape types, the word of the stop does not)', () => {
+  const busy = (view) => act(async () => { view.result.current.setLoading(prev => ({ ...prev, [SID]: true })) })
+  function pressedWhileDisconnected() {
+    const state = backend()
+    state.isAway = true
+    connection.isOnline = false
+    const view = mountTab({ sendStopIntent: () => state.typed.push('stop told') })
+    return { state, view }
+  }
+
+  it('is told once, after the Escape got through, when pressed while disconnected', async () => {
+    const { state, view } = pressedWhileDisconnected()
+    await busy(view)
+    await press(view)
+    await pass(1000)
+    await press(view)
+    await pass(1000)
+    expect(state.typed).toEqual([])
+    state.isAway = false
+    await pass(12_000)
+    expect(state.typed).toEqual(['Escape', 'stop told'])
+  })
+
+  it('is not told when the Escape never got through, and the stop button comes back', async () => {
+    const { state, view } = pressedWhileDisconnected()
+    await busy(view)
+    await press(view)
+    expect(view.result.current.loading[SID]).toBeFalsy()
+    await pass(12_000)
+    expect(state.typed).toEqual([])
+    expect(view.result.current.loading[SID]).toBe(true)
+    expect(view.result.current.optimisticRef.current[SID]).toBeNull()
+  })
+
+  it('leaves the mark of a message sent after it', async () => {
+    const { state, view } = pressedWhileDisconnected()
+    await busy(view)
+    await press(view)
+    await pass(1000)
+    await act(async () => { view.result.current.sendMessage('and now this') })
+    state.isAway = false
+    await pass(2_000)
+    expect(state.typed).toEqual(['and now this'])
+    expect(view.result.current.optimisticRef.current[SID]?.want).toBe('busy')
+  })
+
+  it('goes with the Escape, once and without waiting for it, when pressed while connected', async () => {
+    const calls = []
+    apiFetch.mockImplementation((path) => {
+      if (path !== `/pty/${SID}/send`) return Promise.resolve(json({ ok: true }))
+      calls.push('Escape asked')
+      return new Promise(resolve => setTimeout(() => resolve(json({ ok: true })), 1000))
+    })
+    const view = mountTab({ sendStopIntent: () => calls.push('stop told') })
+    await press(view)
+    expect(calls).toEqual(['Escape asked', 'stop told'])
+    await pass(12_000)
+    expect(calls).toEqual(['Escape asked', 'stop told'])
   })
 })
 

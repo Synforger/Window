@@ -312,7 +312,8 @@ class GetExtensionsResponseItem(BaseModel):
     https_port: Optional[int] = None  # 拡張を client と別の origin で配る https の port。 画面は自分の hostname のこの port の path を開く (= config に無ければ key ごと無い)
     local_url: Optional[str] = None  # 画面を loopback の address で開いている時に https_port の代わりに開く URL (= config の urls.local。 無ければ key ごと無い)
     view: Literal["band", "page"]  # 開き方。 band = チャットの上の帯、 page = 入力欄の上を全部使う頁 (= 未指定なら band)
-    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)
+    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)。 別の機械のタブの一覧では、 画面が開く絶対の URL (= この画面から開かせない物は null)
+    peer: Optional[str] = None  # 別の機械のタブの一覧の印 (= その機械の名前)。 この機械の一覧には無い
     tab_urls: Optional[dict[str, Any]] = None  # タブの id → そのタブの段の URL (= urls.tiers の行が当たるタブだけが並ぶ)。 urls.tiers を持つ拡張だけにある key
 
 
@@ -1803,7 +1804,10 @@ class PostAgentMessagesDeckActualsRequest(BaseModel):
     """POST /agent-messages/deck/actuals request body"""
     model_config = ConfigDict(extra="forbid")
     holder: Optional[str] = None  # the tier id that holds the row, whose accounts' windows the % is of
-    spans: list[dict[str, Any]]  # the stretches to count, times with a zone
+    spans: list[dict[str, Any]]  # the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share
+    row: Optional[str] = None  # the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none)
+    row_spans: Optional[list[dict[str, Any]]] = None  # every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time
+    count_given: Optional[bool] = None  # count the child tabs opened for the row as well, answered apart in `given`
 
 
 class PostAgentMessagesDeckActualsResponse(BaseModel):
@@ -1815,6 +1819,8 @@ class PostAgentMessagesDeckActualsResponse(BaseModel):
     substituted: dict[str, Any]  # actual field to the models counted at another's price (model to that one)
     blocked: Optional[str] = None  # the reason code when nothing at all could be counted (the values then mean nothing)
     parts: Optional[list[dict[str, Any]]] = None  # what the values are made of, by account and day (a version before this gave none)
+    knows_rows: Optional[bool] = None  # this machine reads `row` and `row_spans` (a version before this says nothing)
+    given: Optional[dict[str, Any]] = None  # what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked
 
 
 class PostAgentMessagesDeckRelayRequest(BaseModel):

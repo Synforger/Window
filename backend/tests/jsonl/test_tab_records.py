@@ -83,6 +83,22 @@ def test_binding_a_child_tab_notes_its_record_with_its_parent_and_another_tab_wi
     jw._confirmed_paths.clear()
 
 
+def test_the_rows_a_child_tab_was_opened_for_are_noted_with_its_records_and_outlive_it(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(jw, "_PERSIST_PATH", tmp_path / "bindings.json")
+    jw._bindings.clear()
+    jw._confirmed_paths.clear()
+    monkeypatch.setitem(sessions_meta, "ses_child", SessionDef(id="ses_child", agent_id="a", title="c", created_at=0,
+                                                              parent_id="ses_parent", child=True, deck_rows=["personal#12"]))
+    tab_records.add("ses_child", tmp_path / "older.jsonl", "ses_parent")  # a line from before the rows were noted
+    jw.confirm_bind("ses_child", "claude-child", str(tmp_path / "child.jsonl"))
+    sessions_meta.pop("ses_child")
+    assert [(held.path.name, held.rows) for held in tab_records.keeping("personal#12")] == [
+        ("older.jsonl", ("personal#12",)), ("child.jsonl", ("personal#12",))]
+    assert tab_records.keeping("personal#13") == []
+    jw._bindings.clear()
+    jw._confirmed_paths.clear()
+
+
 def test_the_records_of_every_tab_at_once_are_what_each_tab_gives_alone(noted) -> None:
     tab_records.add("ses_a", rec("a1"))
     tab_records.add("ses_b", rec("b"), "ses_a")

@@ -7,6 +7,11 @@ prompt row or the `enqueue` row of the message (Claude was answering and reads i
 without the envelope and tag line are those of the text (`confirm.wait_body_row`): the row of another message or of a
 person's words typed in the meantime is not this one's, because the wait for the row is outside the lock of the typing.
 
+A text that comes before Claude has begun its answer (while it starts, too) is queued by a row that does not hold the
+text (`confirm.wordless_queueings`), and its prompt row comes only after that answer. Once the first wait is over, such a
+row answers `DELIVERED` with `in_claude_queue` when it can be no other body's (`_queued_without_words`); the message's
+own row still wins.
+
 When the row does not come, three things can be true: Claude is busy and has queued the text (normal), the record is
 late, or Claude dropped the keys. They are not told apart, and the text is never typed again. The input box
 (`runner.read_input_box`) is the one thing read: while the text, as typed, still waits in it, Enter is typed every
@@ -33,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import enum
 import logging
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -42,10 +48,14 @@ from backend.jsonl.jsonl_predicates import unwrap_pasted
 from backend.permission_window import window_answer
 from backend.permission_window.window_hold import HELD as WINDOW_HELD
 from backend.permission_window.window_judgement import Caller, WindowInTheWay
-from backend.terminal import input_ready, tab_waking
+from backend.terminal import input_ready, tab_waking, typed_bodies
 from backend.terminal.ansi_text import strip_ansi
-from backend.terminal.confirm import CONFIRM_TIMEOUT_SEC, wait_body_row, wait_text_row
-from backend.terminal.first_message import STOPPED_REASON, dropped_by_wake, moved_to_window, still_held
+from backend.terminal.confirm import (
+    CONFIRM_TIMEOUT_SEC, typed_body_row, wait_body_row, wait_text_row, wordless_queueings,
+)
+from backend.terminal.first_message import (
+    STOPPED_REASON, dropped_by_wake, moved_to_window, queued_in_claude, still_held,
+)
 from backend.terminal.pane_order import in_typing_order
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.routes import pty_send
@@ -171,6 +181,7 @@ async def type_and_confirm(session_id: str, text: str, *, hold: bool = True, sen
     nothing was typed, `BackendStopping` when it stops after the typing."""
     record = jsonl_path_for_session(session_id)
     start = record_end(session_id)
+    since = time.time()
     result = await pty_send(session_id, {"text": text, "enter": True}, None, hold=hold, sender=sender, send_id=send_id)
     if not result.get("ok"):
         _raise_if_stopped(result)
@@ -180,7 +191,7 @@ async def type_and_confirm(session_id: str, text: str, *, hold: bool = True, sen
     # A typing that was not made in the lock of `_send_body` (a launch, a tab with no record) did not say where it began.
     result = {"record": str(record) if record is not None else None, "pos": start, **result}
     try:
-        return await until_stop(confirm_taken(session_id, text, result))
+        return await until_stop(confirm_taken(session_id, text, result, since=since))
     except BackendStopping:
         if still_held(result.get("hold_id")):
             raise StoppedBeforeTyping from None     # the launch holds the text and the stop ends the hold: nothing was typed
@@ -206,23 +217,29 @@ async def _wait_for_launch(session_id: str) -> bool:
     return True
 
 
-async def confirm_taken(session_id: str, text: str, result: dict) -> Taken:
+async def confirm_taken(session_id: str, text: str, result: dict, *, since: float | None = None) -> Taken:
     """Check, once, that `text` which `pty_send` typed (`result` is its answer, with `ok`) was taken, and say how far it got.
 
     `result` says where to look: `held` (a window keeps the text), `deduped` and `confirmed: True` (the typing saw the row)
     are answered `DELIVERED` at once; `launched` is the launch's to deliver (`_taken_by_launch`); otherwise the record
     `record` is read after `pos` (see the module docstring), the row waited for `TAKEN_WAIT_SEC`, then the input box looked
-    at every `ENTER_AGAIN_SEC` until `CONFIRM_TOTAL_SEC` after the typing. The text is never typed again.
+    at every `ENTER_AGAIN_SEC` until `CONFIRM_TOTAL_SEC` after the typing. The text is never typed again. `since` is when
+    the typing began (`time.time()`); without it `in_claude_queue` is never answered.
 
     | row after `pos` | input box | does | answers |
     |---|---|---|---|
     | within the first wait | not looked at | nothing | `DELIVERED` |
+    | none after the first wait, one queueing without words that can be no other body's | not the text | nothing | `DELIVERED`, `in_claude_queue` |
     | before the end | begins with the text | Enter every `ENTER_AGAIN_SEC` while it does | `DELIVERED` |
     | before the end | empty, or other words | nothing, waits for the row | `DELIVERED` |
     | none at the end | begins with the text | wipes the box and looks again | `NOT_TYPED` if seen empty, else `MAYBE_TYPED` |
     | none at the end | empty, or other words | nothing | `MAYBE_TYPED` |
     """
     if result.get("held") or result.get("deduped") or result.get("confirmed"):
+        # `confirmed` says a prompt row came, maybe another's: the body is settled only when the row is its own.
+        if (result.get("confirmed") and since is not None and result.get("record")
+                and await asyncio.to_thread(typed_body_row, Path(result["record"]), result.get("pos", 0), since, text)):
+            typed_bodies.settle(session_id, since)
         return Taken(Stage.DELIVERED, result)
     record = Path(result["record"]) if result.get("record") else None
     if result.get("launched"):
@@ -234,10 +251,20 @@ async def confirm_taken(session_id: str, text: str, result: dict) -> Taken:
 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + CONFIRM_TOTAL_SEC - CONFIRM_TIMEOUT_SEC      # `pty_send` has waited for the row already
+    def seen(stage: Stage, answer: dict = result) -> Taken:
+        if since is not None:
+            typed_bodies.settle(session_id, since)
+        return Taken(stage, answer)
+
     if await wait_body_row(record, pos, TAKEN_WAIT_SEC - CONFIRM_TIMEOUT_SEC, text, follow=follow):
-        return Taken(Stage.DELIVERED, result)
+        return seen(Stage.DELIVERED)
     check = window_answer.check_before_typing(session_id, Caller.MESSAGE, releasing=True)
-    while loop.time() < deadline:
+    while True:
+        if await _queued_without_words(session_id, text, record, pos, since):
+            logger.info("receipt: the message is in Claude's queue, by a row without its words session=%s", session_id)
+            return seen(Stage.DELIVERED, {**result, "in_claude_queue": True})
+        if loop.time() >= deadline:
+            break
         if await _input_waits(session_id, text):
             logger.info("receipt: the message waits in the input, sending Enter session=%s", session_id)
             try:
@@ -245,8 +272,24 @@ async def confirm_taken(session_id: str, text: str, result: dict) -> Taken:
             except WindowInTheWay:
                 logger.info("receipt: a window is open, no Enter for the message session=%s", session_id)
         if await wait_body_row(record, pos, min(ENTER_AGAIN_SEC, max(deadline - loop.time(), 0.0)), text, follow=follow):
-            return Taken(Stage.DELIVERED, result)
-    return Taken(await _stage_without_row(session_id, text, check), result)
+            return seen(Stage.DELIVERED)
+    stage = await _stage_without_row(session_id, text, check)
+    return seen(stage) if stage is Stage.NOT_TYPED else Taken(stage, result)
+
+
+async def _queued_without_words(session_id: str, text: str, record: Path | None, pos: int, since: float | None) -> bool:
+    """Whether `text` is in Claude's queue by a row that does not hold it. Said only when the row can be no other body's:
+    one such row since the typing, the text no longer in the input box, and no other body typed into the tab around then
+    whose row has not been seen (`typed_bodies`, asked last: one may be typed while the others are read)."""
+    if since is None or text.lstrip().startswith("/"):
+        return False
+    path, start = (record, pos) if record is not None else (jsonl_path_for_session(session_id), 0)
+    if path is None or await asyncio.to_thread(wordless_queueings, path, start, since) != 1:
+        return False
+    box = await asyncio.to_thread(read_input_box, session_id)
+    if box is None or input_waits_text(box, text):
+        return False
+    return typed_bodies.is_alone(session_id, since, CONFIRM_TOTAL_SEC)
 
 
 async def _input_waits(session_id: str, text: str) -> bool:
@@ -276,8 +319,8 @@ async def _taken_by_launch(session_id: str, record: Path | None, initial_pos: in
     """Watch for `text`, which the typing handed to the tab's launch (= its first message, or held to be typed once the
     claude is up: both are the launch's to type, and a second typing would deliver it twice). `DELIVERED` when the record
     shows the text itself (= not the envelope a tier tab starts with), also when the held text was kept by a window instead
-    (`hold_id` names it: `Taken.held`); `MAYBE_TYPED` when the launch was given up, or the text did not come within the
-    screen wait and the check. `record` and `initial_pos` are where the tab's record stood before the typing (= None
+    (`hold_id` names it: `Taken.held`); with `in_claude_queue` when the typing of the held text found it in Claude's
+    queue; `MAYBE_TYPED` when the launch was given up, or the text did not come within the screen wait and the check. `record` and `initial_pos` are where the tab's record stood before the typing (= None
     while the conversation has not begun)."""
     hold_id = result.get("hold_id")
     kept = Taken(Stage.DELIVERED, {"ok": True, "held": WINDOW_HELD})
@@ -288,7 +331,15 @@ async def _taken_by_launch(session_id: str, record: Path | None, initial_pos: in
     if not await input_ready.wait_launched(session_id):
         logger.warning("receipt: the launch was given up before the message was taken session=%s", session_id)
         return kept if moved_to_window(hold_id) else Taken(Stage.MAYBE_TYPED, result)
-    if await wait_text_row(record, initial_pos, SCREEN_WAIT_SEC + CONFIRM_TOTAL_SEC, text,
-                           follow=lambda: jsonl_path_for_session(session_id)):
-        return Taken(Stage.DELIVERED, result)
+    row = asyncio.ensure_future(wait_text_row(record, initial_pos, SCREEN_WAIT_SEC + CONFIRM_TOTAL_SEC, text,
+                                              follow=lambda: jsonl_path_for_session(session_id)))
+    try:
+        while not row.done() and not queued_in_claude(hold_id):
+            await asyncio.wait({row}, timeout=SCREEN_LOOK_SEC)
+        if row.done() and row.result():
+            return Taken(Stage.DELIVERED, result)
+    finally:
+        row.cancel()
+    if queued_in_claude(hold_id):
+        return Taken(Stage.DELIVERED, {**result, "in_claude_queue": True})
     return kept if moved_to_window(hold_id) else Taken(Stage.MAYBE_TYPED, result)

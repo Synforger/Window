@@ -30,8 +30,8 @@ export function pressMic(sid, chosen) {
     sayVoiceInput(tRaw('voice.talking_elsewhere', { title }))
     return
   }
-  // a tab that cannot speak has the input-only way alone, whatever was picked
-  const way = voice.listenOnly[sid] ? 'input' : getMicMode().mode
+  // a tab that holds no conversation has the input-only way alone, whatever was picked
+  const way = voice.noConversation[sid] ? 'input' : getMicMode().mode
   if (!held && way === 'input') startVoiceInput(sid)
   else toggleMic(sid)
 }

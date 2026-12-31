@@ -27,7 +27,7 @@ from fastapi import HTTPException
 from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend._internal.stop_signal import BackendStopping
-from backend.deck.doors import closed_words_door
+from backend.deck.doors import closed_words_door, deck_wake
 from backend.deck.doors.notice_relay import notice_route
 from backend.deck.doors.notice_relay.notice_carry import Carried, carry
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
@@ -543,7 +543,7 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice, 
 async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, route: NoticeRoute, unreachable: set[str] | None,
                      held: set[tuple[str, int]] | None) -> bool:
     """Carry an owed notice to the other machine (`notice_relay/notice_carry.py`): delivered there → marked delivered; refused → counted, owed, and the log
-    says why; no answer → owed and not counted (it was not refused: the next pass carries it), and the machine is left alone for the rest of this pass; its tab held → owed and not counted, added to `held`; a tier the other machine has no tab for → sent to this machine's
+    says why; refused for good → finished, and its rows say so; no answer → owed and not counted (it was not refused: the next pass carries it), and the machine is left alone for the rest of this pass; its tab held → owed and not counted, added to `held`; a tier the other machine has no tab for → sent to this machine's
     tab of the tier. What the operator settled for a tab the other machine does not have any more is owed to the tier of that tab from then on, and carried
     as that."""
     from backend.deck.doors import notice_heir  # noqa: PLC0415 (`notice_heir` reads this module)
@@ -556,6 +556,12 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
         carried = await carry(book, pending, route, notice_text(pending.notice, book, forms),
                               closed=closed, text_with_closed=notice_text(pending.notice, book, forms, closed))
     except BackendStopping:
+        return False
+    if carried.outcome is Carried.NEVER:
+        pending_notice_service.give_up_unreached(database, pending, words=carried.words, refused=True)
+        logger.warning("deck notice finished, %s will never take it book=%s notice=%s kind=%s: %s", machine, book, pending.id,
+                       pending.notice.kind.value, carried.why)
+        deck_wake.changed(book)
         return False
     if carried.outcome is Carried.UNREACHABLE:
         logger.info("deck notice stays owed, %s does not answer book=%s notice=%s", machine, book, pending.id)

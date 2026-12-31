@@ -40,6 +40,11 @@ function notifyAll() {
   }
 }
 
+/** 今の生死 (= `useConnectionStatus` の値を React の外で読む口)。 */
+export function isConnected() {
+  return evaluate()
+}
+
 /**
  * 接続を registry に追加。 probe は `() => boolean` (= 現在 open か)。
  * 返り値の unregister を unmount で必ず呼ぶこと。

@@ -477,8 +477,10 @@ export interface GetExtensionsResponseItem {
   local_url?: string
   /** 開き方。 band = チャットの上の帯、 page = 入力欄の上を全部使う頁 (= 未指定なら band) */
   view: "band" | "page"
-  /** 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い) */
-  url?: string
+  /** 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)。 別の機械のタブの一覧では、 画面が開く絶対の URL (= この画面から開かせない物は null) */
+  url?: string | null
+  /** 別の機械のタブの一覧の印 (= その機械の名前)。 この機械の一覧には無い */
+  peer?: string
   /** タブの id → そのタブの段の URL (= urls.tiers の行が当たるタブだけが並ぶ)。 urls.tiers を持つ拡張だけにある key */
   tab_urls?: Record<string, unknown>
 }
@@ -6245,7 +6247,7 @@ export interface GetAgentMessagesDeckAccountsResponse {
 export interface PostAgentMessagesDeckActualsRequest {
   /** the tier id that holds the row, whose accounts' windows the % is of */
   holder?: string | null
-  /** the stretches to count, times with a zone */
+  /** the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share */
   spans: ({
       /** the tab's id on this machine */
       tab: string
@@ -6253,7 +6255,19 @@ export interface PostAgentMessagesDeckActualsRequest {
       end: string
       /** up to when the child tabs opened in the stretch are counted; `end` when absent (a version before this sends none) */
       children_end?: string
+      /** when the tab took the row up: the time before the first answer of the stretch is counted from there; `start` when absent */
+      since?: string
+      /** how many rows the tab had in hand, this one among them; sent with `others_done` */
+      hands?: number
+      /** when those of the other rows that were done before this one were: what a child tab that keeps no rows uses after that is weighed up to the rows left */
+      others_done?: string[]
     })[]
+  /** the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none) */
+  row?: string
+  /** every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time */
+  row_spans?: (Record<string, unknown>)[]
+  /** count the child tabs opened for the row as well, answered apart in `given` */
+  count_given?: boolean
 }
 
 /** POST /agent-messages/deck/actuals response */
@@ -6281,6 +6295,10 @@ export interface PostAgentMessagesDeckActualsResponse {
       assumed: boolean
       provisional?: boolean
     })[]
+  /** this machine reads `row` and `row_spans` (a version before this says nothing) */
+  knows_rows?: boolean
+  /** what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked */
+  given?: Record<string, unknown>
 }
 
 /** POST /agent-messages/deck/relay request body */

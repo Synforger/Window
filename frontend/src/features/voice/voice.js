@@ -8,8 +8,10 @@ import { translateHttpErrorDetail } from '../../_common/httpError.js'
 import { peerOfTab } from '../../_common/peerTab.js'
 import {
   getSnapshot, subscribe, setVoiceAvailable, setVoiceMarks, setVoiceOn, setVoiceError, setVoiceListen, setVoiceTurn,
-  setVoicePhase, setVoiceSpeaking, setVoiceConversation, setVoiceQuiet, setVoiceListenOnly,
+  setVoicePhase, setVoiceSpeaking, setVoiceConversation, setVoiceQuiet, setVoiceListenOnly, setVoiceNoConversation,
+  setVoiceSpeechMissing,
 } from '../../state/voice.js'
+import { getSnapshot as getSessions } from '../../state/sessions.js'
 import { tRaw } from '../../i18n/t.js'
 import { createListener } from './listener.js'
 import { createPlayer } from './player.js'
@@ -126,8 +128,12 @@ export async function refreshVoiceAvailable(sid) {
     const r = await apiFetch(base(sid))
     const voice = r.ok ? await r.json() : null
     setVoiceAvailable(sid, voice?.enabled === true)
-    // a peer tab has no reply read aloud and no call: its conversation is on the other machine
-    setVoiceListenOnly(sid, voice?.enabled === true && (voice.speaks === false || peerOfTab(sid) !== null))
+    const isSilent = voice?.enabled === true && voice.speaks === false
+    setVoiceListenOnly(sid, isSilent)
+    // a peer tab is read aloud here, but holds no conversation and no call: its words are on the other machine
+    setVoiceNoConversation(sid, voice?.enabled === true && (isSilent || peerOfTab(sid) !== null))
+    // a peer tab is meant to be read aloud here: when this machine cannot, the screen says so instead of showing nothing
+    setVoiceSpeechMissing(sid, voice !== null && peerOfTab(sid) !== null && (voice.enabled !== true || isSilent))
     setVoiceMarks(sid, voice?.enabled === true ? voice.marks : [])
     setVoiceListen(sid, voice?.enabled === true && voice.listen === true)
     setVoiceTurn(sid, voice?.enabled === true && voice.turn === true)
@@ -135,11 +141,20 @@ export async function refreshVoiceAvailable(sid) {
   } catch {
     setVoiceAvailable(sid, false)
     setVoiceListenOnly(sid, false)
+    setVoiceNoConversation(sid, false)
+    setVoiceSpeechMissing(sid, false)
     setVoiceMarks(sid, [])
     setVoiceListen(sid, false)
     setVoiceTurn(sid, false)
     setVoiceConversation(sid, null)
   }
+}
+
+// 相手のタブの 🔊 を押したが、 この機械に読み上げる声が無い: どこに何が足りないかを 1 行で出す (= 相手の行の
+// agent_id は、 声の設定を使うこの機械の agent)。
+export function sayNoSpeech(sid) {
+  const agent = getSessions().sessions.find((session) => session.id === sid)?.agent_id
+  sayVoiceError(sid, tRaw('voice.peer_no_speech', { agent }))
 }
 
 // --- 会話 (= 人の声) ---------------------------------------------------------------
@@ -219,7 +234,7 @@ const micWanted = new Set()
 // 会話を始める (= 声を鳴らすかは quiet、 マイクを開くかは micWanted で決めてから呼ぶ)。
 function startConversation(sid) {
   for (const other of Object.keys(getSnapshot().on)) closeConversation(other, 'another tab started a conversation')
-  if (call() && getSnapshot().listen[sid]) { openCall(sid); return }
+  if (call() && getSnapshot().listen[sid] && !getSnapshot().noConversation[sid]) { openCall(sid); return }
   setVoice(sid, true)
   if (getSnapshot().on[sid] && getSnapshot().listen[sid] && micWanted.has(sid)) openMic(sid)
 }
@@ -270,7 +285,7 @@ export async function startCall(sid) {
   if (!sid) return
   await refreshVoiceAvailable(sid)
   const snap = getSnapshot()
-  if (!snap.available[sid] || snap.listenOnly[sid]) return   // 返事を声にできないタブは会話を持たない
+  if (!snap.available[sid] || snap.noConversation[sid]) return
   if (!snap.on[sid]) {
     if (snap.listen[sid]) micWanted.add(sid)
     else micWanted.delete(sid)
@@ -297,10 +312,10 @@ export function showCallPicture(sid) {
 // 入力欄の 🎙 を押した時に呼ぶ (= その agent が声を聞き取る時だけ出る)。
 //   会話していない時: 声の入力だけの会話を始める (= 返事は声にしない)
 //   会話している時: マイクを開く / 閉じる。 閉じた時に声も止めていれば、 会話を終える
-// 聞き取りだけのタブは会話を持たない (= 入力だけの聞き取りは voiceInput.js)。
+// 会話を持たないタブ (= noConversation) では何もしない (= 入力だけの聞き取りは voiceInput.js)。
 export function toggleMic(sid) {
   const snap = getSnapshot()
-  if (!snap.listen[sid] || snap.listenOnly[sid]) return
+  if (!snap.listen[sid] || snap.noConversation[sid]) return
   if (!snap.on[sid]) {
     micWanted.add(sid)
     setVoiceQuiet(sid, true)
