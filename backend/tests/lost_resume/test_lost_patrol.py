@@ -16,6 +16,8 @@ import backend.account_hold.hold_continue as hold_continue
 import backend.account_hold.hold_resume as hold_resume
 import backend.lost_resume.lost_patrol as patrol
 import backend.lost_resume.lost_sensors as sensors
+import backend.terminal.new_conversation as new_conversation
+import backend.terminal.routes as terminal_routes
 from backend._common import state as state_mod
 from backend._common.new_conversation_mark import NewConversationMark
 from backend._common.state import SessionDef, SleepMark, register_session
@@ -618,3 +620,26 @@ def test_a_message_not_typed_for_an_unknown_pane_is_not_counted(env, monkeypatch
     assert env.tab.lost.sent_count == counted and env.tab.lost.sent_at is not None
     _look()
     assert len(env.sent) == 1                               # either way the next try waits its three minutes
+
+
+@pytest.mark.parametrize("door", ["its own read of the pane", "the typing"])
+def test_a_start_that_typed_nothing_for_an_unknown_pane_is_not_counted(env, monkeypatch, door):
+    async def _refused(session_id, *_):
+        env.sent.append((session_id, door))
+        from backend.terminal import pane_refusal  # noqa: PLC0415
+        pane_refusal.note(session_id)
+        return {"ok": False, "reason": "not_ready"}
+    monkeypatch.setattr(patrol, "start_owed_conversation", new_conversation.start_owed_conversation)
+    monkeypatch.setattr(new_conversation, "claude_in_pane",
+                        lambda _sid: None if door == "its own read of the pane" else False)
+    monkeypatch.setattr(new_conversation, "uses_launcher", lambda _sid: True)
+    monkeypatch.setattr(terminal_routes, "pty_send", _refused)
+    meta = _owed(env)
+    _look(first=True)
+    _look()
+    mark = meta.new_conversation
+    assert mark.tries == 0 and mark.tried_at is not None and mark.first_tried_at is not None
+    assert len(env.sent) == (1 if door == "the typing" else 0)
+    _look()
+    assert meta.new_conversation.tried_at == mark.tried_at  # the next try still waits its three minutes
+

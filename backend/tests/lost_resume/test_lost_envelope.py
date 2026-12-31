@@ -6,7 +6,7 @@ import pytest
 
 from backend._common.lost_mark import LostMark, LostTask
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENING, is_client_message, lost_stop_told, operator_words_in
-from backend.lost_resume.lost_envelope import gave_up_words, lost_resume_envelope
+from backend.lost_resume.lost_envelope import gave_up_words, lost_resume_envelope, not_started_words
 from backend.sleep.record_facts import RecordFacts, fold_row
 
 MARK = LostMark(claude_sid="sid", stop="uuid-1", stopped_at=1.0, found_at=2.0,
@@ -85,3 +85,9 @@ def test_the_push_says_in_one_line_how_the_tries_went(sent_count, words):
 def test_the_message_is_not_part_of_what_was_said(row):
     facts = _fold({**_user("go"), "uuid": "u1"}, {**row, "uuid": "c8"})
     assert facts.last_said.uuid == "u1"
+
+
+def test_the_push_of_a_new_conversation_no_try_of_which_counted_names_the_day():
+    assert not_started_words(3) == "新しい会話を 3 回始めようとして、始められませんでした"
+    assert not_started_words(0) == "24 時間たっても、新しい会話を始められませんでした"
+

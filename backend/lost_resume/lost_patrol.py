@@ -159,6 +159,20 @@ def _note_try(meta: SessionDef, now: float) -> None:
     save_sessions_meta()
 
 
+async def _start_new(meta: SessionDef) -> bool:
+    """Start the tab's new conversation, for the try `_note_try` counted. A try that typed nothing because the pane could
+    not be read is taken off the count, so that a loaded machine does not spend the tries on nothing; its times stay.
+    → whether the words are on their way."""
+    counted = meta.new_conversation
+    started = time.monotonic()
+    on_its_way = await start_owed_conversation(meta.id)
+    if (not on_its_way and counted is not None and counted.tries and meta.new_conversation == counted
+            and pane_refusal.since(meta.id, started)):
+        meta.new_conversation = replace(counted, tries=counted.tries - 1)
+        save_sessions_meta()
+    return on_its_way
+
+
 async def _give_up_new(meta: SessionDef) -> None:
     """Stop trying to start the tab's new conversation, once the parent of a child or the operator was told. The words
     stay in the record: the next message to the tab opens the conversation with them."""
@@ -294,7 +308,7 @@ async def tick(*, first: bool = False) -> dict[str, str]:
                 found = await _find(meta, panes.get(session_id), time.time())
                 if found == START_NEW:
                     _note_try(meta, time.time())
-                    _wakes.start(session_id, start_owed_conversation(session_id))
+                    _wakes.start(session_id, _start_new(meta))
                 elif found == GIVE_UP_NEW:
                     await _give_up_new(meta)
                 if found is not None:

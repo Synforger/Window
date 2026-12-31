@@ -42,5 +42,8 @@ def gave_up_words(mark: LostMark) -> str:
 
 
 def not_started_words(tries: int) -> str:
-    """The body of the push that tells the operator a tab's new conversation could not be started: one short line."""
-    return f"新しい会話を {tries} 回始めようとして、始められませんでした"
+    """The body of the push that tells the operator a tab's new conversation could not be started: one short line. No try
+    counts when the pane could never be read."""
+    if tries:
+        return f"新しい会話を {tries} 回始めようとして、始められませんでした"
+    return f"{GIVE_UP_SEC // 3600} 時間たっても、新しい会話を始められませんでした"

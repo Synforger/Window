@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 
 from backend._common.new_conversation_mark import NewConversationMark
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta
-from backend.terminal import input_ready
+from backend.terminal import input_ready, pane_refusal
 from backend.terminal.pty_discover import claude_in_pane
 from backend.terminal.session_resolver import ensure_pty_session_for, uses_launcher
 
@@ -71,19 +71,26 @@ def owed_first_message(meta: SessionDef) -> bool:
 async def start_owed_conversation(session_id: str) -> bool:
     """Start the tab's new conversation with the words it is owed, for a tab whose claude is gone. Nothing is started
     while the old claude is being ended, a launch is under way or a claude runs, and the same words sent again while the
-    launch is in flight are not typed twice. The caller decides whether the tab's account may run now. → True when the
-    words are on their way."""
+    launch is in flight are not typed twice. A pane that cannot be read is noted (`pane_refusal.py`). The caller decides
+    whether the tab's account may run now. → True when the words are on their way."""
     if session_id in _ending or opening_of(session_id) is None:
         return False
     if not input_ready.is_ready(session_id) or input_ready.launching(session_id):
         return False
-    if await asyncio.to_thread(claude_in_pane, session_id) is not False:     # also when that is not known
+    runs = await asyncio.to_thread(claude_in_pane, session_id)
+    if runs is not False:       # also when that is not known
+        if runs is None:
+            pane_refusal.note(session_id)
         return False
     if not uses_launcher(session_id):
         # this agent's claude is started by itself; without one the words would be typed into a shell
         await ensure_pty_session_for(session_id)
-        if not (input_ready.launching(session_id) or await asyncio.to_thread(claude_in_pane, session_id)):
-            return False
+        if not input_ready.launching(session_id):
+            runs = await asyncio.to_thread(claude_in_pane, session_id)
+            if not runs:
+                if runs is None:
+                    pane_refusal.note(session_id)
+                return False
     text = opening_of(session_id)       # read again: the tab may have been heard from, restarted or closed
     if text is None:
         return False
