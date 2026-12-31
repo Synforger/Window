@@ -15,6 +15,8 @@ import signal
 import subprocess
 from collections.abc import Mapping
 
+from backend._common.within import within
+
 
 async def run_check_process(argv: list[str], timeout_sec: float, *, stdin_text: str | None = None,
                             env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -27,8 +29,7 @@ async def run_check_process(argv: list[str], timeout_sec: float, *, stdin_text: 
         stderr=subprocess.PIPE, start_new_session=True, env=env)
     ended = False
     try:
-        out, err = await asyncio.wait_for(process.communicate(None if stdin_text is None else stdin_text.encode("utf-8")),
-                                          timeout_sec)
+        out, err = await within(process.communicate(None if stdin_text is None else stdin_text.encode("utf-8")), timeout_sec)
         ended = True
     except asyncio.TimeoutError:
         raise subprocess.TimeoutExpired(argv, timeout_sec) from None

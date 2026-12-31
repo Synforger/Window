@@ -53,6 +53,7 @@ from pathlib import Path
 from backend._common import config as _config
 from backend._common import state
 from backend._common.paths import FAVORITES_PATH, PLATFORM_ROOT
+from backend._common.within import within
 from backend.terminal import input_ready
 from backend.terminal.tab_memo import log_not_made, memo_path
 from backend.terminal.tab_environment import read_environment, tab_environment
@@ -445,7 +446,7 @@ async def wait_for_prompt(
     """
     if session is not None and session.control_mode:
         try:
-            await asyncio.wait_for(session.prompt_ready.wait(), timeout=max_wait)
+            await within(session.prompt_ready.wait(), max_wait)
         except asyncio.TimeoutError:
             logger.info(
                 "prompt_ready not set within %.1fs session=%s (typing anyway)", max_wait, session_id,
@@ -518,7 +519,7 @@ async def _autoresume_watchdog(
         import backend.jsonl.jsonl_watcher as jsonl_watcher  # noqa: PLC0415
         if session is not None and session.control_mode:
             try:
-                await asyncio.wait_for(session.prompt_ready.wait(), timeout=input_ready.LAUNCH_GIVE_UP_SEC)
+                await within(session.prompt_ready.wait(), input_ready.LAUNCH_GIVE_UP_SEC)
             except asyncio.TimeoutError:
                 logger.warning("autoresume watchdog: the shell showed no prompt session=%s", session_id)
         await asyncio.sleep(initial_delay)
@@ -689,7 +690,7 @@ async def terminate_pty_session(session: PtySession, timeout: float = 3.0) -> No
         return
     try:
         session.process.terminate()
-        await asyncio.wait_for(session.process.wait(), timeout=timeout)
+        await within(session.process.wait(), timeout)
     except asyncio.TimeoutError:
         logger.warning("PTY session=%s did not terminate, killing", session.session_id)
         session.process.kill()

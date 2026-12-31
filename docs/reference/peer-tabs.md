@@ -56,7 +56,10 @@
 | `GET /settings?session_id={id}` | 相手へ。返すのは `tier_accounts.tab_accounts` のそのタブの欄だけで、ほかの設定と階層の名前は運びません |
 | `POST /tiers/close?session_id={id}` | 相手へ (本文はそのまま) |
 | `GET /task-output?session_id={id}` | 相手へ |
-| `GET /file`、`/file/raw`、`/file/resolve` の `session_id={id}` | 相手へ |
+| `GET /file`、`/file/raw`、`/file/resolve`、`/files/tree`、`/file/download/check` の `session_id={id}`、`PUT /file?session_id={id}` | 相手へ。どの path を読み書きできるかは、相手が自分の決まりで判定します |
+| `GET /file/download?session_id={id}` | 相手へ。中身は溜めずに流します |
+| `GET /file/open?session_id={id}` (HTML と資料) | この機械の `/file/peer-view/{id}/<相手の path>` へ回します (下の「相手の頁」) |
+| `GET /file/peer-view/{id}/<path>` | 相手の `/file/view/<path>` へ。中身は溜めずに流します |
 | 流れの会話の購読、control の `jsonl` / `view` / `stop` / `subagents` | 相手の流れへ |
 | `GET /sessions/{id}/voice`、`/sessions/{id}/voice/engine`、`POST /sessions/{id}/voice/transcription`、`POST`・`DELETE /sessions/{id}/voice/input` | この機械で答えます |
 | 上に無い口の全部 (ほかの WebSocket も) | 断ります。相手へは何も送りません |
@@ -72,6 +75,10 @@
 - 相手が自分で閉じた時 (通常の close か 4000 番台) は、相手の理由の frame と番号をそのまま返します
 - 相手に繋がらない・途中で失った時は、`{"type": "error"}` の frame で知らせてから、番号 1013・理由 `peer_tab_unreachable` で閉じます。画面はいつも通り繋ぎ直します
 - 相手から先読みするのは 4MB 以下の frame を 16 個までです
+
+## 相手の頁
+
+HTML と資料は、相手の folder の絶対 path を聞いてから、この機械の `/file/peer-view/{id}/…` で開きます。頁の隣の画像などの相対の path も、同じ口で相手へ届きます。この頁はこの機械の origin から配るので、この機械が `/file/view` と同じ sandbox の CSP を必ず付けます。相手の機械で [ページの origin](config.md) から開ける頁も、ここでは sandbox の形になり、保存箱と `fetch` は使えません。
 
 ## 呼び手
 

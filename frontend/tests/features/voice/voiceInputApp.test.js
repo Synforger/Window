@@ -34,6 +34,8 @@ const { setSessions, setActiveId } = await import('../../../src/state/sessions.j
 const { _resetForTest: resetVoice } = await import('../../../src/state/voice.js')
 const { tRaw } = await import('../../../src/i18n/t.js')
 const { callUrl } = await import('../../../src/features/voice/nativeCall.js')
+// the listening loads this one at its first start; loaded here, `settle` waits for no reading of files
+await import('../../../src/features/voice/conversation.js')
 
 const CONVERSATION = { pause_ms: 700, wait_ms: 3000, unfinished_endings: ['、'], interrupt: true }
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body })

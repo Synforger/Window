@@ -10,6 +10,7 @@ import asyncio
 
 from backend._common import config as _config
 from backend._common.errors import raise_error
+from backend._common.within import within
 from backend.peers.peer_call import call_peer
 
 #: The door of the receiving end, under `/agent-messages` because the company machine's public door passes only that.
@@ -35,7 +36,7 @@ async def start(machine: str) -> dict:
     if peer is None:
         raise_error(400, UNKNOWN_MACHINE, f"その名前の機械は設定にありません: {machine}", machine=machine)
     try:
-        reply = await asyncio.wait_for(call_peer(machine, peer, PEER_UPDATE_PATH, {}, CALL_TIMEOUT_SEC), WHOLE_CALL_LIMIT_SEC)
+        reply = await within(call_peer(machine, peer, PEER_UPDATE_PATH, {}, CALL_TIMEOUT_SEC), WHOLE_CALL_LIMIT_SEC)
     except TimeoutError:
         raise_error(504, UNCONFIRMED, f"{machine} の機械から {WHOLE_CALL_LIMIT_SEC:g} 秒の間に答えが届きませんでした。 更新は起きているかもしれません", peer=machine)
     if reply.status is not None and reply.status < 300:

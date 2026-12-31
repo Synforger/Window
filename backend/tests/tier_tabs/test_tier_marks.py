@@ -213,8 +213,9 @@ def test_each_look_settles_before_it_places(configured, monkeypatch):
     monkeypatch.setattr(tier_tabs, "rename_earlier_names", lambda: calls.append("rename") or [])
 
     async def two_looks() -> None:
-        task = asyncio.create_task(tier_tabs.tier_tabs_loop(interval_sec=0.01, first_delay_sec=0.01))
-        await asyncio.sleep(0.1)
+        task = asyncio.create_task(tier_tabs.tier_tabs_loop(interval_sec=0, first_delay_sec=0))
+        while len(calls) < 6:  # by what was done, not by the clock: a stalled runner does nothing in a fixed time
+            await asyncio.sleep(0)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task

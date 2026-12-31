@@ -21,6 +21,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from backend._common.within import within
+
 
 def _db(linear: float) -> float:
     return 20 * math.log10(linear)
@@ -88,7 +90,7 @@ async def compress(sound: bytes, settings: dict) -> bytes:
             "-af", filter_chain(settings), "-c:a", "pcm_s16le", str(made),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
         try:
-            _, error = await asyncio.wait_for(process.communicate(), TIMEOUT_SEC)
+            _, error = await within(process.communicate(), TIMEOUT_SEC)
         except asyncio.TimeoutError:
             process.kill()
             await process.wait()

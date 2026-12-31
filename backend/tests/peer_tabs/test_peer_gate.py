@@ -73,7 +73,7 @@ def test_every_route_of_a_tab_that_the_table_lacks_is_refused_and_nothing_is_sen
 
 
 @pytest.mark.parametrize("method,path", [
-    ("GET", "/file/download"), ("PUT", "/file"), ("GET", "/file/open"), ("GET", "/capacity"),
+    ("POST", "/file/os-open"), ("GET", "/task-transcript"), ("GET", "/file/view/x"), ("GET", "/capacity"),
     ("POST", "/pty/ses_dddddddddddd/send")])
 def test_the_tab_in_the_query_of_another_door_is_refused(screen, peers, method, path):
     response = screen.request(method, path, params={"session_id": TIER_TAB, "path": "~/x"}, json={})
@@ -83,7 +83,7 @@ def test_the_tab_in_the_query_of_another_door_is_refused(screen, peers, method, 
 
 def test_every_open_door_refuses_a_program_on_this_machine(program, peers):
     for door in (door for door in DOORS if door.method != "WS"):
-        path = door.template.replace("{sid}", TIER_TAB).replace("{run_id}", "x").replace("{agent_id}", "x")
+        path = door.template.replace("{sid}", TIER_TAB).replace("{run_id}", "x").replace("{agent_id}", "x").replace("{path:path}", "x")
         params = {"session_id": TIER_TAB, "path": "~/x"} if door.is_named_by_query else None
         response = program.request(door.method, path, params=params, json={},
                                    headers={"X-Cpc-Program": "voice-call", "Origin": "http://testserver"})
