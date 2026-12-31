@@ -11,7 +11,8 @@
 // folder is its key), the other tabs of the tier and the tiers below; its ⑂N folds its forks (kept under the tab's
 // id, as for any parent tab); its ↳N folds its child tabs (kept under `childrenKey`). Its forks and child tabs come
 // right under it even while the folder is folded, then the other tabs of the tier, then the folders of the tiers
-// below. A folder without
+// below. The tab that stands for the same tier on another machine (= a peer tab, when a tab of this machine heads the
+// folder) folds its ⑂N and ↳N apart in the same way, as it does on its own machine. A folder without
 // such a tab (an agent, a `list_folder`, "Other", a tier whose tab is not placed yet) keeps its heading row.
 // An agent with `list_folder` (`<agent id>/<folder>/...`) puts its
 // tabs in that folder instead of its own, with the folders of their tiers below it, so the tabs of several agents
@@ -129,6 +130,46 @@ function tierTabOf(folder, ordered) {
   return placed.find(s => !peerOf(s)) ?? placed[0] ?? null
 }
 
+// The tab that stands for the tier of `folder` on each machine other than `head`'s: the first placed one of that machine
+function otherTierTabs(folder, ordered, head) {
+  const byPeer = new Map()
+  for (const s of ordered) {
+    const peer = peerOf(s)
+    if (peer === null || peer === peerOf(head) || byPeer.has(peer)) continue
+    if (s.tier_tab === folder.tier && !s.child && !s.parent_id) byPeer.set(peer, s.id)
+  }
+  return new Set(byPeer.values())
+}
+
+// The rows of `sessionTree` over `tabs`, where each tab of `apart` (= tabs with no parent) folds its forks and its child
+// tabs each on its own: its row says how many of each it has and whether each is folded, and hides the folded ones
+function foldedApart(tabs, apart, opened) {
+  const rows = []
+  let top = null // the row of the tab of `apart` the rows being read are under
+  let isShown = true
+  for (const row of sessionTree(tabs, { has: id => apart.has(id) || opened.has(id) })) {
+    if (row.depth === 0) {
+      top = null
+      if (apart.has(row.session.id)) {
+        const id = row.session.id
+        const direct = tabs.filter(s => s.parent_id === id)
+        top = {
+          ...row, folded: false, hidden: 0, hiddenTabs: [], children: 0,
+          forkCount: direct.filter(s => !s.child).length, forksFolded: !opened.has(id),
+          kidCount: direct.filter(s => s.child).length, kidsFolded: !opened.has(childrenKey(id)),
+        }
+      }
+      rows.push(top ?? row)
+      continue
+    }
+    // Each row of the line goes with the fork or child tab right under the top that it is under
+    if (row.depth === 1) isShown = !top || !(row.session.child ? top.kidsFolded : top.forksFolded)
+    if (!top || isShown) rows.push(row)
+    else top.hiddenTabs.push(row.session, ...row.hiddenTabs)
+  }
+  return rows
+}
+
 // The key of an agent's folder is the agent's id alone (inside "Other", after its prefix); a folder below it adds
 // `/<name>`. So the key says how the folder starts, and a folder no one has touched needs no entry.
 function isFolderFolded(key, toggled) {
@@ -152,11 +193,11 @@ function mostUrgent(badges) {
 //   { kind: 'session', session, depth, children, folded, hidden, nested (= under its parent tab), inOther,
 //     badge (= when folded, the most urgent of its own and those it hides),
 //     folderKey (= the folder it is listed in), pinned (= pinned in that folder), pinFirst / pinLast (= the first and
-//     last of the pins there), tierHead (= the tab that stands for the folder of its tier: it is in the place of the
-//     heading row, at the depth of the folder, and `folded` / `hidden` are the folder's), heldCount (= with
-//     tierHead, the tabs its ▾ folds: the other tabs of the tier and the tiers below; its fold mark is only there
-//     when this is above 0), forkCount / forksFolded and kidCount / kidsFolded (= with tierHead, its own forks and its own child
-//     tabs, and whether each is folded) }
+//     last of the pins there), forkCount / forksFolded and kidCount / kidsFolded (= on a tab that folds its own forks and
+//     its own child tabs apart: the tab of a tier on its machine; how many and whether each is folded),
+//     tierHead (= the tab that stands for the folder of its tier: it is in the place of the heading row, at the depth of
+//     the folder, and `folded` / `hidden` are the folder's), heldCount (= with tierHead, the tabs its ▾ folds: the other
+//     tabs of the tier and the tiers below; its fold mark is only there when this is above 0) }
 export function folderTree(sorted, { agents = [], toggledFolders = new Set(), openedSessions = new Set(), badges = {}, order = {} } = {}) {
   const agentsById = new Map(agents.map(a => [a.id, a]))
   const byId = new Map(sorted.map(s => [s.id, s]))
@@ -216,30 +257,17 @@ export function folderTree(sorted, { agents = [], toggledFolders = new Set(), op
     const inLineOfHead = s => topParent(s, byId) === head
     const line = ordered.filter(inLineOfHead)
     const rest = ordered.filter(s => !inLineOfHead(s))
-    const [headRow, ...lineRows] = sessionTree(line, { has: id => id === head.id || openedSessions.has(id) })
-    const direct = line.filter(s => s.parent_id === head.id)
-    const forks = { count: direct.filter(s => !s.child).length, open: openedSessions.has(head.id) }
-    const kids = { count: direct.filter(s => s.child).length, open: openedSessions.has(childrenKey(head.id)) }
-    // Each row of the line goes with the fork or child tab right under the head that it is under
-    const shown = []
-    const hiddenOfLine = []
-    let group = forks
-    for (const row of lineRows) {
-      if (row.depth === 1) group = row.session.child ? kids : forks
-      if (group.open) shown.push(row)
-      else hiddenOfLine.push(row.session, ...row.hiddenTabs)
-    }
+    const [headRow, ...shown] = foldedApart(line, new Set([head.id]), openedSessions)
     const held = sessionsBelow(folder).filter(s => !inLineOfHead(s))
     const folded = held.length > 0 && isFolderFolded(folder.key, toggledFolders)
     const hiddenOfFolder = folded ? held : []
-    addSession(folder, { ...headRow, folded, hidden: hiddenOfFolder.length, hiddenTabs: [...hiddenOfLine, ...hiddenOfFolder] }, depth - 1, [], {
+    addSession(folder, { ...headRow, folded, hidden: hiddenOfFolder.length, hiddenTabs: [...headRow.hiddenTabs, ...hiddenOfFolder] }, depth - 1, [], {
       tierHead: true, heldCount: held.length,
-      forkCount: forks.count, forksFolded: !forks.open, kidCount: kids.count, kidsFolded: !kids.open,
     })
     for (const row of shown) addSession(folder, row, depth - 1, [])
     if (folded) return
     const pins = pinnedIds(rest, folder.key, order)
-    for (const row of sessionTree(rest, openedSessions)) addSession(folder, row, depth, pins)
+    for (const row of foldedApart(rest, otherTierTabs(folder, rest, head), openedSessions)) addSession(folder, row, depth, pins)
     for (const sub of subfolders(folder, false)) addFolder(sub, depth, false)
   }
   // The row of a folder and, unless it is folded, what it holds

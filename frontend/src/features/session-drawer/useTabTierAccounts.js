@@ -1,8 +1,9 @@
 // What a tab's ⋯ menu needs of the table of accounts by tier: the account its tier forces on the children it opens and
 // the account it would belong to if its pin were taken off. Read from GET /settings when a menu opens, so the list
-// itself carries nothing of the table.
+// itself carries nothing of the table. For a peer tab the table is its machine's (`?session_id=`).
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../_common/api.js'
+import { peerTabId, withPeerTab } from '../../_common/peerTab.js'
 
 /** → { child_forced, unpin_to } of the tab `sessionId` (null while it is not read, or when the table says nothing of the
  *  tab). `enabled` = whether to read at all (only where two or more accounts are configured). */
@@ -11,7 +12,7 @@ export function useTabTierAccounts(sessionId, enabled) {
   useEffect(() => {
     if (!sessionId || !enabled) return undefined
     const controller = new AbortController()
-    apiFetch('/settings', { signal: controller.signal })
+    apiFetch(withPeerTab('/settings', peerTabId(sessionId)), { signal: controller.signal })
       .then(response => (response.ok ? response.json() : null))
       .then(view => setFound({ id: sessionId, accounts: view?.tier_accounts?.tab_accounts?.[sessionId] ?? null }))
       .catch(() => {})

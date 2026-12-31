@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The buttons around the conversation of a peer tab (a tab of another machine) offer nothing it cannot do from here: no
-// terminal, no end of the session, no call window, no memo, no reply read aloud and no call. The line above the
-// conversation says when its machine does not answer, and a refused answer to a window says why.
+// The buttons around the conversation of a peer tab (a tab of another machine) are those of any tab: the terminal screen,
+// ending the session and the memo among them. No call window, reply read aloud or call is offered for one. The line above
+// the conversation says when its machine does not answer, and a refused answer to a window says why.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, fireEvent, act } from '@testing-library/react'
 
@@ -52,26 +52,23 @@ describe('the ⋯ menu of a peer tab', () => {
     return view
   }
 
-  it.each(['view-toggle', 'more-menu-call-picture', 'more-menu-end-session'])('has no %s', (id) => {
+  it.each(['more-menu-call-picture'])('has no %s', (id) => {
     expect(entries('ses_far').queryByTestId(id)).toBeNull()
     cleanup()
     expect(entries('ses_here').queryByTestId(id)).not.toBeNull()
   })
 
-  it('keeps what is done on this screen: attaching, the file tree, reading the conversation again', () => {
+  it('has attaching, the file tree, the terminal screen, reading the conversation again and ending the session', () => {
     const view = entries('ses_far')
-    for (const id of ['more-menu-file-attach', 'more-menu-file-tree', 'refetch-chat']) {
+    for (const id of ['more-menu-file-attach', 'more-menu-file-tree', 'view-toggle', 'refetch-chat', 'more-menu-end-session']) {
       expect(view.queryByTestId(id)).not.toBeNull()
     }
   })
 })
 
 describe('the title bar over a peer tab', () => {
-  it('has no memo button', () => {
+  it('has the memo button of any tab', () => {
     show('ses_far')
-    expect(render(<Topbar />).queryByTestId('notes-open-button')).toBeNull()
-    cleanup()
-    show('ses_here')
     expect(render(<Topbar />).queryByTestId('notes-open-button')).not.toBeNull()
   })
 })

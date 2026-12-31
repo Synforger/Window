@@ -2,7 +2,7 @@
 //
 // Sends to a peer tab (a tab of another machine): they name no VS Code window, files go as to any tab, and each of the
 // refusals of the peer says its sentence. A send that got no answer may have arrived, so nothing is put back to be sent
-// again.
+// again. "Read the conversation again" rebuilds it from what its machine holds, as for any tab.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useState } from 'react'
 import { renderHook, act } from '@testing-library/react'
@@ -34,7 +34,7 @@ vi.mock('../../../src/features/voice/index.js', () => ({
   voiceMicSids: () => '',
 }))
 
-import { useChatStream } from '../../../src/features/chat/useChatStream.js'
+import { refetchChat, useChatStream } from '../../../src/features/chat/useChatStream.js'
 import { setSessions } from '../../../src/state/sessions.js'
 import { setLang } from '../../../src/state/locale.js'
 
@@ -141,5 +141,32 @@ describe('sends to a peer tab', () => {
     expect(globalThis.alert).toHaveBeenCalledWith('Cannot reach the home machine. Nothing was delivered')
     // the number of "Type something" was refused, so the words are not sent after it
     expect(sends()).toHaveLength(1)
+  })
+})
+
+describe('reading the conversation of a peer tab again', () => {
+  const history = (...texts) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      events: texts.map((text, i) => ({ type: 'user_message', sid: SID, uuid: `u-${text}`, text, ts: 1000 + i })),
+      positions: texts.map((_, i) => 100 * (i + 1)),
+      pos: 100 * texts.length, reached: false, oldest: 100,
+    }),
+  })
+
+  it('replaces what is on screen with what its machine holds, waiting longer than for a tab of this machine', async () => {
+    let held = history('old words')
+    apiFetch.mockImplementation(async (path) => (path.startsWith('/jsonl/history/') ? held : ANSWERED))
+    const { view } = mountTab()
+    const texts = () => view.result.current.messages.map(m => m.text)
+    await act(async () => {})
+    expect(texts()).toEqual(['old words'])
+    held = history('new words', 'newer words')
+    await act(async () => { await refetchChat() })
+    expect(texts()).toEqual(['new words', 'newer words'])
+    expect(globalThis.alert).not.toHaveBeenCalled()
+    const asked = apiFetch.mock.calls.filter(([path]) => path.startsWith('/jsonl/history/'))
+    expect(asked.at(-1)).toEqual([`/jsonl/history/${SID}`, { timeoutMs: 40_000 }])
   })
 })
