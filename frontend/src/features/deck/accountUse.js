@@ -1,4 +1,4 @@
-// What a row is estimated at, has cost and has left, account by account: shares of the 7-day window of each account, read from `account_use` of the row, and the words that write them.
+// What a row is estimated at and has cost, account by account: shares of the 7-day window of each account, read from `account_use` of the row, and the words that write them.
 // Shares of two accounts are never added together. A share that cannot be converted (`pct` null) stays unknown in any sum it is part of, and an assumed one keeps its mark.
 // A row without `account_use` (a backend that does not send it) is read from its % fields and its `accounts`. No screen, no request.
 // Used by the run heads (`run/tokenSums.js`, `run/RunTokens.jsx`), the sheet (`sheetFields.js`), the page of a row (`pages/PageProgress.jsx`), and the table and kanban.
@@ -27,9 +27,6 @@ export const estimateShares = (item) => item.account_use?.estimate ?? fieldShare
 
 /** @returns {Share[]} what the row has cost so far */
 export const spentShares = (item) => item.account_use?.spent ?? fieldShares(item, 'actual')
-
-/** @returns {Share[]} what the row is still to cost (the whole estimate for a row without `account_use`) */
-export const leftShares = (item) => item.account_use?.left ?? fieldShares(item, 'estimate')
 
 /**
  * The shares added up account by account, by the name of the account, the share of no known account last.

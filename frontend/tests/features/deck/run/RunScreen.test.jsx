@@ -137,13 +137,24 @@ describe('picking rows in the table', () => {
     fireEvent.click(box('Draw the arrows'))
     expect(screen.getByTestId('deck-run-pick-head').textContent).toContain('To run: 2')
     expect(screen.getByTestId('deck-run-hours').textContent).toContain('about 1.5 h')
-    expect(screen.getByTestId('deck-run-tokens').textContent).toContain('Tokens (Personal) about 0.60% (left of the 7-day window 62.00% → 61.40%)')
+    expect(screen.getByTestId('deck-run-tokens').textContent).toContain('Tokens (Personal) about 0.60% (left of the 7-day window 62.00% · still planned to spend 0.75%)')
+    // no figure on the screen is what is left with something taken off it
+    expect(document.body.textContent).not.toMatch(/61\.[0-9]{2}%/)
     expect(screen.getByTestId('deck-run-warnings').textContent).toContain('1 will not start because what comes before is not picked')
     expect(cardOf('Draw the arrows').dataset.tone).toBe('blocked')
     expect(cardOf('Add the order').dataset.tone).toBe('ghost')
     fireEvent.click(within(cardOf('Add the order')).getByTestId('deck-run-add'))
     expect(screen.getByTestId('deck-run-hours').textContent).toContain('about 4.5 h')
     expect(screen.queryByTestId('deck-run-warnings')).toBeNull()
+  })
+
+  it('shows no time in the head when the ticked rows have no hours to add up', async () => {
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Swap the picture'))
+    expect(screen.getByTestId('deck-run-pick-head').textContent).toContain('To run: 1')
+    expect(screen.queryByTestId('deck-run-hours')).toBeNull()
+    expect(screen.getByTestId('deck-run-warnings').textContent).toContain('1 ')
   })
 
   it('leaves picking when another view is chosen', async () => {
