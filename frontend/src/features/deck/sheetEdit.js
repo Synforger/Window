@@ -89,8 +89,8 @@ const sameValue = (kind, before, after) => (kind === LIST ? JSON.stringify(befor
  * @param {ReturnType<typeof typedFrom>} typed
  * @param {import('./boardData.js').Item[]} [rows] the rows of the book of `item`: the estimate of a row with an estimate below it is not sent
  * @returns {{ changes: Record<string, unknown>, move: { to: string, reason?: string, evidence?: string } | null, problems: string[] }}
- *   `problems` are codes for what cannot be sent as typed (a text that is not a number, a deadline with nobody it was promised to, a cancel without its reason);
- *   the backend's own refusals come back from the doors
+ *   `problems` are codes for what cannot be sent as typed (a text that is not a number); the reason of a cancel, the proof of a done and the person of a
+ *   deadline may be left empty, and the backend's own refusals come back from the doors
  */
 export function editRequest(item, typed, rows = []) {
   const changes = {}
@@ -103,14 +103,12 @@ export function editRequest(item, typed, rows = []) {
   const deadline = typed.deadline.trim()
   const who = typed.deadline_with.trim()
   if (deadline !== text(item.deadline) || who !== text(item.deadline_with)) {
-    if (deadline && !who) problems.push('deadline_with_required')
-    else Object.assign(changes, { deadline: deadline || null, deadline_with: deadline ? who : null })
+    Object.assign(changes, { deadline: deadline || null, deadline_with: deadline ? who || null : null })
   }
   let move = null
   if (typed.state !== item.state) {
     const reason = typed.reason.trim()
     const evidence = typed.evidence.trim()
-    if (typed.state === 'cancelled' && !reason) problems.push('cancel_reason_required')
     move = { to: typed.state, ...(reason && typed.state === 'cancelled' ? { reason } : {}), ...(evidence && typed.state === 'done' ? { evidence } : {}) }
   }
   return { changes, move, problems }

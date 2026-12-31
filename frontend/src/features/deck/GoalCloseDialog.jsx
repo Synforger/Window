@@ -1,4 +1,4 @@
-// The window that closes a theme or a milestone: done (a theme is "put away"), or cancelled with the reason in a line. The state the row has to reach to be done is read out above, since it
+// The window that closes a theme or a milestone: done (a theme is "put away"), or cancelled, with a line of reason that may be left empty. The state the row has to reach to be done is read out above, since it
 // is what the operator judges by. Only the operator closes a theme or a milestone.
 
 import { useState } from 'react'
@@ -28,7 +28,7 @@ export default function GoalCloseDialog({ item, codes, busy, onSubmit, onClose, 
         ))}
       </fieldset>
       <label className="deck-row-field">
-        <span>{t(to === CLOSE_CANCELLED ? 'deck.goal_close_reason_needed' : 'deck.goal_close_reason')}</span>
+        <span>{t(to === CLOSE_CANCELLED ? 'deck.goal_close_reason_cancel' : 'deck.goal_close_reason')}</span>
         <input type="text" value={reason} disabled={to !== CLOSE_CANCELLED} placeholder={t('deck.goal_close_reason_hint')} onChange={(event) => setReason(event.target.value)} data-testid="deck-goal-close-reason" />
       </label>
     </RowDialog>

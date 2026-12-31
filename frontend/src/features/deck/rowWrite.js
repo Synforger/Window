@@ -1,5 +1,5 @@
-// The two writes the operator makes from the list: closing a goal (done, or cancelled with a reason) and moving a deadline (a day and whom it was
-// promised to) or taking it off. What a typed value must be before it is sent, and what a refusal of the backend says. No screen, no request.
+// The two writes the operator makes from the list: closing a goal (done, or cancelled, with a reason when one is typed) and moving a deadline (a day, with
+// whom it was promised to when that is typed) or taking it off. What a typed value must be before it is sent, and what a refusal of the backend says. No screen, no request.
 
 export const CLOSE_DONE = 'done'
 export const CLOSE_CANCELLED = 'cancelled'
@@ -8,25 +8,25 @@ export const CLOSE_CHOICES = [CLOSE_DONE, CLOSE_CANCELLED]
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * The state move a goal's closing makes, or null while what it needs is not typed: a cancel needs its reason, a done carries none.
+ * The state move a goal's closing makes, or null for no known choice: a cancel carries its reason when one is typed, a done carries none.
  * @param {{ to: string, reason: string }} typed
  * @returns {{ to: string, reason?: string } | null}
  */
 export function closeRequest({ to, reason }) {
   if (to === CLOSE_DONE) return { to }
   const words = reason.trim()
-  return to === CLOSE_CANCELLED && words ? { to, reason: words } : null
+  if (to !== CLOSE_CANCELLED) return null
+  return words ? { to, reason: words } : { to }
 }
 
 /**
- * The fields a deadline's move writes, or null while the day is not a day or nobody is named: a deadline is a promise, so it is kept with whom it was
- * promised to.
+ * The fields a deadline's move writes, or null while the day is not a day. Whom it was promised to may be left empty.
  * @param {{ deadline: string, who: string }} typed
- * @returns {{ deadline: string, deadline_with: string } | null}
+ * @returns {{ deadline: string, deadline_with: string | null } | null}
  */
 export function deadlineRequest({ deadline, who }) {
   const person = who.trim()
-  return DAY.test(deadline) && person ? { deadline, deadline_with: person } : null
+  return DAY.test(deadline) ? { deadline, deadline_with: person || null } : null
 }
 
 /** The fields that take a deadline off (the person it was promised to goes with it). */

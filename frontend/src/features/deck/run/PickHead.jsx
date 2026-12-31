@@ -21,7 +21,7 @@ export default function PickHead({ summary, outlook, big, busy, t, onBig, onRun 
       )}
       <span className="deck-run-acts">
         <button type="button" className="deck-choice" onClick={onBig} data-testid="deck-run-big">{big ? t('deck.run_shrink') : t('deck.run_widen')}</button>
-        <button type="button" className="deck-choice deck-run-primary" disabled={summary.count === 0 || busy} onClick={onRun} data-testid="deck-run-enter">{t('deck.run_enter')}</button>
+        <button type="button" className="deck-choice deck-run-primary" disabled={summary.count === 0 || busy} onClick={onRun} data-testid="deck-run-enter">{t(summary.count === 0 ? 'deck.run_tick_first' : 'deck.run_enter')}</button>
       </span>
       {warnings.length > 0 && (
         <span className="deck-run-warn" data-testid="deck-run-warnings">
