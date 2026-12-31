@@ -5395,6 +5395,7 @@ endpoints:
         ok:      { type: boolean }
         started: { type: array, description: "the rows now in the run", items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
         refused: { type: array, description: "the rows left as they were: `not_found`, `already_running`, `not_runnable:<state>` (`not_runnable:other_book` for a row that needs a row of another book) or `book_unreachable`", items: { type: object, properties: { book: { type: string }, item: { type: integer }, code: { type: string } }, required: [book, item, code] } }
+        items:   { type: array, description: "the started rows of the books this machine keeps as they now stand, in the shape the list gives a row, read after the write: the screen puts them in place without reading the list. Empty for a call the other machine carried; a row of a book the other machine keeps is not among them. A backend of an earlier version sends none", items: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] } }
       required: [ok, started, refused]
     response_kind: json
     auth: tailnet
@@ -5419,6 +5420,7 @@ endpoints:
       properties:
         ok:      { type: boolean }
         stopped: { type: array, items: { type: object, properties: { book: { type: string }, item: { type: integer } }, required: [book, item] } }
+        items:   { type: array, description: "the stopped rows as they now stand, as the run door gives its `items`", items: { type: object, properties: *deck_row, required: [id, book, level, title, state, position, labels, marks] } }
       required: [ok, stopped]
     response_kind: json
     auth: tailnet
