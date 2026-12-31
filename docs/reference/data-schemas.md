@@ -86,6 +86,8 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `open_request` | str? | NO | 子のタブを立てた request の id ([backend の再起動と重なった時](child-sessions.md#backend-の再起動と重なった時))。 同じ id で打ち直した request が、 2 つ目のタブを作らないための印。 ほかのタブと、 id の無い request で立てた子は null |
 | `task_owed` | bool | NO | 子のタブの最初の発話が、 まだ端末に入っていない。 立てた時に true、 発話か親のタブからの連絡が入った時に false。 `tabs children` が印を付ける。 ほかのタブは false |
 | `deck_rows` | list[str] | NO | 子のタブに渡した仕事の Deck の行 (= `"<帳面>#<番号>"` の並び。 `tabs new --row`。 [子が受け持つ行](child-sessions.md#子が受け持つ行))。 指定の無い子と、 子でないタブは `[]` |
+| `lost` | object? | NO | 仕事の途中で Claude が居なくなった止まりの控え ([途中で切れたタブの続き](lost-resume.md))。 会話の id (`claude_sid`)・止まる前の最後の発話の行の uuid (`stop`) と時刻 (`stopped_at`)・見つけた時刻 (`found_at`)・消えた裏の命令 (`tasks`) と予約 (`bookings`)・送った時刻 (`sent_at`) と回数 (`sent_count`)。 控えの無いタブは null |
+| `lost_given_up` | str? | NO | 同じ仕組みが伝えるのを諦めた止まりの `stop` (= 拾い直さない)。 諦めたことの無いタブは null |
 
 `GET /sessions` の各行の **`tier`** は、 この物の `tier` です。 無ければ `tier_tab`、 どちらも無ければ `null` を返します (= 画面の一覧は、 タブをこの階層の folder に入れます)。
 `tier` は backend が Claude のプロセスを見つけた時に読み、 変わっていれば保存するので、 backend や機械を再起動して Claude が居ない間も残ります。

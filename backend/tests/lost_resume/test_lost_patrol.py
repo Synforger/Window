@@ -14,6 +14,7 @@ import pytest
 import backend.lost_resume.lost_patrol as patrol
 import backend.lost_resume.lost_sensors as sensors
 from backend._common import state as state_mod
+from backend._common.new_conversation_mark import NewConversationMark
 from backend._common.state import register_session
 from backend.accounts.tab_claim import claimed
 from backend.jsonl.jsonl_predicates import lost_stop_told
@@ -67,6 +68,15 @@ def env(tmp_path, monkeypatch, isolated_state, agent_folder):
     monkeypatch.setattr(patrol, "read_hold_rules", lambda: {})
     monkeypatch.setattr(patrol, "machine_is_short_of_memory", lambda: False)
     monkeypatch.setattr(patrol, "_waking", {})
+    monkeypatch.setattr(patrol, "_owed_absent", set())
+    monkeypatch.setattr(sensors, "no_account_clear", lambda sid: sid in env.gated)
+    env.started_anew = []
+
+    async def _start_anew(session_id):
+        with claimed(session_id) as free:           # it opens on the account chosen then: the tab must not be held
+            env.started_anew.append((session_id, free))
+        return True
+    monkeypatch.setattr(patrol, "start_owed_conversation", _start_anew)
 
     async def _move(session_id, *, with_shell):
         with claimed(session_id) as free:           # the real move claims the tab: it must not be held here
@@ -218,3 +228,28 @@ def test_a_machine_short_of_memory_starts_none(env, monkeypatch):
     _look(first=True)
     _look()
     assert env.sent == [] and env.tab.lost is not None
+
+
+def test_a_first_message_never_typed_starts_the_new_conversation_on_the_second_look(env):
+    env.tab.new_conversation = NewConversationMark("go on with the plan")
+    env.gated.add(env.tab.id)
+    _look(first=True)
+    _look()
+    assert env.started_anew == []                           # its account is at its line
+    env.gated.clear()
+    _look()
+    assert env.started_anew == [(env.tab.id, True)] and env.sent == [] and env.tab.lost is None
+
+
+def test_a_tab_restarted_by_the_operator_is_left_alone(env):
+    env.tab.new_conversation = NewConversationMark(None)
+    _look(first=True)
+    _look()
+    assert env.started_anew == [] and env.sent == [] and env.tab.lost is None
+
+
+def test_a_mark_is_dropped_once_the_tab_is_asked_for_a_new_conversation(env):
+    _look(first=True)
+    env.tab.new_conversation = NewConversationMark(None)
+    assert _look() == {env.tab.id: judgement.DROP}
+    assert env.tab.lost is None and env.sent == []

@@ -15,7 +15,7 @@ from pathlib import Path
 import backend.jsonl.jsonl_watcher as jsonl_watcher
 from backend._common.lost_mark import LostMark
 from backend._common.state import SessionDef, sessions_meta
-from backend.account_hold.hold_mail import account_to_run_on
+from backend.account_hold.hold_mail import account_to_run_on, no_account_clear
 from backend.account_hold.hold_settings import HoldRule
 from backend.account_hold.hold_tabs import account_of
 from backend.account_hold.new_conversation_account import shell_runs_command
@@ -28,6 +28,7 @@ from backend.sleep import sleep_judgement
 from backend.sleep.record_facts import RecordFacts
 from backend.sleep.sleep_sensors import claude_started_at, gather, record_facts_of
 from backend.terminal import input_ready, pane_order, tab_waking
+from backend.terminal.new_conversation import owed_first_message
 from backend.terminal.pty_discover import PaneState, look_for_claude, scan_panes
 from backend.terminal.session_resolver import reopen_claude_sid, takes_asks
 
@@ -92,8 +93,11 @@ def see(meta: SessionDef, pane: PaneState | None, now: float) -> Seen:
     claude = claude_of(meta.id, pane)
     if claude != ABSENT:
         return Seen(Sighting(claude=claude, facts=None))
-    # TODO: read `owes_new_message`, `new_conversation` and `gated` once `terminal/new_conversation.py` is in
+    owed = owed_first_message(meta)
     held_back = dict(
+        owes_new_message=owed, new_conversation=meta.new_conversation is not None,
+        gated=owed and no_account_clear(meta.id),       # starting a new conversation does not look at the line itself
+
         shell_busy=shell_runs_command(meta.id), asleep=meta.sleep is not None, held=meta.held_at is not None,
         launch_owed=meta.launch_owed, takes_asks=takes_asks(meta.id), child=meta.child,
         parent_known=meta.parent_id in sessions_meta, memo_state=_child_memo(meta),
@@ -114,8 +118,10 @@ def see(meta: SessionDef, pane: PaneState | None, now: float) -> Seen:
 def delivery_of(meta: SessionDef, mark: LostMark, pane: PaneState | None, *, found_this_look: bool, rows: list[dict],
                 hold_rules: dict[str, HoldRule], now: float) -> Delivery:
     """Read a tab with the mark `mark`. A record that cannot be read just now reads as a tab that is not known, which
-    waits (and is given up on in the end)."""
+    waits (and is given up on in the end). A tab asked for a new conversation has left the one the mark is of."""
     claude = claude_of(meta.id, pane)
+    if meta.new_conversation is not None:
+        return Delivery(claude=claude, claude_sid="", facts=RecordFacts(), found_this_look=found_this_look)
     record = _record_of(meta.id, claude)
     facts = _facts(record) if record is not None else None
     if record is None or facts is None:

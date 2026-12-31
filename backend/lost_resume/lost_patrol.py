@@ -10,6 +10,9 @@ so up to `WAKE_SLOTS` are started at once and a look does not wait for them.
 A tab is claimed while it is told, and read and judged again inside the claim. The account move a start may need is made
 before the claim, since it claims the tab itself. The message is counted in the mark before it is typed (write-ahead).
 
+A tab whose next conversation is still to be opened with words its record keeps (`terminal/new_conversation.py`, a
+rollover cut off half way) is started with them, without a claim, once two looks in a row found no claude there.
+
 The judgement is `lost_judgement.py`, read through `lost_sensors.py`.
 """
 from __future__ import annotations
@@ -18,6 +21,7 @@ import asyncio
 import logging
 import os
 import time
+from collections.abc import Coroutine
 from dataclasses import replace
 
 from backend._common.lost_mark import LostMark
@@ -35,8 +39,10 @@ from backend.lost_resume.lost_judgement import (
     DROP,
     GIVE_UP,
     MARK,
+    ABSENT,
     PRESENT,
     SEND,
+    START_NEW,
     STARTING,
     WAIT,
     WAKE,
@@ -50,6 +56,7 @@ from backend.lost_resume.lost_judgement import (
 from backend.push.push import broadcast_push, notification_title_for
 from backend.rollover.rollover import TICK_SEC
 from backend.sleep.sleep_patrol import machine_is_short_of_memory
+from backend.terminal.new_conversation import start_owed_conversation
 from backend.terminal.pty_discover import PaneState
 from backend.terminal.receipt import Stage
 from backend.terminal.session_resolver import move_before_reopening
@@ -59,13 +66,22 @@ logger = logging.getLogger(__name__)
 
 # The tabs whose claude is being started and told.
 _waking: dict[str, asyncio.Task] = {}
+# The tabs the last look found with no claude and a first message still owed.
+_owed_absent: set[str] = set()
 
 
 async def _find(meta: SessionDef, pane: PaneState | None, now: float) -> str | None:
-    """Look at a tab with no mark and keep its stop when it was cut off. → `MARK` when it was marked."""
+    """Look at a tab with no mark and keep its stop when it was cut off. → `MARK` when it was marked, `START_NEW` when
+    its new conversation is to be started, else None."""
     seen = await asyncio.to_thread(lost_sensors.see, meta, pane, now)
-    answer = find(seen.sighting, meta.lost_given_up, now)
-    # TODO: answer `START_NEW` with `terminal.new_conversation.start_owed_conversation`, without claiming the tab
+    sighting = replace(seen.sighting, absent_before=meta.id in _owed_absent)
+    if sighting.owes_new_message and sighting.claude == ABSENT:
+        _owed_absent.add(meta.id)
+    else:
+        _owed_absent.discard(meta.id)
+    answer = find(sighting, meta.lost_given_up, now)
+    if answer == START_NEW:
+        return START_NEW
     if answer != MARK or sessions_meta.get(meta.id) is not meta or meta.lost is not None:
         return None
     meta.lost = mark_of(seen.claude_sid, seen.sighting.facts, now)
@@ -167,15 +183,15 @@ async def _wake_and_send(meta: SessionDef, rows: list[dict], hold_rules: dict[st
             await _send(meta)
 
 
-def _start(meta: SessionDef, rows: list[dict], hold_rules: dict[str, HoldRule]) -> None:
-    """Start telling a tab without waiting for it."""
-    task = asyncio.create_task(_wake_and_send(meta, rows, hold_rules))
-    _waking[meta.id] = task
+def _start(session_id: str, work: Coroutine) -> None:
+    """Start the work of starting a tab without waiting for it."""
+    task = asyncio.create_task(work)
+    _waking[session_id] = task
 
     def _done(finished: asyncio.Task) -> None:
-        _waking.pop(meta.id, None)
+        _waking.pop(session_id, None)
         if not finished.cancelled() and finished.exception() is not None:
-            logger.error("lost resume: starting session=%s failed", meta.id, exc_info=finished.exception())
+            logger.error("lost resume: starting session=%s failed", session_id, exc_info=finished.exception())
 
     task.add_done_callback(_done)
 
@@ -196,8 +212,11 @@ async def tick(*, first: bool = False) -> dict[str, str]:
         try:
             mark = meta.lost
             if mark is None:
-                if await _find(meta, panes.get(session_id), time.time()):
-                    acted[session_id] = MARK
+                found = await _find(meta, panes.get(session_id), time.time())
+                if found == START_NEW:
+                    _start(session_id, start_owed_conversation(session_id))
+                if found is not None:
+                    acted[session_id] = found
                 continue
             tab, answer = await _read(meta, mark, panes.get(session_id), first=first, rows=rows,
                                       hold_rules=hold_rules)
@@ -224,7 +243,7 @@ async def tick(*, first: bool = False) -> dict[str, str]:
                                  short_of_memory=machine_is_short_of_memory()):
         meta = sessions_meta.get(session_id)
         if meta is not None:
-            _start(meta, rows, hold_rules)
+            _start(session_id, _wake_and_send(meta, rows, hold_rules))
     return acted
 
 

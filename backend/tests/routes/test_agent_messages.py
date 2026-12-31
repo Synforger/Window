@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
+from backend._common.lost_mark import LostMark
 import backend._common.config as config_mod
 from backend.peers import outbox_store, peer_call, said_store
 from backend.routes import agent_messages as am
@@ -1164,6 +1165,18 @@ def test_a_shell_in_the_pane_gets_the_last_conversation_back_before_the_message(
         am.input_ready.forget("ses_idle")
     assert keys == [("ses_idle", "C-u"), ("ses_idle", "main --resume abc")]
     assert typed[0][0] == "ses_idle"
+
+
+def test_a_launcher_tab_cut_off_in_its_work_gets_its_conversation_back_from_the_shell(
+        client, tabs, typed, started, keys, monkeypatch):
+    monkeypatch.setattr(am, "uses_launcher", lambda sid: True)
+    monkeypatch.setattr(am, "resume_command_for", lambda sid: "main --resume abc")
+    tabs["ses_idle"].lost = LostMark(claude_sid="abc", stop="u", stopped_at=1.0, found_at=2.0)
+    try:
+        assert _send(client, to="ses_idle").status_code == 200
+    finally:
+        am.input_ready.forget("ses_idle")
+    assert keys == [("ses_idle", "C-u"), ("ses_idle", "main --resume abc")]   # not a new conversation
 
 
 def test_a_finished_child_with_no_conversation_starts_from_the_message(client, tabs, typed, started, keys, monkeypatch):
