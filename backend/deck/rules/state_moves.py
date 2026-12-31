@@ -12,7 +12,7 @@ task by its assignee, a task whose `done_check` holds by Deck's own look at the 
 not closed is neither taken up nor done, a row is cancelled only with a reason, a task enters `doing` only with
 its estimates and `done` only with its actuals, and a standing row is closed only when no open row is left below it.
 A tab does not stop a task of the run without the operator's words (`run_wait_problems`, asked of a change of fields too): it does not put it to wait, name whom it
-waits on, or put it away (`run_row_cannot_wait`); a question to the operator (`ask`) is no move of this table.
+waits on, or put it away (`run_row_cannot_wait`), but for a wait with a time it starts at by itself (`wait --until`); a question to the operator (`ask`) is no move of this table.
 Going back to provisional has its own rule, `back_problems`: a row that is not closed goes back on the operator's words, by any tab that carries them, and
 nothing but its state changes (`back_holder` says whose bundle it goes into). Used by `service/item_service.py`.
 """
@@ -85,13 +85,15 @@ def leaves_the_run(before: Item, after: Item, writer: Writer) -> bool:
     row of the run that waits already waits for."""
     if writer.is_human or not writer.operator_said or before.run_at is None:
         return False
-    rewritten = after.state is State.WAITING and (before.waiting_on, before.wait_condition) != (after.waiting_on, after.wait_condition)
+    rewritten = after.state is State.WAITING and after.wait_until is None and (before.waiting_on, before.wait_condition) != (after.waiting_on, after.wait_condition)
     return rewritten or _stops_in_run(before, after)
 
 
 def _stops_in_run(before: Item, after: Item) -> bool:
     """Whether `before` is a task of the run and the write puts it into a wait or away, or names whom it waits on while it was in no wait. A row that waits
-    already is mended as before."""
+    already is mended as before. A wait with a time (`wait --until`) does not stop the row: it stays in the run, and Deck starts it then."""
+    if after.wait_until is not None and after.state is not State.SOMEDAY:
+        return False
     if before.run_at is None or before.level is not Level.TASK or before.state in CLOSED_STATES:
         return False
     if after.state is not before.state and after.state in (State.WAITING, State.SOMEDAY):

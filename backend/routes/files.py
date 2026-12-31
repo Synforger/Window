@@ -16,6 +16,8 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import Message, Receive, Scope, Send
 
 from backend._common.config import FILE_SIZE_LIMIT, HOME, page_folders, page_origin
 from backend._internal.path_rules import is_denied, is_write_denied
@@ -423,7 +425,35 @@ def _client_preview(request: Request, resolved: Path) -> RedirectResponse | None
 # (= `/.store/`) と、 そのページの folder とその下の file、 タブのトップページだけ (= `_tab_top_page`。 backend の口にも、
 # 外にも、 隣の folder のページにも届かない)。 folder の中の全部のページが 1 つの origin を共有する。
 # frame-ancestors は同じ host の全部の port (= ホーム画面の PWA は、 backend の origin のプレビューの枠に嵌めて開く)。
-page_app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+#: The policy of an answer of the page port that is no page of it (an error, the page store, a redirect).
+_CLOSED_CSP = "default-src 'none'; sandbox"
+
+
+class _PageApp(FastAPI):
+    """The app of the page port: an answer that has no policy of its own is given one that shuts it off, and every answer
+    asks for the same of what it frames.
+
+    A page may frame what is below its own folder, and a document of its own origin in a frame is a window it can run
+    requests in: one without a policy would have no limit. This is done around the whole app, so that the refusals of the
+    middleware `main` adds and the 500 of an unhandled failure carry it too. The server and a proxy in front of it answer
+    some requests by themselves (a URL too long, say) with no policy. `Cross-Origin-Embedder-Policy` makes the browser
+    load into a frame only an answer that carries it too, so theirs never become such a window.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_with_policy(message: Message) -> None:
+            # a 304 would rewrite the headers of the page the browser kept
+            if message["type"] == "http.response.start" and message["status"] != 304:
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("Content-Security-Policy", _CLOSED_CSP)
+                headers.setdefault("Cross-Origin-Embedder-Policy", "require-corp")
+            await send(message)
+
+        await super().__call__(scope, receive, send_with_policy)
+
+
+page_app = _PageApp(openapi_url=None, docs_url=None, redoc_url=None)
 
 # 保存箱: ページごとに JSON を 1 つ置く口 (= `/.store/<ページの path>`)。 localStorage はブラウザごと (= Safari・
 # app の閲覧の画面・ホーム画面の PWA で別々) なので、 どこで開いても同じ物を読ませたいページはここへ読み書きする。
@@ -458,13 +488,16 @@ def _page_csp(request: Request) -> str:
     path をその file だけに当てる。 header は ASCII なので path は percent の形で書く)。"""
     origin = _same_host(request, page_origin()[1])
     path = request.scope["path"]
-    targets = [_STORE_PREFIX, quote(path.rsplit("/", 1)[0] + "/")]
+    own_folder = quote(path.rsplit("/", 1)[0] + "/")
+    targets = [_STORE_PREFIX, own_folder]
     top = _tab_top_page(path)
     if top is not None:
         targets.append(quote(top))
     allowed = " ".join(f"{origin}{target}" for target in targets)
+    # Not `'self'`, and neither the store nor the tab's top page: a framed document of this origin is open to the page, so
+    # the page may frame only what is below its own folder.
     return (
-        f"{_PAGE_POLICY}; {_PAGE_SANDBOX}; connect-src {allowed}; "
+        f"{_PAGE_POLICY}; {_PAGE_SANDBOX}; connect-src {allowed}; frame-src {origin}{own_folder}; "
         f"frame-ancestors {_same_host(request, '*')}"
     )
 
@@ -474,6 +507,10 @@ def _in_folder(path: str) -> Path:
     origin = page_origin()
     if origin is None:
         raise HTTPException(status_code=404, detail="File not found")
+    # A browser resolves `.` and `..` before it sends, so one that arrives was written as `..%2F`: the browser matched it
+    # against `connect-src` and `frame-src` as one name below the page's folder, while it walks up here.
+    if any(name in (".", "..") for name in path.split("/")):
+        raise HTTPException(status_code=403, detail="Access denied")
     folder = origin[0]
     resolved = (folder / path).resolve()
     try:
@@ -560,10 +597,15 @@ def _served_file(path: str) -> Path | None:
 def _moved_page_url(request: Request, path: str) -> str | None:
     """Where the page that was at `path` is now, with the query kept, None when there is no one place.
 
-    Only a request that opens a page is sent on. A browser ignores the paths of `connect-src` after a redirect, so a
-    `fetch` that was sent on would let a page read the folders its policy keeps from it.
+    Only a request that opens a page is sent on, and a frame only when the client's screen, on the backend's port, asked
+    for it (`same-site`). A browser ignores the paths of `connect-src` and `frame-src` after a redirect, so a `fetch` or
+    a frame of a page that was sent on would let the page read the folders its policy keeps from it. A frame a sandboxed
+    frame of the page asks for is `cross-site`.
     """
-    if request.headers.get("sec-fetch-dest") not in _NAVIGATION_DESTS:
+    dest = request.headers.get("sec-fetch-dest")
+    if dest not in _NAVIGATION_DESTS:
+        return None
+    if dest != "document" and request.headers.get("sec-fetch-site") in ("same-origin", "cross-site"):
         return None
     page = moved_page(path, _TIER_GROUPS, PAGES_FOLDER)
     if page is None:

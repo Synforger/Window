@@ -15,7 +15,7 @@ import pytest
 from backend._common.state import SessionDef
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import book_picture as book_pictures
-from backend.deck.doors import book_reader, deck_wake, your_turn
+from backend.deck.doors import book_reader, book_rows, deck_wake, your_turn
 from backend.deck.doors.holder_accounts import HolderAccounts
 from backend.deck.doors.your_turn import read_your_turn
 from backend.deck.proposal import ProposalWords
@@ -198,6 +198,27 @@ def test_what_a_caller_writes_into_the_rows_it_was_given_is_not_seen_by_the_next
         row["labels"].append("written over")
         row["why"]["from_above"].append("written over")
     assert _one(database, ids["task"]) == first
+    assert composed == ["personal"]
+
+
+def test_a_read_of_one_row_puts_together_that_row_and_no_other(book: tuple[DeckDatabase, dict[str, int]], composed: list[str],
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    database, ids = book
+    made: list[int] = []
+    row_json = book_rows.row_json
+
+    def counting(name: str, item: Any, *args: Any, **options: Any) -> dict[str, Any]:
+        made.append(item.id)
+        return row_json(name, item, *args, **options)
+
+    monkeypatch.setattr(book_rows, "row_json", counting)
+    item_service.update_item(database, HUMAN, ids["task"], {"title": "renamed"})
+    assert _one(database, ids["task"])["title"] == "renamed"
+    assert made == [ids["task"]]
+    # the whole book, asked for afterwards, keeps the row it has and puts together the others once
+    assert len(book_reader.kept_rows(database, "personal")) == len(ids)
+    book_reader.kept_rows(database, "personal")
+    assert sorted(made) == sorted(ids.values())
     assert composed == ["personal"]
 
 

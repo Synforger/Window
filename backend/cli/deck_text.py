@@ -76,7 +76,7 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
         lines.append(f"仮 {count} 件 (操作者の確定待ち。 着手しない)")
     lines += [f"{_note_heading(note)} [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
     if unreached := body.get("unreached") or []:
-        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (もう 1 台へは運ばず、 打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
+        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
         lines += [f"  {one['book']}#{one['id']} ({one['about']}): {one['why']}" for one in unreached]
     off = body.get("off_rule") or []
     if off:
@@ -114,7 +114,7 @@ def one_text(body: dict[str, Any]) -> str:
     way = " › ".join(step["title"] for step in body.get("path") or [])
     lines = [row_line(row), *([f"道筋: {way}"] if way else [])]
     for name, value in row.items():
-        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", *WHY_LABELS) or value in (None, "", [], False):
+        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", "wait_until", *WHY_LABELS) or value in (None, "", [], False):
             continue
         lines.append(f"  {REQUEST_TEXT_LABEL if name == 'request_text' else name}: {_field_text(row, name, value)}")
     lines += _origin_lines(row)
@@ -132,6 +132,8 @@ def one_text(body: dict[str, Any]) -> str:
 def _day_lines(row: dict[str, Any]) -> list[str]:
     """The lines that say when the state of the row was last written and whether its due day is sure (fitted to something: what) or an estimate."""
     lines = [f"  状態の時刻: {row['state_at']}"] if row.get("state_at") else []
+    if row.get("wait_until"):
+        lines.append(f"  自分で始まる時刻: {_short_time(row['wait_until'])}")
     if row.get("due_kind") == "sure":
         follow = row.get("due_follow") or {}
         target = FOLLOW_WORDS.get(follow.get("kind"), follow.get("kind") or "")
@@ -261,6 +263,8 @@ def proposals_text(body: dict[str, Any]) -> str:
             if entry.get("problems"):
                 blocked += 1
                 lines.append(f"      ! 通らない項目: {', '.join(entry['problems'])}  (直すか、 `tabs deck withdraw {bundle['book']}/{bundle['id']}` で取り下げて出し直す)")
+            if pressed := entry.get("refused"):
+                lines.append(f"      ! 操作者が押して断られた {pressed['at']}: {pressed['why']}")
     if blocked:
         lines.append(f"通らない項目 {blocked} 件: 操作者が押しても断られます。 出したタブが直すまで、 この束は操作者の「あなたの番」の数に入りません")
     if body.get("check") and not blocked:
@@ -397,7 +401,9 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
         out = "  (実行中から外しました)" if body.get("left_run") else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{still}{_next_lines(body)}{_request_words_line(body)}"
+        until = body["item"].get("wait_until")
+        starts = f"\n{_short_time(until)} になったら Deck が始めます" if until else ""
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{starts}{still}{_next_lines(body)}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

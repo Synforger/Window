@@ -29,6 +29,11 @@ export const newsSources = (news) => news.map((line) => ({
   kind: NEWS_ROW, key: `${NEWS_ROW}:${newsKey(line)}`, entry: { item: line.item, path: line.path || [] }, payload: line, tie: newestFirst(line.at),
 }))
 
+/** The sources of the replies of rows that stand nowhere else in the picture: rows of the table of the news, as the news are. */
+export const replySources = (replies) => replies.map((line) => ({
+  kind: NEWS_ROW, key: `${NEWS_ROW}:reply:${entryKey(line)}`, entry: { item: line.item, path: [] }, payload: line, tie: newestFirst(line.at),
+}))
+
 /** The places of several entries put together: each place once, in the order the entries first name them. */
 function placesUnion(found, keyOf) {
   return Object.fromEntries(PLACE_KINDS.map((kind) => [kind, [...new Map(found.flatMap((places) => places[kind]).map((place) => [keyOf(place), place])).values()]]))

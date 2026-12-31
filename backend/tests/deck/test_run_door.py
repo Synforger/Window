@@ -305,3 +305,32 @@ def test_a_start_is_not_folded_into_the_message_of_a_press():
     did = Notice(NoticeKind.DID, DECK_TIER_ID, 1, "Look at it")
     start = run_state.with_start_mark(Notice(NoticeKind.UNBLOCKED, DECK_TIER_ID, 2, "Look at it"))
     assert notice_sender._one_message_for_a_press([did, start]) == [did, start]
+
+
+def test_a_row_the_other_machine_will_take_no_word_for_says_so_is_left_alone_by_the_patrol_and_is_tried_once_for_each_press(machines, monkeypatch):
+    ids = make_tree(machines)
+    remote = _company_tab(machines, "ses_client")
+    row = machines.client.post("/deck/items", json={"tab": remote, "book": "personal", "fields": {
+        "level": "task", "start_planned": "2099-12-01", "due": "2099-12-19", "parent_id": ids["project"], "title": "Theirs", "assignee": "me",
+        "done_condition": "it works", "no_depends": True, **ESTIMATES}}).json()["item"]["id"]
+    _forget(machines, remote)
+    assert settled()
+    machines.state["answer"] = (403, {"detail": {"code": "agent_message_peer_not_allowed", "message": "no"}})
+    monkeypatch.setattr(nudge_clock, "INTERVALS", (timedelta(), *nudge_clock.INTERVALS[1:]))
+    monkeypatch.setattr(nudge_clock, "STUCK_AFTER", timedelta())
+
+    def calls() -> int:
+        return sum(method == "POST" for method, _ in machines.state["calls"])
+
+    machines.state["calls"].clear()
+    assert press(machines, row).status_code == 200 and settled()
+    card = rows_of(machines)[row]
+    assert calls() == 1 and (card["run"]["stop"], card["run"]["stuck"], card["in_hand"]) == ("peer_account", True, False)
+    for _ in range(3):
+        machines.screen.portal.call(run_door.look_in_books)
+        assert settled()
+    assert calls() == 1
+    assert press(machines, row).json()["refused"] == [] and settled()
+    assert calls() == 2 and rows_of(machines)[row]["run"]["stop"] == "peer_account"
+    finish(machines, row)
+    assert rows_of(machines)[row]["run"]["stuck"] is False

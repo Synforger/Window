@@ -85,7 +85,7 @@ class FakePeer:
             def do_GET(self) -> None:
                 peer._serve(self)
 
-            do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
+            do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 
         self._server = _Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
@@ -145,7 +145,8 @@ class FakePeer:
         handler.send_header("content-length", str(len(body)))
         handler.send_header("connection", "close")
         handler.end_headers()
-        handler.wfile.write(body)
+        if handler.command != "HEAD":
+            handler.wfile.write(body)
 
     def _stream(self, handler: BaseHTTPRequestHandler, query: dict[str, str]) -> None:
         stream = Stream(query)

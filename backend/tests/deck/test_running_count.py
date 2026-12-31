@@ -11,12 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.deck.doors import actual_peer, past_split, running_count
+from backend.deck.doors import actual_fill, actual_peer, past_split, running_count
 from backend.deck.doors.yardstick import Yardstick
 from backend.deck.rules.actual_counted import ActualCounted
 from backend.deck.rules.spent_part import SpentPart
 from backend.deck.service import item_service, read_service
-from backend.deck.store import spent_part_rows
+from backend.deck.store import event_log, spent_part_rows
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import State
 from backend.tests.deck.builders import tab
@@ -144,6 +144,79 @@ def test_a_machine_that_does_not_answer_is_asked_once_in_a_look(machine, book, m
     assert running_count.count_book(book, at=iso(50))[0] == 2 and asked == ["home"]
     running_count.count_book(book, at=iso(50))
     assert asked == ["home", "home"]
+
+
+def calls_of(monkeypatch, holder: object, name: str) -> list[tuple]:
+    """The arguments of every call of `holder.name` from here on."""
+    calls: list[tuple] = []
+    inner = getattr(holder, name)
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return inner(*args, **kwargs)
+
+    monkeypatch.setattr(holder, name, spy)
+    return calls
+
+
+def test_one_look_reads_the_record_of_the_book_once_and_writes_the_book_at_most_once(machine, book, monkeypatch) -> None:  # noqa: F811
+    rows = [started(book), started(book)]
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    reads = calls_of(monkeypatch, event_log, "read")
+    writes = calls_of(monkeypatch, book, "transaction")
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)
+    assert [args[1:] for args in reads] == [(None,)] and len(writes) == 1
+    assert [head_pct(book, row) for row in rows] == [[("personal", 0.25, False)]] * 2
+    reads.clear()
+    writes.clear()
+    assert running_count.count_book(book, at=iso(50)) == (2, 0)
+    assert len(reads) == 1 and writes == []
+
+
+def test_one_look_opens_a_record_and_the_notes_of_the_tabs_once(machine, book, monkeypatch) -> None:  # noqa: F811
+    started(book)
+    started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    opened = calls_of(monkeypatch, Path, "open")
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)
+    names = [args[0].name for args in opened]
+    assert (names.count("sess-a.jsonl"), names.count("tab_records.jsonl")) == (1, 1)
+    machine.record("personal", "sess-a", [(5, DOLLAR), (15, DOLLAR)])
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)  # nothing read in one look is kept for the next
+
+
+def test_one_look_reads_the_table_of_accounts_once(machine, book, monkeypatch) -> None:  # noqa: F811
+    """Both the count of this machine and the stand-in parts of the other one weigh by it."""
+    for row in (started(book), started(book)):
+        item_service.start_item(book, tab("alpha", "home:tab-far"), row, "sess-far", at=iso(20))
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    told_without_parts = ActualCounted({"actual_head_pct": 3.0, "actual_children_pct": 0.0, "actual_hours": 1.0})
+    monkeypatch.setattr(actual_peer, "ask", lambda name, spans, holder: replace(told_without_parts))
+    reads = calls_of(monkeypatch, Yardstick, "read")
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)
+    assert len(reads) == 1
+
+
+def test_a_row_done_or_given_a_value_while_the_look_counts_is_not_written_over(machine, book, monkeypatch) -> None:  # noqa: F811
+    first, second = started(book), started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR), (65, DOLLAR)])
+    counting = actual_fill.count_by_machine
+    seen: list[list] = []
+    left: list[list] = []
+
+    def count_while_the_rows_move(*args, **kwargs):
+        found = counting(*args, **kwargs)
+        seen.append(found)
+        if len(seen) == 2:  # the first row is counted and not yet written
+            done(book, first)
+            left.append(parts(book, first))
+            item_service.record_actual(book, ALPHA, second, head_pct=9.0)
+        return found
+
+    monkeypatch.setattr(actual_fill, "count_by_machine", count_while_the_rows_move)
+    running_count.count_book(book, at=iso(70))
+    assert parts(book, first) == left[0]
+    assert head_pct(book, second) == [("personal", 9.0, True)]
 
 
 @pytest.mark.parametrize(("held", "shared"), [(1.0, True), (1.5, False)])

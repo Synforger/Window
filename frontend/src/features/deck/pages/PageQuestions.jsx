@@ -33,7 +33,7 @@ export default function PageQuestions({ page, book, t }) {
               : <span className="deck-page-chip">{t('deck.page_unanswered')}</span>}
             <button type="button" className="deck-sheet-open deck-page-question-title" onClick={() => byId.has(entry.item_id) && openRowOnPage(byId.get(entry.item_id))}>{entry.title}</button>
           </div>
-          {entry.answer && <p><RefLine text={entry.answer} /></p>}
+          {entry.answer && <p><RefLine text={entry.answer} writtenAt={entry.answered_at} /></p>}
         </article>
       ))}
       {entries.length === 0 && <p className="dim" data-testid="deck-page-questions-empty">{t('deck.page_questions_empty')}</p>}

@@ -123,6 +123,10 @@ body:has(.deck-sheet-overlay) .modal-overlay-preview { z-index: 130; bottom: 0; 
 .deck-sheet-questions, .deck-sheet-artifacts { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border, #333); }
 .deck-sheet-questions h3, .deck-sheet-artifacts h3 { margin: 0; font-size: 13px; }
 .deck-sheet-questions article p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.deck-sheet-question-asked { margin: 4px 0 0; font-size: 12px; }
+.deck-sheet-question-asked div { display: flex; gap: 8px; }
+.deck-sheet-question-asked dt { flex: none; color: var(--dim, #8a8f98); }
+.deck-sheet-question-asked dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 /* The mark of a question (answered or not) and its title, with the space a row puts between a tag and a title. */
 .deck-sheet-question-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--deck-tag-gap); }
 .deck-sheet-artifacts ul { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
@@ -135,3 +139,14 @@ body:has(.deck-sheet-overlay) .modal-overlay-preview { z-index: 130; bottom: 0; 
   .deck-sheet-head .deck-sheet-close { order: 2; }
   .deck-sheet-head .deck-zoom { order: 3; margin-left: auto; }
 }
+
+/* The story of the row, above its fields: a heading and plain sentences for each part. */
+.deck-story { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border, #333); }
+.deck-story-part h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; color: var(--dim, #8a8f98); }
+.deck-story-part p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.deck-story-part a { color: var(--accent); }
+.deck-story-entries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.deck-story-entries li { display: flex; gap: 8px; }
+.deck-story-entries time { flex: none; color: var(--dim, #8a8f98); }
+.deck-story-entries span { min-width: 0; overflow-wrap: anywhere; }
+.deck-story-more summary { margin-top: 4px; font-size: 12px; color: var(--dim, #8a8f98); cursor: pointer; }

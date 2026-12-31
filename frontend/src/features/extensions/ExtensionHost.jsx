@@ -21,6 +21,9 @@ import './ExtensionHost.css'
 //
 // An extension this screen has no address for (= `frameUrl` is null) gets no frame: the band says so.
 //
+// The list is that of the machine of the tab on the screen. A frame stays while a tab of another machine is shown, also
+// when that machine has no such extension.
+//
 // 宣言が `view: 'page'` の拡張は、 帯ではなく頁として開く (= 入力欄の上の残り全部を使う。 メッセージの
 // 一覧と端末は、 開いている間その場所を譲る)。 頁には決める高さが無いので、 取っ手も全画面も出さない。
 export default function ExtensionHost() {
@@ -57,16 +60,12 @@ export default function ExtensionHost() {
   // 映す物を mount 済みに加える (= render 中の state 調整、 初めて映す時の 1 回だけ走る)。 並びは足した順の
   // まま変えない (= iframe は DOM の中で動かすと読み直される)。
   if (openUrl && !frames.some(isShown)) {
-    setFrames([...frames, { id: open.id, url: openUrl }])
+    setFrames([...frames, { id: open.id, url: openUrl, title: open.title }])
   }
   const page = open !== null && open.view === 'page'
   const full = open !== null && !page && fullId === open.id
-  const mounted = frames.flatMap((frame) => {
-    const ext = extensions.find((other) => other.id === frame.id)
-    return ext ? [{ ...frame, title: ext.title }] : []
-  })
   const unopenable = open !== null && openUrl === null
-  if (mounted.length === 0 && !unopenable) return null
+  if (frames.length === 0 && !unopenable) return null
 
   return (
     <div
@@ -74,7 +73,7 @@ export default function ExtensionHost() {
       style={open && !full && !page ? { height: `${bandPct}dvh` } : undefined}
       data-testid="extension-band"
     >
-      {mounted.map((frame) => (
+      {frames.map((frame) => (
         <iframe
           key={`${frame.id} ${frame.url}`}
           src={frame.url}
@@ -85,7 +84,7 @@ export default function ExtensionHost() {
         />
       ))}
       {unopenable && (
-        <p className="extension-unopenable" data-testid="extension-unopenable">{t('extensions.unopenable')}</p>
+        <p className="extension-unopenable" data-testid="extension-unopenable">{t(open.peer ? 'extensions.unopenable_peer' : 'extensions.unopenable')}</p>
       )}
       {openUrl && !page && (
         <button

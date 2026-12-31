@@ -117,6 +117,8 @@ _typers: dict[str, asyncio.Task] = {}
 _moved_to_window: deque[str] = deque(maxlen=MOVED_TO_WINDOW_KEPT)
 # The ids of held messages a failed wake dropped (= nothing of them was typed), newest last.
 _dropped_by_wake: deque[str] = deque(maxlen=MOVED_TO_WINDOW_KEPT)
+# The held messages the typing found in Claude's queue by a row without their words (`in_claude_queue`).
+_queued_in_claude: deque[str] = deque(maxlen=MOVED_TO_WINDOW_KEPT)
 # One at a time per tab through the look of `hold_while_waking`, so that the messages are kept in the order they came.
 _wake_hold_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 # Set while the task of the held messages types one: the wake it waited for is over, and a tab that wake left marked
@@ -149,6 +151,11 @@ def still_held(hold_id: str | None) -> bool:
 def moved_to_window(hold_id: str | None) -> bool:
     """Whether the message of `hold_id` was typed to the tab and a window kept it (= it comes when the window is gone)."""
     return hold_id is not None and hold_id in _moved_to_window
+
+
+def queued_in_claude(hold_id: str | None) -> bool:
+    """Whether the message of `hold_id` was typed to the tab and Claude queued it, by a row without its words."""
+    return hold_id is not None and hold_id in _queued_in_claude
 
 
 def dropped_by_wake(hold_id: str | None) -> bool:
@@ -498,6 +505,8 @@ async def _type_held(session_id: str) -> None:
             logger.error("a held message was not taken session=%s", session_id)
             _tell_not_taken(session_id, item)
         else:
+            if taken.result.get("in_claude_queue"):
+                _queued_in_claude.append(item.hold_id)
             first_task.settle_by_message(session_id, item.text, item.sender_tab)
     if not is_stopping():
         _held.pop(session_id, None)

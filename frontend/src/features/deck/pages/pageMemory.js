@@ -33,5 +33,8 @@ export function lastFormOf(pageKind, view) {
 /** Keep the form a group is seen in now (the kind, the split and the choices of the face, as the stores hold them). */
 export function rememberForm(pageKind, view, form) {
   const kept = read()
-  lsSet(MEMORY_KEY, { ...kept, forms: { ...kept.forms, [`${pageKind}:${view}`]: presetViewOf(form) } })
+  const seen = presetViewOf(form)
+  // the layout is one choice for every screen: a page seen again must not bring back the one it was seen with
+  delete seen.layout
+  lsSet(MEMORY_KEY, { ...kept, forms: { ...kept.forms, [`${pageKind}:${view}`]: seen } })
 }

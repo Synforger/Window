@@ -25,6 +25,7 @@ from backend.deck.rules.notices import assigned_notice, dependents_of, did_notic
 from backend.deck.rules.operator_refusals import removed_dates, stops
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
 from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
+from backend.deck.rules.operator_do import DO_STORY_FIELDS, do_story_problems
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.run_state import stop_notices
@@ -32,6 +33,7 @@ from backend.deck.rules.spent_part import SpentPart
 from backend.deck.rules.state_moves import back_problems, leaves_the_run, move_problems, run_wait_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
+from backend.deck.rules.wait_until import Until
 from backend.deck.rules.why_end_rules import done_problems, write_problems
 from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
 from backend.deck.service.change_result import ChangeResult
@@ -44,9 +46,9 @@ from backend.deck.service.proposal_attach import attach_row
 from backend.deck.service.spent_service import date_first_done, follow_amounts
 from backend.deck.store import event_log, item_rows, link_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase, company_of
-from backend.deck.vocabulary import CLOSED_STATES, EventKind, Health, Level, LinkKind, State
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Health, Level, LinkKind, State
 from backend.deck.wait_ask import WaitAsk
-from backend.deck.writer import Writer
+from backend.deck.writer import CLIENT_WRITER_ID, Writer
 
 
 # What the line of the record says of a value the client counted itself (`fill_actuals`), in the `auto` key of its details.
@@ -57,18 +59,19 @@ KEPT_PROVISIONAL_KEY = "kept_provisional"
 # What a mouth may not set when it makes a row from the fields it received: the row's own bookkeeping and the keys the service
 # fills in (a standing row of an older book is not made here, an outside list's key through `upsert_by_source`).
 NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "permanent_key", "source_name", "source_id",
-                             "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at"})
+                             "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at", "wait_until"})
 # The level a row made for another was recorded with before a request became a task beside it.
 REQUEST_RECORD_LEVEL = "subtask"
 # The fields a move may write besides the state, each a line of the record when it changes.
-_MOVE_WRITES = frozenset({"done_evidence", "start_actual", "start_planned", "due", "deadline", "due_follows", "next_check", "waiting_on", "wait_condition"})
+_MOVE_WRITES = frozenset({"done_evidence", "start_actual", "start_planned", "due", "deadline", "due_follows", "next_check", "wait_until", "waiting_on", "wait_condition"})
 
 
 def item_from_fields(fields: Mapping[str, Any]) -> Item:
     """A new row from the fields a mouth received (`level`, `parent_id`, `title` and the rest, as words: a state or a health as
     its text, the candidates as a list). Raises `Refused` for a field that is not one of the row's or that the mouth may not
     set, and for a value that is not of its kind."""
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in NOT_FROM_FIELDS]
+    theirs = DO_STORY_FIELDS if str(fields.get("assignee") or "").strip() == OPERATOR else ()
+    unknown = [name for name in fields if name not in FIELD_NAMES or (name in NOT_FROM_FIELDS and name not in theirs)]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     return Item(**_coerce_values(fields))
@@ -102,6 +105,7 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         if needed_by is not None:
             item = _beside(connection, item, needed_by)
         problems = [*([] if writer.is_human else new_task_problems(item, depends)), *_declared_with_lines(item, depends)]
+        problems += _do_story_problems(writer, None, item)
         made = checked_insert(connection, now, writer, item, also=problems, made_for=needed_by)
         for other_id in depends:
             link_service.add_within(connection, now, writer, made.id or 0, LinkKind.DEPENDS, other_id)
@@ -131,6 +135,8 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
         before, _ = _load(connection, item_id)
         _refuse(_declared_with_lines(before.with_changes(no_depends=bool(changes.get("no_depends"))), depends))
         lines_before = hold_reason_service.lines_of(connection, item_id)
+        if writer.answers_for_human and set(changes) & set(ended_waits.WAIT_TEXT_FIELDS):
+            run_service.drop_until_within(connection, now, writer, item_id)
         result = _update(connection, now, writer, item_id, changes)
         for other_id in depends:
             link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
@@ -140,6 +146,15 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
         hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now, lines_before=lines_before)
         return result
 
+
+
+def _do_story_problems(writer: Writer, before: Item | None, after: Item) -> list[str]:
+    """`do_story_problems` for a write of a tab that makes the row a task for the operator, or writes what such a task says of itself."""
+    if writer.is_human or writer.is_check or writer.id == CLIENT_WRITER_ID:
+        return []
+    made = before is None or not before.is_operators_task
+    written = before is not None and any(getattr(before, name) != getattr(after, name) for name in DO_STORY_FIELDS)
+    return do_story_problems(after) if made or written else []
 
 
 def _declared_with_lines(item: Item, depends: Sequence[int]) -> list[str]:
@@ -170,7 +185,7 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
                evidence: str | None = None, session_id: str | None = None, filled: Mapping[str, float] | None = None,
                substituted: Mapping[str, Mapping[str, str]] | None = None, spent: Sequence[SpentPart] = (),
                due: str | None = None, at: str | None = None,
-               changes: Mapping[str, Any] | None = None, wait: WaitAsk = WaitAsk()) -> ChangeResult:
+               changes: Mapping[str, Any] | None = None, wait: WaitAsk = WaitAsk(), until: Until | None = None) -> ChangeResult:
     """Move a row to `to_state`. `reason` is the line a cancel needs, `evidence` the proof a task needs to be done, and
     `session_id` (only when starting, `doing`) the conversation that takes the work up, kept in the record. `due` is the due day
     the move writes with it: a row put away for `someday` holds none, so the move drops the one it has, and a row brought back from
@@ -180,17 +195,23 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
     transaction as the move, so a move that is refused leaves none of it. `substituted` is, by actual field, the models a
     value counts at another's price (`{model: that one}`), kept in that value's line as `substitute_prices`, and `spent`
     what each filled value is made of, by account and day. `at` names the time the record keeps.
-    A wait is written whole: the `depends` lines of `wait`, then the fields `changes` (whom it waits on, the condition, the next check), then the move."""
+    A wait is written whole: the time it starts by itself (`until`), the `depends` lines of `wait`, then the fields `changes` (whom it waits on, the
+    condition, the next check), then the move. A row that waits already takes a time with no move."""
     now = database.stamp(at)
     with database.transaction() as connection:
         if filled and _load(connection, item_id)[0].state is not State(to_state):
             _fill_actuals(connection, now, writer, item_id, filled, substituted or {}, spent)
         before, _ = _load(connection, item_id)
         lines_before = hold_reason_service.lines_of(connection, item_id)
+        if until is not None:
+            run_service.set_until_within(connection, now, writer, item_id, until, to_state=State(to_state), waiting_on=(changes or {}).get("waiting_on"))
         for other_id in wait.depends:
             link_service.add_within(connection, now, writer, item_id, LinkKind.DEPENDS, other_id)
         changed = _update(connection, now, writer, item_id, changes) if changes else None
-        moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
+        if until is not None and before.state is State.WAITING:
+            moved = ChangeResult(_load(connection, item_id)[0])
+        else:
+            moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
         wait_line_service.check_within(connection, now, writer, before, moved.item, wait)
         hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now, lines_before=lines_before)
         if changed is None:
@@ -268,7 +289,7 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
     day it was written there)."""
     if not source_name.strip() or not source_id.strip():
         raise Refused(["source_needs_name_and_id"])
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "run_at")]
+    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "run_at", "wait_until")]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     now = database.stamp(at)
@@ -431,9 +452,11 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     before, _ = _load(connection, item_id)
     above = item_rows.ancestors_of(connection, before.parent_id)
     parent = above[0] if above else None
-    _refuse(unknown_or_fixed_fields(changes))
+    is_theirs = before.is_operators_task or str(changes.get("assignee") or "").strip() == OPERATOR
+    _refuse(unknown_or_fixed_fields(name for name in changes if not (is_theirs and name in DO_STORY_FIELDS)))
     values = _coerce_values(changes)
     after = before.with_changes(**values)
+    _refuse(_do_story_problems(writer, before, after))
     if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):
         values["counterpart_tab"] = tab
         after = after.with_changes(counterpart_tab=tab)
@@ -513,6 +536,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
         changes.update(waiting_on=None, wait_condition=None)
     if before.state is State.WAITING and to_state is not State.WAITING:
         changes["next_check"] = None
+        changes["wait_until"] = None
     if to_state is State.DOING and before.start_actual is None:
         changes["start_actual"] = parse_time(now).astimezone().date().isoformat()
     after = before.with_changes(**changes)

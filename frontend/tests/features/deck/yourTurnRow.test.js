@@ -1,11 +1,28 @@
-import { describe, it, expect } from 'vitest'
-import { counterpartOf, dueMarkOf, needsOpening, rowOf, stampText, todayText } from '../../../src/features/deck/yourTurnRow.js'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { counterpartOf, dueMarkOf, needsOpening, rowOf, todayText } from '../../../src/features/deck/yourTurnRow.js'
 import { ANSWERED, DECISION, FORK_TALK, OPEN_TALK, PROVISIONAL, QUESTION, RECHECKING, TASK_QUESTION } from './sampleYourTurn.js'
 import { WAITING, realYourTurn } from './sampleRealBoard.js'
 
 const TODAY = '2026-12-13'
 
+// the book keeps UTC; what is written is the clock of the machine the screen is on
+beforeEach(() => {
+  vi.stubEnv('TZ', 'Asia/Tokyo')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-13T12:00:00+09:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
+
 describe('rowOf', () => {
+  it('says when the sentences of the row were written: the proof when the row was done, else when it was made', () => {
+    const at = (item) => { const row = rowOf({ ...QUESTION, item: { ...QUESTION.item, ...item } }, TODAY); return [row.writtenAt, row.evidenceWrittenAt] }
+    expect(at({ created_at: 'made', done_at: 'done' })).toEqual(['made', 'done'])
+    expect(at({ created_at: 'made', done_at: null })).toEqual(['made', 'made'])
+  })
+
   it('puts the way from the goal as steps with their levels, above the subtask, with the conclusion and the due day', () => {
     const row = rowOf(QUESTION, TODAY)
     expect(row.way).toEqual([
@@ -142,10 +159,10 @@ describe('what the drawer shows', () => {
 })
 
 describe('the days', () => {
-  it('writes the month, the day and the clock time of a stamp, and nothing for a text that is none', () => {
-    expect(stampText('2026-12-02T08:05:00+09:00')).toBe('12/2 08:05')
-    expect(stampText('yesterday')).toBe('')
-    expect(stampText(null)).toBe('')
+  it('writes the time an answered row was written in the time of this machine, and nothing for a row with none', () => {
+    const answeredAt = (updatedAt) => rowOf({ ...ANSWERED, item: { ...ANSWERED.item, updated_at: updatedAt } }, TODAY).answeredAt
+    expect(answeredAt('2026-12-11T01:00:00+00:00')).toBe('12/11 10:00')
+    expect(answeredAt(null)).toBe('')
   })
 
   it('writes the day of a machine as YYYY-MM-DD', () => {

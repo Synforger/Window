@@ -19,12 +19,22 @@
 | 欄 | 意味 |
 |---|---|
 | `agent` | 相手の機械の agent の key。この agent のタブから選びます |
-| `as_agent` | この機械の agent の key。画面の一覧はこの agent のタブとして並べ、声もこの agent の設定を使います |
+| `as_agent` | この機械の agent の key。画面の一覧はこの agent のタブとして並べ、声 (聞き取りと返事の読み上げ) もこの agent の設定を使います |
 | `tiers` | 出す階層 (`normal` か `tiers/<名前>`)。階層 1 つにつき、その階層のタブは多くても 1 つです |
 
 形の違う `show_tabs` はそれだけを捨てて、起動の時に警告を 1 行出します。相手との連絡は止まりません。
 
 選ぶのは、その階層の印 (`tier_tab`) を持つタブです。`normal` は印を持つタブが無い時に限り、`normal` で動くタブのうち一番古い物を出します。選んだタブの子のタブとフォークは、その下の物も全部出し、`parent_id`・`child`・`tier`・`title` は相手の値のままです。選んでいないタブの子は出ません。この機械に同じ id のタブが在る時は、この機械のタブが勝ちます。
+
+## 一覧の並び
+
+相手のタブが階層の印を持って一覧に出ている階層では、いつもそのタブの行が階層の見出しになります。`tiers` にその階層を書いた事が、この画面ではその階層を相手の機械の物として見る、という宣言だからです。欄は足しません。
+
+同じ階層で動くこの機械のタブ (子のタブとフォークも) は、見出しの下でなく、同じ agent の folder の一番下に出る、この機械の名前の folder に並びます。名前は [`machine_display_name`](config.md)、無ければ `machine_name` です。始めは畳まれています。
+
+- `normal` では、階層の印を持つタブだけがこの folder へ移ります。「+ 新規会話」で作ったタブは今までの所に残ります
+- 別の agent のタブ、相手のタブが一覧に無い階層のタブ、「その他」に入れたタブは動きません
+- 相手がその階層のタブを閉じると、この機械のタブが元の見出しに戻ります。相手が答えないだけの間は、残した行が見出しのままです
 
 ## 画面に届く形
 
@@ -61,7 +71,7 @@
 |---|---|
 | `GET /jsonl/history/{id}` (「チャットを再取得」もこの口) | 相手へ。相手の答えを 35 秒まで待ちます |
 | `WS /ws/pty/{id}` (端末の画面) | 相手の同じ口へつなぎます (下の「端末の画面」) |
-| `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とします |
+| `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とし、この画面の 🔊 が点いている間は本文の頭に `[aloud]` を付けます (下の「声」) |
 | `POST /pty/{id}/send-raw-key`、`/pty/{id}/permission/answer` | 相手へ |
 | `POST /sessions/{id}/wake`、`/sessions/{id}/seen` | 相手へ |
 | `POST /sessions/{id}/pin` | この機械で固定します (上の「一覧の上への固定」)。相手へは送りません |
@@ -75,6 +85,7 @@
 | `GET /settings?session_id={id}` | 相手へ。返すのは `tier_accounts.tab_accounts` のそのタブの欄だけで、ほかの設定と階層の名前は運びません |
 | `POST /tiers/close?session_id={id}` | 相手へ (本文はそのまま) |
 | `GET /task-output?session_id={id}` | 相手へ |
+| `GET /extensions?session_id={id}` | 相手の拡張の一覧を、このタブの分にして返します (下の「拡張」) |
 | `GET`・`POST`・`DELETE /favorites?session_id={id}` | 相手へ。お気に入りは機械ごとの一覧で、相手のタブを開いている画面の ⭐・file の木・プレビューは相手の一覧を読み書きします。この機械に無い id の `session_id` は 404 にし、この機械の一覧は触りません |
 | `GET /file`、`/file/raw`、`/file/resolve`、`/files/tree`、`/file/download/check` の `session_id={id}`、`PUT /file?session_id={id}` | 相手へ。どの path を読み書きできるかは、相手が自分の決まりで判定します |
 | `GET /file/download?session_id={id}` | 相手へ。中身は溜めずに流します |
@@ -82,11 +93,33 @@
 | `GET /file/peer-view/{id}/<path>` | 相手の `/file/view/<path>` へ。中身は溜めずに流します |
 | 流れの会話の購読、control の `jsonl` / `view` / `stop` / `subagents` | 相手の流れへ |
 | `GET /sessions/{id}/voice`、`/sessions/{id}/voice/engine`、`POST /sessions/{id}/voice/transcription`、`POST`・`DELETE /sessions/{id}/voice/input` | この機械で答えます |
+| `POST /sessions/{id}/voice/utterances`、`/sessions/{id}/voice/synthesis`、`/sessions/{id}/voice/reading` | この機械で答えます (返事の読み上げ) |
 | 上に無い口の全部 (ほかの WebSocket も) | 断ります。相手へは何も送りません |
 
 相手へ運ぶ header は `Content-Type`・`Accept`・`Idempotency-Key` と、条件付きの読み (`If-None-Match`・`If-Modified-Since`・`Range`) と、メモの保存の `If-Match` だけです。`Origin`・`Referer`・`Cookie`・`Authorization`・`Sec-*`・`X-Forwarded-*` は運びません。答えは gzip で受け取り、ほどいて画面へ返します。
 
-声は聞き取りだけです。文字起こしはこの機械が `as_agent` の設定で行い、返事の読み上げ・電話の会話・言い終えを判定する model は使いません。
+## 声
+
+聞き取りも読み上げも、この機械が `as_agent` の声の設定と engine で行います。相手へは何も聞きません。
+
+- `as_agent` が合成の engine を持てば、相手のタブにも 🔊 が出て、返事をこの機械で声にします。既定の engine は無いので、この機械の `agents.<as_agent>.voice` に [`engine` と `speaker`](voice.md) を書きます。書いていなければ聞き取りだけで、相手のタブには薄い 🔇 が出て、押すと足りない物を 1 行で言います
+- 相手のタブは会話も通話も持ちません。声の会話の口・通話の口・言い終えを判定する model の口は閉じています。🎙 は入力欄へ書き足すだけです
+- この画面のどれかの 🔊 がそのタブで点いている間は、相手へ渡す本文の頭に `[aloud]` を付けます。付け方は手元のタブと同じで、在る印は重ねず、`/`・`!`・`#` で始まる文には付けません。写真だけの送信にも付きます。人の文でない turn (別のタブからの連絡など) は相手の機械の中で始まるので、付きません
+
+## 拡張
+
+相手のタブを開いている間、🧩 の一覧と枠は相手の機械の拡張を出し、この機械の拡張は出しません。開いた枠は、タブを切り替えても畳むだけで残ります。
+
+`GET /extensions?session_id=<相手のタブ>` の答えは、相手の一覧をそのタブの分にした物です。項は `id`・`title`・`icon`・`path`・`view`・`peer`・`url` で、ほかのタブの id と `local_url` は運びません。`url` はこの機械の backend が組む相手の側の絶対 URL で、次の順の最初の物です。
+
+1. 相手の設定がそのタブの段に書いた URL
+2. 相手の設定の、全部のタブの URL
+3. `https_port` を持つ拡張は、相手の host 名とその port
+4. ほかは、相手の `url` に置き場の path を足した物
+
+`https_port` を持つ拡張は、相手の client の origin の URL を使いません。loopback の住所と、この画面を開いた host 名の住所は `url: null` にし、画面は「開けません」と出します。
+
+4 の形の拡張は、backend が相手へ `HEAD` を 1 回打ち、2xx の物だけを出します (この機械の拡張を画面が確かめるのと同じです)。相手が一覧を返さない時は、空の一覧ではなく 503 を返し、画面は「取れなかった」の出し方にします。
 
 ## 端末の画面
 

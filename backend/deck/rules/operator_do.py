@@ -12,14 +12,17 @@ from typing import Mapping, Sequence
 
 from backend.deck.item import Item
 from backend.deck.link import Link
+from backend.deck.rules.readable_words import unreadable_problems
 from backend.deck.rules.prerequisites import holds_back
-from backend.deck.rules.question_rules import is_open_question, waits_for_a_do, waits_on_operator
+from backend.deck.rules.question_rules import holds_asked_question, is_open_question, waits_for_a_do
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
 
 # What a row asks of the operator: answer it or do it.
 QUESTION = "question"
 DO = "do"
+# What a task a tab makes for the operator says of itself, in the fields a question says it in, so that they read it without going to a conversation.
+DO_STORY_FIELDS = ("since_last", "now_state")
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +34,8 @@ class DoSpec:
     due: str | None
     done_condition: str | None
     check: str | None = None
+    since_last: str | None = None
+    now_state: str | None = None
 
 
 def holds_question_words(item: Item) -> bool:
@@ -43,12 +48,12 @@ def is_open_do(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item
     judged over (the closed ones out of sight among them)."""
     if not item.is_operators_task or item.state in CLOSED_STATES or item.state in (State.PROVISIONAL, State.SOMEDAY):
         return False
-    return not waits_on_operator(item) and not holds_back(item, links, items_by_id)
+    return not holds_asked_question(item) and not holds_back(item, links, items_by_id)
 
 
 def turn_kind(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> str | None:
     """What the row asks of the operator now: `DO` for a task of theirs whose turn it is, `QUESTION` for a row that asks, None for neither (a provisional
-    row waits to be confirmed, not for this). `links` and `items_by_id` as `is_open_do` takes them."""
+    row waits to be confirmed, not for this, and a row that only names them asks nothing). `links` and `items_by_id` as `is_open_do` takes them."""
     if item.state is State.PROVISIONAL:
         return None
     if is_open_do(item, links, items_by_id):
@@ -62,7 +67,19 @@ def made_do_problems(item: Item) -> list[str]:
     return ["operator_task_takes_no_question"] if item.is_operators_task and holds_question_words(item) else []
 
 
+def do_story_problems(item: Item) -> list[str]:
+    """The codes of what a task for the operator that a tab writes lacks of what they read it with: what happened since they last touched the matter and how
+    it stands now (`missing_field:since_last`, `missing_field:now_state`, `unreadable_words:<field>:<words>`, as a question is refused). Nothing for any
+    other row. The operator's own writes are not asked (the caller's to see)."""
+    if not item.is_operators_task:
+        return []
+    values = {name: getattr(item, name) for name in DO_STORY_FIELDS}
+    return [f"missing_field:{name}" for name, value in values.items() if is_blank(value)] + unreadable_problems(values)
+
+
 def do_row(asked: Item, spec: DoSpec, counterpart_tab: str) -> Item:
-    """The do `spec` describes, as a new task beside the task `asked`: assigned to the operator, to do, with the tab that made it as its counterpart."""
+    """The do `spec` describes, as a new task beside the task `asked`: assigned to the operator, to do, with the tab that made it as its counterpart. What
+    happened and how it stands are those of `spec`, else those the question of `asked` was asked with."""
     return Item(level=Level.TASK, parent_id=asked.parent_id, title=spec.title.strip(), assignee=OPERATOR, state=State.TODO, due=spec.due,
-                done_condition=spec.done_condition, done_check=spec.check, counterpart_tab=counterpart_tab)
+                done_condition=spec.done_condition, done_check=spec.check, counterpart_tab=counterpart_tab,
+                since_last=spec.since_last or asked.since_last, now_state=spec.now_state or asked.now_state)

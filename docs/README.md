@@ -38,6 +38,7 @@ claude-pwa-client を **インストールして使うため**の文書です。
 | 長くなった会話を自動で締めて、 新しい会話に入れ替えたい | [reference/rollover.md](reference/rollover.md) |
 | タブの中の Claude に、 仕事を渡す別のタブを立てさせたい | [reference/child-sessions.md](reference/child-sessions.md) |
 | 機械が重くなりすぎた時に、 長く走る重い流しの持ち主のタブへ知らせ、 止められたタブを後で起こしたい | [reference/load-watch.md](reference/load-watch.md) |
+| 道具の更新が止まったままになった時に、 画面で気づきたい | [reference/platform-update.md](reference/platform-update.md) |
 | エージェントの階層ごとのタブを、 最初から一覧に並べておきたい | [reference/tier-tabs.md](reference/tier-tabs.md) |
 | 終わった階層を、 タブ・Deck の行・folder ごと閉じて片付けたい (閉じた階層は戻せる) | [reference/tier-close.md](reference/tier-close.md) |
 | 同じ Mac の program から、 タブの Claude Code に文を渡して答えを受け取りたい | [reference/ask.md](reference/ask.md) |

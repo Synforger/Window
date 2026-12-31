@@ -4,6 +4,7 @@ call every command of it goes through."""
 from __future__ import annotations
 
 import asyncio
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -52,10 +53,6 @@ def _launch() -> None:
     run(runner._send_launch_alias(SID, COMMAND, fallback_delay=0))
 
 
-def _terminal() -> SimpleNamespace:
-    return SimpleNamespace(control_mode=False, exit_event=asyncio.Event())
-
-
 # --- the typing ---
 
 def test_a_launch_that_typed_nothing_is_typed_again_until_it_goes_in(tmux):
@@ -84,17 +81,82 @@ def test_a_launch_that_never_goes_in_is_given_up_and_whoever_waits_is_told_so(tm
     assert tmux.keys == [] and input_ready.is_ready(SID) and not input_ready.launching(SID)
 
 
-def test_nothing_is_typed_into_a_terminal_that_replaced_the_one_of_the_launch(tmux, monkeypatch):
-    """A restart or a move during the wait makes another terminal, which types its own launch."""
-    own, other = _terminal(), _terminal()
-    runner.pty_sessions[SID] = own
+@pytest.fixture
+def spawns(tmux, monkeypatch):
+    """Terminals made by `spawn_pty_session` with no process behind them. `spawns.new` says whether the next one finds no
+    tmux session; a launch waits for its prompt until `spawns.prompt` is set."""
+    made = SimpleNamespace(new=True, prompt=None, terminals=[])
 
-    async def replaced_meanwhile(*_args, **_kwargs):
-        runner.pty_sessions[SID] = other
+    async def process(*_args, **_kwargs):
+        return SimpleNamespace(pid=1)
 
-    monkeypatch.setattr(runner, "wait_for_prompt", replaced_meanwhile)
-    run(runner._send_launch_alias(SID, COMMAND, session=own))
-    assert tmux.keys == [] and input_ready.launching(SID)          # the flag is the new launch's
+    async def nothing(*_args, **_kwargs):
+        return None
+
+    async def prompt(*_args, **_kwargs):
+        await made.prompt.wait()
+
+    async def make(alias):
+        session = await runner.spawn_pty_session(SID, launch_alias=alias)
+        runner.pty_sessions[SID] = session
+        made.terminals.append(session)
+
+    monkeypatch.setattr(runner.asyncio, "create_subprocess_exec", process)
+    monkeypatch.setattr(runner._config, "CLAUDE_PATH", "/bin/true", raising=False)
+    monkeypatch.setattr(runner, "_prepare_tmux", lambda _sid: made.new)
+    monkeypatch.setattr(runner, "tmux_session_env_args", lambda _sid, _extra: [])
+    monkeypatch.setattr(runner, "_attach_reader", lambda _session: None)
+    monkeypatch.setattr(runner, "_wait_for_exit", nothing)
+    monkeypatch.setattr(runner, "wait_for_prompt", prompt)
+    monkeypatch.setattr(pty_discover, "register_claude_when_ready", nothing)
+    made.make = make
+    yield made
+    for session in made.terminals:
+        os.close(session.master_fd)
+
+
+def _commands(tmux) -> list[str]:
+    return [word for args in tmux.keys for word in args if word in (COMMAND, "agent_b")]
+
+
+async def _settle() -> None:
+    others = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
+    await asyncio.wait_for(asyncio.gather(*others), 5)
+
+
+def test_a_terminal_that_only_attaches_again_leaves_the_launch_to_go_in(tmux, spawns):
+    """The terminal's own process ended while the tmux session stayed, and the screen connected again."""
+    async def scenario():
+        spawns.prompt = asyncio.Event()
+        await spawns.make(COMMAND)
+        spawns.new = False
+        spawns.terminals[0].exit_event.set()
+        tmux.silent = 2                                             # the typing finds no session twice
+        await spawns.make(None)
+        assert not input_ready.is_ready(SID)                        # nothing waiting is typed into the bare shell
+        spawns.prompt.set()
+        await _settle()
+
+    run(scenario())
+    assert _commands(tmux) == [COMMAND]
+
+
+@pytest.mark.parametrize("killed, new_launch", [(True, "agent_b"), (True, None), (False, None)],
+                         ids=["a launch of its own", "removed and no other", "ended by itself and no other"])
+def test_a_launch_is_not_typed_once_its_terminal_was_removed(tmux, spawns, killed, new_launch):
+    """A restart, a move or a close removes the tmux session, and one also ends by itself (its shell ended, the tmux
+    server died); what comes after types its own launch or none."""
+    async def scenario():
+        spawns.prompt = asyncio.Event()
+        await spawns.make(COMMAND)
+        if killed:
+            runner.kill_tmux_session(SID)
+        await spawns.make(new_launch)
+        spawns.prompt.set()
+        await _settle()
+
+    run(scenario())
+    assert _commands(tmux) == ([new_launch] if new_launch else [])
 
 
 # --- the watch on a reopening ---

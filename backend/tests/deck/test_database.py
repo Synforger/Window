@@ -102,6 +102,19 @@ def test_the_step_that_adds_the_day_a_question_is_due_keeps_the_rows_of_a_file_m
         assert connection.execute("SELECT name FROM schema_version WHERE version = ?", (question_step.version,)).fetchone()[0] == "question_due"
 
 
+def test_the_step_that_adds_the_time_a_waiting_row_starts_keeps_the_rows_of_a_file_made_before_it_as_they_were(tmp_path) -> None:
+    path = tmp_path / "deck.sqlite"
+    (until_step,) = [step for step in MIGRATIONS if step.name == "wait_until"]
+    with DeckDatabase.open(path, migrations_to_take=tuple(step for step in MIGRATIONS if step.version < until_step.version)) as old:
+        with old.transaction() as connection:
+            connection.execute("INSERT INTO items (level, title, state, position, created_at, updated_at, next_check) "
+                               "VALUES ('task', 'kept', 'waiting', 0, 'then', 'then', '2099-01-01')")
+        with old.reading() as connection:
+            before = [dict(row) for row in connection.execute("SELECT * FROM items")]
+    with DeckDatabase.open(path) as new, new.reading() as connection:
+        assert [dict(row) for row in connection.execute("SELECT * FROM items")] == [{**before[0], "wait_until": None}]
+
+
 def test_a_file_made_by_a_newer_deck_is_refused_and_left_alone(tmp_path) -> None:
     path = tmp_path / "deck.sqlite"
     DeckDatabase.open(path, migrations_to_take=(*MIGRATIONS, EXTRA)).close()

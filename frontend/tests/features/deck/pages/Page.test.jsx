@@ -5,12 +5,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, waitFor, within } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), fetchTimeline: vi.fn(), fetchQuestionsOf: vi.fn(), fetchViewPresets: vi.fn(), putViewPresets: vi.fn() }))
+const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), patchItem: vi.fn(), postState: vi.fn(), fetchTimeline: vi.fn(), fetchQuestionsOf: vi.fn(), fetchViewPresets: vi.fn(), putViewPresets: vi.fn(), postOpenRowConversation: vi.fn() }))
 vi.mock('../../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
 vi.mock('../../../../src/features/deck/pages/pageApi.js', () => ({ fetchTimeline: api.fetchTimeline, fetchQuestionsOf: api.fetchQuestionsOf }))
 vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: () => true }))
 
 import { applyBoardRead, resetBoard } from '../../../../src/features/deck/boardState.js'
+import { DeckApiError } from '../../../../src/features/deck/deckApi.js'
 import { resetDeck } from '../../../../src/features/deck/deckState.js'
 import { chooseDisplay, getSnapshot as getDisplay, resetDisplay } from '../../../../src/features/deck/displayState.js'
 import { resetPresets } from '../../../../src/features/deck/table/presetState.js'
@@ -21,6 +22,8 @@ import PageHost from '../../../../src/features/deck/pages/PageHost.jsx'
 import { resetListOrder } from '../../../../src/features/deck/listOrderState.js'
 import { closePage, getSnapshot as getPage, openPage } from '../../../../src/features/deck/pages/pageState.js'
 import { closeSheet, getSnapshot as getSheet } from '../../../../src/features/deck/sheetState.js'
+import { takePrefill } from '../../../../src/state/inputPrefill.js'
+import { getSnapshot as getSessions, setSessions } from '../../../../src/state/sessions.js'
 import { OUTLOOK_RESPONSE, TIER_DECK, TODAY, row } from '../sampleBoard.js'
 import { expectButtonsZoom, frameOf, keep, kept, percentOf, zoomOf, useDeviceStorage } from '../zoomAssert.js'
 
@@ -80,6 +83,43 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('"Talk ›" at the head of a page', () => {
+  it.each([['goal', 1, 'One place for rows'], ['project', 2, 'Make Deck'], ['milestone', 10, 'Ship the rebuild']])(
+    'goes from the page of a %s to the conversation of its row, with the field of the conversation naming it', async (kind, id, title) => {
+      setSessions([{ id: `ses_${kind}`, name: kind }])
+      api.postOpenRowConversation.mockResolvedValue({ ok: true, tab: `ses_${kind}` })
+      await show({ kind, id })
+      await act(async () => fireEvent.click(screen.getByTestId('deck-page-talk')))
+      expect(api.postOpenRowConversation).toHaveBeenCalledWith({ book: 'personal', id })
+      expect(getSessions().activeId).toBe(`ses_${kind}`)
+      expect(takePrefill(`ses_${kind}`)).toBe(`About the row '${title}': `)
+    })
+
+  it('says why under the head when no tab can be had, and keeps the page', async () => {
+    api.postOpenRowConversation.mockRejectedValue(new DeckApiError('deck_no_conversation', 'x', 409))
+    await show({ kind: 'project', id: 2 })
+    await act(async () => fireEvent.click(screen.getByTestId('deck-page-talk')))
+    expect(screen.getByTestId('deck-page-talk-failed').textContent).toBe('No tab on this machine can hold this row')
+    expect(screen.getByTestId('deck-page-talk').disabled).toBe(false)
+    expect(screen.getByTestId('deck-page-title').textContent).toBe('Make Deck')
+  })
+})
+
+describe('the layout of the rows, on a page', () => {
+  it('is the one choice of every screen: chosen on a page it stays for the seat and on the device, and a page seen before does not bring its old one back', async () => {
+    await show({ kind: 'project', id: 2 })
+    act(() => chooseDisplay({ tableLayout: 'cards' }))
+    expect(screen.getByTestId('deck-table').className).toContain('deck-table-narrow')
+    act(() => closePage())
+    expect(getDisplay().tableLayout).toBe('cards')
+    expect(JSON.parse(localStorage.getItem('cpc_deck_display')).tableLayout).toBe('cards')
+    act(() => chooseDisplay({ tableLayout: 'grid' }))
+    await act(async () => openPage({ kind: 'project', id: 2, book: 'personal' }))
+    expect(getDisplay().tableLayout).toBe('grid')
+    expect(screen.getByTestId('deck-table').className).toContain('deck-table-pinned')
+  })
+})
+
 describe('the page of a project', () => {
   it('says the way to it, what it is for and what it delivers, who holds it and the milestone it goes to, and is held up by its own state derived from below', async () => {
     await show({ kind: 'project', id: 2 })
@@ -87,8 +127,8 @@ describe('the page of a project', () => {
     expect(within(screen.getByTestId('deck-page-crumbs')).getAllByTestId('deck-page-crumb').map((node) => node.textContent)).toEqual(['Book'])
     expect(screen.getByTestId('deck-page-crumbs').textContent).not.toContain('Stands in')
     expect(within(screen.getByTestId('deck-page-crumbs')).getAllByTestId('deck-table-chip').map((node) => node.textContent)).toEqual(['One place for rows', 'Ship the rebuild'])
-    // one line for each parent of the PJ (a theme, a milestone), each ending in the page's own name
-    expect(screen.getAllByTestId('deck-page-crumb-here').map((node) => node.textContent)).toEqual(['Make Deck', 'Make Deck'])
+    // one way for each parent of the PJ (a theme, a milestone), each ending in the tag of the page
+    expect(screen.getAllByTestId('deck-page-crumb-here').map((node) => node.textContent)).toEqual(['This page', 'This page'])
     expect(text('deck-page-title')).toBe('Make Deck')
     const facts = Object.fromEntries(screen.getAllByTestId('deck-page-fact').map((node) => [node.dataset.fact, node.textContent]))
     expect(facts.purpose).toContain('Replace the tickets')

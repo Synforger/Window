@@ -26,6 +26,12 @@ Two-tier policy, one implementation:
   runs `task ci` with only the tests the push's changes need, or, when the repository chose
   `ci_push_select: all`, with `TEST_SELECT=all`, so every test runs after each merge. A run started by hand
   (`workflow_dispatch`) runs every test (see "Running only the tests a change needs" in `CONTRIBUTING.md`):
+  - A push runs no gates when they have passed on the same content already: one merged pull request has the pushed
+    commit as its merge commit, the two trees are the same, and every `gates` check of that pull request's head
+    passed (`.tooling/runners/same_tree.py`; a skipped or neutral run is not counted). The job ends green with its
+    later steps skipped, and its log and summary say which way it went and why. Anything else runs the gates, an API
+    that does not answer included, and so does every push with `ci_push_select: all`. The job `gates` reads pull
+    requests and checks for this, and writes nothing.
   - The repository's choices in `.tooling/repo/repo-choices.yaml` are written into `ci.yml` by `task template:sync`,
     into the lines that end with `# choice: <key>`: `ci_runner`, the label of the runner of the gates,
     `base_branch`, the branch a push runs on, `ci_shards`, the count of gate jobs, and `ci_push_select`, what a push
@@ -34,7 +40,7 @@ Two-tier policy, one implementation:
     `ubuntu-latest`, `develop`, 1 and `diff`; a value that is not one runner label, one branch name, a count from 1
     to 20 or one of the two selections stops the sync, and the drift check is red while `ci.yml` does not hold the
     values of the choices file.
-  - `gates` (on that runner): checkout, go-task (a pinned release, verified
+  - `gates` (on that runner): checkout, the comparison above, go-task (a pinned release, verified
     by checksum, for Linux and macOS on x64 and arm64), this repository's
     setup action (`.github/actions/setup/action.yml`), the template drift
     check, then `task ci`. Tools and dependencies a repository needs go into

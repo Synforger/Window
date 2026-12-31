@@ -17,7 +17,7 @@ from backend.deck.doors import notice_sender, row_line_guard, tab_opener, talk_d
 from backend.terminal import routes as terminal_routes
 from backend.terminal import tab_waking
 from backend.tests.deck.builders import ESTIMATES, asked_form
-from backend.tests.deck.deck_env import AGENT, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_do, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, CLIENT_TIER_ID, DECK_TIER, DECK_TIER_ID, add_child_tab, deck_env, make_do, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import PLACE_TIER, agent_tree, put_tab_in_tier, record_placing, stand_book_in
 from backend.routes import agent_messages
 
@@ -264,6 +264,40 @@ def test_the_conversation_of_a_task_of_the_operator_goes_to_the_tier_that_waits_
     deck_env.screen.patch(f"/deck/operator/items/personal/{theirs}", json={"changes": {"counterpart_tab": "ses_gone"}})
     answer = _open(deck_env, theirs)
     assert answer.status_code == 200 and answer.json()["tab"] == "ses_client" and answer.json()["taken_over"] is True
+
+
+def _project_of_the_deck_tier_under_a_goal_of_the_client_tier(deck_env) -> int:
+    """A project the Deck tier owns, with no tab of its own, under a goal the client tier owns."""
+    ids = make_tree(deck_env)
+    for row, changes in ((ids["goal"], {"owner": CLIENT_TIER_ID}), (ids["project"], {"counterpart_tab": None})):
+        moved = deck_env.screen.patch(f"/deck/operator/items/personal/{row}", json={"changes": changes})
+        assert moved.status_code == 200, moved.text
+    return ids["project"]
+
+
+def test_the_conversation_of_a_row_above_the_tasks_goes_to_the_tab_of_its_own_owner_before_that_of_the_row_it_is_under(deck_env, woken):
+    project = _project_of_the_deck_tier_under_a_goal_of_the_client_tier(deck_env)
+    answer = _open(deck_env, project)
+    assert answer.status_code == 200 and answer.json()["tab"] == "ses_deck" and answer.json()["taken_over"] is False
+    assert _counterpart(deck_env, project) is None
+
+
+def test_the_owner_of_a_row_above_the_tasks_has_its_tab_placed_when_it_was_closed_though_the_row_above_has_one(deck_env, woken, monkeypatch):
+    project = _project_of_the_deck_tier_under_a_goal_of_the_client_tier(deck_env)
+    del deck_env.tabs["ses_deck"]
+    placed: list[tuple[str, str]] = []
+
+    def place(agent_id: str, tier: str) -> SessionDef:
+        placed.append((agent_id, tier))
+        meta = SessionDef(id="ses_placed", agent_id=agent_id, title="placed", created_at=0, tier=tier, tier_tab=tier)
+        deck_env.tabs[meta.id] = meta
+        return meta
+
+    monkeypatch.setattr(tier_holder, "place_tab", place)
+    monkeypatch.setattr(tier_holder, "tier_agents", lambda: {AGENT: {"cwd": "/agent"}})
+    monkeypatch.setattr(tier_holder, "folder_tiers", lambda folder: ["normal", DECK_TIER])
+    answer = _open(deck_env, project)
+    assert answer.status_code == 200 and answer.json()["tab"] == "ses_placed" and placed == [(AGENT, DECK_TIER)]
 
 
 @pytest.fixture

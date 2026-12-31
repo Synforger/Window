@@ -16,6 +16,7 @@
 // (= 切替は select.ts の 1 点、 rollback は localStorage cpc_transport=legacy)。
 
 import { API_BASE } from '../_common/constants.js'
+import { retryDelayMs, STABLE_CONNECTION_MS } from '../_common/reconnectTiming.js'
 import { httpClient } from './http.ts'
 import { registerConnection, notifyConnectionChange } from './connectionStatus.js'
 import { LS_STATUS_KEY } from './statusCache.ts'
@@ -27,7 +28,6 @@ const LS_OFFSETS = 'cpc_v2_jsonl_offsets'   // {sid: byte_offset} (= 旧 sse.ts 
 // 起動 hydrate 用 write-through key は statusCache.ts が真値
 const LIVENESS_TIMEOUT_MS = 65_000
 const LIVENESS_CHECK_MS = 15_000
-const RECONNECT_DELAY_MS = 3_000
 
 function loadOffsets(): Record<string, number> {
   try {
@@ -46,6 +46,8 @@ class UnifiedTransport {
   private es: EventSource | null = null
   state: State = 'idle'
   private lastEventAt = 0
+  private openedAt: number | null = null
+  private failedCount = 0   // connections in a row that did not hold (= how long the next wait is)
 
   // --- desired state (= 再接続時に query / hello 後 control で必ず再主張する) ---
   private jsonlSids = new Set<string>()
@@ -107,6 +109,7 @@ class UnifiedTransport {
     es.onopen = () => {
       this.state = 'open'
       this.lastEventAt = Date.now()
+      this.openedAt = Date.now()
       notifyConnectionChange()
       // 通信が戻った時に、 動かしている build を確かめる (= _common/appUpdate.js)
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('cpc:connected'))
@@ -120,7 +123,9 @@ class UnifiedTransport {
       notifyConnectionChange()
       try { es.close() } catch { /* ignore */ }
       this.es = null
-      this.scheduleReconnect(RECONNECT_DELAY_MS)
+      if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_CONNECTION_MS) this.failedCount = 0
+      this.openedAt = null
+      this.scheduleReconnect(retryDelayMs(this.failedCount++))
     }
     if (this.livenessTimer === null) {
       this.livenessTimer = setInterval(() => {
@@ -139,6 +144,8 @@ class UnifiedTransport {
     if (this.es) { try { this.es.close() } catch { /* ignore */ } this.es = null }
     if (this.livenessTimer !== null) { clearInterval(this.livenessTimer); this.livenessTimer = null }
     if (this.unregConn) { this.unregConn(); this.unregConn = null }
+    this.openedAt = null
+    this.failedCount = 0
     // offset はここで永続化しない (= in-memory は最新受信位置で、 描画・永続化した位置より
     // 先行し得る)。 永続化は useChatStorage のメッセージ保存に結合済 (= flushOffsets)。
     this.state = 'closed'
@@ -146,6 +153,8 @@ class UnifiedTransport {
   }
 
   bumpReconnect(): void {
+    this.openedAt = null
+    this.failedCount = 0
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null }
     if (this.es) { try { this.es.close() } catch { /* ignore */ } this.es = null }
     if (this.hasSubscribers()) this.start()

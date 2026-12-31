@@ -14,7 +14,7 @@ from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase, utc_now
 from backend.deck.vocabulary import EventKind, State, WriterKind
 from backend.deck.writer import Writer
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
+from backend.tests.deck.builders import ACTUALS, DO_STORY, ESTIMATES, asked_form
 from backend.tests.deck.deck_env import DECK_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
 
 NEXT_CHECK = "2099-12-05"
@@ -74,7 +74,8 @@ def tab_row(env, title: str, assignee: str = DECK_TIER_ID, needs: tuple[int, ...
     pass_minutes(env)
     made = env.client.post("/deck/items", json={"tab": tab, "book": "personal", "depends": list(needs), "operator_said": operator_said, "fields": {
         "level": "task", "no_depends": not needs, "parent_id": env.project, "title": title, "assignee": assignee, "done_condition": "it works",
-        "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS, **({"hold_reason": HELD} if operator_said else {})}})
+        "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS, **({"hold_reason": HELD} if operator_said else {}),
+        **(DO_STORY if assignee == "operator" else {})}})
     assert made.status_code == 200, made.json()
     return made.json()["item"]["id"]
 

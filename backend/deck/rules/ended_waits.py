@@ -49,8 +49,8 @@ def rows_in_words(item: Item, book: str) -> list[int]:
 
 def may_have_ended(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], book: str) -> bool:
     """Whether `item` is a waiting task whose `depends` lines are all met, or one with no line whose words name a row, as far as the rows alone say (no
-    record is read)."""
-    if item.state is not State.WAITING or item.level is not Level.TASK:
+    record is read). A row with a time it starts at waits for that time, whatever closes."""
+    if item.state is not State.WAITING or item.level is not Level.TASK or item.wait_until is not None:
         return False
     if needed_lines(item, links):
         return not holds_back(item, links, items_by_id)
@@ -76,8 +76,8 @@ def ended_by(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item],
 def stopped_on_words(item: Item, record: Sequence[Event]) -> bool:
     """Whether the operator holds the row in its wait, so that nothing but them takes it on: it waits, and the move that put it into the wait, or the last
     writing of what it waits for since, is their own or carries their words. A run they pressed, or one put in on their words, after that lifts it. The line
-    that made a row is not looked at: its words ask for the work."""
-    if item.state is not State.WAITING:
+    that made a row is not looked at: its words ask for the work. A row with a time starts by itself then, so nothing holds it there."""
+    if item.state is not State.WAITING or item.wait_until is not None:
         return False
     began = next((line for line in reversed(record) if _moves_to_waiting(line)), None)
     since = began.id if began is not None else 0

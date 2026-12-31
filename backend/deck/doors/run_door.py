@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import deck_wake, notice_sender
+from backend.deck.doors import deck_wake, notice_sender, until_door
 from backend.deck.doors.open_books import database_of
 from backend.deck.notice import Notice
 from backend.deck.relay.relay_call import BOOK, RelayCall
@@ -178,7 +178,7 @@ async def stop(writer: Writer, rows: Sequence[Row], *, carried_book: str | None)
 
 
 async def look_in_books() -> int:
-    """One look of the patrol at every book kept here: the waits that have ended are taken off their rows, then the rows of the run are looked at. → how
+    """One look of the patrol at every book kept here: the rows whose time has come start, the waits that have ended are taken off their rows, then the rows of the run are looked at. → how
     many rows it freed, told, told again or marked stuck, and how many words of held rows it owes."""
     total = 0
     look = patrol_look()
@@ -187,6 +187,8 @@ async def look_in_books() -> int:
             continue
         try:
             database = await asyncio.to_thread(database_of, declaration)
+            reached = await asyncio.to_thread(run_service.start_reached, database, functools.partial(until_door.window_moved_on, database))
+            await _tell(declaration.name, database, NoticeKind.RUN_START, reached)
             freed = await asyncio.to_thread(wait_release_service.release, database)
             # told before the run is looked at, so that a row freed into the run is written as told and is not told twice
             notice_sender.tell(declaration.name, database, freed.notices)
@@ -199,7 +201,7 @@ async def look_in_books() -> int:
         except Exception:  # noqa: BLE001 (one book that cannot be looked at does not keep the others from it)
             logger.exception("deck run look failed book=%s", declaration.name)
             continue
-        if done := len(freed.rows) + len(found.to_start) + len(found.to_nudge) + len(found.stuck) + len(found.blocked):
+        if done := len(reached) + len(freed.rows) + len(found.to_start) + len(found.to_nudge) + len(found.stuck) + len(found.blocked):
             total += done
             deck_wake.changed(declaration.name)
     return total

@@ -67,3 +67,15 @@ describe('the orders a preset keeps', () => {
     expect(appliedOfPreset(older).display).toMatchObject({ showLoose: true, insideOrder: 'headings', placeOrder: { theme: 'name', milestone: 'day' }, labelOrder: 'name', doneOrder: 'newest', machineOrder: 'first' })
   })
 })
+
+describe('the layout of the rows a preset keeps', () => {
+  const split = { agent: 'all', machine: 'all', kind: 'all', tier: 'all' }
+  const display = { ...readTableView({}), tableLayout: 'cards', openLevels: { goal: true, project: true } }
+
+  it('is put back with the preset, and one kept before there was a layout leaves the one in force', () => {
+    const saved = presetViewOf({ kind: 'table', split, display })
+    expect(saved.layout).toBe('cards')
+    expect(appliedOfPreset(saved).display.tableLayout).toBe('cards')
+    for (const view of [{ kind: 'table' }, { kind: 'table', layout: 'sideways' }]) expect(appliedOfPreset(view).display).not.toHaveProperty('tableLayout')
+  })
+})

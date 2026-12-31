@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isWindowCurrent } from '../../_common/usageWindow.js'
 import { pctClass, timeUntil, formatResetWeekdayTime } from '../../_common/format.js'
 import { API_KIND, contextPercent, formatContext, formatSpend, formatSpent } from '../../_common/apiTab.js'
-import { useConnectionStatus } from '../../transport/connectionStatus.js'
+import { useShownOnline } from './useShownOnline.js'
 import { subscribe as subscribeSessions, getSnapshot as getSessionsSnapshot } from '../../state/sessions.js'
 import MoreMenu from './MoreMenu.jsx'
 import { useStatus } from './useStatus.js'
@@ -74,7 +74,7 @@ export default function StatusBar() {
   )
   const status = useStatus(activeSession)
   const nowSec = useNowSec()
-  const isOnline = useConnectionStatus()
+  const isOnline = useShownOnline()
   const t = useT()
   if (status?.kind === API_KIND) {
     // An API tab (no Claude Code behind it): its own row, with only the context amount and its wallet's spend this

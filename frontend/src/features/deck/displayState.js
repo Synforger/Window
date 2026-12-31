@@ -2,7 +2,7 @@
 // together at the foot of their parent, or in the flow of the order), whether the cancelled rows and the provisional rows (one value for both seats) show,
 // the kind of row the table lists (`rowKind`), the columns it shows (`columns`, null for the ones the row kind and the headings leave), the order of its columns (any number, `tableSort`), the headings it puts its rows under
 // (`tableGroup`, any number; "your turn" has its own three: `turnGroup`, `turnSort`, `turnColumns`), whether a PJ's tasks are cut by label (`labelSplit`, read by the kanban and the gantt too), and which kinds of row
-// are open at first (`openLevels`, see boardData.js). Unlike the choices of seatState.js these are kept on this device, so a reload starts from what was chosen. The view a preset keeps
+// are open at first (`openLevels`, see boardData.js), and how the rows of a table are laid out (`tableLayout`, one for every screen: a page's own copy does not hold it). Unlike the choices of seatState.js these are kept on this device, so a reload starts from what was chosen. The view a preset keeps
 // (table/presetState.js) is a copy of these. Read by the views, the calendar seat and the bars.
 
 import { useSyncExternalStore } from 'react'
@@ -11,10 +11,10 @@ import { lsGet, lsRemove, lsSet } from '../../_common/storage.js'
 import { createStore } from '../../state/_store.js'
 import { layered } from './viewLayer.js'
 import { DEFAULT_OPEN_LEVELS } from './boardData.js'
-import { DEFAULT_TABLE_VIEW, isOldFirstOrder, readTableView } from './table/viewShape.js'
+import { DEFAULT_TABLE_VIEW, LAYOUTS, LAYOUT_AUTO, isOldFirstOrder, readTableView } from './table/viewShape.js'
 import { DEFAULT_TURN_VIEW, readTurnView } from './turn/turnShape.js'
 
-const INITIAL = { ...DEFAULT_TABLE_VIEW, ...DEFAULT_TURN_VIEW, openLevels: DEFAULT_OPEN_LEVELS }
+const INITIAL = { ...DEFAULT_TABLE_VIEW, ...DEFAULT_TURN_VIEW, openLevels: DEFAULT_OPEN_LEVELS, tableLayout: LAYOUT_AUTO }
 
 /**
  * Whether a memory holds the order the table used to begin with (the state, then the due day) and nobody chose it: a memory of that time names `showRequests`, which no memory written since does.
@@ -28,10 +28,12 @@ function remembered() {
   if (!saved || typeof saved !== 'object') return INITIAL
   const openLevels = Object.fromEntries(Object.entries(DEFAULT_OPEN_LEVELS).map(([kind, open]) => [kind, typeof saved.openLevels?.[kind] === 'boolean' ? saved.openLevels[kind] : open]))
   const table = readTableView(saved)
-  return { ...table, ...readTurnView(saved), ...(hasOldFirstOrder(saved) ? { tableSort: DEFAULT_TABLE_VIEW.tableSort } : {}), openLevels }
+  const tableLayout = LAYOUTS.includes(saved.tableLayout) ? saved.tableLayout : LAYOUT_AUTO
+  return { ...table, ...readTurnView(saved), ...(hasOldFirstOrder(saved) ? { tableSort: DEFAULT_TABLE_VIEW.tableSort } : {}), openLevels, tableLayout }
 }
 
-const store = layered(createStore(remembered(), { name: 'deck-display' }))
+// the layout stays out of the layer a page stands over the choices, so that every screen reads the same one
+const store = layered(createStore(remembered(), { name: 'deck-display' }), Object.keys(INITIAL).filter((key) => key !== 'tableLayout'))
 
 export const getSnapshot = () => store.getSnapshot()
 export const subscribe = (listener) => store.subscribe(listener)
@@ -42,6 +44,7 @@ export function chooseDisplay(values) {
   const next = { ...store.getSnapshot(), ...values, ...(values.tableGroup && values.groupChosen === undefined ? { groupChosen: true } : {}) }
   store.setState(next)
   if (!store.isLayered()) lsSet(LS_DECK_DISPLAY, next)
+  else if (values.tableLayout) lsSet(LS_DECK_DISPLAY, store.baseSnapshot())
 }
 
 /** Open (or fold) one kind of row at first: `kind` is a key of `openLevels`. */

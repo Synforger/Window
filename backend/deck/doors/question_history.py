@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.deck.question import Question
+from backend.deck.rules.question_of_item import was_asked
 from backend.deck.store import question_rows
 from backend.deck.store.deck_database import DeckDatabase
 
@@ -13,13 +14,13 @@ from backend.deck.store.deck_database import DeckDatabase
 def read_history(database: DeckDatabase, item_id: int) -> list[Question]:
     """Every question put on the row `item_id`, the newest first; none for a row that was never asked."""
     with database.reading() as connection:
-        return question_rows.history_of(connection, item_id)
+        return [question for question in question_rows.history_of(connection, item_id) if was_asked(question)]
 
 
 def read_unanswered(database: DeckDatabase) -> list[Question]:
     """The questions that wait for an answer in the book, by the row's number: the last question of each row that has none yet."""
     with database.reading() as connection:
-        return question_rows.unanswered(connection)
+        return [question for question in question_rows.unanswered(connection) if was_asked(question)]
 
 
 def question_json(question: Question) -> dict[str, Any]:

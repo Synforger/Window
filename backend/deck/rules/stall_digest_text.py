@@ -21,6 +21,7 @@ KIND_WORDS = {
     NoticeKind.ASSIGNED: "担当を渡した", NoticeKind.ANSWERED: "操作者の答え", NoticeKind.DID: "操作者がやった", NoticeKind.DECIDED: "提案の決め",
     NoticeKind.WITHDRAWN: "提案の取り下げ", NoticeKind.UNBLOCKED: "待ちが解けた", NoticeKind.SEEN: "操作者が変更を見た", NoticeKind.REVERTED: "操作者が変更を戻した",
     NoticeKind.CHECKED: "機械が済にした", NoticeKind.NEXT_CHECK: "次に当てる日", NoticeKind.DUE_FOLLOW: "期日の合わせ先が動いた", NoticeKind.RECHECK: "まだ要るかの問い",
+    NoticeKind.REFUSED: "提案の断り",
 }
 _ACTIONS = {
     Section.OVERDUE: "済ませて `tabs deck done <番号> --evidence <証拠> --book {book}`、日が違えば `tabs deck set <番号> --due <日> --book {book}`",

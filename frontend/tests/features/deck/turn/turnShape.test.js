@@ -50,3 +50,12 @@ describe('the view of a preset', () => {
     expect(appliedOfTurnPreset(null)).toBeNull()
   })
 })
+
+describe('the layout of the rows a preset of "your turn" keeps', () => {
+  it('is put back with the preset, and one kept before there was a layout leaves the one in force', () => {
+    const saved = turnPresetOf({ split: NO_SPLIT, display: { ...DEFAULT_TURN_VIEW, tableLayout: 'grid' } })
+    expect(saved.layout).toBe('grid')
+    expect(appliedOfTurnPreset(saved).display.tableLayout).toBe('grid')
+    expect(appliedOfTurnPreset({ ...saved, layout: undefined }).display).not.toHaveProperty('tableLayout')
+  })
+})

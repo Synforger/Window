@@ -2,7 +2,8 @@
 // week beside it (the bar of the calendar seat, over it, picks the tiers). The grid is always seven days, on a phone too; the tasks go under the grid
 // when there is no room beside it.
 
-import { Suspense, lazy, useCallback, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useMemo, useRef } from 'react'
+import { latePart } from '../../_common/latePart.js'
 import { useT } from '../../i18n/t.js'
 import { useIsWide } from '../../_common/useIsWide.js'
 import CalendarFrame from './CalendarFrame.jsx'
@@ -13,7 +14,7 @@ import { weekEffective } from './weekZoom.js'
 import { useWeekFit } from './useWeekFit.js'
 import { useZoom } from './useZoom.js'
 
-const WeekGrid = lazy(() => import('./WeekGrid.jsx'))
+const WeekGrid = latePart(() => import('./WeekGrid.jsx'))
 
 // From this width of the view the tasks stand beside the grid.
 const SIDE_BY_SIDE_PX = 960

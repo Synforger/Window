@@ -151,6 +151,13 @@ class GetPeerTabsAgentsResponseItem(BaseModel):
     display_name: str  # the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say
 
 
+class GetPeerTabsHereResponse(BaseModel):
+    """GET /peer-tabs/here response"""
+    model_config = ConfigDict(extra="forbid")
+    machine: str  # machine_name, the name the other machines call this one by
+    display_name: str  # machine_display_name, machine_name when none is set
+
+
 class GetAccountsResponseItem(BaseModel):
     """GET /accounts response[i]"""
     model_config = ConfigDict(extra="forbid")
@@ -197,6 +204,12 @@ class GetMachineLoadResponse(BaseModel):
     tab_load: Optional[float] = None  # the tabs' own CPU in cores: the machine's CPU, from its own counters since the look before, minus outside_load
     tab_heavy_bundles: Optional[int] = None  # the tabs' heavy bundles that run now
     top: Optional[list[dict[str, Any]]] = None  # the heaviest bundles, by CPU% first, at most 10
+
+
+class GetPlatformUpdateResponse(BaseModel):
+    """GET /platform-update response"""
+    model_config = ConfigDict(extra="forbid")
+    stalled: list[dict[str, Any]]  # the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read
 
 
 class GetTabStatusResponse(BaseModel):
@@ -306,7 +319,8 @@ class GetExtensionsResponseItem(BaseModel):
     https_port: Optional[int] = None  # 拡張を client と別の origin で配る https の port。 画面は自分の hostname のこの port の path を開く (= config に無ければ key ごと無い)
     local_url: Optional[str] = None  # 画面を loopback の address で開いている時に https_port の代わりに開く URL (= config の urls.local。 無ければ key ごと無い)
     view: Literal["band", "page"]  # 開き方。 band = チャットの上の帯、 page = 入力欄の上を全部使う頁 (= 未指定なら band)
-    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)
+    url: Optional[str] = None  # 枠に拡張の置き場の代わりに出す URL (= config の urls.default。 無ければ key ごと無い)。 別の機械のタブの一覧では、 画面が開く絶対の URL (= この画面から開かせない物は null)
+    peer: Optional[str] = None  # 別の機械のタブの一覧の印 (= その機械の名前)。 この機械の一覧には無い
     tab_urls: Optional[dict[str, Any]] = None  # タブの id → そのタブの段の URL (= urls.tiers の行が当たるタブだけが並ぶ)。 urls.tiers を持つ拡張だけにある key
 
 
@@ -1074,6 +1088,8 @@ class GetDeckItemsBookItemRecordResponse(BaseModel):
     events: list[dict[str, Any]]
     work_log: list[dict[str, Any]]  # the entries of the `log.md` of the row's folder (`work_path`), in the order of the file; none for a row with no folder, or when the folder is not inside the agent's folder and the boundary of the book (a path with `..` or a link to the outside is not read). Text that does not fit the form of an entry is not dropped: what comes before the first heading is one entry with no `at`, and a line inside an entry that is none of the three is in its `body`
     notes: list[dict[str, Any]]  # the entries of the work done on the row (`tabs deck log`), newest first: a line of the record each, written whether the row has a folder or not (a row with a folder also has them in its `log.md`)
+    account_use: Optional[dict[str, Any]] = None  # only on the screen's door (`/deck/operator/...`): the `account_use` of the row, as a row of a book says it
+    hidden_pct: Optional[list[str]] = None  # only on the screen's door of a machine set to show no other machine: the % fields of the row whose lines were left out of `events`
 
 
 class GetDeckItemsBookItemTotalsResponse(BaseModel):
@@ -1180,6 +1196,7 @@ class PostDeckItemsBookItemStateRequest(BaseModel):
     due: Optional[str] = None  # the due day (YYYY-MM-DD) the move writes with it, for a row brought back from someday; not with a done (400 deck_refused `due_not_with_done`)
     at: Optional[str] = None
     next_check: Optional[str] = None  # for a move to waiting: the day the row is looked at next (YYYY-MM-DD), written in the same write as the move
+    until: Optional[str] = None  # for a move to waiting, also of a row that waits already: the time Deck starts the row by itself, ISO 8601 with its offset, or `window` for the reset of the usage window of the holder's account that is used the most (`--until`). A row outside the run takes one only as the run would take it (400 deck_refused `run_needs_operator_words`); other refusals are `until_passed`, `until_only_when_waiting`, `until_waits_for_operator`, `until_window_unread`, `invalid_value:until`
     waiting_on: Optional[str] = None  # for a move to waiting: whom the row waits on, written in the same write
     wait_condition: Optional[str] = None  # for a move to waiting: what must happen for the row to go on, written in the same write
     hold_reason: Optional[str] = None  # why the row is not done now, written in the same write as the move; a move to waiting or someday, or one that brings a row back with a later due day, of a row the operator asked for is refused without it (400 deck_refused `missing_field:hold_reason`)
@@ -1250,6 +1267,7 @@ class PostAgentMessagesDeckHasCommitResponse(BaseModel):
     repo_known: bool  # false for a repository this machine does not list for the form asked; nothing else is said then
     has: Optional[bool] = None  # whether the version that runs here contains the commit
     at: Optional[str] = None  # the commit of the version that runs here, null when it cannot be read
+    clone_at: Optional[str] = None  # only when the commit is newer than `at` and counts because nothing a restart follows differs: the commit the clone is at
 
 
 class PostDeckItemsBookRunRequest(BaseModel):
@@ -1360,6 +1378,8 @@ class PostDeckItemsBookItemAnswerRequest(BaseModel):
     does_due: Optional[str] = None  # the day the do is due (= `--due`)
     does_done_condition: Optional[str] = None  # what makes the do done (= `--done-condition`)
     does_check: Optional[str] = None  # how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's)
+    does_since_last: Optional[str] = None  # what happened since the operator last touched the matter, for the do (= `--since-last` beside `--operator-does`); left out, the do takes that of the answered question
+    does_now: Optional[str] = None  # how the matter stands now, for the do (= `--now` beside `--operator-does`); left out, the do takes that of the answered question
 
 
 class PostDeckItemsBookItemAnswerResponse(BaseModel):
@@ -1523,7 +1543,7 @@ class GetDeckProposalsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
     ok: bool
-    proposals: list[dict[str, Any]]  # each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`)
+    proposals: list[dict[str, Any]]  # each bundle as `GET /deck/operator/your-turn` gives it (entries with `problems`, the bundle with `blocked`); an entry the operator pressed to pass and was refused also holds `refused` (`{at, why}`, the last such press)
     check: bool  # whether only the entries that would be refused are in `proposals`
 
 
@@ -1797,7 +1817,10 @@ class PostAgentMessagesDeckActualsRequest(BaseModel):
     """POST /agent-messages/deck/actuals request body"""
     model_config = ConfigDict(extra="forbid")
     holder: Optional[str] = None  # the tier id that holds the row, whose accounts' windows the % is of
-    spans: list[dict[str, Any]]  # the stretches to count, times with a zone
+    spans: list[dict[str, Any]]  # the stretches to count, times with a zone; the values are of them whole, and the side that asks takes the row's share
+    row: Optional[str] = None  # the row as `<book>#<number>`: a child tab that keeps rows is then not counted by when it was opened (a version before this sends none)
+    row_spans: Optional[list[dict[str, Any]]] = None  # every stretch of the row on this machine, shaped as `spans`: the time a child tab has the row in hand is its head time
+    count_given: Optional[bool] = None  # count the child tabs opened for the row as well, answered apart in `given`
 
 
 class PostAgentMessagesDeckActualsResponse(BaseModel):
@@ -1809,6 +1832,8 @@ class PostAgentMessagesDeckActualsResponse(BaseModel):
     substituted: dict[str, Any]  # actual field to the models counted at another's price (model to that one)
     blocked: Optional[str] = None  # the reason code when nothing at all could be counted (the values then mean nothing)
     parts: Optional[list[dict[str, Any]]] = None  # what the values are made of, by account and day (a version before this gave none)
+    knows_rows: Optional[bool] = None  # this machine reads `row` and `row_spans` (a version before this says nothing)
+    given: Optional[dict[str, Any]] = None  # what the child tabs opened for the row used, shaped as this response; there when `count_given` was asked
 
 
 class PostAgentMessagesDeckRelayRequest(BaseModel):
@@ -1882,6 +1907,7 @@ class GetDeckOperatorYourTurnResponse(BaseModel):
     open: list[dict[str, Any]]  # not done and not cancelled, in the one order of what to do: sorted by `order_key` (a blocked row below every row that is not blocked, a row with a deadline within 3 days above the rest, then the hand order of its own book, then the nearer due day, the name of the book and the id), whatever the book; a row put away for someday has no place in its book and comes last. The open rows of the other machines' books that have no boundary are in it too, each with `item.machine` and an `order_key` that ends with the machine
     answered: list[dict[str, Any]]  # answered within the last 7 days, newest first, with the answer in the row (the screen shows them under `answered`): a task whose question was answered (counted from the line of the record that wrote the answer). The answered rows of the other machines' books that have no boundary are in it too, each with `item.machine`
     unsent: Optional[list[dict[str, Any]]] = None  # the words the operator sent about a row that are not known to have reached a tab (`GET .../talks`), newest first, each counted on the band; those of the books the other machine keeps are in it too, those of the rows of another machine's Deck are not
+    replies: Optional[list[dict[str, Any]]] = None  # a line for each row with an answer the operator has not seen that is in none of `open`, `answered` and `news` (a row there says it with `unseen_reply`), newest first, not counted on the band; those of the books the other machine keeps are in it too
     news: list[dict[str, Any]]  # the rows the operator asked for (they keep the words that were said, `request_text`) that were done by someone else within the last 14 days and that the operator has not marked seen, newest first (the screen shows them in the watch group of your turn; seeing one takes it off)
     proposals: list[dict[str, Any]]  # what the tabs put forward for the operator to decide: a bundle for each tab and name, with its live entries (a row that is still provisional, a change not decided yet); a bundle with nothing left is not here
     changed_count: int  # how many sittings the changes a tab made on its own and the operator has not seen make (one for each tab and day: the pairs of `writer_id` and the day on this machine of `at` (the time moved to the machine's own zone, as the name of a bundle is) over `GET /deck/operator/changes`)
@@ -1950,6 +1976,8 @@ class GetDeckOperatorItemsBookItemRecordResponse(BaseModel):
     events: list[dict[str, Any]]
     work_log: list[dict[str, Any]]  # the entries of the `log.md` of the row's folder (`work_path`), in the order of the file; none for a row with no folder, or when the folder is not inside the agent's folder and the boundary of the book (a path with `..` or a link to the outside is not read). Text that does not fit the form of an entry is not dropped: what comes before the first heading is one entry with no `at`, and a line inside an entry that is none of the three is in its `body`
     notes: list[dict[str, Any]]  # the entries of the work done on the row (`tabs deck log`), newest first: a line of the record each, written whether the row has a folder or not (a row with a folder also has them in its `log.md`)
+    account_use: Optional[dict[str, Any]] = None  # only on the screen's door (`/deck/operator/...`): the `account_use` of the row, as a row of a book says it
+    hidden_pct: Optional[list[str]] = None  # only on the screen's door of a machine set to show no other machine: the % fields of the row whose lines were left out of `events`
 
 
 class GetDeckOperatorItemsBookItemQuestionsResponse(BaseModel):
@@ -2164,6 +2192,25 @@ class PostDeckOperatorItemsBookItemTalksTalkResendResponse(BaseModel):
     kept: bool
     talk: int
     tab_name: str
+
+
+class PostDeckOperatorItemsBookItemTalksTalkDiscardResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/{talk}/discard response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+
+
+class PostDeckOperatorItemsBookItemTalksSeenRequest(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/seen request body"""
+    model_config = ConfigDict(extra="forbid")
+    talks: list[int]  # the `id` of each talk whose answer was shown
+
+
+class PostDeckOperatorItemsBookItemTalksSeenResponse(BaseModel):
+    """POST /deck/operator/items/{book}/{item}/talks/seen response"""
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    seen: int  # how many were not seen before
 
 
 class PostDeckOperatorItemsBookItemTalksDeliverRequest(BaseModel):
@@ -2750,10 +2797,12 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/sessions/{sid}/wake"): "operator",
     ("main", "GET", "/agents"): "both",
     ("main", "GET", "/peer-tabs/agents"): "operator",
+    ("main", "GET", "/peer-tabs/here"): "operator",
     ("main", "GET", "/accounts"): "operator",
     ("main", "POST", "/accounts/{account}/continue"): "operator",
     ("main", "GET", "/capacity"): "agent",
     ("main", "GET", "/machine-load"): "operator",
+    ("main", "GET", "/platform-update"): "operator",
     ("main", "GET", "/tab-status"): "agent",
     ("main", "GET", "/settings"): "operator",
     ("main", "PUT", "/settings"): "operator",
@@ -2915,6 +2964,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/resend"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/discard"): "operator",
+    ("main", "POST", "/deck/operator/items/{book}/{item}/talks/seen"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/deliver"): "operator",
     ("main", "POST", "/deck/operator/items/{book}/{item}/talks/{talk}/reply"): "operator",
     ("main", "POST", "/deck/operator/proposals/{book}/{proposal}/conversation"): "operator",

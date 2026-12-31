@@ -14,7 +14,7 @@ describe('how the started rows stand', () => {
 
   it('says done, working, waiting for the work before, the operator and stuck', () => {
     const result = plan({
-      101: run({ done_event_id: 7 }, { state: 'done' }),
+      101: run({ done_event_id: 7 }, { state: 'done', done_at: '2026-12-12T10:00:00+09:00' }),
       102: run({}, { state: 'doing' }),
       103: run(),
       111: run(),
@@ -24,7 +24,7 @@ describe('how the started rows stand', () => {
       205: run(),
     })
     expect([101, 102, 103, 111, 112, 201, 202, 205].map((id) => statusOf(result, id))).toEqual(['done', 'doing', 'later', 'ask', 'later', 'stuck', 'ready', 'ready'])
-    expect(result.counts).toEqual({ total: 8, done: 1, doing: 1, asks: 1, stuck: 1 })
+    expect(result.counts).toEqual({ total: 8, done: 1, left: 7, doing: 1, asks: 1, stuck: 1 })
   })
 
   it('says a question of a row as the operator’s turn even while something before it is open', () => {
@@ -56,19 +56,68 @@ describe('how the started rows stand', () => {
     expect(result.lanes.map((lane) => [lane.solo, lane.members])).toEqual([[true, [key(205)]]])
   })
 
+  it('keeps counting a done row as done after it is looked at, though its card leaves', () => {
+    const done = { state: 'done', done_at: '2026-12-12T10:00:00+09:00' }
+    const before = plan({ 101: run({}, done), 102: run() })
+    const after = plan({ 101: run({ seen: true }, done), 102: run() })
+    expect([before.counts.done, before.counts.total]).toEqual([1, 2])
+    expect([after.counts.done, after.counts.total]).toEqual([1, 2])
+    expect(after.cards.has(key(101))).toBe(false)
+  })
+
+  it('does not begin the count anew when a row is added later', () => {
+    const done = { state: 'done', done_at: '2026-12-12T10:00:00+09:00' }
+    const later = { at: '2026-12-12T11:00:00+09:00' }
+    const result = plan({ 101: run({}, done), 102: run(), 103: run(), 205: run(later) })
+    expect([result.counts.done, result.counts.total, result.counts.left]).toEqual([1, 4, 3])
+  })
+
+  it('leaves what was done before the run began out of the count', () => {
+    const early = { state: 'done', done_at: '2026-12-12T08:00:00+09:00' }
+    const result = plan({ 101: run({}, early), 102: run() })
+    expect([result.counts.done, result.counts.total]).toEqual([0, 1])
+  })
+
+  it('counts only the done rows not looked at once no row is open', () => {
+    const done = { state: 'done', done_at: '2026-12-12T10:00:00+09:00' }
+    const result = plan({ 101: run({ seen: true }, done), 102: run({}, done) })
+    expect([result.counts.done, result.counts.total, result.counts.left]).toEqual([1, 1, 0])
+    expect(plan({ 101: run({ seen: true }, done) }).counts.total).toBe(0)
+  })
+
+  it('dates the run by the middle of the starts, as in a book where most rows were started together', () => {
+    // 121 open rows, 106 of them started in the hour after 23:00 and the others after it; 74 rows done since 23:28
+    const clock = (day, time) => `2026-12-${day}T${time}:00+09:00`
+    const rows = (count, from, made) => Array.from({ length: count }, (_, n) => ({ ...RUN_ITEMS.at(-1), id: from + n, ...made(n) }))
+    const open = [
+      ...rows(106, 1000, () => ({ run: started({ at: clock('31', '23:28') }) })),
+      ...rows(15, 2000, () => ({ run: started({ at: '2027-01-01T01:30:00+09:00' }) })),
+    ]
+    const done = rows(74, 3000, (n) => ({ state: 'done', done_at: `2027-01-01T00:${String(n % 60).padStart(2, '0')}:00+09:00`, run: started({ at: clock('31', '23:28'), seen: n < 60 }) }))
+    const before = rows(5, 4000, () => ({ state: 'done', done_at: clock('31', '22:00'), run: started({ at: clock('31', '21:00') }) }))
+    const result = runningPlan(indexRows([book([...open, ...done, ...before], [])]))
+    expect([result.counts.done, result.counts.total, result.counts.left]).toEqual([74, 195, 121])
+  })
+
   it('leaves out what was looked at and what was cancelled', () => {
-    const result = plan({ 101: run({ seen: true }, { state: 'done' }), 102: run(), 201: run({}, { state: 'cancelled' }) })
+    const result = plan({ 101: run({ seen: true }, { state: 'done', done_at: '2026-12-12T08:00:00+09:00' }), 102: run(), 201: run({}, { state: 'cancelled' }) })
     expect(result.counts.total).toBe(1)
     expect(statusOf(result, 102)).toBe('ready')
   })
 
-  it('adds the estimates and what was spent account by account, from the first start', () => {
+  it('adds the estimates and what was spent account by account', () => {
     const result = plan({
-      101: { ...run({ at: '2026-12-12T10:00:00+09:00' }, { state: 'done' }), actual_head_pct: 0.4, actual_children_pct: 0.1 },
+      101: { ...run({ at: '2026-12-12T10:00:00+09:00' }, { state: 'done', done_at: '2026-12-12T11:00:00+09:00' }), actual_head_pct: 0.4, actual_children_pct: 0.1 },
       201: run({ at: '2026-12-12T09:30:00+09:00' }),
     })
     expect(result.planned.map((entry) => entry.account)).toEqual(['company', 'personal'])
     expect(result.spent).toEqual([{ account: 'personal', pct: 0.5 }])
-    expect(result.since).toBe('2026-12-12T09:30:00+09:00')
+  })
+
+  it('adds into the estimate and the spent the done rows it counts, looked at or not', () => {
+    const done = { state: 'done', done_at: '2026-12-12T10:00:00+09:00', actual_head_pct: 0.4, actual_children_pct: 0.1 }
+    const result = plan({ 101: { ...run({ seen: true }, done) }, 201: run() })
+    expect(result.spent).toEqual([{ account: 'personal', pct: 0.5 }])
+    expect(result.planned.map((entry) => entry.account)).toEqual(['company', 'personal'])
   })
 })

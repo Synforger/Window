@@ -38,6 +38,7 @@ import asyncio
 import errno
 import fcntl
 import hashlib
+import itertools
 import logging
 import os
 import pty
@@ -396,10 +397,16 @@ async def spawn_pty_session(
         # これから claude を起動する = 打鍵を受け取れるようになるまで本文送信を待たせる
         # (= `backend/terminal/input_ready.py`)。 旗は SessionStart hook で立つ。
         input_ready.mark_starting(session_id)
-        launch = asyncio.create_task(_send_launch_alias(session_id, launch_alias, session=session))
-    else:
+        number = _launch_to_type[session_id] = next(_launch_numbers)
+        launch = asyncio.create_task(_send_launch_alias(session_id, launch_alias, session=session, number=number))
+    elif is_new_tmux_session or not input_ready.launching(session_id):
         # alias を投入しない = 既に claude が走っている pane への再 attach か、 そもそも
-        # claude を起こさない起動。 どちらも待たせる意味がない。
+        # claude を起こさない起動。 どちらも待たせる意味がない。 同じ tmux session への再 attach で
+        # 起動が途中の時は旗を下ろさない (= 待っている本文が claude の居ない shell へ打たれる)。
+        if is_new_tmux_session:
+            # 前の session が `kill_tmux_session` を通らずに消えた (shell の終了・tmux server ごと)。 まだ打っていない
+            # 起動はその session の物なので、 新しい shell へは打たない。
+            _launch_to_type.pop(session_id, None)
         input_ready.mark_ready(session_id)
     # 新規 tmux session でも reattach でも、 claude プロセス起動 (= launch_alias 後の数秒、
     # 既存セッションなら即時) を待って backend mem の binding に登録する
@@ -501,11 +508,18 @@ LAUNCH_RETRY_SEC: float = 60.0
 LAUNCH_RETRY_LOOK_SEC: float = 1.0
 
 
-def _type_into_own_pane(session_id: str, session: "PtySession | None", command: str) -> TypingResult | None:
-    """Type `command` and Enter, unless `session` (the terminal the launch was made for) is not the tab's any more
-    (None: a restart or a move made another one, which types its own launch). Called in the pane's typing order, so
-    that nothing replaces the terminal between the look and the keys."""
-    if session is not None and pty_sessions.get(session_id) is not session:
+# The launch each tab's tmux session has yet to get, by its number. A terminal made with a launch of its own takes a new
+# one, and the removal of the tmux session, or a new session made without a launch, drops it. A terminal that only
+# attaches again to the same tmux session leaves it, so that the launch still goes in.
+_launch_to_type: dict[str, int] = {}
+_launch_numbers = itertools.count()
+
+
+def _type_into_own_pane(session_id: str, number: int | None, command: str) -> TypingResult | None:
+    """Type `command` and Enter, unless the launch `number` is not the tab's any more (None: a restart, a move or a close
+    removed its tmux session, or another launch took its place). None as `number` is a launch nothing replaces. Called in
+    the pane's typing order, so that nothing replaces the terminal between the look and the keys."""
+    if number is not None and _launch_to_type.get(session_id) != number:
         return None
     return tmux_send_keys_result(session_id, text=command, enter=True)
 
@@ -515,6 +529,7 @@ async def _send_launch_alias(
     session: "PtySession | None" = None,
     max_wait: float = PROMPT_WAIT_SEC,
     fallback_delay: float = PROMPT_FALLBACK_DELAY_SEC,
+    number: int | None = None,
 ) -> bool:
     """zsh の prompt を待ってから tmux に alias+Enter を送る (= 待ち方は wait_for_prompt)。
 
@@ -526,13 +541,13 @@ async def _send_launch_alias(
         loop = asyncio.get_running_loop()
         deadline = loop.time() + LAUNCH_RETRY_SEC
         while True:
-            typed = await in_typing_order(session_id, lambda: _type_into_own_pane(session_id, session, alias))
+            typed = await in_typing_order(session_id, lambda: _type_into_own_pane(session_id, number, alias))
             if typed is None:
-                logger.info("launch alias not typed: the terminal was replaced session=%s", session_id)
+                logger.info("launch alias not typed: its terminal was removed session=%s", session_id)
                 return False
             if typed is not TypingResult.NOT_TYPED:
                 break
-            if loop.time() >= deadline or (session is not None and session.exit_event.is_set()):
+            if loop.time() >= deadline:
                 input_ready.abandon_launch(session_id)
                 logger.warning("launch alias send failed session=%s alias=%s", session_id, alias)
                 return False
@@ -1170,12 +1185,13 @@ def is_tmux_session_gone(session_id: str) -> bool:
 
 
 def kill_tmux_session(session_id: str) -> bool:
-    """指定 session の tmux session を強制終了する (= 中の claude も死ぬ)。
+    """指定 session の tmux session を強制終了する (= 中の claude も死ぬ)。 まだ打っていない起動は捨てる。
 
     Returns True if a session existed and was killed, False otherwise.
     通常の WebSocket disconnect では呼ばない (= 永続化のため)。 ユーザが明示的に
     「このセッション破棄」 を指示した時だけ呼ぶ。
     """
+    _launch_to_type.pop(session_id, None)
     if not USE_TMUX_WRAP:
         return False
     r = _run_tmux("kill-session", "-t", _tmux_session_name(session_id), text=True)

@@ -1,5 +1,5 @@
 """Put rows into the run (the operator's press, a tab's add on words of theirs that ask, their answer on what a row waited for, the close of the row of the
-run before it, or a row of the run needing them first) and take them
+run before it, a row of the run needing them first, or the time a waiting row starts at) and take them
 out (`items.run_at`), and keep, as lines of the record, when their holders were told to start. A row put in does not wait: its wait is taken off, but one on
 the operator. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`, `TabLook`, `Seats`). Every choice of what to write is made
 inside one transaction, so a press, the end of a wait and the patrol do not tell the same row to start twice. The patrol tells the holder of a row that
@@ -20,12 +20,14 @@ from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
 from backend.deck.rules import change_events, ended_waits, held_rows, nudge_clock, run_reason, run_state
-from backend.deck.rules.approval_line import Words, asking_tier_of, was_given_on_screen, writer_words
+from backend.deck.rules.approval_line import SAID_AT_KEY, Words, asking_tier_of, was_given_on_screen, writer_words
 from backend.deck.rules.asking_forms import reads_as_a_request
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.rules.ended_waits import Answer
 from backend.deck.rules.notices import is_release
+from backend.deck.rules.wait_until import UNTIL_WINDOW_KEY, Until, is_reached
+from backend.deck.service import pending_notice_service
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase, book_name_of, kept_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
@@ -171,7 +173,8 @@ class _Board:
         found = self.trace(item, now)
         working = self.is_at_work(item.id or 0, at_work)
         blocker = self.red_blocker(item, now, at_work)
-        stuck = blocker is not None or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
+        refused = run_state.may_go_on(item, self.links, self.items) and pending_notice_service.refused_since_put_in(self.record(item.id or 0))
+        stuck = blocker is not None or refused or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
         # a press of a row the operator holds in its wait adds something: it lets the row go on
         return stuck, not self.is_stopped_on_words(item) and run_state.in_hand(item, found, now, stuck=stuck, at_work=working), blocker
 
@@ -255,11 +258,11 @@ class _Board:
 
     def take_off_wait(self, item: Item, now: str) -> None:
         """Take the wait off a row that goes into the run: it is to be taken up, and what its holder wrote before was about that wait."""
-        after = item.with_changes(state=State.TODO, updated_at=now, waiting_on=None, wait_condition=None, next_check=None)
+        after = item.with_changes(state=State.TODO, updated_at=now, waiting_on=None, wait_condition=None, next_check=None, wait_until=None)
         item_rows.replace(self.connection, after)
         event_log.append(self.connection, item.id or 0, now, CHECK_WRITER, EventKind.STATE_CHANGED,
                          {"from": item.state.value, "to": after.state.value, run_state.RELEASED_KEY: []})
-        for kind, details in change_events.field_events(item, after, frozenset({"waiting_on", "wait_condition", "next_check"})):
+        for kind, details in change_events.field_events(item, after, frozenset({"waiting_on", "wait_condition", "next_check", "wait_until"})):
             event_log.append(self.connection, item.id or 0, now, CHECK_WRITER, kind, details)
         self.items[item.id or 0] = after
         self._records.pop(item.id or 0, None)
@@ -269,6 +272,15 @@ class _Board:
         lines = [(written.timestamp(), line.id, line.item_id) for line in event_log.read_of_kind(self.connection, EventKind.STARTED)
                  if line.writer_id == tab_id and (written := parse_time(line.at)) is not None]
         return lambda opened: max(((at, number, item_id) for at, number, item_id in lines if at <= opened), default=(0, 0, None))[2]
+
+    def set_wait_until(self, item: Item, now: str, writer: Writer, wait_until: str | None, extra: Mapping[str, Any] | None = None) -> None:
+        """Write `wait_until` of the row, `extra` being what else the line keeps."""
+        after = item.with_changes(wait_until=wait_until, updated_at=now)
+        item_rows.replace(self.connection, after)
+        event_log.append(self.connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED,
+                         {"wait_until": {"from": item.wait_until, "to": wait_until}, **(extra or {})})
+        self.items[item.id or 0] = after
+        self._records.pop(item.id or 0, None)
 
     def set_run_at(self, item: Item, now: str, writer: Writer, run_at: str | None, reason: Mapping[str, Any] | None = None) -> Item:
         """Write `run_at` of the row, with why it went in on the same line of the record (`rules/run_reason.py`)."""
@@ -369,6 +381,85 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
         calls, replacements = _put_in(connection, board, now, writer, reasons, run_state.RUNNABLE_STATES)
     refused = tuple((item_id, code) for item_id, code in codes.items() if code is not None)
     return PutIn(tuple(taken), refused, calls, replacements)
+
+
+def set_until_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int, until: Until, *, to_state: State, waiting_on: str | None) -> None:
+    """Write the time the row starts by itself (`wait --until`), inside the transaction of the move into its wait. It is how a row goes into the run later, so
+    a row outside the run takes a time only as `add` would take the row: the writer's tier holds it or asked for it, and the write carries words of the
+    operator's that ask for work, or the operator made or gave the row on the screen and did not stop it. `waiting_on` is what the same write says."""
+    board = _Board(connection)
+    item = board.items.get(item_id) if item_id in board.shown else None
+    if item is None:
+        raise Refused(["not_found"])
+    said = writer.operator_said if writer.operator_said and reads_as_a_request(writer.operator_said) else None
+    moment = parse_time(now)
+    code = None
+    if to_state is not State.WAITING:
+        code = "until_only_when_waiting"
+    elif moment is not None and is_reached(until.time, moment):
+        code = "until_passed"
+    elif run_state.waits_on_the_operator(item.with_changes(waiting_on=waiting_on or item.waiting_on)):
+        code = "until_waits_for_operator"
+    elif (refused := run_state.refusal(item.with_changes(run_at=None), board.links, run_state.TAB_RUNNABLE_STATES)) is not None:
+        code = refused
+    elif item.run_at is None and not board.is_held_or_asked_by(item, writer.tier):
+        code = "run_not_yours"
+    elif item.run_at is None and said is None:
+        if board.stopped_by_operator(item_id):
+            code = "run_stopped_by_operator"
+        elif not board.given_on_screen(item_id):
+            code = "run_needs_operator_words"
+    if code is not None:
+        raise Refused([code])
+    window = {UNTIL_WINDOW_KEY: until.window} if until.window else {}
+    board.set_wait_until(item, now, writer, until.time, {**window, **(writer_words(writer) if said else {})})
+
+
+def drop_until_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> None:
+    """Take the time off a row the operator holds by writing anew what it waits for."""
+    board = _Board(connection)
+    item = board.items.get(item_id)
+    if item is not None and item.wait_until is not None:
+        board.set_wait_until(item, now, writer, None)
+
+
+# Whether the usage window a row waits for moved its reset on while still at its line: what the line of the write kept, and the time that was kept.
+MovedOn = Callable[[Mapping[str, str], str], str | None]
+
+
+def start_reached(database: DeckDatabase, moved_on: MovedOn) -> tuple[Call, ...]:
+    """The look of the patrol at the rows that wait for a time. A row whose time has come has its wait taken off, goes into the run, and its holder is owed
+    the word to start, the holder's own wait or not: once, since it then waits for no time. A window that moved on is waited for again."""
+    with database.reading() as connection:
+        moment = parse_time(database.now())
+        if moment is None or not any(item.wait_until and is_reached(item.wait_until, moment) for item in item_rows.list_all(connection)):
+            return ()
+    now = database.now()
+    calls: list[Call] = []
+    with database.transaction() as connection:
+        board = _Board(connection)
+        for item_id in sorted(board.shown):
+            item = board.items[item_id]
+            if item.state is not State.WAITING or item.wait_until is None or not is_reached(item.wait_until, moment):
+                continue
+            written = max((line for line in board.record(item_id) if isinstance(line.payload.get("wait_until"), dict) and line.payload["wait_until"].get("to")),
+                          key=lambda line: line.id, default=None)
+            kept: Mapping[str, Any] = written.payload if written is not None else {}
+            if (window := kept.get(UNTIL_WINDOW_KEY)) and (later := moved_on(window, item.wait_until)) is not None:
+                board.set_wait_until(item, now, CHECK_WRITER, later, {UNTIL_WINDOW_KEY: window, **{
+                    name: kept[name] for name in ("by_tier", "operator_said", SAID_AT_KEY) if name in kept}})
+                continue
+            board.take_off_wait(item, now)
+            item = board.items[item_id]
+            if item.run_at is None:
+                if run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is not None:
+                    continue
+                said = Words(kept["operator_said"], kept.get(SAID_AT_KEY)) if kept.get("operator_said") else None
+                board.set_run_at(item, now, CHECK_WRITER, now, run_reason.by_tab(board.record(item_id), carried=said, needed_by=None))
+            if run_state.ready(board.items[item_id], board.links, board.items, run_state.TAB_RUNNABLE_STATES):
+                board.note(item_id, now, run_state.TOLD)
+                calls.append(Call(item_id, run_state.holder_of(item) or ""))
+    return tuple(calls)
 
 
 def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int) -> None:
@@ -489,6 +580,8 @@ def stop_within(connection: sqlite3.Connection, now: str, writer: Writer, item_i
             elif found.told is not None:
                 queued.append(Call(item_id, tier))
         board.set_run_at(item, now, writer, None)
+        if item.wait_until is not None:  # a row the operator stops does not start at its time either
+            board.set_wait_until(board.items[item_id], now, writer, None)
         stopped.append(item_id)
     unsent, replacements = _withdraw_owed(connection, now, set(stopped))
     # a row whose start never reached its holder is not mentioned to it
@@ -614,6 +707,8 @@ def _look_at_ready(board: _Board, now: str, moment: datetime, to_read: Mapping[i
         if doing and (read is None or read.last_line != board.last_line(item_id)):
             continue
         record = board.record(item_id)
+        if pending_notice_service.refused_since_put_in(record):
+            continue
         taker = run_state.last_taker(record) if doing else None
         if looks.is_unknown(taker):
             unknown.append(item_id)
@@ -789,7 +884,9 @@ def _stop_of_row(board: _Board, item: Item, seats: Seats) -> str | None:
     reaches; None for a row that is not one of a tier going on (closed, not in the run, on the operator's turn or held by them)."""
     holder = run_state.holder_of(item)
     if (holder is None or item.run_at is None or item.state not in run_state.TAB_RUNNABLE_STATES or run_state.waits_on_the_operator(item)
-            or board.is_stopped_on_words(item)):
+            or item.wait_until is not None or board.is_stopped_on_words(item)):
         return None
+    if pending_notice_service.refused_since_put_in(board.record(item.id or 0)):
+        return pending_notice_service.PEER_ACCOUNT
     taker = run_state.last_taker(board.record(item.id or 0)) if item.state is State.DOING else None
     return next((stop for tab in (taker, seats.tab_of(holder)) if tab is not None and (stop := seats.stop_of(tab)) is not None), None)

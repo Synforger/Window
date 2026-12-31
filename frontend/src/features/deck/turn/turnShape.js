@@ -5,7 +5,7 @@
 import { readColumnList } from '../table/columnOrder.js'
 import { MILESTONE, PROJECT, THEME } from '../table/rowRelations.js'
 import { filtersOf, splitOf } from '../table/presetShape.js'
-import { ASC, DESC, isSaidByHeadings, readGroups } from '../table/viewShape.js'
+import { ASC, DESC, LAYOUTS, isSaidByHeadings, readGroups } from '../table/viewShape.js'
 
 /** The screen the presets of this table are kept for. */
 export const SCREEN_TURN = 'turn'
@@ -68,11 +68,13 @@ export function turnPresetOf({ split, display }) {
     group: [...display.turnGroup],
     sort: display.turnSort.map((part) => ({ ...part })),
     columns: display.turnColumns ? [...display.turnColumns] : null,
+    layout: display.tableLayout,
   }
 }
 
 /** What a preset of this screen puts back: the split and the choices of the table; null when it is not a view of this table. */
 export function appliedOfTurnPreset(view) {
   if (!view || typeof view !== 'object' || view.kind !== TURN_KIND) return null
-  return { split: splitOf(view.filters), display: readTurnView({ turnGroup: view.group, turnSort: view.sort, turnColumns: view.columns }) }
+  const display = readTurnView({ turnGroup: view.group, turnSort: view.sort, turnColumns: view.columns })
+  return { split: splitOf(view.filters), display: { ...display, ...(LAYOUTS.includes(view.layout) ? { tableLayout: view.layout } : {}) } }
 }

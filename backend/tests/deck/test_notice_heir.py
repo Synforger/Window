@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from backend.deck.doors import notice_sender, open_books
 from backend.deck.service import pending_notice_service
 from backend.deck.store.book_declarations import read_declarations
+from backend.tests.deck.builders import DO_STORY
 from backend.tests.deck.deck_env import DECK_TIER, age_last_tries, ask_decision, deck_env, make_do, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, put_tab_in_tier, record_placing
 
@@ -96,7 +97,7 @@ def test_a_did_it_reaches_the_tier_of_the_closed_tab_although_its_row_is_closed(
     put_tab_in_tier(deck_env, ASKER, DECK_TIER)
     made = deck_env.client.post("/deck/items", json={"tab": ASKER, "book": "personal", "fields": {
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Make the key", "assignee": "operator", "done_condition": "it works",
-        "due": "2099-12-10"}})
+        "due": "2099-12-10", **DO_STORY}})
     assert made.status_code == 200, made.text
     del deck_env.tabs[ASKER]
     done = deck_env.screen.post(f"/deck/operator/items/personal/{made.json()['item']['id']}/state", json={"to": "done"})

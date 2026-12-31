@@ -11,7 +11,7 @@ import { NO_SPLIT } from '../splitScope.js'
 import { chooseSplit, getSnapshot as getSplit } from '../splitState.js'
 import { getSnapshot as getPresets, loadPresets, presetOf, savePreset } from './presetState.js'
 import { appliedOfPreset, presetViewOf } from './presetShape.js'
-import { DEFAULT_TABLE_VIEW, TABLE, viewForKind } from './viewShape.js'
+import { DEFAULT_TABLE_VIEW, LAYOUT_AUTO, TABLE, viewForKind } from './viewShape.js'
 
 /** Put a view back: the kind, the filters, the choices. */
 export function applyForm({ kind, split, display }) {
@@ -82,4 +82,6 @@ export function setPageFirstForm(provide) {
 export function resetView() {
   chooseTreeOrder(DEFAULT_CHOICE.list_tree.order)
   applyForm(firstFormOfPage ? firstFormOfPage() : SEAT_FIRST_FORM)
+  // the one choice no first form holds, since opening a page puts its first form back
+  chooseDisplay({ tableLayout: LAYOUT_AUTO })
 }

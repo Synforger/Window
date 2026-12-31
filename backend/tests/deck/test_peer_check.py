@@ -15,11 +15,11 @@ from backend.deck.doors import check_door, commit_probe, notice_sender, peer_com
 from backend.deck.refused import Refused
 from backend.deck.rules.done_check_rules import DoneCheck, Verdict
 from backend.deck.sample.ticking_clock import TickingClock
-from backend.deck.service import check_service, item_service, link_service, read_service
+from backend.deck.service import check_service, item_service, link_service, read_service, question_service
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import LinkKind, NoticeKind, State
 from backend.peers.peer_call import PeerReply
-from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, operator_task, tab, task
+from backend.tests.deck.builders import ESTIMATES, HUMAN, build_tree, operator_task, tab, task, asked_form
 from backend.tests.deck.deck_env import TAILNET_CLIENT, deck_env, make_tree  # noqa: F401
 from backend.tests.remote_run.samples import GIT_TEST_TIMEOUT_SEC, REPO_NAME, Platform, _seed, platform  # noqa: F401
 
@@ -75,7 +75,8 @@ def test_a_row_that_needs_another_open_row_waits_for_an_answer_or_needs_a_human_
     first = held_by_a_tier(database, ids, done_check=None, title="first")
     behind = held_by_a_tier(database, ids, title="behind")
     link_service.add_link(database, HUMAN, behind, LinkKind.DEPENDS, first)
-    held_by_a_tier(database, ids, title="asked", state=State.WAITING, waiting_on="operator", next_check="2026-12-22")
+    asked = held_by_a_tier(database, ids, title="asked")
+    question_service.ask_item(database, ALPHA, asked, question="Which one?", recommendation="A", candidates=["A"], due="2026-12-24", **asked_form(["A"]))
     held_by_a_tier(database, ids, title="human", needs_human=True)
     assert check_service.peer_questions(database) == set()
     assert check_service.close_met_tasks(database, met) == []

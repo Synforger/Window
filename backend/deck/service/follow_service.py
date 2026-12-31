@@ -9,19 +9,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
+from backend._common import config as _config
+
 from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, Proposal
 from backend.deck.rules.confirm_rules import confirm_problems
 from backend.deck.rules.labels_wanted import labels_wanted
+from backend.deck.rules.operator_do import do_story_problems
 from backend.deck.rules.prerequisites import depends_unwritten, rows_with_lines
 from backend.deck.rules.proposal_rules import entry_is_live
+from backend.deck.rules.question_place import NOT_ON_THIS_ROW, stands_with_nothing_asked
 from backend.deck.rules.question_rules import form_problems, holds_asked_question
 from backend.deck.rules.required_fields import entry_value_problems, is_blank
 from backend.deck.rules.why_end_rules import standing_problems
 from backend.deck.service import proposal_service
-from backend.deck.store import item_rows, label_rows, link_rows, proposal_rows
+from backend.deck.store import event_log, item_rows, label_rows, link_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, State, WriterKind
+from backend.deck.writer import CLIENT_WRITER_ID
 
 
 # How a question that is not in the form the operator reads stands in the line that names it.
@@ -74,6 +79,18 @@ def _holder_to_tell(item: Item, items: Mapping[int | None, Item]) -> str:
     return ""
 
 
+def _owner_above(item: Item, items: Mapping[int | None, Item]) -> str:
+    """The tier of the nearest row above `item` that a tier owns, empty when none does."""
+    row = items.get(item.parent_id)
+    seen: set[int | None] = set()
+    while row is not None and row.id not in seen:
+        seen.add(row.id)
+        if not is_blank(row.owner) and row.owner != OPERATOR:
+            return row.owner or ""
+        row = items.get(row.parent_id)
+    return ""
+
+
 def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
     """Every open or provisional row, and every live entry of a change or a cancel, that the rules would refuse now. A row put back to provisional is left out
     (it is held as the row it was). A standing row left open is off the rules as a whole (`STANDING_OPEN`, told to its holder; one with no holder, a goal,
@@ -84,8 +101,14 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
         bundles: dict[int, Proposal] = {bundle.id: bundle for bundle in proposal_rows.list_proposals(connection)}
         entries = proposal_rows.all_entries(connection)
         backed = proposal_rows.live_back_marks(connection)
-        with_lines = rows_with_lines(link_rows.list_all(connection))
-        every_item, labelled = list(items.values()), label_rows.names_by_item(connection).keys()
+        links = link_rows.list_all(connection)
+        with_lines = rows_with_lines(links)
+        every_item, label_names = list(items.values()), label_rows.names_by_item(connection)
+        labelled = label_names.keys()
+        needed: dict[int, list[Item | None]] = {}
+        for link in links:
+            if link.kind is LinkKind.DEPENDS:
+                needed.setdefault(link.item_id, []).append(items.get(link.other_id) if link.other_id is not None else None)
         said_by = {entry.item_id: bundles[entry.proposal_id] for entry in entries if entry.kind is EntryKind.ADD and entry.settled_at is None and entry.proposal_id in bundles}
         for item in items.values():
             if item.state in CLOSED_STATES or item.id in backed:
@@ -96,9 +119,17 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
                 continue
             if holds_asked_question(item) and (asked := _question_form_codes(item)):
                 found.append(OffRule(item, tuple(asked), item.counterpart_tab or holder_of(item), holder_of(item), QUESTION_WHERE))
+            # a task for the operator is held by no tier: what it lacks is its maker's to write
+            if item.is_operators_task and (lacking := do_story_problems(item)) and _made_by_a_tab(connection, item):
+                owner = _owner_above(item, items)
+                if to := item.counterpart_tab or owner:
+                    found.append(OffRule(item, tuple(lacking), to, owner))
             codes = list(dict.fromkeys([*confirm_problems(item, items.get(item.parent_id)), *standing_problems(item, company_book=database.is_company), *labels_wanted(item, every_item, labelled),
                                         *(entry_value_problems(item) if item.state is State.DOING else []),
-                                        *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else [])]))
+                                        *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else []),
+                                        *([NOT_ON_THIS_ROW] if stands_with_nothing_asked(
+                                            item, needed=needed.get(item.id or 0, []),
+                                            asked_together=not set(label_names.get(item.id or 0, ())).isdisjoint(_config.DECK_SHARED_QUESTION_LABELS)) else [])]))
             if not codes:
                 continue
             bundle = said_by.get(item.id) if item.state is State.PROVISIONAL else None
@@ -113,6 +144,12 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
             if codes := proposal_service.entry_problems(connection, entry, item):
                 found.append(OffRule(item, tuple(codes), bundle.tab, bundle.tier or holder_of(item), f"提案 {bundle.name} の項目 {entry.id}"))
     return found
+
+
+def _made_by_a_tab(connection, item: Item) -> bool:
+    """Whether the record says a tab made the row: a task the operator made themselves is asked nothing."""
+    return any(event.kind is EventKind.CREATED and event.writer_kind is WriterKind.TAB and event.writer_id != CLIENT_WRITER_ID
+               for event in event_log.read(connection, item.id or 0))
 
 
 def _question_form_codes(item: Item) -> list[str]:

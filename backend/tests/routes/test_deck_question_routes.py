@@ -4,7 +4,7 @@ and the question and its answer are in the record and in the task's `log.md`."""
 from __future__ import annotations
 
 from backend.deck.doors import tier_folders
-from backend.tests.deck.builders import ESTIMATES, asked_form
+from backend.tests.deck.builders import DO_STORY, ESTIMATES, asked_form
 from backend.tests.deck.deck_env import deck_env, made_in_the_old_form, make_do, make_tree, wait_for  # noqa: F401
 
 ASK = {"question": "Which one?", "recommendation": "A", "candidates": ["A", "B"], "due": "2099-12-01", **asked_form(["A", "B"])}
@@ -91,7 +91,7 @@ def test_the_operator_answers_with_the_recommendation_and_the_task_goes_back_to_
     row = answered.json()["item"]
     assert (row["state"], row["answer"], row["waiting_on"], row["wait_condition"], row["question_due"], row["needs_human"]) == (
         "doing", "A", None, None, None, False)
-    assert (row["recommendation"], row["candidates"]) == ("A", ["A", "B"])
+    assert (row["recommendation"], row["candidates"]) == (None, [])
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     assert turn["open"] == [] and [entry["item"]["id"] for entry in turn["answered"]] == [ids["task"]]
     assert wait_for(lambda: deck_env.typed)
@@ -215,7 +215,7 @@ def test_an_answer_with_operator_does_makes_the_do_under_the_task_in_the_same_wr
 
 def test_a_request_for_the_operator_made_by_a_tab_with_a_recommendation_or_candidates_is_refused_as_a_question_and_a_do_is_closed_on_their_words(deck_env, monkeypatch):
     ids = make_tree(deck_env)
-    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works"}
+    fields = {"level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Make the key", "assignee": "operator", "due": "2099-12-01", "done_condition": "The key works", **DO_STORY}
     refused = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {**fields, "recommendation": "yes", "candidates": ["yes", "no"]}})
     assert _error(refused) == (400, "deck_refused") and _codes(refused) == ["operator_task_takes_no_question"]
     row = deck_env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": fields}).json()["item"]["id"]

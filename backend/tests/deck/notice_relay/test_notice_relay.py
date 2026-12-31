@@ -272,7 +272,7 @@ def test_a_notice_the_company_machine_refuses_is_logged_with_the_status_and_the_
         assert _answer(machines, task).status_code == 200
         assert wait_for(lambda: not notice_sender._tasks)
     assert "403 agent_message_peer_not_allowed" in caplog.text and "may not" not in caplog.text
-    assert [owed.attempts for owed in _owed(machines)] == [1]
+    assert _owed(machines) == []
 
 
 def test_a_machine_with_no_such_door_or_a_tab_that_does_not_take_the_notice_leaves_it_owed_and_one_typed_but_not_confirmed_is_not_sent_again(machines):
@@ -567,3 +567,54 @@ def test_the_tier_that_asked_for_the_row_sees_in_mine_too_that_a_notice_of_the_b
     # `mine` reads the tab's default book when none is named, so the asker, which does not work inside the boundary, names it
     seen = {tab: machines.client.get("/deck/mine", params={"tab": tab, "book": "company"}).json()["unreached"] for tab in ("ses_asker", "ses_company")}
     assert {tab: [(one["id"], one["kind"]) for one in found] for tab, found in seen.items()} == {"ses_asker": [(row, "unblocked")], "ses_company": [(row, "unblocked")]}
+
+
+NOT_ALLOWED = (403, {"detail": {"code": "agent_message_peer_not_allowed", "message": "no"}})
+REFUSED_WORDS = "届け先のタブの口座が、この機械と連絡できない設定"
+
+
+def _lines_of_no_place(env, row: int) -> list[str]:
+    return [event.payload["why"] for event in read_service.events_of(_book(env)[1], row) if "notice_unreached" in event.payload]
+
+
+def test_a_notice_the_other_machine_will_never_take_is_finished_after_one_call_and_its_row_says_why(machines):
+    task, _ = _question_of_the_company_tab(machines)
+    machines.state["answer"] = NOT_ALLOWED
+    assert _answer(machines, task).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks)
+    assert _owed(machines) == [] and _carried_calls(machines) == ["POST"] and _lines_of_no_place(machines, task) == [REFUSED_WORDS]
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and _carried_calls(machines) == ["POST"]
+
+
+def test_a_notice_refused_before_and_still_owed_is_finished_at_its_next_try(machines):
+    task, remote = _question_of_the_company_tab(machines)
+    database = _book(machines)[1]
+    (kept,) = pending_notice_service.keep_notices(database, [notice_sender.Notice(notice_sender.NoticeKind.ANSWERED, remote, task)])
+    pending_notice_service.count_failed_try(database, kept.id)
+    age_last_tries()
+    machines.state["answer"] = NOT_ALLOWED
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert _owed(machines) == [] and _carried_calls(machines) == ["POST"]
+
+
+@pytest.mark.parametrize("status, code", [(503, "agent_message_check_failed"), (403, "deck_notice_unverified"), (500, "boom")])
+def test_a_refusal_that_may_pass_later_is_still_tried_again(machines, status, code):
+    task, _ = _question_of_the_company_tab(machines)
+    machines.state["answer"] = (status, {"detail": {"code": code, "message": "no"}})
+    assert _answer(machines, task).status_code == 200
+    assert wait_for(lambda: not notice_sender._tasks)
+    age_last_tries()
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert [owed.attempts for owed in _owed(machines)] == [2] and _lines_of_no_place(machines, task) == []
+
+
+def test_a_start_the_other_machine_will_never_take_is_shown_in_mine_on_each_row_it_names(machines):
+    waiting, _ = _row_waiting_written_by_the_company_tab(machines)
+    assert wait_for(lambda: not notice_sender._tasks)
+    machines.state["answer"] = NOT_ALLOWED
+    database = _book(machines)[1]
+    pending_notice_service.keep_notices(database, [notice_sender.Notice(notice_sender.NoticeKind.RUN_START, CLIENT_TIER_ID, waiting, str(waiting))])
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert _owed(machines) == [] and _lines_of_no_place(machines, waiting) == [REFUSED_WORDS]
+    seen = machines.client.get("/deck/mine", params={"tab": "ses_client"}).json()["unreached"]
+    assert [(one["id"], one["kind"], one["why"]) for one in seen] == [(waiting, "run_start", REFUSED_WORDS)]

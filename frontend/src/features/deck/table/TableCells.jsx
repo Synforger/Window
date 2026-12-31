@@ -3,6 +3,7 @@
 // and the estimate with its actual. A cell a row has no value for is empty, so a value keeps its place from row to row. The cells of the kinds are KindCells.jsx.
 
 import LevelTag from '../LevelTag.jsx'
+import ReplyMark from '../ReplyMark.jsx'
 import ThemeCounts from '../ThemeCounts.jsx'
 import { describeRow } from '../boardRow.js'
 import { isClosed } from '../boardData.js'
@@ -77,6 +78,7 @@ export function TitleLine({ row }) {
   return (
     <span className="deck-table-title-line">
       {way.length > 0 ? <PlaceBox way={way} leaf={title} leafTone={LEVEL_OF_KIND[kind]} here t={t} /> : title}
+      {item.unseen_reply && <ReplyMark row={item} />}
     </span>
   )
 }

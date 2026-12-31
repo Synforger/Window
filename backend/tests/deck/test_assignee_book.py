@@ -13,7 +13,7 @@ from backend.deck.doors import assignee_book, tier_folders, tier_holder, tier_si
 from backend.deck.doors.tier_folders import folders_of_tier
 from backend.deck.store.book_declarations import read_declarations
 from backend.tests.deck.deck_env import AGENT, COMPANY_TIER_ID, DECK_TIER, deck_env  # noqa: F401
-from backend.tests.deck.builders import ESTIMATES
+from backend.tests.deck.builders import DO_STORY, ESTIMATES
 
 FIRM_AGENT = "agent_firm"
 OVER_AGENT = "agent_over"
@@ -90,7 +90,7 @@ def test_the_assignee_of_a_row_is_not_set_to_a_tier_that_cannot_read_its_book(de
 def test_a_tier_that_reads_the_book_and_what_cannot_be_judged_are_let_through(deck_env, agents, assignee):
     task = _company_task(deck_env)
     parent = _parent_of(deck_env, task)
-    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": parent, "title": "Fine", "assignee": assignee, "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20"}
+    fields = {**ESTIMATES, "level": "task", "no_depends": True, "parent_id": parent, "title": "Fine", "assignee": assignee, "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20", **(DO_STORY if assignee == "operator" else {})}
     made = deck_env.client.post("/deck/items", json={**WRITER, "fields": fields})
     assert made.status_code == 200, made.json()
 

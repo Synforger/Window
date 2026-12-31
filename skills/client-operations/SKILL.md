@@ -36,7 +36,8 @@ frontend files, the audit for state duplication in the frontend, and the iPhone 
 the template's steps (template drift, test contracts, docs freshness, version drift), then `ci:repo` (lint, tests,
 contract drift). The end-to-end scenarios (`tests/e2e/`) are not part of `task ci`: GitHub's machines run the whole set
 in chromium and webkit (`.github/workflows/e2e.yml`) every night over the newest commit of `develop`, and on the pull
-request from `develop` to `main` when a version is cut. Pull requests to `develop`, merges and deploys do not wait for
+request from `develop` to `main` when a version is cut. The night is started by `.github/workflows/nightly.yml`; do not
+start `e2e.yml` by hand. Pull requests to `develop`, merges and deploys do not wait for
 them. On the machine:
 
 - They are not run, with one exception: the head tab that mends a red run of that workflow runs the one scenario it

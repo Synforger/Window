@@ -28,6 +28,14 @@ const byId = new Map(rows.map((entry) => [entry.id, entry]))
 const fieldsOf = (item, links = []) => Object.fromEntries(sheetFields(item, { t, today: TODAY, byId, links, advice: {}, withAgent: false }).map(({ key, lines }) => [key, lines]))
 
 describe('the fields of the sheet of a row', () => {
+  it('says when the words of each field were written: the proof when the row was done, what the row above wrote when that row was made, the rest when the row was made', () => {
+    const above = { ...rows[1], created_at: 'above-made', purpose: 'why of above' }
+    const item = { ...rows[2], created_at: 'made', done_at: 'done', why: { purpose: 'why of above', from_above: ['purpose'] } }
+    const at = (entry) => Object.fromEntries(sheetFields(entry, { t, today: TODAY, byId: new Map([...byId, [above.id, above]]), links: [], advice: {}, withAgent: false }).map(({ key, writtenAt }) => [key, writtenAt]))
+    expect([at(item).done_evidence, at(item).next_step, at(item).purpose]).toEqual(['done', 'made', 'above-made'])
+    expect(at({ ...item, done_at: null }).done_evidence).toBe('made')
+  })
+
   it('has a place for every field A16 names, in the order they are read, whether or not the row has a value', () => {
     const keys = sheetFields(rows[3], { t, today: TODAY, byId, links: [], advice: {}, withAgent: false }).map(({ key }) => key)
     expect(keys.slice(0, 26)).toEqual([

@@ -50,6 +50,7 @@ class _ClaudeBinding:
 
 
 # tmux_sid → binding
+# Read from threads too while the event loop binds a tab: go through a copy (`list(...)`), never the table itself.
 _bindings: dict[str, _ClaudeBinding] = {}
 # tmux_sid → 確定 JSONL path (= hook 由来のみ)。 _bindings の jsonl_path が再 attach /
 # restart の race で失われても、 こちらから self-heal で復元する。 PWA_SID 確定だけが
@@ -102,12 +103,12 @@ def unregister(tmux_sid: str) -> None:
         _save_bindings()
 
 
-def _parent_of(pwa_sid: str) -> str:
-    """The tab that opened `pwa_sid` when it is a child tab, else the empty text."""
+def _as_child(pwa_sid: str) -> tuple[str, list[str]]:
+    """The tab that opened `pwa_sid` and the Deck rows it was opened for when it is a child tab, else the empty text and none."""
     from backend._common.state import sessions_meta
 
     meta = sessions_meta.get(pwa_sid)
-    return (meta.parent_id or "") if meta is not None and meta.child else ""
+    return (meta.parent_id or "", list(meta.deck_rows)) if meta is not None and meta.child else ("", [])
 
 
 def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optional[Path]:
@@ -138,7 +139,7 @@ def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optiona
     # うち 1 セッションだけで 1,055 回)。 変化が無いなら状態も log も disk も触らない。
     if binding.confirmed and binding.jsonl_path == path and _confirmed_paths.get(pwa_sid) == path:
         return path
-    add_tab_record(pwa_sid, path, _parent_of(pwa_sid))
+    add_tab_record(pwa_sid, path, *_as_child(pwa_sid))
     binding.jsonl_path = path
     binding.confirmed = True
     binding.born = path.is_file()
@@ -146,7 +147,7 @@ def confirm_bind(pwa_sid: str, claude_sid: str, transcript_path: str) -> Optiona
     # race 救済: on_created の確率マッチが先に走って別 binding (= confirmed でない古いタブ)
     # に同 JSONL が bind されてた場合、 ここで剥がして二重所有を解消する。 同じ JSONL を
     # 2 タブで tail すると同 chat が複数タブに流れる cross-contamination 再発。
-    for other in _bindings.values():
+    for other in list(_bindings.values()):
         if other is binding:
             continue
         if other.jsonl_path is not None and (other.jsonl_path == path or _same_file(other.jsonl_path, path)):
@@ -182,7 +183,7 @@ def list_bindings() -> dict[str, dict]:
             "jsonl_path": str(b.jsonl_path) if b.jsonl_path else None,
             "confirmed": b.confirmed,
         }
-        for sid, b in _bindings.items()
+        for sid, b in list(_bindings.items())
         if b.jsonl_path is None or b.born
     }
 
@@ -234,7 +235,7 @@ def prune_dead_bindings() -> list[str]:
     残しても chat tail は読めず、 健康確認が赤いまま自己修復しない。
     """
     dead = []
-    for sid, b in _bindings.items():
+    for sid, b in list(_bindings.items()):
         if b.jsonl_path is None:
             continue
         if b.jsonl_path.is_file():
@@ -245,7 +246,7 @@ def prune_dead_bindings() -> list[str]:
             dead.append(sid)
     for sid in dead:
         logger.info("jsonl_watcher prune: jsonl gone, dropping binding sid=%s", sid)
-        del _bindings[sid]
+        _bindings.pop(sid, None)     # another thread may have dropped it by now
     if dead:
         _save_bindings()
     return dead
@@ -269,7 +270,7 @@ def _save_bindings() -> None:
                 "jsonl_path": str(b.jsonl_path) if b.jsonl_path else None,
                 "confirmed": b.confirmed,
             }
-            for sid, b in _bindings.items() if b.confirmed
+            for sid, b in list(_bindings.items()) if b.confirmed
         }
         tmp = _PERSIST_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

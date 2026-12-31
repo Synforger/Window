@@ -9,7 +9,7 @@ from backend.deck.doors import tab_opener
 from backend.terminal import tab_waking
 from backend.tests.deck.deck_env import AGENT, DECK_TIER, add_child_tab, ask_decision, deck_env, make_tree, wait_for  # noqa: F401
 from backend.routes import agent_messages
-from backend.tests.deck.builders import ESTIMATES
+from backend.tests.deck.builders import DO_STORY, ESTIMATES
 
 ASK = {"title": "Which database should hold the rows of the calendar?", "due": "2099-12-01", "recommendation": "sqlite",
        "candidates": ["sqlite", "postgres"], "done_condition": "decided"}
@@ -41,7 +41,7 @@ def test_a_row_given_to_the_operator_by_a_write_is_kept_by_the_tab_the_same_way(
         "level": "task", "no_depends": True, "parent_id": ids["project"], "title": "Later a question", "assignee": "me", "done_condition": "decided",
         "start_planned": "2099-12-01", "due": "2099-12-01"}}).json()
     changed = deck_env.client.patch(f"/deck/items/personal/{made['item']['id']}", json={"tab": "ses_deck", "changes": {
-        "assignee": "operator", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"]}}).json()
+        "assignee": "operator", "due": "2099-12-01", "recommendation": "yes", "candidates": ["yes", "no"], **DO_STORY}}).json()
     assert "forked_to" not in made and "forked_to" not in changed and changed["item"]["counterpart_tab"] == "ses_deck"
     assert deck_env.typed == []
 
