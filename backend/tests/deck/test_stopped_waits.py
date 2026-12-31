@@ -6,7 +6,7 @@ import pytest
 
 from backend.tests.deck.deck_env import CLIENT_TIER_ID, deck_env  # noqa: F401
 from backend.tests.deck.run_look_env import (
-    HELD, NEXT_CHECK, close, later, move, pass_minutes, patrol, press, row_of, screen_row, settled, tab_row, told, wait, world,  # noqa: F401
+    HELD, NEXT_CHECK, close, later, move, pass_minutes, patrol, press, row_of, screen_row, settled, tab_row, told, wait, waited_while_running, world,  # noqa: F401
 )
 
 START = "始めてください"
@@ -63,14 +63,15 @@ def test_a_wait_the_operator_holds_stays_when_what_it_needs_is_closed(world, sto
     later(world)
     later(world)
 
-    assert waits_untold(world, row) and (row_of(world, row)["run"] is None) is not pressed
+    # a tab that stops a row of the run on the operator's words takes it out of the run; the screen's own move leaves it in
+    assert waits_untold(world, row) and (row_of(world, row)["run"] is None) is (not pressed or stop is stop_by_words)
     (_, text), = told(world, "unblocked", row)
     assert NOT_A_START in text
 
 
 def test_a_row_that_waits_already_is_held_once_its_wait_is_written_on_the_operators_words(world):
     front, row = held_behind(world, pressed=True)
-    wait(world, row, waiting_on=f"#{front}")
+    waited_while_running(world, row, waiting_on=f"#{front}")
     change(world, row, operator_said=True, wait_condition="操作者が止めた")
 
     close(world, front)

@@ -28,9 +28,8 @@ from backend.deck.rules.prerequisites import new_task_problems, rows_with_lines
 from backend.deck.rules.question_rules import tab_put_on_operator
 from backend.deck.rules.required_fields import given_owner_problems, given_parent_problems, is_blank, item_problems
 from backend.deck.rules.run_state import stop_notices
-from backend.deck.rules.said_evidence import evidence_with_said
 from backend.deck.rules.spent_part import SpentPart
-from backend.deck.rules.state_moves import back_problems, move_problems
+from backend.deck.rules.state_moves import back_problems, leaves_the_run, move_problems, run_wait_problems
 from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
 from backend.deck.rules.why_end_rules import done_problems, write_problems
@@ -194,7 +193,9 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
         moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
         wait_line_service.check_within(connection, now, writer, before, moved.item, wait)
         hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now, lines_before=lines_before)
-        return moved if changed is None else ChangeResult(moved.item, (*changed.notices, *moved.notices))
+        if changed is None:
+            return moved
+        return ChangeResult(moved.item, (*changed.notices, *moved.notices), left_run=changed.left_run or moved.left_run)
 
 
 def start_item(database: DeckDatabase, writer: Writer, item_id: int, session_id: str, *, at: str | None = None) -> ChangeResult:
@@ -441,7 +442,8 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     if after.no_depends and not before.no_depends and item_id in rows_with_lines(link_rows.list_of_item(connection, item_id)):
         raise Refused(["no_depends_with_lines"])
     requester = _requester_for_words(connection, before, after, writer)
-    problems = [*edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
+    problems = [*run_wait_problems(before, after, writer),
+                *edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
                 *([] if from_outside_list or writer.is_human else write_problems(before, after, company_book=company_of(connection))),
                 *follow_target_problems(connection, before, after)]
     # a decision of a proposal writes what the tab put forward: only an edit of the operator's own takes no date off
@@ -465,7 +467,11 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     if any(getattr(before, name) != getattr(after, name) for name in ESTIMATE_FIELDS):
         roll_up_from(connection, now, writer, after.parent_id)
     assigned = assigned_notice(before, after, writer)
-    return ChangeResult(after, (assigned,) if assigned else ())
+    notices = [assigned] if assigned else []
+    if not (left := leaves_the_run(before, after, writer)):
+        return ChangeResult(after, tuple(notices))
+    notices += _taken_out_of_the_run(connection, now, writer, item_id)
+    return ChangeResult(after.with_changes(run_at=None), tuple(notices), left_run=left)
 
 
 def _wait_words(writer: Writer, to_state: State) -> dict[str, str]:
@@ -528,7 +534,8 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
             or _cancel_problems(connection, judged, writer, to_state, from_outside_list)
             or stops(writer, _open_below_closed(connection, before, to_state)))
     stopped: list[Notice] = []
-    if to_state is State.SOMEDAY and before.run_at is not None:
+    left = before.run_at is not None and (to_state is State.SOMEDAY or leaves_the_run(before, after, writer))
+    if left:
         stopped = _taken_out_of_the_run(connection, now, writer, item_id)
         after = after.with_changes(run_at=None)
     item_rows.replace(connection, after)
@@ -555,7 +562,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
     if to_state is State.DONE and (did := did_notice(before, after, writer)) is not None:
         notices.append(did)
     asked = _open_rows_made_for(connection, item_id) if to_state is State.CANCELLED else []
-    return ChangeResult(after, (*notices, *stopped), asked_open=tuple(asked))
+    return ChangeResult(after, (*notices, *stopped), asked_open=tuple(asked), left_run=left)
 
 
 def _put_away(before: Item, writer: Writer, due: str | None) -> dict[str, Any]:

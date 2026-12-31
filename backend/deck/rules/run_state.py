@@ -1,5 +1,5 @@
 """What the run is worked out from, with nothing read or written: why a row cannot be run, which rows a tab may put in, whether a run row may be started, what the
-record says its holder was already told, whether somebody has a started row in hand, the words a notice of the run carries in its detail, and the `run` field of a row as the screen reads it. The only column of
+record says its holder was already told, whether somebody has a started row in hand, the words a notice of the run carries in its detail, which rows a child of a tab works on, and the `run` field of a row as the screen reads it. The only column of
 a run is `items.run_at` (the time the row was put in: run pressed on the screen, or added by a tab for a request made in a conversation); everything else, which of
 the two it was among it, is read from the record. Used by `service/run_service.py`,
 `service/wait_release_service.py` and `doors/notice_sender.py`.
@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Collection, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.notice import Notice
+from backend.deck.rules import nudge_clock
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import DONE_NEWS_DAYS, closing_line
 from backend.deck.rules.prerequisites import holds_back
@@ -21,16 +22,19 @@ from backend.deck.rules.run_reason import REASON_KEY
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, NoticeKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
-# How long a row that may start stays untaken before its holder is told once more, and again before it is shown as stuck. Two passes of the ten-minute
-# patrol: a woken tab reads its startup files and hands rows to child tabs before it writes `start`. Not measured yet. A row being worked on whose
-# conversations are not at work counts as moving for as long after its last sign.
-NUDGE_AFTER = timedelta(minutes=20)
+# A row being worked on whose conversations are not at work counts as moving for this long after its last sign, and a row that may start stays untaken
+# this long before its holder is told once more (`rules/nudge_clock.py` holds what follows).
+NUDGE_AFTER = nudge_clock.INTERVALS[0]
 
 # The payload key of the lines Deck writes about a run (lines of kind `patrolled`), and the words it holds.
 RUN_KEY = "run"
 TOLD = "told"
 NUDGED = "nudged"
 STUCK = "stuck"
+# A tab at work was told of a row it holds that nothing is written on.
+NUDGED_UNWRITTEN = "nudged_unwritten"
+# A word about the row reached the tab it was owed to (written when the notice is marked delivered).
+DELIVERED = "delivered"
 # The key of the line by which Deck takes a wait off a row: what the holder wrote before it was about that wait, not about the work.
 RELEASED_KEY = "wait_released"
 # The key the same line also carries when the row had no line to what it waited for.
@@ -61,33 +65,50 @@ _PART_MARK = "\x1e"
 @dataclass(frozen=True, slots=True)
 class TabWork:
     """What the patrol read of a tab: `working` it answers, runs a command, or has a wake-up or a cron job scheduled; `recent` it did something
-    within `NUDGE_AFTER`."""
+    within `NUDGE_AFTER`; `unknown` it is a tab of another machine, which this one cannot read."""
 
     working: bool = False
     recent: bool = False
+    unknown: bool = False
 
 
 def together(works: Iterable[TabWork]) -> TabWork:
-    """What several tabs do, taken as one: working or recent when any of them is."""
+    """What several tabs do, taken as one: each is true when it is of any of them."""
     read = list(works)
-    return TabWork(working=any(one.working for one in read), recent=any(one.recent for one in read))
+    return TabWork(working=any(one.working for one in read), recent=any(one.recent for one in read), unknown=any(one.unknown for one in read))
+
+
+@dataclass(frozen=True, slots=True)
+class ChildWork:
+    """A child tab of a tab: the rows it was opened for (`<book>#<number>`), when it was opened (unix seconds) and whether it is at work."""
+
+    rows: tuple[str, ...]
+    opened: float
+    working: bool
 
 
 @dataclass(frozen=True, slots=True)
 class Trace:
     """What the record of a run row says since the last thing that made it wait ended (or since run was pressed): the line that told its holder to start,
-    the one that told it again, the one that found it stuck (each None when there is none), whether a tab wrote on the row after being told, and whether the
-    work was taken up at any time since the press; `sign` is the last line that shows the row moving (the press, a telling, a piece of work, a look that
-    found a conversation of it at work); `known` whether a tab wrote on the row since it went into the run, or since the last row it needs was closed, so that its
-    holder has it in view."""
+    the ones that told it again, the one that found it stuck (None when there is none), whether a tab wrote on the row after being told, and whether the
+    work was taken up at any time since the press; `since` is the line the clock of the first telling again runs from; `sign` is the last line that shows
+    the row moving (the press, a telling, a piece of work, a look that found a conversation of it at work); `known` whether a tab wrote on the row since
+    it went into the run, or since the last row it needs was closed, so that its holder has it in view. What a write says of the holder (`worked`, `known`)
+    lasts `nudge_clock.MARK_LASTS`."""
 
     told: Event | None = None
-    nudged: Event | None = None
+    nudges: tuple[Event, ...] = ()
     stuck: Event | None = None
     worked: bool = False
     taken_up: bool = False
     sign: Event | None = None
     known: bool = False
+    since: Event | None = None
+
+    @property
+    def nudged(self) -> Event | None:
+        """The last telling again."""
+        return self.nudges[-1] if self.nudges else None
 
 
 def holder_of(item: Item) -> str | None:
@@ -157,9 +178,9 @@ def needed_first(roots: Collection[int], links: Sequence[Link]) -> set[int]:
 
 
 def stopped_by_operator(events: Sequence[Event]) -> bool:
-    """Whether the last line that wrote `run_at` of the record is the operator taking the row out of the run."""
+    """Whether the last line that wrote `run_at` of the record is the operator taking the row out of the run, or a tab doing so on their words."""
     last = max((line for line in events if isinstance(line.payload.get("run_at"), dict)), key=lambda line: line.id, default=None)
-    return last is not None and not last.payload["run_at"].get("to") and last.writer_kind is WriterKind.HUMAN
+    return last is not None and not last.payload["run_at"].get("to") and (last.writer_kind is WriterKind.HUMAN or bool(last.payload.get("operator_said")))
 
 
 def grounded_adds(candidates: Collection[int], *, on_words: bool, asked_by_operator: Collection[int], in_run: Collection[int],
@@ -186,9 +207,23 @@ def ready(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item], st
     return item.state in states and may_go_on(item, links, items_by_id)
 
 
+def said_of_run(lines: Sequence[Event], word: str, after: int) -> list[Event]:
+    """The lines Deck wrote with `word` about the run of a row after the line `after`, oldest first."""
+    return sorted((line for line in lines if line.kind is EventKind.PATROLLED and line.payload.get(RUN_KEY) == word and line.id > after),
+                  key=lambda line: line.id)
+
+
 def _latest(lines: Sequence[Event], word: str, after: int) -> Event | None:
-    return max((line for line in lines if line.kind is EventKind.PATROLLED and line.payload.get(RUN_KEY) == word and line.id > after),
-               key=lambda line: line.id, default=None)
+    found = said_of_run(lines, word, after)
+    return found[-1] if found else None
+
+
+def arrived_at(events: Sequence[Event], line: Event, *, owed: bool) -> datetime | None:
+    """When the word of `line` reached its tab: the first line after it that says a word arrived; else None while a word about the row is still owed
+    (`owed`); else the time of `line`, which no notice goes with (a row of the writer's own tier) or whose notice was given up."""
+    if arrivals := said_of_run(events, DELIVERED, line.id):
+        return parse_time(arrivals[0].at)
+    return None if owed else parse_time(line.at)
 
 
 def _moved_to(line: Event, states: Collection[State]) -> bool:
@@ -206,11 +241,22 @@ def _last(*lines: Event | None) -> Event | None:
     return max((line for line in lines if line is not None), key=lambda line: line.id, default=None)
 
 
+def last_write(events: Sequence[Event]) -> Event | None:
+    """The last line a tab wrote as work on the row, else the line that put the row into the run."""
+    return _last(*(line for line in events if _is_work(line))) or put_in_line(events)
+
+
 def taken_up_by(events: Sequence[Event]) -> set[str]:
     """The tabs that took the row up. A `started` line is written under the id of the tab, and names the conversation it was taken up with, which is a
     tab's id only when the take-up gave one: both are returned, and an id that is no tab's is at work nowhere."""
     return {name for line in events if line.kind is EventKind.STARTED
             for name in (line.writer_id, line.payload.get("session_id")) if isinstance(name, str)}
+
+
+def last_taker(events: Sequence[Event]) -> str | None:
+    """The tab that took the row up last, None when none did."""
+    line = _last(*(line for line in events if line.kind is EventKind.STARTED))
+    return line.writer_id if line is not None else None
 
 
 def put_in_line(events: Sequence[Event]) -> Event | None:
@@ -240,9 +286,23 @@ def needer_in(item_id: int, roots: Collection[int], links: Sequence[Link]) -> in
     return None
 
 
-def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]], *, doing: bool = False) -> Trace:
-    """The `Trace` of a row from its record (`events`) and the records of the rows it needs. A row that waits to be started is told again once after the
-    line that told it to start; a row being worked on (`doing`) is told no start, so what counts is what came after its last sign."""
+def rows_children_work_on(book: str, children: Sequence[ChildWork], last_taken_up: Callable[[float], int | None]) -> set[int]:
+    """The rows of `book` the children at work are working on: the ones a child was opened for, and for a child opened for none, the row its parent had
+    taken up last when it was opened (`last_taken_up`, of the time of the opening)."""
+    found: set[int] = set()
+    for child in children:
+        if not child.working:
+            continue
+        if child.rows:
+            found |= {int(number) for name, _, number in (row.partition("#") for row in child.rows) if name == book and number.isdigit()}
+        elif (taken := last_taken_up(child.opened)) is not None:
+            found.add(taken)
+    return found
+
+
+def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]], now: datetime, *, doing: bool = False) -> Trace:
+    """The `Trace` of a row from its record (`events`) and the records of the rows it needs, at `now`. A row that waits to be started is told again after
+    the line that told it to start; a row being worked on (`doing`) is told no start, so what counts is what came after its last sign."""
     put_in = put_in_line(events)
     pressed = put_in.id if put_in else 0
     released = max((line.id for line in events if RELEASED_KEY in line.payload), default=0)
@@ -252,23 +312,20 @@ def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]
     told = _latest(events, TOLD, floor)
     moved = _latest(events, MOVED, floor)
     work = _last(*(line for line in events if _is_work(line)))
-    if doing:
-        since = _last(told, moved, work)
-        nudged = _latest(events, NUDGED, max(floor, since.id if since else 0))
-    else:
-        nudged = _latest(events, NUDGED, told.id) if told else None
-    stuck = _latest(events, STUCK, nudged.id) if nudged else None
-    return Trace(told, nudged, stuck,
-                 worked=told is not None and work is not None and work.id > max(told.id, released),
+    lasting = work is not None and not nudge_clock.is_older(work, nudge_clock.MARK_LASTS, now)
+    since = _last(told, moved, work) if doing else (_last(told, work) if told else None)
+    nudges = said_of_run(events, NUDGED, max(floor, since.id if since else 0)) if doing or told else []
+    return Trace(told, tuple(nudges), _latest(events, STUCK, nudges[0].id) if nudges else None,
+                 worked=lasting and told is not None and work.id > max(told.id, released),
                  taken_up=any(line.id > pressed and (line.kind is EventKind.STARTED or _moved_to(line, (State.DOING,))) for line in events),
                  sign=_last(put_in, told, moved, work),
-                 known=work is not None and work.id > max(floor, released))
+                 known=lasting and work.id > max(floor, released),
+                 since=since)
 
 
 def is_due(line: Event, now: datetime) -> bool:
     """Whether `NUDGE_AFTER` has passed since `line` was written."""
-    written = parse_time(line.at)
-    return written is not None and now - written >= NUDGE_AFTER
+    return nudge_clock.is_older(line, NUDGE_AFTER, now)
 
 
 def is_moving(found: Trace, now: datetime, *, at_work: bool) -> bool:
@@ -278,8 +335,8 @@ def is_moving(found: Trace, now: datetime, *, at_work: bool) -> bool:
 
 
 def may_be_told_again(found: Trace, now: datetime) -> bool:
-    """Whether a look at the tabs of a row being worked on could lead to a line: it was told again (it may be found stuck, or moving again), or its
-    last sign is `NUDGE_AFTER` old."""
+    """Whether a look at the tabs of a row being worked on could lead to a line: it was told again (it may be found stuck, told once more, or moving
+    again), or its last sign is `NUDGE_AFTER` old."""
     return found.nudged is not None or (found.sign is not None and is_due(found.sign, now))
 
 
@@ -301,8 +358,9 @@ def in_hand(item: Item, found: Trace, now: datetime, *, stuck: bool, at_work: bo
 
 
 def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool,
-              blocker: int | None = None) -> dict[str, Any] | None:
-    """`{at, done_event_id, seen, stuck, blocker}` of the row, `blocker` being the row that holds it back when that is why it is stuck; None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
+              blocker: int | None = None, stop: str | None = None) -> dict[str, Any] | None:
+    """`{at, done_event_id, seen, stuck, blocker, stop}` of the row, `blocker` being the row that holds it back when that is why it is stuck and `stop`
+    why the tab that holds it cannot take a word; None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
     seen, as does one done longer ago than the news of it is kept."""
     if item.run_at is None or item.state in (State.CANCELLED, State.SOMEDAY):
         return None
@@ -310,7 +368,8 @@ def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], 
     line = closing_line(events) if done else None
     closed_at = parse_time(line.at) if line is not None else None
     seen = done and (line is None or line.id in seen_lines or (closed_at is not None and now - closed_at >= timedelta(days=DONE_NEWS_DAYS)))
-    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck, "blocker": blocker}
+    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck, "blocker": blocker,
+            "stop": stop}
 
 
 def with_start_mark(notice: Notice) -> Notice:
@@ -328,6 +387,13 @@ def has_start_mark(notice: Notice) -> bool:
 def asks_to_start(notice: Notice) -> bool:
     """Whether the notice tells its holder to start or go on with a run row."""
     return notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE) or (notice.kind in (NoticeKind.UNBLOCKED, NoticeKind.ANSWERED) and has_start_mark(notice))
+
+
+def rows_asked_to_start(notice: Notice) -> list[int]:
+    """The rows the notice tells its holder to start or go on with, [] for a notice that tells none."""
+    if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE):
+        return numbers_of(notice.detail)
+    return [notice.item_id] if asks_to_start(notice) else []
 
 
 def numbers_detail(item_ids: Sequence[int]) -> str:

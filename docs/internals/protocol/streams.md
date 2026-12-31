@@ -70,6 +70,8 @@ fan-out は `OverviewBroadcaster` (= per-connection `asyncio.Event` を broadcas
 
 claude を PTY/TUI 経路で動かすと、 全 turn が `~/.claude/projects/<cwd-hash>/<claude_session_id>.jsonl` に追記される。 これを backend が tail し `jsonl_line_to_events` で `processStreamEvent` 入力形式に変換 → SSE で配信することで、 proxy / SDK / `-p` を一切使わず chat UI を再構成できる (= subscription 枠で動く、 軽い)。
 
+新しい行を読むきっかけは 2 つある (`backend/jsonl/routes.py`)。 記録の file の変化の信号 (watchfiles) が来ると、 見回りがすぐ起きてそのタブだけを読む。 信号が来ない時の受け皿として、 0.5 秒の周期 (静かなタブは 2 秒まで伸びる) でも読む。 見張る folder は、 新しい folder の記録を読み始めた時に組み直す。
+
 全 sid を unified の 1 接続で受け (= 旧 per-sid 張り替え方式は退役)、 全タブの差分を localStorage の offset map で位置を track する。 接続時に sessions_meta の全 sid に `ensure_pty_session_for` を sweep するので、 接続中に既に存在する sid は chat view を開いただけで claude が立ち上がる。 ただし接続継続中に POST /sessions で新規追加された sid は sweep 漏れるので、 `create_session` 側でも `ensure_pty_session_for` を呼ぶ (= 2026-06-29 race 修正)。
 
 入力 (= キー送信) は `/ws/pty/{sid}` + `/pty/{sid}/send` 系。 **出力 = JSONL tail / 入力 = キー送出** を strict に分離することで、 claude CLI が書く真値だけが UI に出る (= backend 中央で偽 event を合成しない)。

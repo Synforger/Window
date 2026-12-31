@@ -1,7 +1,7 @@
 """Whom a write tells: the tab whose row was blocked once the last thing it waited for is done or cancelled, the tab that holds a question
 of the operator's once the operator answers, and the tab of the tier a row was given to. Pure: it names the tab, the mouth sends.
 Also the marks an `unblocked` carries in its detail, and the one message that the rows freed together are said in. Used by `service/item_service.py`, `service/link_service.py`,
-`service/wait_release_service.py`, `service/run_service.py` and `doors/notice_sender.py`.
+`service/wait_release_service.py`, `service/run_service.py`, `service/closed_words_service.py`, `doors/closed_words_door.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -70,6 +70,16 @@ def together_of(notice: Notice) -> tuple[list[int], list[int], bool, list[int]] 
         return None
     started, back, released, answered = notice.detail.removesuffix(_TOGETHER).split(_MARKS)
     return run_state.numbers_of(started), run_state.numbers_of(back), bool(released), run_state.numbers_of(answered)
+
+
+def waited_by(notice: Notice) -> tuple[list[int], bool]:
+    """The rows whose wait `notice` says has ended, and whether Deck took a wait off (of one of them); none for a notice of anything else."""
+    if (together := together_of(notice)) is not None:
+        started, back, released, _ = together
+        return [*started, *back], released
+    if notice.kind is not NoticeKind.UNBLOCKED:
+        return [], False
+    return [notice.item_id], release_of(run_state.without_start_mark(notice))[1]
 
 
 def dependents_of(closed_id: int, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> list[Item]:

@@ -148,7 +148,9 @@ def _entry_words(codes: list[str]) -> str:
 # What to do about a check that is refused, by its code.
 _CHECK_WORDS = {
     "invalid_check:unknown_machine": "`peer_has_commit` の機械の名は、 帳面を持つ機械の設定 `agent_message_peers` に在る相手の名です (帳面を持つ機械自身は指せません)",
-    "invalid_check:unknown_repo": "`peer_has_commit` の repo は、 器の共有の一覧 (`manifest/repos.toml`) の名前です",
+    "invalid_check:unknown_repo": ("`peer_has_commit` の repo は、 器の共有の一覧 (`manifest/repos.toml`) の名前か、 "
+                                   "両方の機械の機械ごとの一覧 (`config/platform/repos.toml`) に在る名前です"),
+    "invalid_check:peer_not_answering": "相手が答えないか、 版が古いので、 相手の一覧に在るか分かりません。 後で書き直してください",
     "invalid_check:commit_not_on_branch": ("その commit は、 この機械の clone の追う branch (`origin/<branch>`) に載っていません。 squash の merge では PR の枝の commit は載らないので、 "
                                            "merge の後の commit を書いてください。 まだこの機械に取り込まれていないだけの時は、 取り込まれた後に書いてください"),
     "invalid_check:tier_or_operator_task_only": "`peer_has_commit` を付けられるのは、 担当が段か操作者のタスクだけです (常設の行と、 担当が人の名前の行には付けられません)",
@@ -170,8 +172,11 @@ _CLOSERS = {
 def _move_words(codes: list[str]) -> str:
     """` (…)` that says what to do for a move a tab was refused: the operator's words that confirm a provisional row, the quote of them that answers a question
     only a human answers, the proposal that asks the operator to cancel a goal, a standing row that still has open rows below it, and who may close a row. Also the row that a `parent` names
-    and is not there."""
+    and is not there. Also what to do instead of a wait a row of the run is refused."""
     words = []
+    if "run_row_cannot_wait" in codes:
+        words.append("実行中の行は待ちに出来ません。 作り終えたなら済にして、 残る確かめは実行中でない別の行へ。 残りが在るなら続ける。 "
+                     "操作者の判断が要る時は `tabs deck ask`")
     if "operator_only:confirm_provisional" in codes:
         words.append("仮の行を確定できるのは操作者です。 操作者がこの会話で確定してよいと言った時は、 その発話を添えて動かしてください "
                      "(`todo <番号> --operator-said`、 束なら `decide <束の番号> --operator-said`。 原文を引くなら --operator-quote <原文>)。 "

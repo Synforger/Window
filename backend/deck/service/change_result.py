@@ -16,3 +16,5 @@ class ChangeResult:
     created: bool = False
     # The open rows that were made for a row this write cancelled: they are said, not touched.
     asked_open: tuple[Item, ...] = ()
+    # Whether this write took the row out of the run (a tab held it on the operator's words).
+    left_run: bool = False

@@ -1,4 +1,4 @@
-"""The numbers of days and hours that the order of what to do, the marks and the review share, in one place. Used by `rules/priority_order.py`, `rules/marks.py`, `rules/health_advice.py` and `rules/actual_span.py`.
+"""The numbers of days and hours that the order of what to do, the marks and the review share, in one place. Used by `rules/priority_order.py`, `rules/marks.py`, `rules/health_advice.py`, `rules/actual_span.py` and `rules/closed_words.py`.
 """
 from __future__ import annotations
 
@@ -29,3 +29,5 @@ DUE_SLIP_COUNT = 3
 DUE_SLIP_DAYS_MAX = 7
 # A project with more open tasks than this, one of which has no label, is told to its owner (`rules/labels_wanted.py`): the labels are what gather the tasks of a project that grew.
 LABELS_WANTED_OVER = 10
+# The most characters of the first paragraph of a closed row's proof or reason that the notice of an ended wait says (`rules/closed_words.py`); the rest is read with `tabs deck show`.
+CLOSED_WORDS_MAX = 400

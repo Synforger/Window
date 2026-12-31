@@ -1167,6 +1167,7 @@ class PatchDeckItemsBookItemResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ok: bool
     item: dict[str, Any]
+    left_run: Optional[bool] = None  # whether this write took the row out of the run: a tab named whom a row of the run waits on, or wrote its wait anew, on the operator's words
 
 
 class PostDeckItemsBookItemStateRequest(BaseModel):
@@ -1197,8 +1198,9 @@ class PostDeckItemsBookItemStateResponse(BaseModel):
     told: list[str]  # the tabs (their ids) the backend has to tell of this write: a row whose wait ended
     asked_open: Optional[list[dict[str, Any]]] = None  # for a cancel: the open rows that were made for this row (`needed_by`, the do of an answer), which stay as they are
     log_written: Optional[bool] = None  # for a move to done: whether the entry `済: ...` was added to the `log.md` of the row's folder, which is done only for a row that has one
+    left_run: Optional[bool] = None  # whether this write took the row out of the run: a tab put a row of the run to wait or away on the operator's words
     started_next: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled: the rows this write told to start; `mine` is a row of the writing tab's own tier, which gets no other notice for it
-    candidates: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled that started nothing: the rows of the writing tab's tier not taken up and needing nothing, under the same parent as the closed row; nothing starts them
+    candidates: Optional[list[dict[str, Any]]] = None  # for a move to done or cancelled: the rows of the writing tab this write freed and did not start, under any parent (no other notice tells of them), and, when it started nothing, the rows of its tier not taken up and needing nothing under the same parent as the closed row; nothing starts them
 
 
 class PostDeckItemsBookItemStartRequest(BaseModel):
@@ -1235,7 +1237,9 @@ class PostAgentMessagesDeckRequestWordsResponse(BaseModel):
 class PostAgentMessagesDeckHasCommitRequest(BaseModel):
     """POST /agent-messages/deck/has-commit request body"""
     model_config = ConfigDict(extra="forbid")
-    repo: str  # a name of the shared list (manifest/repos.toml)
+    repo: Optional[str] = None  # a name of the shared list (manifest/repos.toml); left out when the repository is named by a hash
+    nonce: Optional[str] = None  # with repo_hash: the salt of this one question, at least 32 hexadecimal digits (16 random bytes)
+    repo_hash: Optional[str] = None  # with nonce: sha256 (hexadecimal) of the salt, a newline and the name, for a repository that is not on the asker's shared list
     commit: str  # 7 to 40 hexadecimal digits
 
 
@@ -1243,7 +1247,7 @@ class PostAgentMessagesDeckHasCommitResponse(BaseModel):
     """POST /agent-messages/deck/has-commit response"""
     model_config = ConfigDict(extra="forbid")
     ok: bool
-    repo_known: bool  # false for a name the shared list does not hold; nothing else is said then
+    repo_known: bool  # false for a repository this machine does not list for the form asked; nothing else is said then
     has: Optional[bool] = None  # whether the version that runs here contains the commit
     at: Optional[str] = None  # the commit of the version that runs here, null when it cannot be read
 

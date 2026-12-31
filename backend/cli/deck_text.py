@@ -173,13 +173,12 @@ def _started_words(started: dict[str, Any]) -> str:
 
 
 def _next_lines(body: dict[str, Any]) -> str:
-    """What the close of a row says comes next: the rows it started (the ones of the caller's tier to be taken up in this turn), else the rows of that
-    tier left beside it."""
+    """What the close of a row says comes next: the rows it started (the ones of the caller's tier to be taken up in this turn), and the rows of that
+    tier it freed or that are left beside it, which nothing started."""
     started = [f"  #{row['id']} {row['title']}{NEXT_MINE if row.get('mine') else ''}" for row in body.get("started_next") or []]
     beside = [f"  #{row['id']} {row['title']}" for row in body.get("candidates") or []]
-    if started:
-        return "\n".join(("", "次に始まった行:", *started))
-    return "\n".join(("", "続きの候補 (始めていません):", *beside)) if beside else ""
+    said = [*(["次に始まった行:", *started] if started else []), *(["続きの候補 (始めていません):", *beside] if beside else [])]
+    return "".join(f"\n{line}" for line in said)
 
 
 def _short_time(at: str) -> str:
@@ -380,7 +379,8 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         logged = f"  (置き場の log.md に「{'問いと答え' if verb == ANSWER_VERB else '済'}」の 1 件を足しました)" if body.get("log_written") else ""
         asked = ", ".join(f"#{row['id']} {row['title']}" for row in body.get("asked_open") or [])
         still = f"\nこの行のために頼んだ開いた行: {asked} (要らなければ閉じてください)" if asked else ""
-        return f"{verb}: {row_line(body['item'])}{told}{logged}{still}{_next_lines(body)}{_request_words_line(body)}"
+        out = "  (実行中から外しました)" if body.get("left_run") else ""
+        return f"{verb}: {row_line(body['item'])}{told}{logged}{out}{still}{_next_lines(body)}{_request_words_line(body)}"
     if "event" in body:
         event = body["event"]
         return f"{verb}: {event['start']} → {event['end']}  {event['title']}  ({event['id']})"

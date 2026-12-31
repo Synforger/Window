@@ -14,7 +14,7 @@ from backend.deck.rules.link_rules import link_problems
 from backend.deck.rules.notices import unblocked_notice
 from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.required_fields import is_blank
-from backend.deck.service import hold_reason_service
+from backend.deck.service import hold_reason_service, run_service
 from backend.deck.service.milestone_question_service import refresh_within
 from backend.deck.store import event_log, item_rows, link_rows
 from backend.deck.store.deck_database import DeckDatabase
@@ -59,6 +59,8 @@ def add_within(connection: sqlite3.Connection, now: str, writer: Writer, item_id
                      {"kind": kind.value, "other_id": other_id, "external_db": external_db})
     if kind is LinkKind.MILESTONE:
         refresh_within(connection, now)
+    if kind is LinkKind.DEPENDS and item.run_at is not None:
+        run_service.draw_in_within(connection, now)
     return link
 
 

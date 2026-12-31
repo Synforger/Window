@@ -1,28 +1,31 @@
-"""Put rows into the run (the operator's press, or a tab's add of what was asked for in a conversation) and take them out (`items.run_at`), and keep, as lines of
-the record, when their holders were told to start. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`). Every choice of what to write is made inside one transaction, so a press, the end of a wait and the patrol do not
-tell the same row to start twice. The patrol also finds the rows of the run held back by a row that nobody moves (`rules/held_rows.py`). Nothing is sent
-here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py`, `service/item_service.py` (a row asked for by the
-operator goes into the run when it is taken up) and `service/wait_release_service.py` (a row freed by the closing of others goes in).
+"""Put rows into the run (the operator's press, a tab's add of what was asked for in a conversation, or a row of the run needing them first) and take them
+out (`items.run_at`), and keep, as lines of the record, when their holders were told to start. A row put in does not wait: its wait is taken off, but one on
+the operator. Whether a tab is at work now is not in the book: the caller gives it (`AtWork`, `TabLook`, `Seats`). Every choice of what to write is made
+inside one transaction, so a press, the end of a wait and the patrol do not tell the same row to start twice. The patrol tells the holder of a row that
+does not move again and again (`rules/nudge_clock.py`), counting from when the word before arrived, and finds the rows of the run held back by a row that
+nobody moves (`rules/held_rows.py`). Nothing is sent here: the caller sends what it is given. Called by `doors/run_door.py`, `doors/notice_sender.py`,
+`service/item_service.py` (a row asked for by the operator goes into the run when it is taken up), `service/link_service.py` (a line a row of the run
+draws) and `service/wait_release_service.py` (a row freed by the closing of others goes in).
 """
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Collection, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
-from backend.deck.rules import ended_waits, held_rows, run_reason, run_state
+from backend.deck.rules import change_events, ended_waits, held_rows, nudge_clock, run_reason, run_state
 from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator, writer_words
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.rules.ended_waits import Answer
 from backend.deck.rules.notices import is_release
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
-from backend.deck.store.deck_database import DeckDatabase
+from backend.deck.store.deck_database import DeckDatabase, book_name_of
 from backend.deck.vocabulary import CLOSED_STATES, EventKind, Level, LinkKind, NoticeKind, State
 from backend.deck.writer import CHECK_WRITER, Writer
 
@@ -31,6 +34,16 @@ from backend.deck.writer import CHECK_WRITER, Writer
 AtWork = Callable[[str], bool]
 # What the tab of this id and its children do, read in full: the look of the patrol, which decides whom to tell again.
 TabLook = Callable[[str], run_state.TabWork]
+
+
+@dataclass(frozen=True, slots=True)
+class Seats:
+    """What the patrol and the screen know of the tabs besides what they do: the tab a word to a tier reaches (None when this machine has none), why a tab
+    cannot take a word now (None when it can), and the child tabs of a tab."""
+
+    tab_of: Callable[[str], str | None] = lambda tier: None
+    stop_of: Callable[[str], str | None] = lambda tab_id: None
+    children_of: Callable[[str], Sequence[run_state.ChildWork]] = lambda tab_id: ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,13 +93,38 @@ class Patrolled:
     stuck: tuple[int, ...] = ()
     #: The `run_blocked` notices owed.
     blocked: tuple[Notice, ...] = ()
+    #: The rows of the run that are told nothing because a tab of another machine holds them, which this one cannot read.
+    unknown: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _Owed:
+    """What is still owed: the rows a word to start or go on with has not reached, and `(the row in the way, the held row)` of the blocked ones."""
+
+    starts: frozenset[int]
+    blocked: frozenset[tuple[int, int]]
+
+
+@dataclass(frozen=True, slots=True)
+class _Looks:
+    """What the patrol read of the tabs, with the book free."""
+
+    works: Mapping[str, run_state.TabWork]
+    stops: Mapping[str, str | None]
+    children: Mapping[str, Sequence[run_state.ChildWork]]
+
+    def is_unknown(self, tab_id: str | None) -> bool:
+        return tab_id is not None and self.works.get(tab_id, run_state.TabWork()).unknown
+
+    def is_stopped(self, tab_id: str | None) -> bool:
+        return tab_id is not None and self.stops.get(tab_id) is not None
 
 
 class _Board:
     """The rows and lines of a book as one transaction or read sees them."""
 
     def __init__(self, connection: sqlite3.Connection) -> None:
-        self._connection = connection
+        self.connection = connection
         self._records: dict[int, list[Event]] = {}
         self.items: dict[int, Item] = {item.id or 0: item for item in item_rows.list_all(connection)}
         #: The numbers of the rows a list shows (a hidden row is read only as something another row needs).
@@ -101,13 +139,12 @@ class _Board:
 
     def record(self, item_id: int) -> list[Event]:
         if item_id not in self._records:
-            self._records[item_id] = event_log.read(self._connection, item_id)
+            self._records[item_id] = event_log.read(self.connection, item_id)
         return self._records[item_id]
 
-    def trace(self, item: Item) -> run_state.Trace:
-        needed = [link.other_id for link in self.links
-                  if link.kind is LinkKind.DEPENDS and link.item_id == item.id and link.other_id is not None]
-        return run_state.trace(self.record(item.id or 0), [self.record(other_id) for other_id in needed], doing=item.state is State.DOING)
+    def trace(self, item: Item, now: datetime) -> run_state.Trace:
+        needed = self.needs.get(item.id or 0, ())
+        return run_state.trace(self.record(item.id or 0), [self.record(other_id) for other_id in needed], now, doing=item.state is State.DOING)
 
     def is_at_work(self, item_id: int, at_work: AtWork) -> bool:
         """Whether a conversation that took the row up, or a child of one, is at work now."""
@@ -122,23 +159,27 @@ class _Board:
         for item_id in sorted(self.shown):
             item = self.items[item_id]
             if (item.state is State.DOING and run_state.ready(item, self.links, self.items, run_state.TAB_RUNNABLE_STATES)
-                    and run_state.may_be_told_again(self.trace(item), now)):
+                    and run_state.may_be_told_again(self.trace(item, now), now)):
                 found[item_id] = _ToRead(self.last_line(item_id), frozenset(run_state.taken_up_by(self.record(item_id))))
         return found
 
     def stuck_and_in_hand(self, item: Item, now: datetime, at_work: AtWork) -> tuple[bool, bool, int | None]:
         """`run_state.is_stuck` and `run_state.in_hand` of the row, and the row that holds it back when that is why it is stuck."""
-        found = self.trace(item)
+        found = self.trace(item, now)
         working = self.is_at_work(item.id or 0, at_work)
         blocker = self.red_blocker(item, now, at_work)
         stuck = blocker is not None or run_state.is_stuck(item, self.links, self.items, found, at_work=working)
         # a press of a row the operator holds in its wait adds something: it lets the row go on
         return stuck, not self.is_stopped_on_words(item) and run_state.in_hand(item, found, now, stuck=stuck, at_work=working), blocker
 
-    def is_held(self, item: Item) -> bool:
-        """Whether a line holds the row of the run back, its holder has not put it to wait and the operator does not hold it in its wait."""
+    def is_held(self, item: Item, now: datetime) -> bool:
+        """Whether a line holds the row of the run back, its holder has not lately put it to wait and the operator does not hold it in its wait."""
         return (held_rows.may_be_held(item, self.needs, self.items)
-                and not held_rows.put_to_wait_by_holder(item, self.record(item.id or 0)) and not self.is_stopped_on_words(item))
+                and not held_rows.put_to_wait_by_holder(item, self.record(item.id or 0), now) and not self.is_stopped_on_words(item))
+
+    def is_stopped(self, item_id: int) -> bool:
+        """Whether the operator took the row out of the run or holds it in its wait."""
+        return self.stopped_by_operator(item_id) or self.is_stopped_on_words(self.items[item_id])
 
     def holders_below(self, item: Item) -> list[int]:
         return held_rows.holders_below(item.id or 0, self.needs, self.items)
@@ -152,7 +193,7 @@ class _Board:
 
     def red_blocker(self, item: Item, now: datetime, at_work: AtWork) -> int | None:
         """The row that holds the held row `item` back and has made it stuck, None when it is not stuck that way."""
-        if not self.is_held(item) or (item.state is State.DOING and self.is_at_work(item.id or 0, at_work)):
+        if not self.is_held(item, now) or (item.state is State.DOING and self.is_at_work(item.id or 0, at_work)):
             return None
         record = self.record(item.id or 0)
         for blocker in self.holders_below(item):
@@ -194,17 +235,46 @@ class _Board:
     def note(self, item_id: int, now: str, word: str, *, blocker: int | None = None) -> None:
         """Write a line of the run on the row (Deck's own, which is no touch of the row)."""
         about = {} if blocker is None else {held_rows.BLOCKER_KEY: blocker}
-        event_log.append(self._connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word, **about})
+        event_log.append(self.connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word, **about})
         self._records.pop(item_id, None)
+
+    def owed(self) -> _Owed:
+        """What the notices neither delivered nor given up still owe."""
+        starts: set[int] = set()
+        blocked: set[tuple[int, int]] = set()
+        for pending in pending_notice_rows.list_open(self.connection):
+            notice = pending.notice
+            if notice.kind is NoticeKind.RUN_BLOCKED:
+                blocked |= {(notice.item_id, item_id) for item_id in run_state.blocked_numbers(notice.detail)}
+            else:
+                starts |= set(run_state.rows_asked_to_start(notice))
+        return _Owed(frozenset(starts), frozenset(blocked))
+
+    def take_off_wait(self, item: Item, now: str) -> None:
+        """Take the wait off a row that goes into the run: it is to be taken up, and what its holder wrote before was about that wait."""
+        after = item.with_changes(state=State.TODO, updated_at=now, waiting_on=None, wait_condition=None, next_check=None)
+        item_rows.replace(self.connection, after)
+        event_log.append(self.connection, item.id or 0, now, CHECK_WRITER, EventKind.STATE_CHANGED,
+                         {"from": item.state.value, "to": after.state.value, run_state.RELEASED_KEY: []})
+        for kind, details in change_events.field_events(item, after, frozenset({"waiting_on", "wait_condition", "next_check"})):
+            event_log.append(self.connection, item.id or 0, now, CHECK_WRITER, kind, details)
+        self.items[item.id or 0] = after
+        self._records.pop(item.id or 0, None)
+
+    def last_taken_up_by(self, tab_id: str) -> Callable[[float], int | None]:
+        """The row the tab had taken up last at a time (unix seconds)."""
+        lines = [(written.timestamp(), line.id, line.item_id) for line in event_log.read_of_kind(self.connection, EventKind.STARTED)
+                 if line.writer_id == tab_id and (written := parse_time(line.at)) is not None]
+        return lambda opened: max(((at, number, item_id) for at, number, item_id in lines if at <= opened), default=(0, 0, None))[2]
 
     def set_run_at(self, item: Item, now: str, writer: Writer, run_at: str | None, reason: Mapping[str, Any] | None = None) -> Item:
         """Write `run_at` of the row, with why it went in on the same line of the record (`rules/run_reason.py`)."""
         after = item.with_changes(run_at=run_at, updated_at=now)
-        item_rows.replace(self._connection, after)
+        item_rows.replace(self.connection, after)
         why = {run_reason.REASON_KEY: dict(reason)} if reason else {}
-        # the words of a tab that puts the row in on them lift a wait the operator holds it in
-        words = writer_words(writer) if run_at and writer.operator_said else {}
-        event_log.append(self._connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED,
+        # the words of a tab that puts the row in on them lift a wait the operator holds it in; the words one takes it out on stop it as theirs do
+        words = writer_words(writer) if writer.operator_said else {}
+        event_log.append(self.connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED,
                          {"run_at": {"from": item.run_at, "to": run_at}, **why, **words})
         self.items[item.id or 0] = after
         self._records.pop(item.id or 0, None)
@@ -342,18 +412,37 @@ def left_beside(database: DeckDatabase, closed_id: int, tier: str) -> list[Item]
 
 def still_held(database: DeckDatabase, blocker: int, item_ids: Sequence[int]) -> list[int]:
     """The rows of `item_ids` that are held back and that `blocker` may be holding, as the book stands now."""
+    moment = parse_time(database.now())
     with database.reading() as connection:
         board = _Board(connection)
-        return [item_id for item_id in item_ids if (item := board.items.get(item_id)) is not None and board.is_held(item)
-                and blocker in board.holders_below(item)]
+        return [item_id for item_id in item_ids if moment is not None and (item := board.items.get(item_id)) is not None
+                and board.is_held(item, moment) and blocker in board.holders_below(item)]
+
+
+def draw_in_within(connection: sqlite3.Connection, now: str) -> None:
+    """Put into the run the rows a row of the run needs first (`held_rows.drawn_in`), inside the transaction of the caller. Their holders are told by the
+    patrol."""
+    _draw_in(_Board(connection), now)
+
+
+def _draw_in(board: _Board, now: str) -> None:
+    found = held_rows.drawn_in(board.items, board.needs, board.shown, board.is_stopped)
+    in_run = [item_id for item_id, item in board.items.items() if run_state.is_in_run(item)]
+    for item_id in found:
+        reason = run_reason.by_tab(board.record(item_id), carried=None, needed_by=run_state.needer_in(item_id, in_run, board.links))
+        board.set_run_at(board.items[item_id], now, CHECK_WRITER, now, reason)
 
 
 def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, reasons: Mapping[int, Mapping[str, Any]],
             told_in: frozenset[State]) -> tuple[tuple[Call, ...], tuple[Notice, ...]]:
-    """Mark the rows of `reasons` run, each with its reason, and write down the telling of the ones in a state of `told_in` whose waits are over. → the holders of those that are not the writer's own tier, and the stops
-    still owed that named one of the rows, written again for the others."""
+    """Mark the rows of `reasons` run, each with its reason, take off the wait of one that waits on somebody but the operator, and write down the telling of
+    the ones in a state of `told_in` whose waits are over. → the holders of those that are not the writer's own tier, and the stops still owed that named
+    one of the rows, written again for the others."""
     for item_id, reason in reasons.items():
         board.set_run_at(board.items[item_id], now, writer, now, reason)
+        item = board.items[item_id]
+        if item.state is State.WAITING and not run_state.waits_on_the_operator(item):
+            board.take_off_wait(item, now)
     calls: list[Call] = []
     for item_id in reasons:
         item = board.items[item_id]
@@ -382,7 +471,7 @@ def stop_within(connection: sqlite3.Connection, now: str, writer: Writer, item_i
         item = board.items.get(item_id) if item_id in board.shown else None
         if item is None or item.run_at is None or item.state is State.DONE:
             continue
-        found = board.trace(item)
+        found = board.trace(item, parse_time(now))
         tier = run_state.holder_of(item)
         if tier is not None and item.state not in CLOSED_STATES:
             if item.state is State.DOING or found.taken_up:
@@ -406,7 +495,7 @@ def _withdraw_owed(connection: sqlite3.Connection, now: str, stopped: set[int]) 
         if not run_state.asks_to_start(notice):
             continue
         is_list = notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE)
-        numbers = run_state.numbers_of(notice.detail) if is_list else [notice.item_id]
+        numbers = run_state.rows_asked_to_start(notice)
         if not stopped & set(numbers):
             continue
         pending_notice_rows.give_up(connection, pending.id, now)
@@ -453,7 +542,7 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
                     # the operator holds it in its wait: it hears that what it needs is closed, with no word to start
                     or (notice.kind is NoticeKind.UNBLOCKED and board.is_stopped_on_words(item))):
                 claimed.append(notice)
-            elif notice.kind is NoticeKind.ANSWERED or board.trace(item).told is None:
+            elif notice.kind is NoticeKind.ANSWERED or board.trace(item, parse_time(now)).told is None:
                 board.note(notice.item_id, now, run_state.TOLD)
                 claimed.append(run_state.with_start_mark(notice))
             elif is_release(notice):
@@ -461,16 +550,17 @@ def claim_starts(database: DeckDatabase, notices: Sequence[Notice]) -> list[Noti
     return claimed
 
 
-def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
-    """Look at the run rows that nothing in the book holds back: tell the ones to be started that nobody told, tell again the ones left for `NUDGE_AFTER`,
-    and mark stuck the ones still left that long after. A row being worked on is told no start: it is told again only `NUDGE_AFTER` after its tabs stopped,
-    and once told, only a tab that answers or has work of its own still to come counts as moving again (a tab that just replied does not). Nor is one its
-    holder wrote on since it went into the run told a start, as a row a tab took up and put into waiting itself.
+def patrol(database: DeckDatabase, look: TabLook, seats: Seats = Seats()) -> Patrolled:
+    """Look at the run of a book. The rows a row of the run needs first are drawn into it. Then the run rows that nothing in the book holds back: the ones
+    to be started that nobody told are told, the ones left are told again at growing intervals counted from when the word before arrived, and marked
+    stuck once the first telling again is `nudge_clock.STUCK_AFTER` old. A row being worked on is told no start: it is told again once its tabs stopped,
+    or, while they are at work on something else, once nothing was written on it for `nudge_clock.UNWRITTEN_AFTER`. Nothing is told to a tab that cannot
+    take a word, nor about a row a tab of another machine holds.
 
     Then the rows a line holds back (`_look_at_held`).
 
-    The tabs of the rows being worked on are read with the book free, since that reads processes and conversation records; what was read then decides
-    inside one transaction, and a row written on in between is left to the next look."""
+    The tabs are read with the book free, since that reads processes and conversation records; what was read then decides inside one transaction, and a
+    row written on in between is left to the next look."""
     with database.reading() as connection:
         if not any(item.run_at is not None and item.state in run_state.TAB_RUNNABLE_STATES for item in item_rows.list_all(connection)):
             return Patrolled()
@@ -478,102 +568,188 @@ def patrol(database: DeckDatabase, look: TabLook) -> Patrolled:
         board = _Board(connection)
         to_read = board.to_read(moment) if moment is not None else {}
         tabs = {tab for row in to_read.values() for tab in row.tabs} | board.tabs_of_held()
-    looks = {tab: look(tab) for tab in sorted(tabs)}
+        needed = {item_id for numbers in board.needs.values() for item_id in numbers}
+        tiers = {tier for item_id, item in board.items.items()
+                 if (item.run_at is not None or item_id in needed) and item.state in run_state.TAB_RUNNABLE_STATES and (tier := run_state.holder_of(item))}
+    works = {tab: look(tab) for tab in sorted(tabs)}
+    recipients = {tab for tier in sorted(tiers) if (tab := seats.tab_of(tier)) is not None}
+    looks = _Looks(works, {tab: seats.stop_of(tab) for tab in sorted(tabs | recipients)},
+                   {tab: seats.children_of(tab) for tab, work in works.items() if work.working})
     now = database.now()
     moment = parse_time(now)
+    if moment is None:
+        return Patrolled()
+    with database.transaction() as connection:
+        board = _Board(connection)
+        _draw_in(board, now)
+        owed = board.owed()
+        found = _look_at_ready(board, now, moment, to_read, looks, seats, owed)
+        blocked, held_stuck, held_unknown = _look_at_held(board, now, moment, looks, seats, owed)
+    return Patrolled(found.to_start, found.to_nudge, (*found.stuck, *held_stuck), tuple(blocked), (*found.unknown, *held_unknown))
+
+
+def _look_at_ready(board: _Board, now: str, moment: datetime, to_read: Mapping[int, _ToRead], looks: _Looks, seats: Seats, owed: _Owed) -> Patrolled:
+    """The look at the run rows that nothing in the book holds back."""
     to_start: list[Call] = []
     to_nudge: list[Call] = []
     stuck: list[int] = []
-    with database.transaction() as connection:
-        board = _Board(connection)
-        for item_id in sorted(board.shown):
-            item = board.items[item_id]
-            if (moment is None or not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES)
-                    or board.is_stopped_on_words(item)):
-                continue
-            read = to_read.get(item_id)
-            if read is not None and read.last_line != board.last_line(item_id):
-                continue
-            found = board.trace(item)
-            call = Call(item_id, run_state.holder_of(item) or "")
-            if item.state is State.DOING:
-                if read is None:
-                    continue
-                work = run_state.together(looks[tab] for tab in read.tabs)
-                if work.working or (found.nudged is None and work.recent):
+    unknown: list[int] = []
+    tended = _Tended(board, looks)
+    for item_id in sorted(board.shown):
+        item = board.items[item_id]
+        if not run_state.ready(item, board.links, board.items, run_state.TAB_RUNNABLE_STATES) or board.is_stopped_on_words(item):
+            continue
+        doing = item.state is State.DOING
+        read = to_read.get(item_id) if doing else None
+        if doing and (read is None or read.last_line != board.last_line(item_id)):
+            continue
+        record = board.record(item_id)
+        taker = run_state.last_taker(record) if doing else None
+        if looks.is_unknown(taker):
+            unknown.append(item_id)
+            continue
+        holder = run_state.holder_of(item) or ""
+        if looks.is_stopped(taker) or looks.is_stopped(seats.tab_of(holder)):
+            continue
+        found = board.trace(item, moment)
+        call = Call(item_id, holder)
+        if read is not None:
+            work = run_state.together(looks.works[tab] for tab in read.tabs)
+            if work.working:
+                written = run_state.last_write(record)
+                if tended(item_id, read.tabs) or written is None or not nudge_clock.is_older(written, nudge_clock.UNWRITTEN_AFTER, moment):
                     if found.nudged is not None:
                         board.note(item_id, now, run_state.MOVED)
-                    continue
-                left_since = found.sign
-            elif found.told is None:
-                if not found.known:
-                    board.note(item_id, now, run_state.TOLD)
-                    to_start.append(call)
-                continue
-            elif found.worked:
-                continue
-            else:
-                left_since = found.told
-            if found.nudged is None:
-                if left_since is not None and run_state.is_due(left_since, moment):
-                    board.note(item_id, now, run_state.NUDGED)
+                elif _is_owed_unwritten(record, written.id, moment, item_id in owed.starts):
+                    board.note(item_id, now, run_state.NUDGED_UNWRITTEN)
                     to_nudge.append(call)
-            elif found.stuck is None and run_state.is_due(found.nudged, moment):
+                continue
+            if found.nudged is None and work.recent:
+                continue
+        elif found.told is None:
+            if not found.known:
+                board.note(item_id, now, run_state.TOLD)
+                to_start.append(call)
+            continue
+        elif found.worked:
+            continue
+        if found.since is None:
+            continue
+        is_owed = item_id in owed.starts
+        if found.nudges and found.stuck is None:
+            first = run_state.arrived_at(record, found.nudges[0], owed=is_owed)
+            if first is not None and moment - first >= nudge_clock.STUCK_AFTER:
                 board.note(item_id, now, run_state.STUCK)
                 stuck.append(item_id)
-        blocked, held_stuck = _look_at_held(board, now, moment, looks) if moment is not None else ((), ())
-    return Patrolled(tuple(to_start), tuple(to_nudge), (*stuck, *held_stuck), tuple(blocked))
+        last = run_state.arrived_at(record, found.nudged or found.since, owed=is_owed)
+        if last is not None and moment - last >= nudge_clock.interval_after(len(found.nudges)):
+            board.note(item_id, now, run_state.NUDGED)
+            to_nudge.append(call)
+    return Patrolled(tuple(to_start), tuple(to_nudge), tuple(stuck), unknown=tuple(unknown))
 
 
-def _look_at_held(board: _Board, now: str, moment: datetime, looks: Mapping[str, run_state.TabWork]) -> tuple[list[Notice], list[int]]:
-    """Look at the rows of the run that a line holds back: once the row that holds one has stood for `NUDGE_AFTER`, write that it is told, and `NUDGE_AFTER`
-    later that the held row is stuck. A row being worked on, held or holding, counts only while its tabs do not: answering or with work still to come, and
-    before anything is told, having just replied. → the notices owed (`_blocked_notices`) and the rows found stuck."""
+def _is_owed_unwritten(record: Sequence[Event], written: int, moment: datetime, owed: bool) -> bool:
+    """Whether a row nothing is written on since the line `written`, held by a tab at work, is to be named now: at once the first time, then at the last
+    interval from when the word before arrived."""
+    told = run_state.said_of_run(record, run_state.NUDGED_UNWRITTEN, written)
+    if not told:
+        return not owed
+    last = run_state.arrived_at(record, told[-1], owed=owed)
+    return last is not None and moment - last >= nudge_clock.INTERVALS[-1]
+
+
+class _Tended:
+    """Whether a child at work of one of the tabs of a row works on that row; each tab's children are matched once."""
+
+    def __init__(self, board: _Board, looks: _Looks) -> None:
+        self._board = board
+        self._looks = looks
+        self._book = book_name_of(board.connection)
+        self._rows: dict[str, set[int]] = {}
+
+    def __call__(self, item_id: int, tabs: Collection[str]) -> bool:
+        return any(item_id in self._of(tab) for tab in tabs)
+
+    def _of(self, tab_id: str) -> set[int]:
+        if tab_id not in self._rows:
+            children = self._looks.children.get(tab_id, ())
+            taken = self._board.last_taken_up_by(tab_id) if any(child.working and not child.rows for child in children) else lambda opened: None
+            self._rows[tab_id] = run_state.rows_children_work_on(self._book, children, taken)
+        return self._rows[tab_id]
+
+
+def _look_at_held(board: _Board, now: str, moment: datetime, looks: _Looks, seats: Seats, owed: _Owed) -> tuple[list[Notice], list[int], list[int]]:
+    """Look at the rows of the run that a line holds back: once the row that holds one has stood for `NUDGE_AFTER`, write that it is told, and
+    `nudge_clock.STUCK_AFTER` after the word arrived that the held row is stuck. While the row in the way is outside the run (a row of the run is told
+    again of itself), the word goes again at growing intervals. A row being worked on, held or holding, counts only while its tabs do not: answering or
+    with work still to come, and before anything is told, having just replied. → the notices owed (`_blocked_notices`), the rows found stuck, and the
+    rows a tab of another machine holds."""
 
     def moves(item_id: int, told: bool) -> bool:
         if board.items[item_id].state is not State.DOING:
             return False
-        work = run_state.together(looks.get(tab, run_state.TabWork()) for tab in run_state.taken_up_by(board.record(item_id)))
+        work = run_state.together(looks.works.get(tab, run_state.TabWork()) for tab in run_state.taken_up_by(board.record(item_id)))
         return work.working or (not told and work.recent)
 
+    def is_unknown(item_id: int) -> bool:
+        return board.items[item_id].state is State.DOING and looks.is_unknown(run_state.last_taker(board.record(item_id)))
+
     newly: dict[int, list[int]] = {}
+    again: dict[int, list[int]] = {}
     stuck: list[int] = []
+    unknown: list[int] = []
     for item_id in sorted(board.shown):
         item = board.items[item_id]
-        if not board.is_held(item):
+        if not board.is_held(item, moment) or looks.is_stopped(seats.tab_of(run_state.holder_of(item) or "")):
             continue
         record = board.record(item_id)
         for blocker in board.holders_below(item):
             since = board.stood_since(blocker, moment)
             if since is None:
                 continue
-            told = held_rows.mark(record, held_rows.TOLD, blocker, max(since, held_rows.last_put_in(record)))
-            if moves(blocker, told is not None) or moves(item_id, told is not None):
+            told = held_rows.marks(record, held_rows.TOLD, blocker, max(since, held_rows.last_put_in(record)))
+            if is_unknown(item_id) or is_unknown(blocker):
+                unknown.append(item_id)
+                break
+            if moves(blocker, bool(told)) or moves(item_id, bool(told)):
                 continue
-            if told is None:
+            if not told:
                 board.note(item_id, now, held_rows.TOLD, blocker=blocker)
                 newly.setdefault(blocker, []).append(item_id)
-            elif run_state.is_due(told, moment) and held_rows.mark(record, held_rows.STUCK, blocker, told.id) is None:
+                continue
+            is_owed = (blocker, item_id) in owed.blocked
+            first = run_state.arrived_at(record, told[0], owed=is_owed)
+            if first is not None and moment - first >= nudge_clock.STUCK_AFTER and held_rows.mark(record, held_rows.STUCK, blocker, told[0].id) is None:
                 board.note(item_id, now, held_rows.STUCK, blocker=blocker)
                 stuck.append(item_id)
-    return _blocked_notices(board, newly), stuck
+            if run_state.is_in_run(board.items[blocker]) or board.is_stopped(blocker):
+                continue
+            last = run_state.arrived_at(record, told[-1], owed=is_owed)
+            if last is not None and moment - last >= nudge_clock.interval_after(len(told)):
+                board.note(item_id, now, held_rows.TOLD, blocker=blocker)
+                again.setdefault(blocker, []).append(item_id)
+    notices = _blocked_notices(board, newly, again)
+    return [notice for notice in notices if not looks.is_stopped(seats.tab_of(notice.to))], stuck, unknown
 
 
-def _blocked_notices(board: _Board, held: Mapping[int, Sequence[int]]) -> list[Notice]:
-    """One notice for each tier and each row that holds others (`held`, the rows by the row that holds them): to the tier of that row, to the tiers of the
-    held rows and to the owners of their projects, the last marked as holding none of them."""
+def _blocked_notices(board: _Board, newly: Mapping[int, Sequence[int]], again: Mapping[int, Sequence[int]]) -> list[Notice]:
+    """One notice for each tier and each row that holds others: to the tier of that row, to the tiers of the held rows and, the first time a row is held
+    (`newly`, the rows by the row that holds them; `again` the ones told before), to the owners of their projects, those marked as holding none of them."""
     notices: list[Notice] = []
-    for blocker, item_ids in held.items():
+    for blocker in dict.fromkeys((*newly, *again)):
+        item_ids = sorted({*newly.get(blocker, ()), *again.get(blocker, ())})
         rows = [board.items[item_id] for item_id in item_ids]
         holders = [tier for row in (board.items[blocker], *rows) if (tier := run_state.holder_of(row)) is not None]
-        owners = [tier for row in rows if (tier := board.project_owner(row)) is not None and tier not in holders]
+        owners = [tier for item_id in newly.get(blocker, ())
+                  if (tier := board.project_owner(board.items[item_id])) is not None and tier not in holders]
         notices += [Notice(NoticeKind.RUN_BLOCKED, tier, blocker, run_state.blocked_detail(item_ids, holds=tier in holders))
                     for tier in dict.fromkeys((*holders, *owners))]
     return notices
 
 
-def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWork) -> dict[int, dict[str, Any]]:
-    """`{run, in_hand}` of each row named, by number: the `run` field (`rules/run_state.py` `run_field`) and whether somebody has the row in hand."""
+def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWork, seats: Seats = Seats()) -> dict[int, dict[str, Any]]:
+    """`{run, in_hand}` of each row named, by number: the `run` field (`rules/run_state.py` `run_field`) and whether somebody has the row in hand. A row of
+    the run whose tab cannot take a word is stuck and says why, read now: nothing is written for it."""
     moment: datetime | None = parse_time(database.now())
     if not item_ids or moment is None:
         return {}
@@ -586,6 +762,18 @@ def screen_fields(database: DeckDatabase, item_ids: Sequence[int], at_work: AtWo
             if item is None:
                 continue
             stuck, in_hand, blocker = board.stuck_and_in_hand(item, moment, at_work)
-            run = run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=stuck, blocker=blocker)
+            stop = _stop_of_row(board, item, seats)
+            run = run_state.run_field(item, board.record(item_id), seen, moment, is_stuck=stuck or stop is not None, blocker=blocker, stop=stop)
             fields[item_id] = {"run": run, "in_hand": in_hand}
     return fields
+
+
+def _stop_of_row(board: _Board, item: Item, seats: Seats) -> str | None:
+    """Why the tab that holds the row of the run cannot take a word now: the one that took it up, for a row being worked on, or the one a word to its tier
+    reaches; None for a row that is not one of a tier going on (closed, not in the run, on the operator's turn or held by them)."""
+    holder = run_state.holder_of(item)
+    if (holder is None or item.run_at is None or item.state not in run_state.TAB_RUNNABLE_STATES or run_state.waits_on_the_operator(item)
+            or board.is_stopped_on_words(item)):
+        return None
+    taker = run_state.last_taker(board.record(item.id or 0)) if item.state is State.DOING else None
+    return next((stop for tab in (taker, seats.tab_of(holder)) if tab is not None and (stop := seats.stop_of(tab)) is not None), None)

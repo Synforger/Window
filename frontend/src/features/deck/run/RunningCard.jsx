@@ -1,4 +1,4 @@
-// A card of "Running": a started row with how it stands (a stuck one that another row holds back names that row), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
+// A card of "Running": a started row with how it stands (a stuck one says why its tab cannot go on, or names the row that holds it back), why it was started (`startedBy.js`) and why it is held back when it says so. A done card is
 // pressed to show its result; a card at the operator's turn has a button that opens the row, where it is answered or marked done. A dashed card is a row that
 // is waited for and does not run. Used by `RunView.jsx`.
 
@@ -37,11 +37,25 @@ function doingLine({ item }, who, now, t) {
   return [t('deck.run_card_doing', { who }), words.join(' / ')].filter(Boolean).join(t('deck.run_join'))
 }
 
+// What a stuck card says when the tab that holds the row cannot go on (`run.stop`), by the kind of the stop; the others share one line.
+const STOP_WORDS = {
+  usage_limit: 'deck.run_card_stop_limit',
+  hold_line: 'deck.run_card_stop_hold',
+  login: 'deck.run_card_stop_login',
+  permission: 'deck.run_card_stop_permission',
+}
+
+function stuckText(card, t) {
+  const { stop } = card.row.item.run
+  if (stop) return t(STOP_WORDS[stop] ?? 'deck.run_card_stop_other')
+  return card.heldUp ? heldUpText(shortTitle(card.heldUp.title), t) : t('deck.run_card_stuck')
+}
+
 function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
   if (card.status === 'later') return t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
-  if (card.status === 'stuck') return card.heldUp ? heldUpText(shortTitle(card.heldUp.title), t) : t('deck.run_card_stuck')
+  if (card.status === 'stuck') return stuckText(card, t)
   if (card.status === 'doing') return doingLine(card.row, who, now, t)
   return t(`deck.state_${card.row.item.state}`)
 }
@@ -74,12 +88,14 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
   const whole = holder ? holderText(holder, { t, withAgent }) : ''
   const words = lineOf(card, shortName(holder, whole), now, t)
   const startedBy = startedByText(item.started_by, t)
-  const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${card.heldUp ? ' deck-run-card-held-up' : ''}`
+  // what says why a stuck card cannot go takes two lines, the title of the card one
+  const saysWhy = !!card.heldUp || (card.status === 'stuck' && !!item.run.stop)
+  const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${saysWhy ? ' deck-run-card-held-up' : ''}`
   const shared = { className: `deck-run-card deck-run-card-${card.status}${marks}`, title: tooltipOf(item, whole, t, card.heldUp), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
   const body = (
     <>
       <b>{item.title}</b>
-      <span className={card.heldUp ? 'deck-run-card-why' : undefined}>{words}</span>
+      <span className={saysWhy ? 'deck-run-card-why' : undefined}>{words}</span>
       {startedBy && <span className="deck-run-card-start" data-testid="deck-run-card-start">{startedBy}</span>}
       <HoldLine reason={item.hold_reason} t={t} />
     </>

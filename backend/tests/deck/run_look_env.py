@@ -6,10 +6,14 @@ from datetime import timedelta
 
 import pytest
 
-from backend.deck.doors import notice_sender, run_door
+from backend.deck.doors import notice_sender, open_books, run_door
 from backend.deck.rules import run_state
 from backend.deck.rules.dates import format_time
+from backend.deck.store import event_log, item_rows
+from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase, utc_now
+from backend.deck.vocabulary import EventKind, State, WriterKind
+from backend.deck.writer import Writer
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
 from backend.tests.deck.deck_env import DECK_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
 
@@ -110,6 +114,18 @@ def change(env, item: int, tab: str = "ses_deck", **changes) -> None:
     answer = env.client.patch(f"/deck/items/personal/{item}", json={"tab": tab, "changes": changes})
     assert answer.status_code == 200, answer.json()
     assert settled()
+
+
+def waited_while_running(env, item: int, waiting_on: str = "a supplier") -> None:
+    """The row of the run put to wait by its tab, as a book holds it from before the run refused that."""
+    database = open_books.database_of(read_declarations().find("personal"))
+    writer = Writer(WriterKind.TAB, "ses_deck", tier=DECK_TIER_ID)
+    pass_minutes(env)
+    with database.transaction() as connection:
+        before, now = item_rows.get(connection, item), database.now()
+        item_rows.replace(connection, before.with_changes(state=State.WAITING, waiting_on=waiting_on, next_check=NEXT_CHECK, updated_at=now))
+        event_log.append(connection, item, now, writer, EventKind.STATE_CHANGED, {"from": before.state.value, "to": State.WAITING.value})
+        event_log.append(connection, item, now, writer, EventKind.FIELDS_CHANGED, {"waiting_on": {"from": None, "to": waiting_on}})
 
 
 def close(env, item: int) -> None:

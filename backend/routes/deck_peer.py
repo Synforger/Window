@@ -13,8 +13,8 @@ the mark of a tier, weights and window resets, no path, label or title.
 One door is about a done of a book the other machine keeps, whose row a tab of this machine took up (`docs/reference/deck.md`, "着手で見積もり、 済で実績"): `POST actuals`
 counts that tab's stretches from this machine's records (`doors/actual_fill.py`) and answers numbers, reason codes and the parts by account id and day only (`doors/actual_peer.py`).
 
-One door says whether the version of a repository of the shared list that runs here contains a commit (`POST has-commit`, `doors/commit_probe.py`), for a check of a
-row of a book the other machine keeps. It reads the local clone alone.
+One door says whether the version of a listed repository that runs here contains a commit (`POST has-commit`, `doors/commit_probe.py`), for a check of a
+row the other machine looks at or writes. The repository is named as it is when the shared list holds it, else by a hash. It reads the local clone alone.
 
 One door is about a row of a book the other machine keeps that was made in a conversation of this machine: `POST request-words` says whether this machine knows the tab,
 and which part of the row's request the operator said there up to a time (`doors/request_check.py`). The answer holds nothing that was not in the question.
@@ -41,6 +41,7 @@ from backend.deck.doors.peer_carry import PEER_DECIDE_PATH, PEER_DECIDED_PATH
 from backend.deck.doors.peer_commit import PEER_HAS_COMMIT_PATH
 from backend.deck.relay import relay_take
 from backend.deck.relay.relay_send import RELAY_PATH, RELAYED_PATH
+from backend.deck.rules.peer_commit_rules import is_hashed_question
 from backend.routes.agent_messages import require_peer
 
 router = APIRouter()
@@ -126,12 +127,15 @@ async def post_peer_request_words(request: Request, body: dict = Body(...)) -> d
 
 @router.post(PEER_HAS_COMMIT_PATH)
 async def post_peer_has_commit(request: Request, body: dict = Body(...)) -> dict:
-    """Whether the version of the shared repository `repo` that runs on this machine contains `commit`."""
+    """Whether the version of a repository that runs on this machine contains `commit`: `repo` names one of the shared list, or `nonce` and `repo_hash` stand
+    for one of either list."""
     require_peer(request)
-    repo, commit = body.get("repo"), body.get("commit")
-    if not (isinstance(repo, str) and repo and isinstance(commit, str) and COMMIT_NAME_PATTERN.match(commit)):
-        raise_error(400, "deck_has_commit_invalid", "repo と commit (7〜40 桁の 16 進) の 2 つが要ります")
-    return {"ok": True, **await asyncio.to_thread(commit_probe.answer, repo, commit)}
+    repo, nonce, repo_hash, commit = (body.get(name) for name in ("repo", "nonce", "repo_hash", "commit"))
+    named = isinstance(repo, str) and bool(repo)
+    if not ((named or is_hashed_question(nonce, repo_hash)) and isinstance(commit, str) and COMMIT_NAME_PATTERN.match(commit)):
+        raise_error(400, "deck_has_commit_invalid", "repo (か nonce と repo_hash) と commit (7〜40 桁の 16 進) が要ります")
+    asked = (commit_probe.answer, repo, commit) if named else (commit_probe.answer_hashed, nonce, repo_hash, commit)
+    return {"ok": True, **await asyncio.to_thread(*asked)}
 
 
 @router.post(ACTUALS_PATH)
