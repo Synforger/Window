@@ -33,6 +33,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # backend.log に永続 append されてた、 過去 18MB まで膨らんだ実績) も同じ機構に流す
 # (= setup_uvicorn_access_log() で別 file に rotation 付きで投入)。
 from backend._common.paths import LOGS_DIR as LOG_DIR  # noqa: E402
+from backend.observability.head_time_formatter import HeadTimeFormatter  # noqa: E402
 ERROR_LOG_PATH = LOG_DIR / "backend.error.log"
 ACCESS_LOG_PATH = LOG_DIR / "backend.access.log"
 LOG_MAX_BYTES = 5 * 1024 * 1024   # 5MB / file
@@ -64,7 +65,10 @@ def setup_uvicorn_access_log() -> None:
     # 既存 handler が居れば外す (= uvicorn が StreamHandler を default で付ける)
     for h in list(access.handlers):
         access.removeHandler(h)
-    access.addHandler(_make_rotating_handler(ACCESS_LOG_PATH))
+    handler = _make_rotating_handler(ACCESS_LOG_PATH)
+    # 行の末尾に、 返事の頭を返すまでの時間 (`head=12.3ms`) を足す
+    handler.setFormatter(HeadTimeFormatter(_LOG_FORMAT))
+    access.addHandler(handler)
 
 
 setup_uvicorn_access_log()
@@ -526,6 +530,7 @@ from backend.observability.correlation import install as _install_correlation  #
 from backend.observability.server_timing import install as _install_server_timing  # noqa: E402
 _install_correlation(app)
 _install_server_timing(app)
+_install_server_timing(files_routes.page_app)
 
 # 誰も扱わなかった失敗は、 code つきの 500 にして traceback を error log に残す。
 from backend.observability.unhandled_error import install as _install_unhandled_error  # noqa: E402

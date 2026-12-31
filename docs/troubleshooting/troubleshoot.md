@@ -54,6 +54,29 @@ find backend -name __pycache__ -type d -exec rm -rf {} +
 リネーム / 移動を伴う backend の構造変更後に「直したはずなのに ImportError が出続ける」
 場合はまず purge を疑う。
 
+## 「重くなった」と言われた時: いつ・何が・何秒
+
+要求の記録 (log の folder の `backend.access.log`) の行の末尾には、 その要求が返事の頭を返すまでの時間が付く。
+
+```
+2026-12-31 15:30:12,718 INFO uvicorn.access 127.0.0.1:58861 - "GET /sessions HTTP/1.1" 200 head=12.3ms
+```
+
+log の folder で、 時刻の幅 (`from` 以上 `to` 未満、 backend の機械の時刻) を書き換えて打つ。 出るのは、 一番遅い値が大きい口から
+20 本で、 列は左から「真ん中の値 (ms)・一番遅い値 (ms)・本数・口」。 口の中の id と番号は `*` にまとめる。
+
+```bash
+cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00' '$NF ~ /^head=/ { at = $1 " " $2; if (at >= from && at < to) { path = $8; sub(/\?.*/, "", path); gsub(/ses_[0-9a-f]+|[0-9a-f]{16,}|\/[0-9]+/, "/*", path); gsub(/\/\/+/, "/", path); print substr($7, 2) " " path, substr($NF, 6) + 0 } }' | sort -k1,2 -k3,3n | awk '{ door = $1 " " $2; value[door, ++count[door]] = $3 } END { for (door in count) printf "%.1f %.1f %d %s\n", value[door, int((count[door] + 1) / 2)], value[door, count[door]], count[door], door }' | sort -k2,2nr | head -20
+```
+
+値の読み方:
+
+- **返事の頭まで**の時間で、 本体を送る時間は入らない。 大きな file を配る口と、 つなぎっぱなしの口 (`/stream/…` などの SSE) は、
+  送り始めるまでの値であって、 つながっていた長さではない
+- WebSocket (`/ws/…`) の接続は要求の記録に出ない
+- `head=` の無い行は、 時間を測る所を通らずに返した要求 (外側の門が断った物・想定していない失敗の 500)。 上の命令は数えない
+- どの口の値も小さいのに画面が重い時は、 本体の転送か画面の側、 または下の節の event loop の停止を当たる
+
 ## backend: しばらく何も答えなくなる (機械が重い時など)
 
 画面が固まる・送信が返らない・タブへの連絡が遅れる時は、 backend の event loop が止まっていないかを見る。 loop が
