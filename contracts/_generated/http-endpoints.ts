@@ -10551,6 +10551,219 @@ export interface PostDeckOperatorRunResponse {
       item: number
       code: string
     })[]
+  /** the started rows of the books this machine keeps as they now stand, in the shape the list gives a row, read after the write: the screen puts them in place without reading the list. Empty for a call the other machine carried; a row of a book the other machine keeps is not among them. A backend of an earlier version sends none */
+  items?: ({
+      id: number
+      book: string
+      level: "milestone" | "goal" | "project" | "task"
+      parent_id?: number | null
+      title: string
+      description?: string | null
+      purpose?: string | null
+      /** the tier id of the tab that owns a project */
+      owner?: string | null
+      /** `operator`, a tier id or a person's name */
+      assignee?: string | null
+      /** of a row of the operator's, or of a task that waits on the operator: the tab that holds the question, talks with the operator and writes the answer */
+      counterpart_tab?: string | null
+      waiting_on?: string | null
+      wait_condition?: string | null
+      deliverable?: string | null
+      done_condition?: string | null
+      done_evidence?: string | null
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
+      cancel_reason?: string | null
+      /** YYYY-MM-DD */
+      start_planned?: string | null
+      /** YYYY-MM-DD */
+      start_actual?: string | null
+      /** YYYY-MM-DD */
+      due?: string | null
+      /** YYYY-MM-DD */
+      deadline?: string | null
+      deadline_with?: string | null
+      health?: "on_track" | "at_risk" | "late" | null
+      /** the place among the rows of the same parent */
+      position: number
+      estimate_head_pct?: number | null
+      estimate_children_pct?: number | null
+      estimate_hours?: number | null
+      actual_head_pct?: number | null
+      actual_children_pct?: number | null
+      actual_hours?: number | null
+      needs_human?: boolean
+      conclusion?: string | null
+      recommendation?: string | null
+      candidates?: string[]
+      answer?: string | null
+      permanent_key?: string | null
+      source_name?: string | null
+      source_id?: string | null
+      created_at?: string
+      updated_at?: string
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
+      /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
+      next_step?: string | null
+      /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
+      work_path?: string | null
+      /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
+      question_due?: string | null
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      done_check?: string | null
+      /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
+      since_last?: string | null
+      /** how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is */
+      now_state?: string | null
+      /** for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null */
+      outcomes?: string[]
+      /** where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept */
+      origin?: string | null
+      /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
+      for_whom?: string | null
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      why?: {
+        origin?: string | null
+        purpose?: string | null
+        for_whom?: string | null
+        from_above?: string[]
+        for_whom_is_operator?: boolean
+      }
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
+      /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
+      due_follows?: string | null
+      /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
+      overview?: string | null
+      /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
+      operator_waits?: number[]
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
+      run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one and one put away for `someday`): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first), `answered` (Deck put it in because the operator answered the row it waited on), `after_done` and `after_cancel` (Deck put it in because the row of the run before it, under the same parent, was done or cancelled) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk` and of `answered`; `item_id` and `title` of the row that needs it, of `needed`, of the row that was answered, of `answered`, or of the row before it, of `after_done` and `after_cancel`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "answered" | "after_done" | "after_cancel" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it, or a row that holds it back has not moved since its holder was told of it 20 minutes ago or more; `blocker` the number of that row when that is why, else null; `stop` why the tab that holds the row cannot go on (`permission`, `hold_line`, `usage_limit`, `login` or another kind of `tab_stop/stop_kinds.py`), read now, else null (a row with one is `stuck`). Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+        blocker?: number | null
+        stop?: string | null
+      } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
+      /** whether a tab answered words sent from the row and the operator has not seen the answer (`POST .../talks/seen`); only on the rows the screen reads */
+      unseen_reply?: boolean
+      /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
+      state_at?: string | null
+      /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
+      due_kind?: "sure" | "estimate" | null
+      /** what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read */
+      due_follow?: {
+        kind?: "deadline" | "event" | "after" | "operator"
+        target?: string | null
+        title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
+      } | null
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      turn_kind?: "question" | "do" | null
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
+      labels: string[]
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
+      marks: string[]
+      /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
+      rank?: number | null
+      /** when the record last moved the row into done (the time of that line, not `updated_at`, which any later change moves); null for a row that is not done */
+      done_at?: string | null
+      /** only a project: where it stands by the rows just under it, worked out and never kept (`state` is what the owner wrote and stays as it is): `todo` nothing under it has begun, `doing` one has begun, waits or is done, `done_ready` nothing under it is open and at least one is done, so its owner may close it; a cancelled row is not counted; null for any other level; only on the rows of a book read */
+      derived_state?: "todo" | "doing" | "done_ready" | null
+      /** only a project and a milestone. A milestone's is `{projects, tasks}` and nothing else: `projects` counts the projects tied to it (and to the milestones under it), `tasks` the tasks put directly under it by `parent_id` (and directly under the milestones under it), each as `done` of `total`; a task inside a project is not in `tasks` (the project counts it, so nothing is counted twice); a cancelled row is in neither number, a provisional or `someday` row counts as not done. A project's: the rows just under it (its tasks), a cancelled row left out, so `total` is `done + doing + waiting + review + todo`; a provisional or `someday` row is in `todo`, a row in review is in `review`, a project that is not closed counts as what its own tasks came to; `estimate_pct` and `actual_pct` are the head's and the children's shares of the 7-day window added up from the leaves in and under the row (null where nothing is estimated, or done); null for any other level; only on the rows of a book read */
+      progress?: {
+        done?: number
+        total?: number
+        doing?: number
+        waiting?: number
+        review?: number
+        todo?: number
+        estimate_pct?: number | null
+        actual_pct?: number | null
+        projects?: {
+          done?: number
+          total?: number
+        }
+        tasks?: {
+          done?: number
+          total?: number
+        }
+      } | null
+      /** only a project and a milestone: how it is going, judged and never set by hand; `level` is `late` when an open row (itself included) is past its due day or deadline, `at_risk` when its end day is 3 days away or less while rows under it are open, when a waiting row's next-check day has passed, or when what is left of the estimate in hours does not fit in the days to its end day (8 hours a day), else `on_track`; `why` is a sentence for each reason, empty for `on_track`; null for any other level; only on the rows of a book read */
+      situation?: {
+        level?: "on_track" | "at_risk" | "late"
+        why?: string[]
+      } | null
+      /** only a theme: it has no state, no progress and no situation, only how many rows under it are open (not done or cancelled) and how many of those are past their due day or deadline, counting every row under it (by its parent, by theme lines, and through milestones to their projects) once; null for any other level */
+      theme_counts?: {
+        open: number
+        late: number
+      } | null
+      /** the themes the row sits under: for a theme, a project and a milestone the one of its `parent_id` first and then its theme lines (`kind` theme) in the order they were made; for a task the theme it sits directly under; empty for the rest */
+      theme_ids?: number[]
+      /** the milestones a project or a milestone works toward directly (its milestone lines, `item_id` the row); empty for the rest */
+      milestone_ids?: number[]
+      /** only in a row of another machine's Deck that the screen's `GET /deck/operator/your-turn` and `GET /deck/operator/items` carry: the machine it is kept on, as this machine's configuration names it (a row of this machine has none) */
+      machine?: string
+      /** only with `machine`: the page of the row in the other machine's client (`<url>/?deck=item&book=<book>&id=<id>`), which the screen opens for "open there" */
+      open_url?: string
+      /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
+      talk_url?: string
+    })[]
 }
 
 /** POST /deck/operator/run/stop request body */
@@ -10567,6 +10780,219 @@ export interface PostDeckOperatorRunStopResponse {
   stopped: ({
       book: string
       item: number
+    })[]
+  /** the stopped rows as they now stand, as the run door gives its `items` */
+  items?: ({
+      id: number
+      book: string
+      level: "milestone" | "goal" | "project" | "task"
+      parent_id?: number | null
+      title: string
+      description?: string | null
+      purpose?: string | null
+      /** the tier id of the tab that owns a project */
+      owner?: string | null
+      /** `operator`, a tier id or a person's name */
+      assignee?: string | null
+      /** of a row of the operator's, or of a task that waits on the operator: the tab that holds the question, talks with the operator and writes the answer */
+      counterpart_tab?: string | null
+      waiting_on?: string | null
+      wait_condition?: string | null
+      deliverable?: string | null
+      done_condition?: string | null
+      done_evidence?: string | null
+      state: "provisional" | "todo" | "doing" | "waiting" | "someday" | "done" | "cancelled"
+      cancel_reason?: string | null
+      /** YYYY-MM-DD */
+      start_planned?: string | null
+      /** YYYY-MM-DD */
+      start_actual?: string | null
+      /** YYYY-MM-DD */
+      due?: string | null
+      /** YYYY-MM-DD */
+      deadline?: string | null
+      deadline_with?: string | null
+      health?: "on_track" | "at_risk" | "late" | null
+      /** the place among the rows of the same parent */
+      position: number
+      estimate_head_pct?: number | null
+      estimate_children_pct?: number | null
+      estimate_hours?: number | null
+      actual_head_pct?: number | null
+      actual_children_pct?: number | null
+      actual_hours?: number | null
+      needs_human?: boolean
+      conclusion?: string | null
+      recommendation?: string | null
+      candidates?: string[]
+      answer?: string | null
+      permanent_key?: string | null
+      source_name?: string | null
+      source_id?: string | null
+      created_at?: string
+      updated_at?: string
+      /** the first words of what was asked, as they were said: written when the row is made and never changed after (`request_text_fixed`); null for a row made without it */
+      request_text?: string | null
+      /** what the operator opens to see what the row is about (a plan, a page), each `<title>: <path or URL>`; the screens show each as a button; empty for a row with none */
+      look_at?: string[]
+      /** the one sentence that says what is done next on a task: its owner rewrites it as the work moves; null for a row with none */
+      next_step?: string | null
+      /** where the row keeps its writing (its `log.md`): a folder path from the folder of the agent that holds the row, such as `tiers/AP/tiers/Deck/work/245-c1-c2/`; written by `tabs deck work` only (no write sets it); null for a row with none */
+      work_path?: string | null
+      /** YYYY-MM-DD: the day the question a task waits on (`waiting_on` operator) is to be answered by; written by `tabs deck ask --due` and emptied by the answer (no other write sets it); the task's own `due` is not moved by it; null for a row that asks nothing */
+      question_due?: string | null
+      /** how the machine sees a task of the operator's is done: `<kind> <arguments>` with a kind of `vm_stopped <name or UUID>`, `process_gone <pid file>`, `port_closed <port>` or `branch_gone <repo> <branch>` (judged over the repository's own references, the network is never asked) (never a command: the line is read, not run); the backend of the machine that holds the book looks every ten minutes and closes the row, with the check and what it saw as the proof, when it holds; a line that is not one of these is refused (`invalid_check:<reason>`); null for a row with none */
+      done_check?: string | null
+      /** what happened since the operator last touched the question and why it is asked again (1 to 3 lines); written by `tabs deck ask` (`--since-last`), null for a row that asks none and for a question asked before it was kept */
+      since_last?: string | null
+      /** how things stand now, in words the operator reads; written by `tabs deck ask` (`--now`), null as `since_last` is */
+      now_state?: string | null
+      /** for each candidate, in the order of `candidates`, what the operator would see happen if they chose it; written by `tabs deck ask` (`--outcome`), empty as `since_last` is null */
+      outcomes?: string[]
+      /** where the row came from, the proof of why it was made: `/?ses=<tab id>&at=<time>` (the link to the conversation the operator said it in, written by Deck for a row made with `--request` or on the operator's words) or the address of the meeting or thread the tab names (`--origin`); a project is refused without one (`missing_field:origin`); null for a row made before it was kept */
+      origin?: string | null
+      /** who receives what a project makes (`--for-whom`); asked of a project made in a book of a company (`missing_field:for_whom`); null for a row that names none */
+      for_whom?: string | null
+      /** the origin, the purpose and whom the row is for as the screens show them: a task that holds none shows the ones of the row above (`from_above` names them), and a book of the operator's own shows the operator for a project that names no one (`for_whom_is_operator`); only on the rows of a book read (`GET /deck/items`, `GET /deck/items/{book}/{item}`) */
+      why?: {
+        origin?: string | null
+        purpose?: string | null
+        for_whom?: string | null
+        from_above?: string[]
+        for_whom_is_operator?: boolean
+      }
+      /** YYYY-MM-DD: the day a waiting row is looked at next (`--next-check`); asked when a tab puts a project or a task into waiting (`missing_field:next_check`) and emptied when it leaves waiting; when the day is past the holder is told and the row carries the mark `next_check_passed`; null for a row that does not wait */
+      next_check?: string | null
+      /** ISO 8601, UTC: the time a waiting row starts by itself (`wait --until`); the first look of the patrol after it takes the wait off, puts the row into the run and tells its holder once; emptied when the row leaves `waiting`, is stopped, or the operator writes anew what it waits for; null for a row with none */
+      wait_until?: string | null
+      /** what the due day was fitted to (`--due-follows`): `deadline:<row>`, `event:<event id>`, `after:<row>` or `operator` (a due day the operator's words gave, which Deck writes itself); null for a due day that is only an estimate */
+      due_follows?: string | null
+      /** the overview of a theme (`--overview`): what there is under it and what it was put up to aim at; the screens call it 概要 */
+      overview?: string | null
+      /** the rows the row waits behind (down its `depends` lines) that wait for the operator: it then carries the mark `waits_on_operator`; only on the rows of a book read */
+      operator_waits?: number[]
+      /** the writer declared that nothing is needed first; drawing a `depends` line takes it back */
+      no_depends?: boolean
+      /** when the row was put into the run (ISO 8601 with an offset), by the operator's press or a tab's `run` or `start`; null for a row that is not in it. It is no field a write may name */
+      run_at?: string | null
+      /** the words the operator asked for the row in, as the backend read them from the record of a conversation (on one line, without the marks of how they were typed, cut when very long): the words of the write that made or gave the row, else those found for `request_text`. Null when none was read (`request_text` itself is a tab's text). Only on the rows of a book read */
+      asked_words?: string | null
+      /** why the row is in the run, null for a row not in it (and for a cancelled one and one put away for `someday`): `kind` is `screen` (the operator pressed run), `talk` (a request of theirs in a conversation), `given` (they made or gave the row on the screen and a tab put it in with no words), `needed` (a row in the run needs it first), `answered` (Deck put it in because the operator answered the row it waited on), `after_done` and `after_cancel` (Deck put it in because the row of the run before it, under the same parent, was done or cancelled) or `unknown` (put in before the reason was kept). `at` when the run was pressed, the words were said or the row was given (null when not read); `words` of `talk` and of `answered`; `item_id` and `title` of the row that needs it, of `needed`, of the row that was answered, of `answered`, or of the row before it, of `after_done` and `after_cancel`. Only on the rows of a book read */
+      started_by?: {
+        kind: "screen" | "talk" | "given" | "needed" | "answered" | "after_done" | "after_cancel" | "unknown"
+        at?: string | null
+        words?: string | null
+        item_id?: number | null
+        title?: string | null
+      } | null
+      /** why a row the operator asked for is held back (`--hold-reason`); given only for an open row that is waiting or someday, whose start or due day is after today, or that is not taken up and has a `depends` line that is not met, else null (the lists that do not read the lines do not give it for the last). A tab says it in the write that holds such a row (400 deck_refused `missing_field:hold_reason`, `unreadable_words:hold_reason:<words>`) */
+      hold_reason?: string | null
+      /** the row's part in the run, null for a row not in it (and for a cancelled one): `at` when it was put in; `done_event_id` the line that closed a done row, which the screen marks seen with `POST /deck/operator/changes/seen` (null while it is not done, and for a row the operator closed themself); `seen` whether there is nothing left to mark seen; `stuck` whether nothing holds the row back, its holder was told (again, for a row being worked on) and nobody moves it, or a row that holds it back has not moved since its holder was told of it 20 minutes ago or more; `blocker` the number of that row when that is why, else null; `stop` why the tab that holds the row cannot go on (`permission`, `hold_line`, `usage_limit`, `login` or another kind of `tab_stop/stop_kinds.py`), read now, else null (a row with one is `stuck`). Only on the rows the screen reads */
+      run?: {
+        at: string
+        done_event_id?: number | null
+        seen: boolean
+        stuck: boolean
+        blocker?: number | null
+        stop?: string | null
+      } | null
+      /** whether a press of run would add nothing: the row is in the run and not stuck, or it is being worked on outside the run and moving (a tab that took it up, or a child of it, is at work, or it was written on within the last 20 minutes). The screen offers to pick a started row only when this is false. Only on the rows the screen reads */
+      in_hand?: boolean
+      /** only a task: the accounts of the tier that holds it, `head` (its tab) and `child` (its child tabs), by the table of accounts by tier of the machine that keeps the book; both null when no tier holds it */
+      accounts?: {
+        head?: string | null
+        child?: string | null
+      }
+      /** only on the screen's answers of a machine set to show no other machine, and only when a share of another account left `account_use`: the % fields of this row that hold a number of such an account (`estimate_head_pct`, `actual_children_pct`, ...). The fields keep their values; the screen does not draw them */
+      hidden_pct?: string[]
+      /** the row's amounts by account, in % of that account's 7-day window, two accounts never added; null for a row that holds no %; a row above others says the sum of the lowest rows under it that hold a value; only on the rows of a book read. `estimate`: what was estimated, turned from the account it was written for into the account the side runs on now by what 1% of each window costs (`pct` null = cannot be turned: never 0 and never the number as it was). `spent`: what was used, on the account that paid it (`assumed` true where the account and the day were not read from the records). `left`: the estimate less what was used, in the account the side runs on now, never under 0, 0 for a done or cancelled row */
+      account_use?: {
+        estimate: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+        spent: ({
+            side: "head" | "children"
+            account?: string | null
+            pct: number
+            assumed: boolean
+          })[]
+        left: ({
+            side: "head" | "children"
+            account?: string | null
+            pct?: number | null
+          })[]
+      } | null
+      /** whether a tab answered words sent from the row and the operator has not seen the answer (`POST .../talks/seen`); only on the rows the screen reads */
+      unseen_reply?: boolean
+      /** when the last line of the record that moved the row into its state was written; only on the rows of a book read */
+      state_at?: string | null
+      /** `sure` for a due day that follows something (`due_follows` is set), `estimate` for the rest (every due day written before it was kept); null for a row with no due day; only on the rows of a book read */
+      due_kind?: "sure" | "estimate" | null
+      /** what the due day follows as the screens show it: `kind` (`deadline`, `event`, `after` or `operator`), `target` (the row number or the event id, null for `operator`) and `title` (the title of that row or event, null when it is the operator's word or the target is gone); null for an estimate; only on the rows of a book read */
+      due_follow?: {
+        kind?: "deadline" | "event" | "after" | "operator"
+        target?: string | null
+        title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
+      } | null
+      /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
+      turn_kind?: "question" | "do" | null
+      /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
+      held_by?: ("assignee" | "owner")[]
+      labels: string[]
+      /** the marks of the row: late_start, overdue, due_passed, date_soon, due_after_deadline, open_too_long, size_off_guide, wait_has_condition, wait_stale, someday_stale, next_check_passed, depends_unwritten (an open task with no `depends` line and no `no_depends`; not asked of the operator's tasks, proposals and someday) */
+      marks: string[]
+      /** the place in the one order of what to do (0 first); null for a row the order leaves out (a goal, a project, a closed or someday row) */
+      rank?: number | null
+      /** when the record last moved the row into done (the time of that line, not `updated_at`, which any later change moves); null for a row that is not done */
+      done_at?: string | null
+      /** only a project: where it stands by the rows just under it, worked out and never kept (`state` is what the owner wrote and stays as it is): `todo` nothing under it has begun, `doing` one has begun, waits or is done, `done_ready` nothing under it is open and at least one is done, so its owner may close it; a cancelled row is not counted; null for any other level; only on the rows of a book read */
+      derived_state?: "todo" | "doing" | "done_ready" | null
+      /** only a project and a milestone. A milestone's is `{projects, tasks}` and nothing else: `projects` counts the projects tied to it (and to the milestones under it), `tasks` the tasks put directly under it by `parent_id` (and directly under the milestones under it), each as `done` of `total`; a task inside a project is not in `tasks` (the project counts it, so nothing is counted twice); a cancelled row is in neither number, a provisional or `someday` row counts as not done. A project's: the rows just under it (its tasks), a cancelled row left out, so `total` is `done + doing + waiting + review + todo`; a provisional or `someday` row is in `todo`, a row in review is in `review`, a project that is not closed counts as what its own tasks came to; `estimate_pct` and `actual_pct` are the head's and the children's shares of the 7-day window added up from the leaves in and under the row (null where nothing is estimated, or done); null for any other level; only on the rows of a book read */
+      progress?: {
+        done?: number
+        total?: number
+        doing?: number
+        waiting?: number
+        review?: number
+        todo?: number
+        estimate_pct?: number | null
+        actual_pct?: number | null
+        projects?: {
+          done?: number
+          total?: number
+        }
+        tasks?: {
+          done?: number
+          total?: number
+        }
+      } | null
+      /** only a project and a milestone: how it is going, judged and never set by hand; `level` is `late` when an open row (itself included) is past its due day or deadline, `at_risk` when its end day is 3 days away or less while rows under it are open, when a waiting row's next-check day has passed, or when what is left of the estimate in hours does not fit in the days to its end day (8 hours a day), else `on_track`; `why` is a sentence for each reason, empty for `on_track`; null for any other level; only on the rows of a book read */
+      situation?: {
+        level?: "on_track" | "at_risk" | "late"
+        why?: string[]
+      } | null
+      /** only a theme: it has no state, no progress and no situation, only how many rows under it are open (not done or cancelled) and how many of those are past their due day or deadline, counting every row under it (by its parent, by theme lines, and through milestones to their projects) once; null for any other level */
+      theme_counts?: {
+        open: number
+        late: number
+      } | null
+      /** the themes the row sits under: for a theme, a project and a milestone the one of its `parent_id` first and then its theme lines (`kind` theme) in the order they were made; for a task the theme it sits directly under; empty for the rest */
+      theme_ids?: number[]
+      /** the milestones a project or a milestone works toward directly (its milestone lines, `item_id` the row); empty for the rest */
+      milestone_ids?: number[]
+      /** only in a row of another machine's Deck that the screen's `GET /deck/operator/your-turn` and `GET /deck/operator/items` carry: the machine it is kept on, as this machine's configuration names it (a row of this machine has none) */
+      machine?: string
+      /** only with `machine`: the page of the row in the other machine's client (`<url>/?deck=item&book=<book>&id=<id>`), which the screen opens for "open there" */
+      open_url?: string
+      /** only with `machine`: the page that takes the operator to the row's conversation in the other machine's client (`<url>/?deck=talk&book=<book>&id=<id>&title=<title>`), which the screen opens for "Talk ›"; that client asks its own backend which tab holds the row */
+      talk_url?: string
     })[]
 }
 

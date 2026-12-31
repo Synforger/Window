@@ -65,8 +65,10 @@ def test_each_holding_tier_gets_one_notice_and_the_next_rows_are_told_when_their
 
     answer = press(deck_env, one, two, after, by_hand)
 
-    assert answer.json() == {"ok": True, "started": [{"book": "personal", "item": item} for item in (one, two, after, by_hand)], "refused": []}
+    assert {name: answer.json()[name] for name in ("ok", "started", "refused")} == {
+        "ok": True, "started": [{"book": "personal", "item": item} for item in (one, two, after, by_hand)], "refused": []}
     assert settled()
+    assert {row["id"]: row for row in answer.json()["items"]} == {item: rows_of(deck_env)[item] for item in (one, two, after, by_hand)}
     (tab, text), = told(deck_env, "run_start")
     assert tab == "ses_deck" and f"#{one}、 #{two}" in text and "子のタブに 1 本ずつ" in text and "問いで止まって" in text and f"#{after}" not in text
     assert all(rows_of(deck_env)[item]["run"] == {"at": rows_of(deck_env)[item]["run_at"], "done_event_id": None, "seen": False, "stuck": False, "blocker": None, "stop": None}
@@ -137,6 +139,20 @@ def test_the_rows_that_cannot_be_run_are_refused_with_why(deck_env):
         [(ids["task"], "not_runnable:done"), (9999, "not_found"), (1, "not_found")])
 
 
+def test_the_answer_of_a_press_holds_the_rows_it_started_and_no_other(deck_env):
+    project = make_tree(deck_env)["project"]
+    first = make(deck_env, project, "First", DECK_TIER_ID)
+    after = make(deck_env, project, "After", DECK_TIER_ID, needs=(first,))
+
+    answer = press(deck_env, after).json()
+
+    # what a pressed row needs is brought in by the patrol, not by the press
+    assert settled()
+    assert [row["id"] for row in answer["items"]] == [after] and rows_of(deck_env)[first]["run"] is None
+    again = press(deck_env, after).json()
+    assert again["started"] == [] and again["items"] == []
+
+
 def test_a_stop_tells_the_holder_to_stop_the_row_it_began_and_not_to_begin_the_other(deck_env):
     project = make_tree(deck_env)["project"]
     begun, told_only = make(deck_env, project, "Begun", DECK_TIER_ID), make(deck_env, project, "Told", DECK_TIER_ID)
@@ -146,8 +162,9 @@ def test_a_stop_tells_the_holder_to_stop_the_row_it_began_and_not_to_begin_the_o
 
     answer = stop(deck_env, begun, told_only)
 
-    assert answer.json() == {"ok": True, "stopped": [{"book": "personal", "item": begun}, {"book": "personal", "item": told_only}]}
+    assert answer.json()["stopped"] == [{"book": "personal", "item": begun}, {"book": "personal", "item": told_only}]
     assert settled()
+    assert {row["id"]: row for row in answer.json()["items"]} == {item: rows_of(deck_env)[item] for item in (begun, told_only)}
     (tab, text), = told(deck_env, "run_stop")
     assert tab == "ses_deck" and f"#{begun} は区切りまで進めて" in text and f"#{told_only} は始めないでください" in text
     assert rows_of(deck_env)[begun]["run"] is None
@@ -284,7 +301,7 @@ def test_a_book_kept_on_the_other_machine_is_run_and_stopped_by_that_machine(two
 
     pressed = press(env, ids["task"]).json()
 
-    assert pressed == {"ok": True, "started": [{"book": "personal", "item": ids["task"]}], "refused": []}
+    assert pressed == {"ok": True, "started": [{"book": "personal", "item": ids["task"]}], "refused": [], "items": []}
     assert env.machines.calls_to("/agent-messages/deck/relay")
     assert rows_of(env)[ids["task"]]["run"]["at"]
     assert stop(env, ids["task"]).json()["stopped"] == [{"book": "personal", "item": ids["task"]}]
