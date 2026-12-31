@@ -9,7 +9,7 @@ import { createCacheWarmFilter } from './cacheWarm.js'
 import { holdUserBubble } from './holdUserBubble.js'
 import { failUserBubble } from './failUserBubble.js'
 import { logSendFailed } from './sendFailedLog.js'
-import { postSend } from './postSend.js'
+import { NOT_THROUGH_STATUSES, postSend } from './postSend.js'
 import { currentDraft } from './draftSource.js'
 import { markDraftVoice } from '../../state/draftVoice.js'
 import { PEER_UNCONFIRMED_CODE, peerErrorCode, peerErrorText, peerOfTab, peerRefusal } from '../../_common/peerTab.js'
@@ -28,6 +28,10 @@ import {
 import { tRaw } from '../../i18n/t.js'
 import { translateHttpErrorDetail } from '../../_common/httpError.js'
 import { recordChatTalk } from '../deck/recordChatTalk.js'
+
+// How long after the press a key may still be posted again: the waits of `postSend.js` are 10 s, and the rest is room
+// for the tries themselves and for a message that goes first.
+const KEY_REPOST_LIMIT_MS = 15_000
 
 // session_id → JSONL byte offset は transport (= transport/unified.ts, sse.ts) が持ち、 タブ切替 /
 // リロードを跨いで「ここまで読んだ」 を保持して接続時に `?from=<sid>:<offset>,...` で渡す
@@ -225,6 +229,8 @@ export function useChatStream({
         warmFiltersRef.current.set(curSid, keepsWarm)
       }
       if (!keepsWarm(event)) return
+      // the end of an answer as it happens, not one read back from the history
+      if (event.type === 'result' && !fromHistory) turnCountRef.current[curSid] = (turnCountRef.current[curSid] || 0) + 1
       observeVoiceEvent(curSid, event, { history: fromHistory })
       if (event.type === 'user_message') {
         buffer.cancelAndFlush(curSid)
@@ -350,29 +356,64 @@ export function useChatStream({
     }
   }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
-  // → false when a peer tab's machine refused it (the sentence is shown); any other failure is kept to the screen
-  const sendToPty = useCallback(async (targetSid, body) => {
-    try {
-      const response = await apiFetch(`/pty/${encodeURIComponent(targetSid)}/send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const refusal = await peerRefusal(targetSid, response)
-      if (refusal !== null) {
-        globalThis.alert?.(refusal)
-        return false
-      }
-    } catch { /* 送信失敗は握りつぶす (= 次操作で復帰) */ }
-    return true
-  }, [])
-
   // Sends of one tab go to the backend one after another, in the order they were made. The bubble of each appears at
   // once; only the POST waits for the earlier ones (which wait up to 4 s for the backend to see the text in the
   // conversation), so the texts reach the conversation in order. A send made while an earlier one was in flight used
   // to be dropped with the input already cleared, and the text was lost.
   const sendChainRef = useRef({})
+  // Per tab: moves when this screen sends the tab a message and when the stream brings the end of an answer. A key that
+  // waits to be posted again belongs to the count it was pressed at.
+  const turnCountRef = useRef({})
+  // Per tab: the count at which an Escape is waiting to be posted again. A second press meanwhile is the same stop, and
+  // two Escapes typed together open Claude Code's rewind menu.
+  const waitingEscapeRef = useRef({})
+
+  // chat UI の操作 → tmux session にキー送信 (= 出力 SSE と分離)。
+  // While the backend is away the key is posted again (`postSend.js`), and never at a later answer: it is dropped once
+  // this screen sent the tab a message or the answer ended, and after `KEY_REPOST_LIMIT_MS` however long the page slept.
+  // No `Idempotency-Key` goes with a key: the backend keeps one only for a text with Enter, and would give it to the next
+  // prompt of the record (`send_dedup.bind_jsonl_uuid`), which an answer to a question does not write.
+  // → false when it did not go (a sentence says so, unless the conversation had moved on)
+  const sendToPty = useCallback(async (targetSid, body) => {
+    const turn = turnCountRef.current[targetSid] || 0
+    const isSameTurn = () => (turnCountRef.current[targetSid] || 0) === turn
+    const isEscape = body.key === 'Escape'
+    if (isEscape && waitingEscapeRef.current[targetSid] === turn) return true
+    const pressedAt = Date.now()
+    const earlierSends = sendChainRef.current[targetSid]
+    const isStillMeant = async () => {
+      if (isEscape) waitingEscapeRef.current[targetSid] = turn
+      await earlierSends // the key goes after the messages made before it
+      return isSameTurn() && Date.now() - pressedAt <= KEY_REPOST_LIMIT_MS
+    }
+    let response
+    try {
+      response = await postSend(`/pty/${encodeURIComponent(targetSid)}/send`, {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }, { isRepeatSafe: false, isStillMeant })
+    } catch {
+      globalThis.alert?.(tRaw('alert.key_unconfirmed'))
+      return false
+    } finally {
+      if (isEscape && waitingEscapeRef.current[targetSid] === turn) delete waitingEscapeRef.current[targetSid]
+    }
+    if (response === null) {
+      if (isSameTurn()) globalThis.alert?.(tRaw('alert.key_not_sent'))
+      return false
+    }
+    const refusal = await peerRefusal(targetSid, response)
+    if (refusal !== null) {
+      globalThis.alert?.(refusal)
+      return false
+    }
+    if (!response.ok) {
+      globalThis.alert?.(tRaw(NOT_THROUGH_STATUSES.has(response.status) ? 'alert.key_not_sent' : 'alert.key_unconfirmed'))
+      return false
+    }
+    return true
+  }, [])
+
   // The attachments an earlier send of the tab is still carrying (= cleared only when its upload ends): a later send
   // made meanwhile does not send them again.
   const carriedFilesRef = useRef({})
@@ -399,6 +440,7 @@ export function useChatStream({
     const carried = carriedFilesRef.current[to] || []
     const files = (attachments[to] || []).filter(f => !carried.includes(f))
     if (!text && files.length === 0) return
+    turnCountRef.current[to] = (turnCountRef.current[to] || 0) + 1
     if (files.length > 0) {
       carrying = files
       carriedFilesRef.current[to] = [...carried, ...files]

@@ -195,6 +195,8 @@
   "machine_load.age_minutes": "{minutes} min",
   "machine_load.age_hours": "{hours} h {minutes} min",
   "alert.attach_failed": "Failed to attach file: {detail}",
+  "alert.key_not_sent": "The key did not get through. Press it again",
+  "alert.key_unconfirmed": "The key may not have arrived. Look at the screen, and press it again if needed",
   "alert.end_session_failed": "Failed to end session: {detail}",
   "alert.create_session_failed": "Failed to create conversation: {detail}",
   "alert.fork_failed": "Fork failed: {detail}",
