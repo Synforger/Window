@@ -29,6 +29,7 @@ from dataclasses import asdict, dataclass
 
 from backend._common.paths import WINDOW_HOLD_PATH
 from backend._common.state import jsonl_event_broadcaster
+from backend.jsonl.jsonl_predicates import is_client_message
 from backend.permission_window import window_state
 from backend.permission_window.window_judgement import INPUT_LOOKS_TO_RELEASE
 
@@ -128,9 +129,10 @@ def has_kept(session_id: str) -> bool:
 
 
 def operator_kept_count(session_id: str) -> int:
-    """How many of the messages kept for the tab the operator sent (= no other tab sent them)."""
+    """How many of the messages kept for the tab the operator sent (= no other tab sent them, and they are not the
+    client's own envelopes, which are kept with a sender of none too)."""
     _ensure_loaded()
-    return sum(entry.sender_tab is None for entry in _kept.get(session_id, []))
+    return sum(entry.sender_tab is None and not is_client_message(entry.text) for entry in _kept.get(session_id, []))
 
 
 def keep(session_id: str, text: str, send_id: str | None = None, sender_tab: str | None = None,

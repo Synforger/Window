@@ -348,6 +348,13 @@ def test_a_message_kept_at_a_window_is_on_its_way_when_the_operator_sent_it(tab,
     assert _refused(_ask()) is refused
 
 
+def test_a_notice_of_the_client_kept_at_a_window_is_not_the_operators(tab, monkeypatch):
+    notice = f"{CLIENT_NOTICE_OPENING}\n<deck-notice kind=\"did\">\nx\n</deck-notice>"
+    monkeypatch.setattr(window_hold, "_loaded", True)
+    monkeypatch.setitem(window_hold._kept, "ses_a", [window_hold.Kept(notice, None, None, CONVERSATION, time.time())])
+    assert not _refused(_ask())
+
+
 # --- 断った後 ---------------------------------------------------------------------------------------------------
 
 
