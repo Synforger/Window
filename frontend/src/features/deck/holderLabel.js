@@ -16,7 +16,7 @@ export const isOperatorName = (text) => typeof text === 'string' && text.trim().
 export function holderOf(item, tier) {
   if (isOperatorName(item.assignee)) return { kind: 'operator' }
   // a tier is named by the tier the row stands in, so only a person is named by the field itself
-  if (item.assignee && !parseTierId(item.assignee)) return { kind: 'person', name: item.assignee }
+  if (item.assignee && !isTierId(item.assignee)) return { kind: 'person', name: item.assignee }
   return tier ? { kind: 'tier', tier } : null
 }
 

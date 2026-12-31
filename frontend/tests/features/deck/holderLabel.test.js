@@ -34,6 +34,8 @@ describe('holderOf', () => {
     const tier = parseTierId(DECK)
     expect(holderOf({ assignee: ' Operator' }, tier)).toEqual({ kind: 'operator' })
     expect(holderOf({ assignee: 'Sato' }, tier)).toEqual({ kind: 'person', name: 'Sato' })
+    // a colon does not make a person a tier, also where the row was read into one
+    expect(holderOf({ assignee: 'customer: Sato' }, parseTierId('customer: Sato'))).toEqual({ kind: 'person', name: 'customer: Sato' })
     expect(holderOf({ assignee: DECK }, tier)).toEqual({ kind: 'tier', tier })
     expect(holderOf({ assignee: null }, null)).toBeNull()
     expect(holderText(holderOf({ assignee: 'operator' }, null), { t, withAgent: false })).toBe('You')
