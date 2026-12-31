@@ -14,9 +14,11 @@ from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode
 
+from starlette.exceptions import HTTPException
 from starlette.routing import compile_path, get_route_path
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from backend._common import list_pins
 from backend._common.local_door import from_this_machine_scope
 from backend._generated.http_endpoints import CALLER_BY_DOOR as HTTP_DOORS
 from backend._generated.ws_channels import CALLER_BY_DOOR as WS_DOORS
@@ -30,6 +32,7 @@ from backend.peer_tabs.door_table import (
     OPEN_PAGE,
     PAGE,
     PAGE_PREFIX,
+    PIN_HERE,
     TAB_CLOSED,
     TAB_ROW,
     TAB_SETTINGS,
@@ -40,6 +43,7 @@ from backend.peer_tabs.peer_board import ShownPeer, board
 from backend.peer_tabs.peer_download import PeerDownload
 from backend.peer_tabs.peer_http import PeerAnswer, PeerUnconfirmed, PeerUnreachable, ask
 from backend.peer_tabs.peer_socket import relay
+from backend.peer_tabs.pin_here import change_pin
 from backend.peer_tabs.request_rewrite import (
     carried_answer_headers,
     carried_request_headers,
@@ -93,10 +97,24 @@ async def _send(send: Send, status: int, headers: list[tuple[bytes, bytes]], bod
     await send({"type": "http.response.body", "body": body})
 
 
+async def _send_json(send: Send, status: int, value: object) -> None:
+    body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+    await _send(send, status, [(b"content-type", b"application/json")], body)
+
+
 async def _refuse(send: Send, code: str, peer: ShownPeer) -> None:
     status, detail = refusals.refusal(code, peer.name)
-    body = json.dumps({"detail": detail}, ensure_ascii=False).encode("utf-8")
-    await _send(send, status, [(b"content-type", b"application/json")], body)
+    await _send_json(send, status, {"detail": detail})
+
+
+async def _pin(receive: Receive, send: Send, peer: ShownPeer, tab_id: str) -> None:
+    body = await _read_body(receive)
+    if body is None:
+        return
+    try:
+        await _send_json(send, 200, change_pin(peer, tab_id, body))
+    except HTTPException as refused:
+        await _send_json(send, refused.status_code, {"detail": refused.detail})
 
 
 async def _until_left(receive: Receive) -> None:
@@ -186,6 +204,8 @@ class PeerGate:
             await _refuse(send, refusals.SCREEN_ONLY, peer)
         elif door.handling == ANSWER_HERE:
             await self.app(scope, receive, send)
+        elif door.handling == PIN_HERE:
+            await _pin(receive, send, peer, tab_id)
         elif door.handling in (DOWNLOAD, PAGE):
             await self._stream(scope, receive, send, door, peer, tab_id)
         elif door.handling == OPEN_PAGE:
@@ -297,5 +317,7 @@ class PeerGate:
 
 
 def install(app: Any) -> None:
-    """Register the gate on the main app (called from `backend/main.py` before the other middleware is added)."""
+    """Register the gate on the main app (called from `backend/main.py` before the other middleware is added), and have
+    the pins of the other machines' tabs kept."""
     app.add_middleware(PeerGate)
+    list_pins.keep_also(board.pinned_tabs)

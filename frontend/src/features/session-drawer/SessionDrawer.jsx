@@ -512,7 +512,7 @@ export default function SessionDrawer() {
                 </button>
               )
             }
-            const { session: s, depth, children, folded: isFolded, hidden, nested: isFork, inOther, badge, folderKey, pinned: isPinned, pinFirst, pinLast, tierHead: isTierHead, heldCount, forkCount, forksFolded, kidCount, kidsFolded } = row
+            const { session: s, depth, children, folded: isFolded, hidden, nested: isFork, inOther, badge, folderKey, pinned: isPinned, pinFirst, pinLast, tierHead: isTierHead, tierTab: isTierTab, heldCount, forkCount, forksFolded, kidCount, kidsFolded } = row
             const isActive = s.id === activeId
             const isMenuOpen = menuFor === s.id
             const isRenaming = renameFor === s.id
@@ -531,8 +531,8 @@ export default function SessionDrawer() {
             // renamed and removed in the configuration).
             const isApi = isApiTab(s)
             const contextLabel = isApi ? formatContext(s.context_tokens, s.context_window) : null
-            // A peer tab (= a tab of another machine) has the row and the menu of any tab, but for the pins: the order of
-            // a folder is this machine's list's own, and the other machine takes no pin from here
+            // A peer tab (= a tab of another machine) has the row and the menu of any tab; its pins are places in this
+            // machine's list
             const isPeer = peerOf(s) !== null
             const hasMenu = !isApi
             const isLastSession = isLastSessionOf(s)
@@ -702,8 +702,8 @@ export default function SessionDrawer() {
                         onSetInOther={(id, value) => { setMenuFor(null); onSetListInOther(id, value) }}
                       />
                     )}
-                    {/* The tab of a tier stands for its folder and is always the first there, so it is not pinned */}
-                    {!isFork && !isTierHead && !isPeer && (
+                    {/* The tab of a tier stands for its folder, on each machine, so it is not pinned */}
+                    {!isFork && !isTierHead && !isTierTab && (
                       <PinMenuItems
                         session={s}
                         folderKey={folderKey}

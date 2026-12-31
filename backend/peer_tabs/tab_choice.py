@@ -8,10 +8,6 @@ from collections.abc import Sequence
 from backend._common.tab_id import is_tab_id
 from backend.terminal.tier import DEFAULT_TIER
 
-#: What a listed row says about this machine's list: no pin of the other machine counts here.
-_NOT_PINNED = {"pin": None, "pin_folder": None}
-
-
 def _is_claude_tab(row: object) -> bool:
     """Whether `row` of the other machine's tab list is a Claude tab with an id this screen can use."""
     return isinstance(row, dict) and isinstance(row.get("id"), str) and is_tab_id(row["id"]) and not row.get("kind")
@@ -61,10 +57,11 @@ def choose_rows(rows: Sequence[object], agent: str, tiers: Sequence[str]) -> lis
     return heads + _below(rows, heads)
 
 
-def listed_row(row: dict, peer: str, as_agent: str) -> dict:
+def listed_row(row: dict, peer: str, as_agent: str, pin: dict) -> dict:
     """A chosen row as `GET /sessions?peers=1` lists it here. Its parent, title, tier and place in or above "Other"
-    stay the other machine's; a folder of the list named under its agent is named under `as_agent`."""
-    out = {**row, "peer": peer, "agent_id": as_agent, "parent_id": row.get("parent_id") or None, **_NOT_PINNED}
+    stay the other machine's; a folder of the list named under its agent is named under `as_agent`. `pin` is its `pin`
+    and `pin_folder` in this machine's list: no pin of the other machine counts here."""
+    out = {**row, "peer": peer, "agent_id": as_agent, "parent_id": row.get("parent_id") or None, **pin}
     folder, agent = row.get("list_folder"), row.get("agent_id")
     if isinstance(folder, str) and folder.startswith(f"{agent}/"):
         out["list_folder"] = as_agent + folder[len(str(agent)):]
@@ -83,7 +80,7 @@ def overview_row(row: dict, heard: dict | None, *, is_unreachable: bool) -> dict
     """The overview row of a listed tab: what the other machine's stream last said (`heard`), else what its list row
     says. While the machine does not answer, the tab shows no work and waits for no input."""
     base = heard if heard is not None else _overview_of_listed(row)
-    out = {**base, **_NOT_PINNED, "peer": row["peer"], "unreachable": is_unreachable}
+    out = {**base, "pin": row["pin"], "pin_folder": row["pin_folder"], "peer": row["peer"], "unreachable": is_unreachable}
     if is_unreachable:
         out.update(busy=False, waiting_input=False)
     return out

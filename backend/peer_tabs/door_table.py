@@ -13,9 +13,11 @@ from starlette.routing import compile_path
 from backend.peer_tabs.peer_http import READ_TIMEOUT_SEC, SEND_TIMEOUT_SEC
 
 #: What happens to a request at an open door: passed to the other machine, answered by this one, passed on with the
-#: answer handed back as it comes (a file, a page's asset), or turned to the address of the other machine's page here.
+#: answer handed back as it comes (a file, a page's asset), turned to the address of the other machine's page here, or
+#: kept in this machine's list (a pin).
 FORWARD = "forward"
 ANSWER_HERE = "answer_here"
+PIN_HERE = "pin_here"
 DOWNLOAD = "download"
 PAGE = "page"
 OPEN_PAGE = "open_page"
@@ -64,6 +66,7 @@ DOORS: tuple[Door, ...] = (
     Door("POST", "/pty/{sid}/permission/answer", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC),
     Door("POST", "/sessions/{sid}/wake", body=JSON_BODY),
     Door("POST", "/sessions/{sid}/seen", body=JSON_BODY),
+    Door("POST", "/sessions/{sid}/pin", handling=PIN_HERE),
     Door("PATCH", "/sessions/{sid}", body=JSON_BODY, effect=TAB_ROW, changes_list=True),
     Door("DELETE", "/sessions/{sid}", timeout_sec=SEND_TIMEOUT_SEC, effect=TAB_CLOSED, changes_list=True),
     Door("POST", "/sessions/{sid}/fork", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, effect=TAB_ROW,

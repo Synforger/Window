@@ -66,17 +66,19 @@ def test_every_child_and_fork_under_a_tier_tab_is_listed_after_the_tier_tabs():
     assert _chosen(choose_rows(rows, "agent_home", TIERS)) == _chosen(rows)
 
 
-def test_a_listed_row_keeps_its_parent_and_takes_this_machines_agent_and_no_pin():
-    row = listed_row(_row(1, "t", parent_id="ses_000000000002", list_folder="agent_home/x"), "home", "agent_a")
+def test_a_listed_row_keeps_its_parent_and_takes_this_machines_agent_and_pin():
+    here = {"pin": None, "pin_folder": None}
+    row = listed_row(_row(1, "t", parent_id="ses_000000000002", list_folder="agent_home/x"), "home", "agent_a", here)
     assert (row["peer"], row["agent_id"], row["parent_id"]) == ("home", "agent_a", "ses_000000000002")
     assert (row["pin"], row["pin_folder"], row["list_in_other"]) == (None, None, True)
     assert row["list_folder"] == "agent_a/x"
 
 
 def test_an_unreachable_tab_shows_no_work():
-    row = listed_row(_row(1, "t"), "home", "agent_a")
+    row = listed_row(_row(1, "t"), "home", "agent_a", {"pin": 1, "pin_folder": "f"})
     heard = {"busy": True, "waiting_input": True, "title": "t"}
     out = overview_row(row, heard, is_unreachable=True)
     assert (out["busy"], out["waiting_input"], out["unreachable"], out["peer"]) == (False, False, True, "home")
     assert overview_row(row, heard, is_unreachable=False)["busy"] is True
     assert overview_row(row, None, is_unreachable=False)["busy"] is False
+    assert (out["pin"], out["pin_folder"]) == (1, "f")

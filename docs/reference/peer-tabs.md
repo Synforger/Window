@@ -29,13 +29,19 @@
 ## 画面に届く形
 
 - `GET /sessions?peers=1` が、この機械の行の後ろに相手のタブの行を足します。行には `peer` (相手の名前) が付きます。印の無い `GET /sessions` は変わりません
-- 相手の行の `agent_id` は `as_agent` です。`list_in_other` (「その他」に入れたか) は相手の値で、一覧の上の固定 (`pin`・`pin_folder`) は出しません
+- 相手の行の `agent_id` は `as_agent` です。`list_in_other` (「その他」に入れたか) は相手の値です。一覧の上の固定 (`pin`・`pin_folder`) はこの機械の一覧の物で、相手の固定は使いません (下の「一覧の上への固定」)
 - フォーク・`PATCH`・口座の移しの答えは、一覧の行と同じ形 (`peer` 付き) に直して返します。フォーク・閉じる・変更の後は、答えを返す前に手元の行を直し、相手の一覧をすぐ読み直します
 - 流れ (`GET /stream/unified`) の overview の行には `peer` と `unreachable` が付きます。status の行は相手の値のままです
 - 相手の一覧を 1 回も読めた事が無い間は、行は出ません。読めた後に相手が答えなくなった時は、最後の行を残して `unreachable: true` にし、作業中の印を消します。相手の流れから何か届けば (心拍も)、印は戻ります
 - 選んだ行は state の folder の `peer_tabs.json` に残します。backend を再起動した直後も、一覧・overview・送り先は残した行で答えます。設定から外した相手と階層の行は使いません
 
 相手に聞くのは、画面が 1 つ以上つながっている間だけです。一覧は始まりと 60 秒ごと、そして相手のタブの集まりか階層が変わった時に読みます。印のための流れを相手 1 台につき 1 本、会話を読む画面ごとに 1 本張ります。切れた流れは間を空けて (最長 30 秒) 張り直し、会話は切れた位置から続けます。
+
+## 一覧の上への固定
+
+相手のタブも、この機械のタブと同じ表 (state の folder の `list_pins.json`) で固定し、1 つの folder の中で両方の順番を並べます。相手へは何も送りません。手元のタブと同じく、フォーク・子のタブと、階層のタブは固定しません。
+
+相手のタブの固定が消えるのは、相手の一覧を読めて、そこに無いと分かった時と、この画面から閉じた時だけです。一覧をまだ読めていない時と、相手に繋がらない時は残ります。
 
 ## 通る口
 
@@ -48,6 +54,7 @@
 | `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とします |
 | `POST /pty/{id}/send-raw-key`、`/pty/{id}/permission/answer` | 相手へ |
 | `POST /sessions/{id}/wake`、`/sessions/{id}/seen` | 相手へ |
+| `POST /sessions/{id}/pin` | この機械で固定します (上の「一覧の上への固定」)。相手へは送りません |
 | `PATCH /sessions/{id}` (名前・通知・口座の固定・子の口座・「その他」)、`DELETE /sessions/{id}` | 相手へ |
 | `POST /sessions/{id}/fork`、`/sessions/{id}/restart`、`/sessions/{id}/account` | 相手へ |
 | `GET`・`PUT /sessions/{id}/note` | 相手へ。保存の `If-Match` も運びます |

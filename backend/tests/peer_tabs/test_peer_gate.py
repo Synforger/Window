@@ -65,7 +65,6 @@ def test_every_route_of_a_tab_that_the_table_lacks_is_refused_and_nothing_is_sen
             response = screen.request(method, path, json={})
             assert (response.status_code, _code(response)) == (409, "peer_tab_not_here"), (method, path)
         refused.append((method, path))
-    assert ("POST", f"/sessions/{TIER_TAB}/pin") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/rollover") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/children/x/sleep") in refused
     assert ("POST", f"/sessions/{TIER_TAB}/voice/synthesis") in refused

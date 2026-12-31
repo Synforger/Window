@@ -2,14 +2,17 @@
 state folder (`LIST_PINS_PATH`, 600) so that a restart keeps them and each machine has its own.
 
 The folder is the key the screen gives it (`session-drawer/folderTree.js`), kept as an opaque text. Read by the list
-(`routes/sessions.py`, `routes/overview.py`) for the `pin` and `pin_folder` of each tab; written by the door that
-pins, moves and unpins (`routes/sessions.py`). The moves themselves are `list_pin_moves.py`.
+(`routes/sessions.py`, `routes/overview.py`, `peer_tabs/`) for the `pin` and `pin_folder` of each tab; written by the
+door that pins, moves and unpins (`routes/sessions.py`, `peer_tabs/pin_here.py` for a tab of another machine). The
+moves themselves are `list_pin_moves.py`. The pin of a tab that is gone is swept at the next change; whoever lists tabs
+that are not of this machine says which of them may still be open (`keep_also`).
 """
 from __future__ import annotations
 
 import json
 import logging
 import os
+from collections.abc import Callable, Iterable
 
 from backend._common import list_pin_moves
 from backend._common.list_pin_moves import Pins
@@ -38,6 +41,15 @@ def load() -> Pins:
 
 _pins: Pins = load()
 
+#: The ids of the tabs that are not among this machine's and may still be open; their pins are not swept.
+_also_alive: Callable[[], Iterable[str]] = set
+
+
+def keep_also(ids: Callable[[], Iterable[str]]) -> None:
+    """Keep the pins of the tabs `ids` names, besides those of this machine's tabs."""
+    global _also_alive
+    _also_alive = ids
+
 
 def fields_of(session_id: str) -> dict:
     """The two fields of a tab's row in the list: `pin` (its place among the pins of its folder, 0 = the top; None when
@@ -50,7 +62,7 @@ def change(action: str, folder: str, session_id: str) -> None:
     """Pin, move or unpin a tab (`list_pin_moves.ACTIONS`), keep the table and tell the screens. Raises
     `list_pin_moves.NotPinned` for a move of a tab that is not pinned in `folder`; nothing changes then."""
     global _pins
-    _pins = list_pin_moves.with_action(_pins, action, folder, session_id, set(sessions_meta))
+    _pins = list_pin_moves.with_action(_pins, action, folder, session_id, set(sessions_meta).union(_also_alive()))
     _save()
     sessions_overview.notify()
 
