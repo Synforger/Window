@@ -1,31 +1,69 @@
-// Posts one sent message to the backend's send door, and posts it again when the request itself failed before an answer
-// came (the network dropped it, or the wait ran out). A screen that comes back to the front sends on a connection iOS
-// closed while it was behind, and that first request fails before it reaches the backend; posting it again a moment
-// later goes through. A request can also reach the backend and be typed while iOS cuts off only its answer, when the
-// app goes behind right after sending; the repeat then comes once the app is in front again, however late. The same
-// `Idempotency-Key` goes with every try, and the backend remembers typed keys without a time limit
-// (`backend/terminal/send_dedup.py`), so it types a message at most once and answers a repeat with `deduped`. An HTTP answer, whatever its status, is returned as it is: only a request that got
-// no answer is tried again. Called by `useChatStream` for the text and the attachment doors.
+// Posts one message or key to the backend's send door, and posts it again while the backend is away. An update restarts
+// the backend: for the seconds it is gone the request fails, or the proxy in front of it answers 502. A screen that
+// comes back to the front also sends on a connection iOS closed while it was behind, and that first request fails before
+// it reaches the backend.
+//
+// Posted again: a request that got no answer, and a 502, 503 or 504 that is the proxy's own, which is one whose body is
+// not JSON with `detail` or `code`. Every refusal of the backend carries one of the two (a peer tab's machine that is
+// away or gave no answer, a backend that is stopping); those are handed back as they are, like any other answer. A
+// backend that is stopping may have kept the key already, so posting its 503 again would read as typed.
+//
+// A message is safe to post again: the same `Idempotency-Key` goes with every try and the backend remembers typed keys
+// without a time limit (`backend/terminal/send_dedup.py`), so it types a message at most once and answers a repeat with
+// `deduped`. A request can also reach the backend and be typed while iOS cuts off only its answer, when the app goes
+// behind right after sending; the repeat then comes once the app is in front again, however late.
+//
+// A key has no such guard (`isRepeatSafe: false`): it is posted again only while the proxy answers that it got nothing
+// from the backend (502, 503). A request that just failed, or that the proxy gave up waiting on, may have arrived.
+//
+// Called by `useChatStream` for the text, attachment and key posts.
 import { apiFetch } from '../../_common/api.js'
 
-// The waits before the second and the third try. The first lets iOS bring the network back after the page comes to
-// the front; the second covers a slower return.
-export const RETRY_WAITS_MS = [500, 1500]
+// The waits between the tries, 10 s in all. A restart takes the backend away for up to about 5 s (up to 3 s to stop and
+// 1.8 s to start); the first wait also lets iOS bring the network back after the page comes to the front.
+export const RETRY_WAITS_MS = [500, 1500, 1500, 1500, 2000, 3000]
+// A try that ran into the request's own time limit has taken 10 s. This many of them end the post.
+const MAX_TIMED_OUT_TRIES = 3
+const GATEWAY_STATUSES = new Set([502, 503, 504])
+/** The answers of the proxy that say the request did not get through to the backend. */
+export const NOT_THROUGH_STATUSES = new Set([502, 503])
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-// → the Response of the last try; throws the error of the last try when none got an answer. `tries` counts them, for
-// the record of a send that still failed.
-export async function postSend(path, options, { waits = RETRY_WAITS_MS, onTry } = {}) {
-  let lastError
+/** Whether the answer is the proxy's own and not the backend's. The body stays to be read by the caller. */
+async function isProxyAnswer(response) {
+  if (!GATEWAY_STATUSES.has(response.status)) return false
+  const body = await response.clone().json().catch(() => null)
+  return body?.detail === undefined && body?.code === undefined
+}
+
+/**
+ * → the Response of the last try; throws the error of the last try when it got no answer; null when `isStillMeant`
+ * said, before a try after the first, that the post is no longer wanted. `onTry` counts the tries, for the record of a
+ * send that still failed.
+ */
+export async function postSend(path, options, { waits = RETRY_WAITS_MS, onTry, isRepeatSafe = true, isStillMeant } = {}) {
+  let response = null
+  let error = null
+  let timedOutCount = 0
   for (let attempt = 0; attempt <= waits.length; attempt++) {
-    if (attempt > 0) await wait(waits[attempt - 1])
+    if (attempt > 0) {
+      await wait(waits[attempt - 1])
+      if (isStillMeant && !await isStillMeant()) return null
+    }
     onTry?.(attempt + 1)
     try {
-      return await apiFetch(path, { ...options, method: 'POST', retry: 0 })
-    } catch (error) {
-      lastError = error
+      response = await apiFetch(path, { ...options, method: 'POST', retry: 0 })
+      error = null
+    } catch (failure) {
+      error = failure
+      if (!isRepeatSafe) break
+      if (failure?.name === 'AbortError' && ++timedOutCount >= MAX_TIMED_OUT_TRIES) break
+      continue
     }
+    if (!await isProxyAnswer(response)) break
+    if (!isRepeatSafe && !NOT_THROUGH_STATUSES.has(response.status)) break
   }
-  throw lastError
+  if (error) throw error
+  return response
 }
