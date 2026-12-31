@@ -216,7 +216,7 @@ describe('the face of the table', () => {
     press('deck-view-preset-save')
     await waitFor(() => expect(api.putViewPresets).toHaveBeenCalledTimes(1))
     expect(api.putViewPresets.mock.calls[0][0]).toEqual({
-      presets: [{ name: 'By theme', screen: 'turn', view: { kind: 'turn', filters: {}, group: ['theme'], sort: [{ column: 'waiting', direction: 'desc' }], columns: ['theme', 'tab'] } }],
+      presets: [{ name: 'By theme', screen: 'turn', view: { kind: 'turn', filters: {}, group: ['theme'], sort: [{ column: 'waiting', direction: 'desc' }], columns: ['theme', 'tab'], layout: 'auto' } }],
       defaults: {},
     })
   })
@@ -269,5 +269,21 @@ describe('the face of the table', () => {
     press('deck-turn-columns-first')
     expect(getDisplay().turnColumns).toBeNull()
     expect(order()).toEqual(['project', 'state', 'due', 'deadline', 'tab', 'assignee'])
+  })
+})
+
+describe('the layout of the rows of "your turn"', () => {
+  it('is chosen in its "Display" face, the one choice the task table has too', async () => {
+    await show()
+    press('deck-turn-display')
+    const tables = () => screen.getAllByTestId('deck-turn-table').map((node) => node.className)
+    press('deck-view-layout-cards')
+    expect(tables().every((name) => name.includes('deck-table-narrow'))).toBe(true)
+    wide.value = false
+    press('deck-view-layout-grid')
+    expect(tables().every((name) => !name.includes('deck-table-narrow') && name.includes('deck-table-pinned'))).toBe(true)
+    // the frame is too narrow for columns by its width: the pinned title is the narrower one, as in the task table
+    expect(screen.getAllByTestId('deck-turn-table').every((node) => node.style.getPropertyValue('--deck-table-template').startsWith('24px minmax(150px'))).toBe(true)
+    expect(getDisplay().tableLayout).toBe('grid')
   })
 })

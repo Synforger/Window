@@ -49,6 +49,6 @@ describe('keeping the view', () => {
     chooseSplit({ ...NO_SPLIT, kind: 'company' })
     chooseDisplay({ turnGroup: ['state', 'theme'], turnSort: [], turnColumns: null, tableGroup: ['milestone'] })
     await saveTurnAs('turn', 'Company')
-    expect(api.putViewPresets).toHaveBeenCalledWith({ presets: [{ name: 'Company', screen: 'turn', view: { kind: 'turn', filters: { book: ['company'] }, group: ['state', 'theme'], sort: [], columns: null } }], defaults: {} })
+    expect(api.putViewPresets).toHaveBeenCalledWith({ presets: [{ name: 'Company', screen: 'turn', view: { kind: 'turn', filters: { book: ['company'] }, group: ['state', 'theme'], sort: [], columns: null, layout: 'auto' } }], defaults: {} })
   })
 })

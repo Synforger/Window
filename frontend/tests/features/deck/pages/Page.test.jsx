@@ -105,6 +105,21 @@ describe('"Talk ›" at the head of a page', () => {
   })
 })
 
+describe('the layout of the rows, on a page', () => {
+  it('is the one choice of every screen: chosen on a page it stays for the seat and on the device, and a page seen before does not bring its old one back', async () => {
+    await show({ kind: 'project', id: 2 })
+    act(() => chooseDisplay({ tableLayout: 'cards' }))
+    expect(screen.getByTestId('deck-table').className).toContain('deck-table-narrow')
+    act(() => closePage())
+    expect(getDisplay().tableLayout).toBe('cards')
+    expect(JSON.parse(localStorage.getItem('cpc_deck_display')).tableLayout).toBe('cards')
+    act(() => chooseDisplay({ tableLayout: 'grid' }))
+    await act(async () => openPage({ kind: 'project', id: 2, book: 'personal' }))
+    expect(getDisplay().tableLayout).toBe('grid')
+    expect(screen.getByTestId('deck-table').className).toContain('deck-table-pinned')
+  })
+})
+
 describe('the page of a project', () => {
   it('says the way to it, what it is for and what it delivers, who holds it and the milestone it goes to, and is held up by its own state derived from below', async () => {
     await show({ kind: 'project', id: 2 })
