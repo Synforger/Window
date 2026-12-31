@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 from backend._common.state import sessions_meta
-from backend.cli.hidden_tabs import ask_outward_names
+from backend.cli.guard_questions import ask_outward_names
 from backend.cli.tabs import outward_holder
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
 from backend.routes.agent_messages import deliver_or_keep

@@ -1,44 +1,43 @@
 """`tabs list` hides a tab of a boundary this tab does not know, and shows the tier tabs and the other machines' tabs."""
-import importlib.util
 from pathlib import Path
 
 import pytest
 
-from backend.tests.cli.tabs_harness import HIDDEN_TABS, backend, tabs  # noqa: F401 (= the fixtures)
+import backend.cli.guard_questions as guard_questions
+from backend.cli.hidden_tabs import works_unknown
+from backend.tests.cli.tabs_harness import backend, tabs  # noqa: F401 (= the fixtures)
 
 
 # --- 一覧の伏せ方 -----------------------------------------------------------------------
 
-GUARD_SCAN = Path.home() / ".git-hooks/scanners/corpus-scan.py"
+GUARD_PEERS = Path.home() / ".git-hooks/agent-hooks/claude-code/peers.py"
+#: 番人が会話の id と読む形 (= これ以外は会話の名前として引かれる)
+NORMAL, CLIENT = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
 
 
-@pytest.mark.skipif(not GUARD_SCAN.is_file(), reason="番人の corpus-scan.py が無い機械")
+@pytest.mark.skipif(not (GUARD_PEERS.is_file() and "--shown-folders" in GUARD_PEERS.read_text(encoding="utf-8")),
+                    reason="番人が無いか、 folder の問いを知らない版の機械")
 def test_the_listing_hides_a_tab_working_in_a_boundary_this_tab_does_not_know(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    (home / ".git-hooks/scanners").mkdir(parents=True)
     guard, marks = tmp_path / "guard", tmp_path / "marks"
-    for folder in (guard, marks, tmp_path / "company/client-a/work", tmp_path / "company/hub", tmp_path / "agent"):
+    for folder in (home, guard, marks, tmp_path / "company/client-a/work", tmp_path / "company/hub", tmp_path / "agent"):
         folder.mkdir(parents=True, exist_ok=True)
-    # 照合は自分の実体の在処から部品 (= 置き場の表) を辿るので、 写さずに本物への link を張る (= この機械の
-    # `~/.git-hooks/scanners/` と同じ形)。
-    (home / ".git-hooks/scanners" / GUARD_SCAN.name).symlink_to(GUARD_SCAN.resolve())
     (guard / "areas.txt").write_text(f"company {tmp_path}/company\nclient-a {tmp_path}/company/client-a\n", encoding="utf-8")
-    (marks / "s-client.json").write_text('{"areas": ["client-a"]}', encoding="utf-8")
-    (marks / "s-normal.json").write_text('{"areas": []}', encoding="utf-8")
+    (marks / f"{CLIENT}.json").write_text('{"areas": ["client-a"]}', encoding="utf-8")
+    (marks / f"{NORMAL}.json").write_text('{"areas": []}', encoding="utf-8")
+    monkeypatch.setattr(guard_questions, "PEERS", GUARD_PEERS)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GUARD_CONFIG_DIR", str(guard))
     monkeypatch.setenv("AREA_GUARD_STATE", str(marks))
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
 
-    spec = importlib.util.spec_from_file_location("hidden_tabs_listing", HIDDEN_TABS)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     work = tmp_path
-    assert module.works_unknown("s-normal", work / "company/client-a/work") is True
-    assert module.works_unknown("s-normal", work / "agent") is False
-    assert module.works_unknown("s-client", work / "company/client-a/work") is False
-    assert module.works_unknown("s-client", work / "company/hub") is False
-    assert module.works_unknown(None, work / "agent") is True
-    assert module.works_unknown("s-normal", None) is False
+    assert works_unknown(NORMAL, work / "company/client-a/work") is True
+    assert works_unknown(NORMAL, work / "agent") is False
+    assert works_unknown(CLIENT, work / "company/client-a/work") is False
+    assert works_unknown(CLIENT, work / "company/hub") is False
+    assert works_unknown(None, work / "agent") is True
+    assert works_unknown(NORMAL, None) is False
 
 
 # --- 階層のタブ -----------------------------------------------------------------------------------------
