@@ -96,12 +96,7 @@ export function useChatStream({
   // state で打鍵を抱えるようになって setInput dict 経由では届かないケースの保険)。
   // 旧来の setInput 経路は二重保険として残す。
   onSendFailed,
-  // F-16: stopMessage が WS 切断中 (= sendStopIntent silent fail) で発火した時の通知。
-  // ChatInput 側 (= W2-D) で disabled + tooltip 表示に使う。 backend に HTTP POST stop
-  // endpoint が無い (= overview.py で「HTTP POST 経由は廃止」) ので fallback として
-  // WS 再接続を待ってリトライする必要があるが、 frontend 側だけでは完遂困難なため、
-  // ここでは通知 + 楽観的に再試行スケジュールだけ立てる (= partial 対応、 backend 側
-  // endpoint 追加は別途)。
+  // 接続が切れている間に停止を押した時の通知 (= ChatInput の disabled と tooltip の表示に使う)。
   onStopUnavailable,
 }) {
   const sid = activeSession?.id || null
@@ -680,53 +675,36 @@ export function useChatStream({
     }
   }, [sid, input, attachments, setInput, setMessages, clearAttachments, scrollToBottom, isAtBottomRef, setLoading, onSendFailed])
 
-  // F-16: WS 切断中に押された stopMessage を最大 N 回 / 一定 backoff で再試行する。
-  // backend に HTTP POST stop fallback endpoint が無い (= overview.py で「HTTP POST 経由は
-  // 廃止」 と明記) ため、 WS 復活を polling で待つしかない。 復活した瞬間に sendStopIntent
-  // を再送 + onStopUnavailable を解除する形 (= partial 対応、 endpoint 追加は backend 課題)。
-  const stopRetryTimerRef = useRef(null)
-  const scheduleStopRetry = useCallback((targetSid) => {
-    if (stopRetryTimerRef.current) clearTimeout(stopRetryTimerRef.current)
-    let attempts = 0
-    const tick = () => {
-      stopRetryTimerRef.current = null
-      attempts += 1
-      if (isOnlineRef.current && sendStopIntent) {
-        try { sendStopIntent(targetSid) } catch { /* ignore */ }
-        return
-      }
-      if (attempts >= 10) return // 約 30s (= 3s * 10) で諦め、 ユーザ操作待ち
-      stopRetryTimerRef.current = setTimeout(tick, 3000)
-    }
-    stopRetryTimerRef.current = setTimeout(tick, 3000)
-  }, [sendStopIntent])
-
-  // unmount 時にタイマー解放
-  useEffect(() => () => {
-    if (stopRetryTimerRef.current) clearTimeout(stopRetryTimerRef.current)
-  }, [])
-
+  // 停止は 2 つを届ける: (a) PTY への Esc (= claude の中断そのもの)、 (b) 停止の意思 (= backend が busy を false にし、
+  // 全部の画面が「停止」 を見る。 Esc は打たない)。 接続が切れている間に押した時は、 (b) は Esc が取られた後にだけ送る
+  // (= (b) だけが届くと、 claude は動いたまま画面が「停止」 になる)。 Esc の打ち直しは sendToPty が持つ。 取られなかった
+  // 時は、 「止めた」 の楽観の印を下ろして停止ボタンを戻す。
   const stopMessageCb = useCallback(async () => {
     if (!sid) return
-    // 並行で 2 つ:
-    //   (a) PTY に Esc を送る = claude TUI の中断 (= 物理停止)
-    //   (b) /views/ws で Stop 意思を backend に送る = StreamState.user_stopped=true で
-    //       busy 強制 false。 WS 経由で TCP 保証付き (= 旧 HTTP POST 経路の到達失敗 race を
-    //       根本治療)。 全 client が overview SSE で即時に「停止」 を観測。
-    // F-16: WS 切断中なら sendStopIntent は silent fail する (= useViewsWs 内で readyState !==
-    // OPEN なら何もしない設計)。 全接続が落ちているならユーザに「stop 反映できなかった」 を
-    // 通知 + WS 復活を待って再送するスケジュールを立てる。 (a) の PTY Esc は HTTP なので
-    // online なら届くため、 物理停止だけは成功する可能性が高い。
-    sendToPty(sid, { key: 'Escape' }).catch(() => {})
-    sendStopIntent?.(sid)
-    if (!isOnlineRef.current) {
+    const turn = turnCountRef.current[sid] || 0
+    const isAway = !isOnlineRef.current
+    // the same stop pressed again while its Escape is on the way: the first press finishes it
+    if (isAway && pendingEscapeRef.current[sid] === turn) return
+    const wasLoading = !!loadingRef.current[sid]
+    const stopped = { want: 'idle', startedAt: Date.now() }
+    if (isAway) {
       try { onStopUnavailable?.(sid) } catch { /* ignore consumer error */ }
-      scheduleStopRetry(sid)
+      sendToPty(sid, { key: 'Escape' }).then(isTaken => {
+        if (isTaken) { sendStopIntent?.(sid); return }
+        // another mark: a message was sent meanwhile, or the backend already said the answer ended
+        if (optimisticRef.current[sid] !== stopped) return
+        optimisticRef.current[sid] = null
+        // the list is told only of changes, so the button is put back here
+        if (wasLoading && (turnCountRef.current[sid] || 0) === turn) setLoading(prev => ({ ...prev, [sid]: true }))
+      }).catch(() => {})
+    } else {
+      sendToPty(sid, { key: 'Escape' }).catch(() => {})
+      sendStopIntent?.(sid)
     }
     setLoading(prev => ({ ...prev, [sid]: false }))
     // 停止意図を楽観保持 (= want:'idle')。 backend が user_stopped→busy=false を返すまで、
     // 古い busy=true snapshot に上書きされて停止ボタンへ戻るのを防ぐ (= 1 押下で送信へ)。
-    optimisticRef.current[sid] = { want: 'idle', startedAt: Date.now() }
+    optimisticRef.current[sid] = stopped
     // 末尾の streaming bubble (= 「推論中…」 表示の元) を停止扱いに固定。
     setMessages(prev => {
       const arr = prev[sid] || []
@@ -735,7 +713,7 @@ export function useChatStream({
       if (!last?.streaming) return prev
       return { ...prev, [sid]: [...arr.slice(0, -1), { ...last, streaming: false }] }
     })
-  }, [sid, sendToPty, sendStopIntent, setMessages, setLoading, onStopUnavailable, scheduleStopRetry])
+  }, [sid, sendToPty, sendStopIntent, setMessages, setLoading, onStopUnavailable])
 
   const sendAnswer = useCallback(async (targetSid, tool_use_id, answer, isFree = false, optionCount = 0) => {
     // AskUserQuestion の回答を tmux 経由で claude TUI に送る。
