@@ -20,9 +20,9 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.last_touch import last_touch, row_touch
-from backend.deck.rules.operator_do import is_open_do
+from backend.deck.rules.operator_do import turn_kind
 from backend.deck.rules.priority_order import order_heads, priority_order
-from backend.deck.rules.question_rules import answer_is_shown, is_open_question, waits_for_a_do
+from backend.deck.rules.question_rules import answer_is_shown
 from backend.deck.rules.request_recheck import is_rechecked, recheck_is_open
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.waiting_since import waiting_since
@@ -33,9 +33,6 @@ from backend.deck.link import Link
 from backend.deck.vocabulary import CLOSED_STATES, Level, LinkKind, State
 
 FAR_DAY = "9999-12-31"
-# What a row of `open` asks of the operator: answer it or do it.
-QUESTION = "question"
-DO = "do"
 # A row with no place in its book's order (put away for someday) goes after every row that has one: it is judged as blocked
 # and as no deadline near, and its place is past any rank.
 NO_PLACE_HEAD = (1, 1)
@@ -69,13 +66,6 @@ def _milestones_of(path: Sequence[dict[str, Any]], by_id: dict[int | None, Item]
     project = next((step for step in reversed(path) if step.get("level") == Level.PROJECT.value), None)
     found = [by_id[milestone] for milestone in toward.get(project["id"], ()) if milestone in by_id and by_id[milestone].state not in CLOSED_STATES] if project else []
     return [{"id": row.id, "title": row.title, "due": row.due} for row in sorted(found, key=lambda row: (row.due or FAR_DAY, row.id or 0))]
-
-
-def _kind_of(item: Item, links: Sequence[Link], by_id: dict[int | None, Item]) -> str | None:
-    """What the row asks of the operator now: `do` for a task of theirs whose turn it is, `question` for a row that asks, None for neither."""
-    if is_open_do(item, links, by_id):
-        return DO
-    return QUESTION if is_open_question(item) and not waits_for_a_do(item, links, by_id) else None
 
 
 def _is_answered_candidate(item: Item) -> bool:
@@ -162,7 +152,7 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
     heads = order_heads(waited, links, today)
     now = parse_time(database.now())
     waited_by_id = {item.id: item for item in waited}
-    kinds = {item.id: kind for item in items if item.state is not State.PROVISIONAL and (kind := _kind_of(item, links, waited_by_id))}
+    kinds = {item.id: kind for item in items if (kind := turn_kind(item, links, waited_by_id))}
     answered_ids = {item.id for item in items if item.id not in kinds and _is_answered_candidate(item)}
     dos = _dos_for(links, by_id)
     news = _news_of(name, database, by_id, labels)

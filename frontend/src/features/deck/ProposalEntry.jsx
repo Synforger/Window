@@ -9,7 +9,7 @@ import { bundleKey, proposalEntryKey } from './proposalData.js'
 import { actionOf, diffOf } from './proposalTree.js'
 import DiffLine from './DiffLine.jsx'
 import { blockedWhy } from './refusedRows.js'
-import { errorText } from './YourTurnRow.jsx'
+import { errorText } from './errorText.js'
 
 /** @param {{ bundle: object, entry: object, t: Function }} props */
 export default function ProposalEntry({ bundle, entry, t }) {

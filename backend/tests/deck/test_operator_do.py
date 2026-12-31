@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from backend.deck.doors.book_reader import read_rows
 from backend.deck.doors.notice_sender import notice_text
 from backend.deck.doors.your_turn import read_your_turn
 from backend.deck.link import Link
@@ -203,6 +204,21 @@ def test_your_turn_says_what_each_row_asks_the_dos_stay_when_the_task_is_answere
     assert answered["item"]["id"] == ids["task"] and answered["item"]["state"] == "doing"
     assert [row["title"] for row in answered["dos"]] == ["Make the key again"]
     assert turn["count"] == 1
+
+
+def test_the_rows_of_a_book_say_what_each_asks_as_your_turn_does(database: DeckDatabase) -> None:
+    ids = build_tree(database)
+    theirs = a_do(database, ids["project"], title="Check it")
+    ask(database, ids["task"])
+
+    def said() -> dict[int, str]:
+        return {row["id"]: row["turn_kind"] for row in read_rows(database, "personal") if row["turn_kind"] is not None}
+
+    assert said() == {theirs: "do", ids["task"]: "question"}
+    assert said() == {entry["item"]["id"]: entry["kind"] for entry in read_your_turn([("personal", database)])["open"]}
+    question_service.answer_question(database, SAID, ids["task"], "Yes")
+    item_service.move_state(database, HUMAN, theirs, State.DONE)
+    assert said() == {}, "an answered row and a done one ask nothing"
 
 
 def test_a_do_that_is_done_leaves_your_turn_and_is_not_an_answer(database: DeckDatabase) -> None:

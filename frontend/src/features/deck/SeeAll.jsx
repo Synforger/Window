@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { markAllSeen } from './changedActions.js'
 import { cardsOf } from './changesTree.js'
-import { errorText } from './YourTurnRow.jsx'
+import { errorText } from './errorText.js'
 
 /** @param {{ news: object[], changes: object[], t: Function }} props the news and the lines of changes the split shows */
 export default function SeeAll({ news, changes, t }) {

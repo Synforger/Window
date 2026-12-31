@@ -1,6 +1,6 @@
 // The drawer of a row of "your turn": a ▸ at the start of the row that opens what the row holds under it: first what it asks and why in sentences
 // (`RowSummary.jsx`), then the conclusion and the candidates (the recommended one marked), the days, who asked and why. The recommendation itself, the button that decides by it and the line that writes the tab stand on the row. A row is shut at first; the rest of
-// the screen stays quiet and the operator opens the rows to look into. Used by the three kinds of row.
+// the screen stays quiet and the operator opens the rows to look into. A thing the operator does asks nothing, so it has no sentences on top; it says what makes it done and which tab made it. Used by the rows of "your turn" and by the drawer of a proposal (`RowNotes.jsx`).
 
 import { originOf } from './originView.js'
 import RefLine from './RefLine.jsx'
@@ -54,16 +54,17 @@ function WhyFields({ row, t }) {
 }
 
 /**
- * @param {{ row: object, counterpart: object | null, t: Function, children?: import('react').ReactNode }} props `children` are the buttons under the fields
+ * @param {{ row: object, counterpart: object | null, t: Function, isDo?: boolean, children?: import('react').ReactNode }} props `isDo` for the row of a thing the operator does; `children` are the buttons under the fields
  */
-export function RowDrawer({ row, counterpart, t, children }) {
+export function RowDrawer({ row, counterpart, t, isDo = false, children }) {
   const days = [row.due && t('deck.list_due', { date: row.due }), row.deadline && `${t('deck.list_deadline', { date: row.deadline })}${row.deadlineWith ? ` (${row.deadlineWith})` : ''}`].filter(Boolean)
   return (
     <RowTabContext.Provider value={tabOfAnotherMachine(row)}>
       <div className="deck-turn-drawer" data-testid="deck-row-drawer">
         <RowForm row={row} t={t} />
-        <RowSummary row={row} t={t} />
+        {!isDo && <RowSummary row={row} t={t} />}
         <dl className="deck-turn-fields">
+          {isDo && row.doneCondition && <Field name={t('deck.do_d_done_when')} testid="deck-drawer-done-condition"><RefLine text={row.doneCondition} /></Field>}
           {!row.hasForm && row.conclusion && <Field name={t('deck.turn_d_conclusion')} testid="deck-drawer-conclusion"><RefLine text={row.conclusion} /></Field>}
           {!row.hasForm && row.candidates.length > 0 && (
             <Field name={t('deck.turn_d_candidates')} testid="deck-drawer-candidates">
@@ -73,7 +74,7 @@ export function RowDrawer({ row, counterpart, t, children }) {
             </Field>
           )}
           {days.length > 0 && <Field name={t('deck.turn_d_days')} testid="deck-drawer-days">{days.join(' · ')}</Field>}
-          {counterpart?.name && <Field name={t('deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
+          {counterpart?.name && <Field name={t(isDo ? 'deck.do_d_made_by' : 'deck.turn_d_asked')} testid="deck-drawer-asked">{counterpart.name}</Field>}
           {row.why && <Field name={t('deck.turn_d_why')} testid="deck-drawer-why"><RefLine text={row.why} /></Field>}
           <WhyFields row={row} t={t} />
           {row.answer && <Field name={t('deck.turn_d_answer')} testid="deck-drawer-answer"><RefLine text={row.answer} /></Field>}
