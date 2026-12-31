@@ -8,6 +8,7 @@ import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
 import { isOperatorName } from './holderLabel.js'
 import { evidenceWrittenAt, rowWrittenAt } from './refs/writtenAt.js'
+import { timeText } from './recordLines.js'
 
 /** The ` › ` that stands between the steps of the way. */
 export const PATH_SEPARATOR = ' › '
@@ -15,9 +16,6 @@ export const PATH_SEPARATOR = ' › '
 // The marks of the backend (contract: `marks` of a row) that colour the due day (a due or a deadline that is close is `soon`).
 const OVERDUE_MARKS = ['overdue', 'due_passed']
 const SOON_MARKS = ['date_soon', 'deadline_soon']
-
-// `2026-12-12T18:40:00+09:00`: the month, the day and the clock time as the backend wrote them (the machine's own day, no zone to move to).
-const STAMP = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/
 
 const clean = (text) => (typeof text === 'string' ? text.trim() : '')
 const dayOf = (day, today) => (day ? dayText(day, today) : '')
@@ -27,12 +25,6 @@ export function dueMarkOf(marks) {
   if (!Array.isArray(marks)) return null
   if (marks.some((mark) => OVERDUE_MARKS.includes(mark))) return 'late'
   return marks.some((mark) => SOON_MARKS.includes(mark)) ? 'soon' : null
-}
-
-/** `12/12 18:40` from the time a row was last written; empty when the text is not a time. */
-export function stampText(stamp) {
-  const found = typeof stamp === 'string' ? STAMP.exec(stamp) : null
-  return found ? `${Number(found[1])}/${Number(found[2])} ${found[3]}` : ''
 }
 
 /** The day of the machine as `YYYY-MM-DD`, which the days of the rows are written against (a day of this year drops its year). */
@@ -117,7 +109,7 @@ export function rowOf(entry, today = null) {
     due: dayOf(item.question_due || item.due, today),
     dueMark: dueMarkOf(item.marks),
     deadline: item.deadline ? dayText(item.deadline, today) : '',
-    answeredAt: stampText(item.updated_at),
+    answeredAt: item.updated_at ? timeText(item.updated_at) : '',
     // A tab of another machine is not a tab of this one (its id could be any), so the row of another machine talks with none here.
     counterpart: item.machine ? null : item.counterpart_tab || null,
     isOperator: isOperatorName(item.assignee),

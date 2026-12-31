@@ -16,7 +16,7 @@ import { newsPrefill, rowPrefill } from './talkPrefill.js'
 import { timeText } from './recordLines.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { errorText } from './errorText.js'
-import { counterpartOf, rowOf, stampText } from './yourTurnRow.js'
+import { counterpartOf, rowOf } from './yourTurnRow.js'
 
 /** @param {{ turn: object, columns: string[], today: string | null, t: Function }} props `turn` is the row of the table (`turnRowOf`): `payload` is the line of the look (`{ item, event_id, at, writer_id }`, or `{ item, talk, at, writer_id }` for a reply), `tab` the tab that closed the row or answered */
 export default function NewsRow({ turn, columns, today, t }) {
@@ -51,7 +51,7 @@ export default function NewsRow({ turn, columns, today, t }) {
       <RowHead row={row} onGo={here ? go : null}>
         {row.askedWords && <span className="deck-turn-line" data-testid="deck-news-request">{t('deck.turn_sum_request', { text: row.askedWords })}</span>}
       </RowHead>
-      <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} stateKey={isReply ? 'deck.reply_came' : 'deck.state_done'} stateWhen={isReply ? timeText(line.at) : stampText(line.at)} />
+      <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} stateKey={isReply ? 'deck.reply_came' : 'deck.state_done'} stateWhen={timeText(line.at)} />
       <div className="deck-do-actions" data-testid="deck-news-actions">
         {here ? (
           <>
