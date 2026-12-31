@@ -2,13 +2,14 @@
 
 backend が runtime に持つ JSON ファイルの schema を一括宣言する。 backend 再起動 / kickstart / 移送の際に **物理 backup すべき範囲** の真値でもある。
 
-> 真値は dataclass / 実装 = `backend/_common/state.py::SessionDef` / `backend/jsonl/history.py` / `backend/jsonl/jsonl_watcher.py` / `backend/push/push.py`。 本 doc は **「backup 範囲を機械的に判断するための形式宣言」**。 実装が変わったら本 doc も同 PR で同期する。
+> 真値は dataclass / 実装 = `backend/_common/state.py::SessionDef` / `backend/_common/tab_list_file.py` / `backend/jsonl/history.py` / `backend/jsonl/jsonl_watcher.py` / `backend/push/push.py`。 本 doc は **「backup 範囲を機械的に判断するための形式宣言」**。 実装が変わったら本 doc も同 PR で同期する。
 
 ## backup 必須範囲 (= 一覧)
 
 | file | 物理 backup 必須? | 復元可能性 |
 |---|---|---|
 | `backend/data/session_meta.json` | **YES** (= 真値、 損失で全タブ消失) | jsonl_bindings + session_history から部分再構築可、 ただし title / notify_mode / parent_id は失われる |
+| `backend/data/session_meta.backup.json` | 不要 (= 上の file の控え。 backend が保存のたびに書き直す) | 次の保存か起動で書き直される |
 | `backend/data/jsonl_bindings.json` | YES (= 真値、 損失で chat 表示できなくなる) | claude jsonl ファイル名 (= claude_sid) から逆引き可能だが手作業重い |
 | `backend/data/session_history.json` | YES (= restart 復旧の唯一の手段) | 復元不可 (= 各 restart の直前 claude_sid を記録、 外部から再構築不能) |
 | `backend/data/tier_tabs.json` | 推奨 (= 損失で、 人が閉じた階層のタブが次の見回りでまた置かれる) | 残っているタブからは部分的にしか戻らない (= 閉じた階層は分からない) |
@@ -23,13 +24,27 @@ backend が runtime に持つ JSON ファイルの schema を一括宣言する�
 | `backend/data/peer_tabs.json` | 不要 (= 一覧に並べている別の機械のタブの行、 最後に読めた物) | 画面をつないで相手が答えた時に書き直される (それまでの間、 相手のタブは一覧に出ない) |
 | `backend/data/list_pins.json` | 不要 (= 一覧の folder の上に留めたタブと、 その並び) | 失うと、 留めが全部外れる (= 着地順の並びに戻るだけで、 タブは消えない) |
 
-backup 先 = 同 PC の別 path (= `$AGENT_PLATFORM_ROOT/state/claude-pwa-client/backups/` 等)、 backend dir 直下に置くと service 自身が誤読する事故源 (= 同 dir 内に `session_meta.json.<suffix>` 等の別名 backup を置くと service 起動時に snapshot として誤読されるパターンが存在する)。
+backup 先 = 同 PC の別 path (= `$AGENT_PLATFORM_ROOT/state/claude-pwa-client/backups/` 等)、 backend dir 直下に置くと service 自身が誤読する事故源 (= 同 dir 内に `session_meta.json.<suffix>` 等の別名 backup を置くと service 起動時に snapshot として誤読されるパターンが存在する)。 backend 自身が同じ folder に作る控えと脇へ残した file は、 [タブの一覧の file が読めない時](#タブの一覧の-file-が読めない時) にあります。
 
 ## `backend/data/session_meta.json`
 
 **形式**: `list[SessionDef dict]` (= `SessionDef.to_dict()` の出力)。 順序は画面の並びを決めません (= 画面は folder の中を `landed_at` と留めの位置で並べます。 [画面の一覧](child-sessions.md#folder-の中の並び))。
 
-**writer**: `backend/_common/state.py::save_sessions_meta()` (= `atomic_write_text` 経由)。 register_session / unregister_session / rename_session / set_notify_mode / demote_fork_to_normal / parent_id 操作の全 mutation で呼ばれる。
+**writer**: `backend/_common/state.py::save_sessions_meta()` (= `atomic_write_text` 経由で、 一時 file に書いてから置き換えます。 同じ中身を控えの `session_meta.backup.json` にも書きます)。 register_session / unregister_session / rename_session / set_notify_mode / demote_fork_to_normal / parent_id 操作の全 mutation で呼ばれる。
+
+### タブの一覧の file が読めない時
+
+backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list_file.py`)。 読めなかった file は上から書かず、 同じ folder に `<元の名前>.broken-<日時>` の名前で脇へ残します。 脇へ残した file は、 backend が読み直すことも消すこともありません。
+
+| 起動の時の状態 | 起動した後 | `backend.error.log` |
+|---|---|---|
+| 一覧も控えも無い (= 初回の起動) | エージェントごとに新しいタブを 1 本作ります | 何も出しません |
+| 一覧が JSON でない・途中で切れている・list でない・タブの行が 1 本も無い・開けない | 一覧を脇へ残し、 控えの中身で始めます | error を 1 行 (理由・控えの状態・戻ったタブの数・脇へ残した名前) |
+| 一覧が無く、 控えが在る | 控えの中身で始めます | 同上 |
+| 控えも読めない・控えが無い (一覧が読めない時) | 控えも脇へ残し、 初回の起動と同じ形で始めます (戻ったタブは 0) | 同上 |
+| 一部の行だけがタブとして読めない (`id` や `agent_id` が無い、 `agent_id` が設定に無い、 値の形が違う、 同じ `id` が 2 本) | その行だけを落とし、 ほかのタブは残します。 落とす前の file の全体を脇へ残します | error を 1 行 (落とした数・脇へ残した名前) |
+
+控えを書けなかった時は error を出して続けます (一覧そのものの保存は失敗にしません)。 脇へ残した file から戻す時は、 backend を止めてから、 中身を確かめて `session_meta.json` に置きます。 一覧を消して作り直したい時は、 控えも一緒に消します。
 
 **真値 dataclass**: `backend/_common/state.py::SessionDef` (line 82-)
 

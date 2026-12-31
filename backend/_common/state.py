@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import backend._common.config as _config
+from backend._common import tab_list_file
 from backend._common.agent_roles import child_agent_ids, is_asked_by_program
 from backend._common.kept_head_mark import KeptHeadMark
 from backend._common.list_folder import parse_list_folder
@@ -57,7 +58,7 @@ def atomic_write_text(path: Path, content: str) -> None:
     書けなかった時は tmp を残さない。"""
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(content)
+        tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -376,114 +377,146 @@ def _new_session_id() -> str:
     return new_tab_id()
 
 
-def _load_sessions_meta() -> dict[str, SessionDef]:
-    """session_meta.json をロード。 ファイルが無い (= 初回起動) 場合は agent ごとに
-    1 セッションを生成して永続化する。
-    """
-    meta_raw: list[dict] | None = None
-    if SESSION_META_PATH.exists():
+def _session_from_entry(entry: object) -> SessionDef | None:
+    """The tab a row of the saved list holds, None when the row is no tab of this configuration. A value of a shape no
+    tab can have raises (`TypeError`, `ValueError`, `OverflowError`)."""
+    if not isinstance(entry, dict):
+        return None
+    sid, aid = entry.get("id"), entry.get("agent_id")
+    if not (isinstance(sid, str) and sid and isinstance(aid, str)):
+        return None
+    if aid not in _agents():
+        # agent_id が config から消えてる (= 過去 session のまま config 更新で消失)、
+        # その session は UI に出せないので skip。 観測のため warn を残す。
+        logger.warning("session %s skipped: agent_id %r not in AGENTS", sid, aid)
+        return None
+    title = entry.get("title") or aid or "session"
+    created = entry.get("created_at") or int(time.time())
+    mode = entry.get("notify_mode")
+    return SessionDef(
+        id=sid, agent_id=aid, title=title, created_at=int(created),
+        notify_mode=mode if mode in NOTIFY_MODES else "both",
+        parent_id=entry.get("parent_id"),
+        resume_session_id=entry.get("resume_session_id"),
+        account_id=entry.get("account_id"),
+        child=entry.get("child") is True,
+        tier_tab=entry.get("tier_tab") if isinstance(entry.get("tier_tab"), str) else None,
+        tier=entry.get("tier") if isinstance(entry.get("tier"), str) else None,
+        sleep=SleepMark.from_dict(entry.get("sleep")),
+        fallback_from=_optional_str(entry.get("fallback_from")),
+        fallback_copy=_optional_str(entry.get("fallback_copy")),
+        limit_resumed=_optional_str(entry.get("limit_resumed")),
+        error_resumed=ErrorResumeMark.from_dict(entry.get("error_resumed")),
+        error_gave_up=_optional_str(entry.get("error_gave_up")),
+        account_pinned=entry.get("account_pinned") is True,
+        child_account=_optional_str(entry.get("child_account")),
+        parent_home=_optional_str(entry.get("parent_home")),
+        account_named=entry.get("account_named") is True,
+        pause_asked_at=_optional_number(entry.get("pause_asked_at")),
+        moves_at_break=entry.get("moves_at_break") is True,
+        held_at=_optional_number(entry.get("held_at")),
+        hold_asked_at=_optional_number(entry.get("hold_asked_at")),
+        kept_messages=_texts(entry.get("kept_messages")),
+        kept_senders=_kept_senders(entry),
+        kept_times=_kept_times(entry),
+        kept_head_typed=KeptHeadMark.from_dict(entry.get("kept_head_typed")),
+        owes_carry_on=entry.get("owes_carry_on") is True,
+        top_page_sha=_optional_str(entry.get("top_page_sha")),
+        stop_told_at=_optional_number(entry.get("stop_told_at")),
+        usage_told_step=_whole_number(entry.get("usage_told_step")),
+        list_folder=parse_list_folder(entry.get("list_folder")),
+        list_in_other=_optional_bool(entry.get("list_in_other")),
+        landed_at=_optional_number(entry.get("landed_at")),
+        child_settings=_text_map(entry.get("child_settings")),
+    )
+
+
+def _tabs_of(rows: list) -> dict[str, SessionDef]:
+    """The tabs the rows hold. A row that holds none is left out and the others stay."""
+    tabs: dict[str, SessionDef] = {}
+    for entry in rows:
         try:
-            meta_raw = json.loads(SESSION_META_PATH.read_text())
-        except Exception:
-            meta_raw = None
+            meta = _session_from_entry(entry)
+        except (TypeError, ValueError, OverflowError) as error:
+            logger.warning("a row of the tab list skipped: %s", error)
+            continue
+        if meta is not None:
+            tabs[meta.id] = meta
+    return tabs
 
-    sessions_meta: dict[str, SessionDef] = {}
 
-    if isinstance(meta_raw, list):
-        # 通常パス: session_meta.json に従う (空配列でもこちらに通す = 0 セッション起動 OK)
-        for entry in meta_raw:
-            if not isinstance(entry, dict):
-                continue
-            sid = entry.get("id")
-            aid = entry.get("agent_id")
-            title = entry.get("title") or aid or "session"
-            created = entry.get("created_at") or int(time.time())
-            if not sid or aid not in _agents():
-                # agent_id が config から消えてる (= 過去 session のまま config 更新で消失)、
-                # その session は UI に出せないので skip。 観測のため warn を残す。
-                if sid:
-                    logger.warning("session %s skipped: agent_id %r not in AGENTS", sid, aid)
-                continue
-            mode = entry.get("notify_mode")
-            sessions_meta[sid] = SessionDef(
-                id=sid, agent_id=aid, title=title, created_at=int(created),
-                notify_mode=mode if mode in NOTIFY_MODES else "both",
-                parent_id=entry.get("parent_id"),
-                resume_session_id=entry.get("resume_session_id"),
-                account_id=entry.get("account_id"),
-                child=entry.get("child") is True,
-                tier_tab=entry.get("tier_tab") if isinstance(entry.get("tier_tab"), str) else None,
-                tier=entry.get("tier") if isinstance(entry.get("tier"), str) else None,
-                sleep=SleepMark.from_dict(entry.get("sleep")),
-                fallback_from=_optional_str(entry.get("fallback_from")),
-                fallback_copy=_optional_str(entry.get("fallback_copy")),
-                limit_resumed=_optional_str(entry.get("limit_resumed")),
-                error_resumed=ErrorResumeMark.from_dict(entry.get("error_resumed")),
-                error_gave_up=_optional_str(entry.get("error_gave_up")),
-                account_pinned=entry.get("account_pinned") is True,
-                child_account=_optional_str(entry.get("child_account")),
-                parent_home=_optional_str(entry.get("parent_home")),
-                account_named=entry.get("account_named") is True,
-                pause_asked_at=_optional_number(entry.get("pause_asked_at")),
-                moves_at_break=entry.get("moves_at_break") is True,
-                held_at=_optional_number(entry.get("held_at")),
-                hold_asked_at=_optional_number(entry.get("hold_asked_at")),
-                kept_messages=_texts(entry.get("kept_messages")),
-                kept_senders=_kept_senders(entry),
-                kept_times=_kept_times(entry),
-                kept_head_typed=KeptHeadMark.from_dict(entry.get("kept_head_typed")),
-                owes_carry_on=entry.get("owes_carry_on") is True,
-                top_page_sha=_optional_str(entry.get("top_page_sha")),
-                stop_told_at=_optional_number(entry.get("stop_told_at")),
-                usage_told_step=_whole_number(entry.get("usage_told_step")),
-                list_folder=parse_list_folder(entry.get("list_folder")),
-                list_in_other=_optional_bool(entry.get("list_in_other")),
-                landed_at=_optional_number(entry.get("landed_at")),
-                child_settings=_text_map(entry.get("child_settings")),
-            )
-    else:
-        # 初期化: agent ごと 1 セッションを生成する
-        per_agent_idx: dict[str, int] = {}
-        now = int(time.time())
-        for agent_id in _agents():
-            sid = _new_session_id()
-            per_agent_idx[agent_id] = per_agent_idx.get(agent_id, 0) + 1
-            sessions_meta[sid] = SessionDef(
-                id=sid,
-                agent_id=agent_id,
-                title=_default_title(agent_id, per_agent_idx[agent_id]),
-                created_at=now,
-            )
-        # 永続化 (起動時 1 回のみ) — module 変数 sessions_meta はまだ未定義なので
-        # 同じ payload を inline で書く (= save_sessions_meta() は module 変数 bind 後にのみ呼べる)
-        atomic_write_text(
-            SESSION_META_PATH,
-            json.dumps(
-                [m.to_dict() for m in sessions_meta.values()],
-                ensure_ascii=False,
-                indent=2,
-            ),
+def _new_tab_list() -> dict[str, SessionDef]:
+    """初期化: agent ごと 1 セッションを生成する。"""
+    tabs: dict[str, SessionDef] = {}
+    per_agent_idx: dict[str, int] = {}
+    now = int(time.time())
+    for agent_id in _agents():
+        sid = _new_session_id()
+        per_agent_idx[agent_id] = per_agent_idx.get(agent_id, 0) + 1
+        tabs[sid] = SessionDef(
+            id=sid,
+            agent_id=agent_id,
+            title=_default_title(agent_id, per_agent_idx[agent_id]),
+            created_at=now,
         )
+    return tabs
 
-    return sessions_meta
+
+def _tab_list_text(tabs: dict[str, SessionDef]) -> str:
+    return json.dumps([m.to_dict() for m in tabs.values()], ensure_ascii=False, indent=2)
+
+
+def _write_tab_list_copy(text: str) -> None:
+    """Keep the copy the next start falls back on. A copy that cannot be written is logged and nothing else fails: the
+    list itself is what was asked to be saved."""
+    try:
+        atomic_write_text(tab_list_file.copy_path(SESSION_META_PATH), text)
+    except OSError:
+        logger.exception("the copy of the tab list could not be written")
+
+
+def _write_tab_list(text: str) -> None:
+    atomic_write_text(SESSION_META_PATH, text)
+    _write_tab_list_copy(text)
+
+
+def _settle_tab_list_file(saved: tab_list_file.SavedRows, is_from_copy: bool, left_out_count: int) -> None:
+    """Leave the list and its copy holding what was just read. When rows were left out, the file as read is kept aside
+    first, since the next save writes the list without them."""
+    if is_from_copy:
+        atomic_write_text(SESSION_META_PATH, saved.text)
+    else:
+        _write_tab_list_copy(saved.text)
+    if not left_out_count:
+        return
+    kept = tab_list_file.set_aside(SESSION_META_PATH)
+    atomic_write_text(SESSION_META_PATH, saved.text)
+    logger.error("%d rows of the tab list %s are no tabs and were left out; the whole file is kept as %s",
+                 left_out_count, SESSION_META_PATH, kept.name)
+
+
+def _load_sessions_meta() -> dict[str, SessionDef]:
+    """The tabs of the saved list, or of its copy when the list cannot be read (`_common/tab_list_file.py`). With neither,
+    as on a first start, one new tab for each agent, saved."""
+    loaded = tab_list_file.load(SESSION_META_PATH)
+    if loaded.saved is None:
+        tabs = _new_tab_list()
+        _write_tab_list(_tab_list_text(tabs))
+        restored_count = 0
+    else:
+        tabs = _tabs_of(loaded.saved.rows)
+        restored_count = len(tabs)
+        _settle_tab_list_file(loaded.saved, loaded.list_problem is not None, len(loaded.saved.rows) - len(tabs))
+    if loaded.list_problem is not None:
+        logger.error("the tab list %s could not be used (%s); copy: %s; %d tabs restored; kept aside: %s",
+                     SESSION_META_PATH, loaded.list_problem, loaded.copy_problem or "read", restored_count,
+                     ", ".join(path.name for path in loaded.kept_aside) or "nothing")
+    return tabs
 
 
 def save_sessions_meta() -> None:
-    """sessions_meta を session_meta.json に永続化する (= 唯一の write 経路)。
-
-    旧版は `_persist_meta(meta)` と `save_sessions_meta()` の 2 関数が並走して
-    実質同じ処理を 2 行で書き分けていた (= backend-F-39)。 引数違いで分けるほど
-    の差は無く、 _persist_meta は _load_sessions_meta 内の初期化 1 回でしか
-    呼ばれないので、 統合して 1 関数にした。
-    """
-    atomic_write_text(
-        SESSION_META_PATH,
-        json.dumps(
-            [m.to_dict() for m in sessions_meta.values()],
-            ensure_ascii=False,
-            indent=2,
-        ),
-    )
+    """sessions_meta を session_meta.json とその控えに永続化する (= 唯一の write 経路)。"""
+    _write_tab_list(_tab_list_text(sessions_meta))
 
 
 sessions_meta = _load_sessions_meta()
