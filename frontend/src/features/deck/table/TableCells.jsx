@@ -9,7 +9,7 @@ import { isClosed } from '../boardData.js'
 import { blockersOf } from '../listStats.js'
 import { blockerText } from '../RowNotes.jsx'
 import { doneDayOf } from '../doneDay.js'
-import { holderOf, holderText } from '../holderLabel.js'
+import { holderOf, holderText, whoText } from '../holderLabel.js'
 import { isEstimateDue } from '../dueKind.js'
 import { progressFigures } from '../accountUse.js'
 import { dayText } from '../listFormat.js'
@@ -156,7 +156,7 @@ export function DeadlineCell({ row }) {
 
 /** The state with its shape; a row that waits says on whom, a row that is done says the day. A theme has no state: it says how many of the rows under it are open and how many of those are late. */
 export function StateCell({ row }) {
-  const { t, today } = useTableBook()
+  const { t, today, withAgent } = useTableBook()
   const { item, state } = row
   if (row.kind === 'theme') {
     return (
@@ -168,7 +168,7 @@ export function StateCell({ row }) {
   }
   const label = t(state === 'done_ready' ? 'deck.state_done_ready' : `deck.state_${state}`)
   const doneDay = item.state === 'done' ? dayText(doneDayOf(item), today) : ''
-  const waiting = state === 'waiting' && item.waiting_on ? t('deck.table_waiting_on', { who: item.waiting_on }) : ''
+  const waiting = state === 'waiting' && item.waiting_on ? t('deck.table_waiting_on', { who: whoText(item.waiting_on, { t, withAgent, machine: item.machine || null }) }) : ''
   const { situation } = item
   const going = row.kind === 'project' && situation && situation.level !== 'on_track' && !isClosed(item) ? situation : null
   return (

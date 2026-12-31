@@ -6,6 +6,7 @@ import { touchIsKnown, touchOf } from './lastTouch.js'
 import { lookAtOf } from './lookAt.js'
 import { kindOf } from './yourTurnData.js'
 import { ownTierOf } from './tierId.js'
+import { isOperatorName } from './holderLabel.js'
 
 /** The ` › ` that stands between the steps of the way. */
 export const PATH_SEPARATOR = ' › '
@@ -14,7 +15,6 @@ export const PATH_SEPARATOR = ' › '
 const OVERDUE_MARKS = ['overdue', 'due_passed']
 const SOON_MARKS = ['date_soon', 'deadline_soon']
 
-const OPERATOR = 'operator'
 // `2026-12-12T18:40:00+09:00`: the month, the day and the clock time as the backend wrote them (the machine's own day, no zone to move to).
 const STAMP = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/
 
@@ -97,7 +97,9 @@ export function rowOf(entry, today = null) {
     conclusion: clean(item.conclusion),
     // What a task asks: its `wait_condition` is the question, and `title` stays the task's own. A row of another level says what it waits for instead.
     question: item.level === 'task' ? clean(item.wait_condition) : '',
-    waiting: item.level === 'task' ? '' : clean(item.wait_condition) || clean(item.waiting_on),
+    waiting: item.level === 'task' ? '' : clean(item.wait_condition),
+    // Whom such a row waits for, as the row keeps the name: said when it names nothing it waits for.
+    waitingOn: item.level === 'task' ? '' : clean(item.waiting_on),
     answer: clean(item.answer),
     // The tab that made this request is checking whether it is still needed (the request is open past its due day and that tab was asked): the card says so and stays in the list.
     recheck: entry.recheck === true,
@@ -108,7 +110,7 @@ export function rowOf(entry, today = null) {
     answeredAt: stampText(item.updated_at),
     // A tab of another machine is not a tab of this one (its id could be any), so the row of another machine talks with none here.
     counterpart: item.machine ? null : item.counterpart_tab || null,
-    isOperator: item.assignee === OPERATOR,
+    isOperator: isOperatorName(item.assignee),
     tier,
     needsHuman: !!item.needs_human,
     recommendation: clean(item.recommendation),

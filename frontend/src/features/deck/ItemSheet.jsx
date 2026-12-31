@@ -69,10 +69,10 @@ export default function ItemSheet({ book, id }) {
         : (
           <>
             <SheetFields fields={readFields(sheetFields(item, context).filter(({ key }) => key !== 'path'))} t={t} />
-            <SheetRowsBelow rows={below} today={today} t={t} />
+            <SheetRowsBelow rows={below} today={today} withAgent={withAgent} t={t} />
           </>
         )}
-      <SheetRecord item={item} record={record} titleOf={titleOf} t={t} />
+      <SheetRecord item={item} record={record} titleOf={titleOf} withAgent={withAgent} t={t} />
       <SheetQuestions item={item} book={shown} t={t} />
       <SheetArtifacts item={item} record={record} t={t} />
     </SheetFrame>

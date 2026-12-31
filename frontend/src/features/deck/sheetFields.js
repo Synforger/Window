@@ -1,15 +1,14 @@
 // The fields of the sheet of a row, in the order they are read: every field the row has, an empty one too (the sheet says "none" for it, so that a
 // field that is not written is told from one that is not shown). Words come from the caller's `t`. No screen, no request.
 
+import { whoText } from './holderLabel.js'
 import { SIDES, byAccount, sharesText } from './accountUse.js'
 import { dayText, hoursText, pctText } from './listFormat.js'
 import { timeText } from './recordLines.js'
 import { dueKindText } from './dueKind.js'
 import { originOf } from './originView.js'
 import { hasEstimateBelow } from './sheetEdit.js'
-import { parseTierId, tierLabel } from './tierId.js'
 
-const OPERATOR = 'operator'
 const SEPARATOR = ' › '
 
 /** @typedef {{ key: string, lines: (string | { text: string, href: string })[], scroll?: boolean }} SheetField `lines` are the lines of the value, none for a field with nothing in it; a line given as `{ text, href }` is a link (to a web address, or a conversation: `external: false` opens in the same window); `scroll` keeps a long value inside the field */
@@ -21,13 +20,6 @@ export function pathText(item, byId) {
   const titles = []
   for (let above = byId.get(item.parent_id); above && titles.length < byId.size; above = byId.get(above.parent_id)) titles.unshift(above.title)
   return titles.join(SEPARATOR)
-}
-
-function whoText(text, { t, withAgent }) {
-  if (!text) return ''
-  if (text === OPERATOR) return t('deck.assignee_operator')
-  const tier = parseTierId(text)
-  return tier ? tierLabel(tier, { withAgent }) : text
 }
 
 function amountText(head, children, hours, t) {
@@ -88,7 +80,7 @@ function whyFields(item, t) {
  * @returns {SheetField[]}
  */
 export function sheetFields(item, { t, today, byId, links, withAgent }) {
-  const words = { t, withAgent }
+  const words = { t, withAgent, machine: item.machine || null }
   const why = whyFields(item, t)
   return [
     { key: 'path', lines: lines(pathText(item, byId)) },
@@ -100,7 +92,7 @@ export function sheetFields(item, { t, today, byId, links, withAgent }) {
     { key: 'done_condition', lines: lines(item.done_condition) },
     { key: 'deliverable', lines: lines(item.deliverable) },
     { key: 'done_evidence', lines: lines(item.done_evidence) },
-    { key: 'wait', lines: [...lines(item.waiting_on), ...lines(item.wait_condition)] },
+    { key: 'wait', lines: [...lines(whoText(item.waiting_on, words)), ...lines(item.wait_condition)] },
     ...(item.hold_reason ? [{ key: 'hold_reason', lines: lines(item.hold_reason) }] : []),
     { key: 'next_check', lines: lines(dayText(item.next_check, today)) },
     { key: 'next_step', lines: lines(item.next_step) },

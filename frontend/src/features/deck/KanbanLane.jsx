@@ -7,7 +7,8 @@
 import KanbanColumn from './KanbanColumn.jsx'
 import LevelTag from './LevelTag.jsx'
 import { pressRow } from './openSheetPress.js'
-import { parseTierId, tierLabel } from './tierId.js'
+import { holderText } from './holderLabel.js'
+import { parseTierId } from './tierId.js'
 
 /** @param {{ lane: import('./kanbanData.js').KanbanLane, open: boolean, bare?: boolean, onToggle: () => void, withAgent: boolean, t: Function }} props */
 export default function KanbanLane({ lane, open, bare = false, onToggle, withAgent, t }) {
@@ -15,7 +16,7 @@ export default function KanbanLane({ lane, open, bare = false, onToggle, withAge
   if (!project) return <div className="deck-kanban-cells deck-kanban-loose-cells" data-testid="deck-kanban-loose" data-band={lane.key}>{lane.cells.map((cell) => <KanbanColumn key={cell.state} cell={cell} t={t} />)}</div>
   const { title } = project
   const owner = parseTierId(project.owner)
-  const ownerLabel = owner ? tierLabel(owner, { withAgent, machine: project.machine || null }) : ''
+  const ownerLabel = owner ? holderText({ kind: 'tier', tier: owner }, { t, withAgent, machine: project.machine || null }) : ''
   return (
     <section className={bare ? 'deck-kanban-lane deck-kanban-lane-bare' : 'deck-project deck-kanban-lane'} data-testid="deck-kanban-lane" data-band={lane.key}>
       {!bare && <div className="deck-project-head">

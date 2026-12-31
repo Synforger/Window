@@ -40,10 +40,10 @@ function SheetNotes({ notes, t }) {
 }
 
 /** @param {{ item: object, record: ReturnType<typeof import('./useRecord.js').useRecord>, titleOf: (id: number | null) => string | null, t: Function }} props `record` is what `useRecord` read for the row (the sheet reads it once for this and for the deliverables) */
-export default function SheetRecord({ item, record, titleOf, t }) {
+export default function SheetRecord({ item, record, titleOf, withAgent, t }) {
   const { status, events, log, notes } = record
   const order = useListOrder('sheet_record')
-  const lines = inListOrder(recordLines(events, { t, titleOf, log }), order, 'oldest')
+  const lines = inListOrder(recordLines(events, { t, titleOf, log, withAgent }), order, 'oldest')
   const worked = item.work_path ? [] : noteLines(notes, { t })
   return (
     <>

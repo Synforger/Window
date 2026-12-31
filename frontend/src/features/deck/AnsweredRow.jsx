@@ -8,7 +8,7 @@ import RowCells from './RowCells.jsx'
 import RowHead from './RowHead.jsx'
 import { errorText } from './YourTurnRow.jsx'
 import { answeredPrefill } from './talkPrefill.js'
-import { tierLabel } from './tierId.js'
+import { holderText } from './holderLabel.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { counterpartOf, rowOf } from './yourTurnRow.js'
 
@@ -28,7 +28,7 @@ export default function AnsweredRow({ turn, columns, today, t }) {
         )}
         {row.level === 'task' && (
           <span className="deck-turn-line deck-turn-moved" data-testid="deck-row-moved">
-            {t(row.tier ? 'deck.turn_moved_to' : 'deck.turn_moved_to_nobody', { state: t(`deck.state_${row.state}`), tier: row.tier ? tierLabel(row.tier, { withAgent: false }) : '' })}
+            {t(row.tier ? 'deck.turn_moved_to' : 'deck.turn_moved_to_nobody', { state: t(`deck.state_${row.state}`), tier: row.tier ? holderText({ kind: 'tier', tier: row.tier }, { t, withAgent: false, machine: row.machine || null }) : '' })}
           </span>
         )}
         {row.dos.length > 0 && (
