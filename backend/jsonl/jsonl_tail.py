@@ -139,9 +139,12 @@ def rows_backward(path: Path, end: int | None = None) -> Iterator[tuple[str, int
             stop = len(data)             # その行の部品が data の中で終わる所
             while (newline := data.rfind(b"\n", 0, stop)) != -1:
                 if row_end is not None:
-                    parts.append(data[newline + 1: stop])
-                    yield b"".join(parts[::-1]).decode("utf-8", errors="replace"), pos + newline + 1, row_end
-                    parts.clear()
+                    line = data[newline + 1: stop]
+                    if parts:            # 塊をまたいだ行
+                        parts.append(line)
+                        line = b"".join(parts[::-1])
+                        parts.clear()
+                    yield line.decode("utf-8", errors="replace"), pos + newline + 1, row_end
                 row_end = pos + newline + 1
                 stop = newline
             if row_end is not None:
