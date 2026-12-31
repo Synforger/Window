@@ -6,7 +6,8 @@ Claude Code books that continuation itself and sends it when the limit resets, b
 does; one that was started again since (put to sleep, moved, the backend restarted it) has lost it. A running tab is
 therefore left to Claude Code for one look after the limit is seen over: when its own continuation came, the record
 no longer owes it. A sleeping tab has no claude to send it and is told at once. A child that reported its work done
-is not told: it has nothing to carry on.
+is not told: it has nothing to carry on. A tab that a lapsed login stopped is not told either: the message would meet
+the same error, and the login resume (`backend/error_resume/`) carries it on once the login is back.
 
 The judgement is `resume_judgement.py`. One stop is answered once: the uuid of the stop is kept in the tab's
 definition before the message is sent, so neither a second look nor a restart of the backend sends it again.
@@ -26,6 +27,8 @@ from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
 from backend.child_watch.child_memo import DONE, memo_state
 from backend.child_watch.child_work import memo_of
+from backend.error_resume.error_sensors import facts_of_tab
+from backend.error_resume.login_judgement import is_login_stop
 from backend.limit_resume.resume_envelope import resume_envelope
 from backend.limit_resume.resume_judgement import NO_FALLBACK_LINE_PCT, should_resume
 from backend.rollover.rollover import TICK_SEC
@@ -55,6 +58,12 @@ def _stop_of(meta: SessionDef) -> LimitStop | None:
         return record_facts_of(record).continuation_owed
     except OSError:
         return None
+
+
+def _stands_at_login(meta: SessionDef) -> bool:
+    """Whether the tab's conversation ends in the error of a lapsed or missing sign-in. Blocking."""
+    facts = facts_of_tab(meta)
+    return facts is not None and is_login_stop(facts.blocked_stop)
 
 
 def _may_run(meta: SessionDef, rows: list[dict], now: float) -> bool:
@@ -94,6 +103,8 @@ async def _look(session_id: str, rows: list[dict], now: float) -> bool:
         return False            # the account hold carries a stopped tab on; no tab is woken on an account at its line
     if meta.child and await asyncio.to_thread(_has_reported, meta):
         return False            # a child that reported its work done has nothing to carry on
+    if await asyncio.to_thread(_stands_at_login, meta):
+        return False            # the login resume's: what is owed stays, and its message settles it
     if meta.sleep is None:
         if await asyncio.to_thread(claude_pid_in_pane, session_id) is None:
             return False        # nothing runs in the tab: it is not started for this

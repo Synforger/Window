@@ -270,3 +270,12 @@ def test_the_notice_for_a_parent_that_sleeps_with_no_account_clear_is_kept_in_it
     assert len(env.parent.kept_messages) == 1 and "<child-stopped" in env.parent.kept_messages[0]
     assert env.child.stop_told_at == 123.0 and env.sent == []
     assert run(patrol.tell_parent(env.child, 123.0, IDLE)) is False
+
+
+@pytest.mark.parametrize("ago, told", [(600, False), (25 * 3600, True)])
+def test_a_child_a_lapsed_login_stopped_is_not_told_about_while_it_may_be_carried_on(env, ago, told):
+    _append(env, {"type": "assistant", "uuid": "login1", "isApiErrorMessage": True, "error": "authentication_failed",
+                  "timestamp": iso(env.now - ago), "message": {"role": "assistant", "content": [
+                      {"type": "text", "text": "Please run /login"}]}})
+    looked = [run(patrol.tick()) for _ in range(3)]
+    assert looked == ([[], [env.child.id], []] if told else [[], [], []])

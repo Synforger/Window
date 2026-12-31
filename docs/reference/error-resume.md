@@ -7,6 +7,8 @@ Claude Code は、網や API の一時的な誤り (接続が切れた・応答�
 続けての連絡を送ります。** 眠っているタブは、この連絡で同じ会話のまま起きます。続けても同じ誤りで止まり続ける
 時は、間を空けて打ち直し、決まった回数で諦めて、親のタブか操作者に 1 回知らせます。
 
+ログインが切れて止まったタブは、ログインが戻った後に続けさせます ([ログインが戻った時の続き](#ログインが戻った時の続き))。
+
 設定はありません。全部のタブが対象です。
 
 ## 続ける誤り
@@ -23,6 +25,7 @@ Claude Code は、網や API の一時的な誤り (接続が切れた・応答�
 | `invalid_request`・`authentication_failed`・`model_not_found`・`max_output_tokens`・`unknown` | ― | 要求・認証・model・出力の上限など | 続けない (続けても同じか、人の判断が要る) |
 
 続けない誤りのうち上限でない物は、[続けられない誤りで止まったタブの知らせ](tab-stops.md) が操作者と送り主に知らせます。
+そのうち `authentication_failed` は、下の [ログインが戻った時の続き](#ログインが戻った時の続き) の対象です。
 
 誤りの行の後に何か行が来れば、止まりは消えます。人の発話、連絡、道具の結果、Esc の中断の行
 (`[Request interrupted by user]`)、Claude Code が自分で続ける時の隠れた行 (`isMeta`)、誤りでない答えです。
@@ -82,6 +85,59 @@ Your last turn ended on an API error, so what you wrote before it may be incompl
 諦めた止まりは、タブの定義の `error_gave_up` に誤りの行の uuid で残し、2 回は知らせません。その後に人か別の連絡で
 ターンが始まれば止まりは消え、次の誤りは連続の数 0 から数えます。
 
+## ログインが戻った時の続き
+
+ログインが切れると、そのログインのタブは次の発話で 1 本ずつ `authentication_failed` の誤りで止まります。どこかで
+`/login` すると、この仕組みが、止まったタブに続けての連絡を 1 本ずつ送ります。支払い・組織・保留・中継の設定などの
+ほかの続けられない誤りは、戻ったかを読めないので対象にしません。
+
+**ログインは設定の folder (`CLAUDE_CONFIG_DIR`) ごと**に見ます。認証が folder ごとに別に保存されるためで、別の
+folder の会話が答えていても、戻ったとは数えません。見るのは、そのタブが今答える口座の folder です。
+
+**「戻った」**は、その folder の `claude auth status` (JSON) が `loggedIn` 真で、`loginExpiresAt` が誤りの行より後で、
+今より先の時です。欄が無い・読めない・時間切れは「分からない」で、何もしません。命令を打つのは、対象の止まりが在る
+folder だけで、5 分に 1 回までです。止まったタブが無ければ 1 回も打ちません。命令の出力には口座のメールなどが
+載るので、読むのはこの 2 つの欄だけで、出力は log にも file にも残しません。
+
+見回りは上の続きと同じ loop です。止まったタブごとに、上の行から当てます。
+
+| 何か | すること |
+|---|---|
+| 誤りの行が 24 時間より古い・program に聞かれる用のタブ・報告を終えた子・[温め](cache-warm.md) のターンの誤り | 対象にしない |
+| 止める線で止めたタブ・別の続けての連絡を持つタブ | 送らない (それぞれの仕組みが続けさせる) |
+| 今いる口座が使用量の線の上か、分からない | 送らず、印も付けない。線が下がった後の見回りで送る |
+| folder のログインが戻っていないか、分からない | 何もしない |
+| この `loginExpiresAt` で送った後に、その folder のタブがまた `login` の誤りで止まった | その値では、どのタブにも送らない (取り消されたログインは期限が先のまま失敗するため) |
+| この `loginExpiresAt` で、このタブに 1 回送った | 送らない |
+| 答えの途中・許可の窓・通話・入力欄に打ちかけの文 | 次の見回りまで待つ |
+| 同じ folder に送った直後で、相手がまだ答えていない (3 分まで) | 待つ (そのログインが通るかがまだ分からない) |
+| それ以外 (起きている・眠っている・Claude が居ない) | 送る |
+
+- **1 回の見回りで送るのは全体で 1 本**で、誤りが新しいタブからです。長く待ったタブを起こすと会話の全体をキャッシュに
+  書き直すので、一度には起こしません。使用量は送る直前に読み直します
+- 打てなかった (`not_typed`) タブは印を戻し、ほかのタブの後ろに回します
+- 予約 (起こす約束・cron)、裏の命令、[自動の入れ替え](rollover.md) の締めの途中は、送るのを止めません
+- 口座の線の上のタブを、この連絡のために別の口座へ移すことはしません。移した先から本来の口座へ戻るのは妨げません
+- `/login` を打ったタブは Claude Code が自分で打ち直すので、止まりが消えて対象から外れます
+
+連絡は次の形です。
+
+```
+Sent by the client (the operator did not type this):
+<login-resume error="authentication_failed">
+ログインが戻りました。止まった所から続けてください。もう要らない仕事なら、そう 1 行で返して終えてください
+</login-resume>
+```
+
+送ったことは、打つ前にタブの定義の `login_resumed` (誤りの行の uuid `stop`・`loginExpiresAt` の時刻 `expires_at`・
+folder `folder`・打った時刻 `at`・その後にまた誤りになったか `failed`) に残します。
+
+`login` の誤りで止まっている間、ほかの連絡は次のようになります。
+
+- [上限が戻った時の続き](limit-resume.md) は送りません。続きの借りは残り、この連絡で動いた後に消えます
+- [止まった子の見回り](child-sessions.md#止まった子の見回り) は、誤りから 24 時間の間と、この連絡を打った直後は、
+  親へ知らせません (親が仕事を立て直すと二重になるため。操作者へは [止まりの知らせ](tab-stops.md) が出ています)
+
 ## 見え方
 
 backend の log に出る行です。
@@ -89,6 +145,10 @@ backend の log に出る行です。
 ```
 error resume: session=ses_0123456789ab stop=2f6c… cause=connection_failed streak=0 asleep=0 sent=True sent_count=1
 error resume: gave up session=ses_0123456789ab stop=2f6c… streak=3 sent_count=1 told=operator
+login resume: session=ses_0123456789ab stop=2f6c… asleep=1 sent=delivered
+login resume: the sign-in did not hold session=ses_0123456789ab stop=2f6c…
+login resume: the login was not read account=personal reason=timed out
+login resume: the login status has no loginExpiresAt account=personal
 ```
 
 ## 動かない時
@@ -97,4 +157,5 @@ error resume: gave up session=ses_0123456789ab stop=2f6c… streak=3 sent_count=
 |---|---|
 | 誤りで止まったのに送られない | 誤りの値が「続けない」の行 / 上の表で送らないタブ / 区切りに来ていない (`caffeinate` が残る数分) / 誤りの行が 1 時間より古い |
 | 送られたのに止まったまま | 誤りが続いている。待ちを空けて送り直し、連続の数 3 で諦めて知らせる |
+| ログインし直したのに続かない | 上の [ログインが戻った時の続き](#ログインが戻った時の続き) の表で送らないタブ / `loginExpiresAt` の欄が Claude Code の版で無くなった (1 日 1 回 log に出る) / 別の機械でログインした (見るのはこの機械の folder だけ) |
 | 眠っているタブが起きない | `error resume: … sent=False` と、`client message:` の警告を見る (起動できなかった、または入力を受けられなかった)。2 回目でも届かなければ諦めて知らせる |

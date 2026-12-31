@@ -141,6 +141,34 @@ class ErrorResumeMark:
                    sent_count=sent_count if isinstance(sent_count, int) and sent_count > 0 else 1)
 
 
+@dataclass(frozen=True)
+class LoginResumeMark:
+    """The client's message to carry on after a lapsed login came back (`backend/error_resume/`) typed into a tab: the
+    uuid of the error row it answered, when the sign-in it was typed on ends and the config folder that holds it, when it
+    was typed (epoch seconds), and whether a tab of that folder met the login error again afterwards."""
+    stop: str
+    expires_at: float
+    folder: str
+    at: float
+    failed: bool = False
+
+    def to_dict(self) -> dict:
+        return {"stop": self.stop, "expires_at": self.expires_at, "folder": self.folder, "at": self.at,
+                "failed": self.failed}
+
+    @classmethod
+    def from_dict(cls, raw: object) -> "LoginResumeMark | None":
+        """The mark stored in `session_meta.json`, None when the entry holds none or a malformed one."""
+        if not isinstance(raw, dict):
+            return None
+        stop, folder = raw.get("stop"), raw.get("folder")
+        expires_at, at = _optional_number(raw.get("expires_at")), _optional_number(raw.get("at"))
+        if not (isinstance(stop, str) and stop and isinstance(folder, str) and expires_at is not None
+                and at is not None):
+            return None
+        return cls(stop=stop, expires_at=expires_at, folder=folder, at=at, failed=raw.get("failed") is True)
+
+
 @dataclass
 class SessionDef:
     id: str
@@ -186,6 +214,9 @@ class SessionDef:
     # The uuid of the API error row the client gave up on after carrying the tab on in vain (`backend/error_resume/`),
     # so that it is told about once.
     error_gave_up: str | None = None
+    # The client's message to carry on after a lapsed login came back (`backend/error_resume/`) that was typed into
+    # this tab, so that one sign-in is typed on once, also after a restart.
+    login_resumed: LoginResumeMark | None = None
     # The operator keeps this tab on its own account: the account fallback never moves it, and brings it back at the
     # next break when it runs elsewhere. A child tab starts with its parent's mark when it belongs to the account its
     # parent belongs to, or with its own when it was opened on a named account (`accounts/child_account.py`).
@@ -306,6 +337,7 @@ class SessionDef:
             "limit_resumed": self.limit_resumed,
             "error_resumed": self.error_resumed.to_dict() if self.error_resumed is not None else None,
             "error_gave_up": self.error_gave_up,
+            "login_resumed": self.login_resumed.to_dict() if self.login_resumed is not None else None,
             "account_pinned": self.account_pinned,
             "child_account": self.child_account,
             "parent_home": self.parent_home,
@@ -420,6 +452,7 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         limit_resumed=_optional_str(entry.get("limit_resumed")),
         error_resumed=ErrorResumeMark.from_dict(entry.get("error_resumed")),
         error_gave_up=_optional_str(entry.get("error_gave_up")),
+        login_resumed=LoginResumeMark.from_dict(entry.get("login_resumed")),
         account_pinned=entry.get("account_pinned") is True,
         child_account=_optional_str(entry.get("child_account")),
         parent_home=_optional_str(entry.get("parent_home")),
