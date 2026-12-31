@@ -113,7 +113,5 @@
 /* The month is drawn larger from 1 up: the grid is as large as the zoom times its frame, which scrolls with its bar. */
 .deck-month .deck-week-calendar { overflow: auto; }
 .deck-month .deck-week-grid { width: calc(100% * var(--deck-zoom, 1)); height: calc(100% * var(--deck-zoom, 1)); }
-/* The bar of the month (previous, next, today) stays as wide as the frame and at its left while the grid drawn larger than the frame is moved sideways. */
-.deck-month .fc .fc-toolbar.fc-header-toolbar { position: sticky; left: 0; width: calc(100% / var(--deck-zoom, 1)); }
 /* The pinch of two fingers is the zoom's, not the page's; one finger still scrolls. */
 .deck-week-calendar { touch-action: pan-x pan-y; }

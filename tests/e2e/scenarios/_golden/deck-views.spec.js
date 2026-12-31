@@ -28,7 +28,7 @@ const calendarRow = (scope, title, level) => scope.locator(`[data-testid=deck-ca
 const tableRow = (page, title) => page.locator('[data-testid=deck-table-open]', { hasText: new RegExp(`^${title}$`) }).locator('xpath=ancestor::*[@data-testid="deck-table-row"][1]')
 // The tags in the cell of a column of a row (the PJ a task is in, the theme above it).
 const tagsOf = (row, column) => row.locator(`[data-column=${column}] [data-testid=deck-table-chip]`).allTextContents()
-// Which theme and PJ a task is in, as the table says it. In columns they are the boxes of two cells; on the phone each row is a card (spec R64, client #149): the
+// Which theme and PJ a task is in, as the table says it. In columns they are the boxes of two cells; on the phone each row is a card: the
 // theme heads the cards under it and the PJ is said in words under the title.
 async function expectPlaces(page, title, theme, project) {
   const row = tableRow(page, title)
