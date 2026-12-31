@@ -197,7 +197,8 @@ function mostUrgent(badges) {
 //     its own child tabs apart: the tab of a tier on its machine; how many and whether each is folded),
 //     tierHead (= the tab that stands for the folder of its tier: it is in the place of the heading row, at the depth of
 //     the folder, and `folded` / `hidden` are the folder's), heldCount (= with tierHead, the tabs its ▾ folds: the other
-//     tabs of the tier and the tiers below; its fold mark is only there when this is above 0) }
+//     tabs of the tier and the tiers below; its fold mark is only there when this is above 0),
+//     tierTab (= the tab that stands for the tier on a machine other than the head's, listed under the head) }
 export function folderTree(sorted, { agents = [], toggledFolders = new Set(), openedSessions = new Set(), badges = {}, order = {} } = {}) {
   const agentsById = new Map(agents.map(a => [a.id, a]))
   const byId = new Map(sorted.map(s => [s.id, s]))
@@ -267,7 +268,10 @@ export function folderTree(sorted, { agents = [], toggledFolders = new Set(), op
     for (const row of shown) addSession(folder, row, depth - 1, [])
     if (folded) return
     const pins = pinnedIds(rest, folder.key, order)
-    for (const row of foldedApart(rest, otherTierTabs(folder, rest, head), openedSessions)) addSession(folder, row, depth, pins)
+    const others = otherTierTabs(folder, rest, head)
+    for (const row of foldedApart(rest, others, openedSessions)) {
+      addSession(folder, row, depth, pins, others.has(row.session.id) ? { tierTab: true } : {})
+    }
     for (const sub of subfolders(folder, false)) addFolder(sub, depth, false)
   }
   // The row of a folder and, unless it is folded, what it holds

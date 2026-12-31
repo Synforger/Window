@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // A file of the machine of a peer tab (a tab of another machine) is opened, read, saved and written as a file of this
-// machine is, on the same doors with the tab's id added: the preview, the file tree and the save button. Only two things
-// differ: no OS is asked to open it, and the favorites (a list of this machine's paths) are not offered for it.
+// machine is, on the same doors with the tab's id added: the preview, the file tree, the save button and the favorites
+// (that machine's own list). Only one thing differs: no OS is asked to open it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, act, fireEvent, waitFor } from '@testing-library/react'
 
@@ -14,12 +14,13 @@ vi.mock('../../../src/_common/externalBrowser.js', () => browser)
 import { openLinkedPath, openPath } from '../../../src/features/file-preview/openPath.js'
 import FilePreviewModal from '../../../src/features/file-preview/FilePreviewModal.jsx'
 import FileTreePanel from '../../../src/features/file-tree/FileTreePanel.jsx'
+import FavoritesQuickPicker from '../../../src/features/file-tree/FavoritesQuickPicker.jsx'
 import { _resetFavsForTest } from '../../../src/features/file-tree/favorites.js'
 import MessageRenderer from '../../../src/features/chat/MessageRenderer.jsx'
 import { fetchEditBaseLine } from '../../../src/features/chat/MessageItem.jsx'
 import { ReplyTabContext } from '../../../src/features/chat/writtenPath.js'
 import { getSnapshot, openFileOverlay, setOverlay } from '../../../src/state/ui.js'
-import { setSessions } from '../../../src/state/sessions.js'
+import { setActiveId, setSessions } from '../../../src/state/sessions.js'
 import { setLang } from '../../../src/state/locale.js'
 
 const answer = (body, status = 200) => {
@@ -37,9 +38,11 @@ const FOLDER = {
 const asked = () => apiFetch.mock.calls.map(([path]) => path).filter(path => path.startsWith('/file'))
 const preview = () => [getSnapshot().overlays.previewPath, getSnapshot().overlays.previewTab]
 const tree = () => [getSnapshot().overlays.treeOpen, getSnapshot().overlays.treeTab]
-// A door answers by its path: the favorites are a list of this machine, the folders and the texts are of either
+const HERE = { path: '/home/me/plans', name: 'plans', is_dir: true }
+const THERE = { path: '/home/me/far.md', name: 'far.md', is_dir: false }
+// A door answers by its path: each machine has its own favorites, the folders and the texts are of either
 const doors = async (path) => {
-  if (path.startsWith('/favorites')) return answer({ favorites: [{ path: '/home/me/plans', name: 'plans', is_dir: true }] })
+  if (path.startsWith('/favorites')) return answer({ favorites: [path.includes('session_id') ? THERE : HERE] })
   if (path.startsWith('/files/tree')) return answer(FOLDER)
   if (path.startsWith('/file/download/check')) return answer({ savable: true })
   return reading('text of the file')
@@ -106,12 +109,20 @@ async function previewOf(path, tabId) {
 }
 
 describe('the preview of a file of a peer tab', () => {
-  it('has the buttons of a file of this machine but the favorite', async () => {
+  it('has the buttons of a file of this machine', async () => {
     const here = await previewOf('/home/me/渡す物/main.py', null)
     await waitFor(() => expect(buttons(here.container)).toEqual(['☆', 'Save', 'Edit', '✕']))
     cleanup()
     const far = await previewOf('/home/me/渡す物/main.py', 'ses_far')
-    await waitFor(() => expect(buttons(far.container)).toEqual(['Save', 'Edit', '✕']))
+    await waitFor(() => expect(buttons(far.container)).toEqual(['☆', 'Save', 'Edit', '✕']))
+  })
+
+  it('stars it in that machine\'s list', async () => {
+    const view = await previewOf('/home/me/far.md', 'ses_far')
+    await waitFor(() => expect(view.getByLabelText('favorite').textContent).toBe('★'))
+    fireEvent.click(view.getByLabelText('favorite'))
+    await waitFor(() => expect(apiFetch.mock.calls.map(([path]) => path))
+      .toContain('/favorites?path=%2Fhome%2Fme%2Ffar.md&session_id=ses_far'))
   })
 
   it('reads, saves and writes it with the tab\'s id', async () => {
@@ -162,16 +173,23 @@ async function treeOf(tabId) {
 }
 
 describe('the file tree of a peer tab', () => {
-  it('is drawn as the tree of this machine but for the favorites', async () => {
+  it('is drawn as the tree of this machine, with that machine\'s favorites', async () => {
     const here = await treeOf(null)
-    await waitFor(() => expect(here.container.querySelector('.tree-favs')).not.toBeNull())
-    const marks = here.container.querySelectorAll('.tree-favs, .tree-fav-toggle, .tree-fav-row')
-    expect(marks).toHaveLength(4)
-    marks.forEach(mark => mark.remove())
-    const drawn = here.container.innerHTML
+    await waitFor(() => expect(here.container.querySelector('.tree-favs')?.textContent).toContain('plans'))
     cleanup()
     const far = await treeOf('ses_far')
-    expect(far.container.innerHTML).toBe(drawn)
+    await waitFor(() => expect(far.container.querySelector('.tree-favs')?.textContent).toContain('far.md'))
+    expect(far.container.querySelector('.tree-favs').textContent).not.toContain('plans')
+    expect(far.container.querySelectorAll('.tree-fav-toggle, .tree-fav-row')).toHaveLength(3)
+  })
+
+  it('stars a folder in that machine\'s list, and opens a favorite of it in its preview', async () => {
+    const view = await treeOf('ses_far')
+    fireEvent.click(view.getAllByLabelText('favorite-entry')[0])
+    await waitFor(() => expect(apiFetch.mock.calls.filter(([, options]) => options?.method === 'POST').map(([path]) => path))
+      .toEqual(['/favorites?session_id=ses_far']))
+    fireEvent.click(await view.findByText('far.md'))
+    expect(preview()).toEqual(['/home/me/far.md', 'ses_far'])
   })
 
   it('lists that machine\'s folders and opens a file in its preview', async () => {
@@ -187,6 +205,30 @@ describe('the file tree of a peer tab', () => {
     apiFetch.mockImplementation(async (path) => (path.startsWith('/files/tree') ? answer(UNREACHABLE[1], UNREACHABLE[0]) : doors(path)))
     act(() => openFileOverlay('treeOpen', '~', 'ses_far'))
     const { container } = render(<FileTreePanel />)
+    await waitFor(() => expect(container.querySelector('.tree-body .error')?.textContent).toBe(SAID))
+  })
+})
+
+describe('the favorites button', () => {
+  it('lists the favorites of the machine of the open tab, and opens one on that machine', async () => {
+    setActiveId('ses_far')
+    const view = render(<FavoritesQuickPicker />)
+    fireEvent.click(await view.findByText('far.md'))
+    expect(preview()).toEqual(['/home/me/far.md', 'ses_far'])
+    expect(view.queryByText('plans')).toBeNull()
+  })
+
+  it('lists this machine\'s for a tab of this machine', async () => {
+    setActiveId('ses_here')
+    const view = render(<FavoritesQuickPicker />)
+    fireEvent.click(await view.findByText('plans'))
+    expect(tree()).toEqual(['/home/me/plans', null])
+  })
+
+  it('says so when that machine does not answer', async () => {
+    apiFetch.mockImplementation(async (path) => (path.startsWith('/favorites') ? answer(UNREACHABLE[1], UNREACHABLE[0]) : doors(path)))
+    setActiveId('ses_far')
+    const { container } = render(<FavoritesQuickPicker />)
     await waitFor(() => expect(container.querySelector('.tree-body .error')?.textContent).toBe(SAID))
   })
 })

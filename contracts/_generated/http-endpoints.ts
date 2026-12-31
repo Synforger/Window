@@ -42,7 +42,7 @@ export interface GetSessionsResponseItem {
   context_tokens?: number | null
   /** API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none */
   context_window?: number | null
-  /** a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer */
+  /** a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are its place in this machine's list (the other machine's pins do not count), and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer */
   peer?: string
 }
 
@@ -152,6 +152,18 @@ export interface GetAgentsResponseItem {
 }
 
 export type GetAgentsResponse = GetAgentsResponseItem[]
+
+/** GET /peer-tabs/agents response[i] */
+export interface GetPeerTabsAgentsResponseItem {
+  /** the machine's name in agent_message_peers */
+  peer: string
+  /** show_tabs.agent, the agent of that machine the new tab is of */
+  agent_id: string
+  /** the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say */
+  display_name: string
+}
+
+export type GetPeerTabsAgentsResponse = GetPeerTabsAgentsResponseItem[]
 
 /** GET /accounts response[i] */
 export interface GetAccountsResponseItem {

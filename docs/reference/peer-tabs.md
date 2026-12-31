@@ -29,7 +29,7 @@
 ## 画面に届く形
 
 - `GET /sessions?peers=1` が、この機械の行の後ろに相手のタブの行を足します。行には `peer` (相手の名前) が付きます。印の無い `GET /sessions` は変わりません
-- 相手の行の `agent_id` は `as_agent` です。`list_in_other` (「その他」に入れたか) は相手の値で、一覧の上の固定 (`pin`・`pin_folder`) は出しません
+- 相手の行の `agent_id` は `as_agent` です。`list_in_other` (「その他」に入れたか) は相手の値です。一覧の上の固定 (`pin`・`pin_folder`) はこの機械の一覧の物で、相手の固定は使いません (下の「一覧の上への固定」)
 - フォーク・`PATCH`・口座の移しの答えは、一覧の行と同じ形 (`peer` 付き) に直して返します。フォーク・閉じる・変更の後は、答えを返す前に手元の行を直し、相手の一覧をすぐ読み直します
 - 流れ (`GET /stream/unified`) の overview の行には `peer` と `unreachable` が付きます。status の行は相手の値のままです
 - 相手の一覧を 1 回も読めた事が無い間は、行は出ません。読めた後に相手が答えなくなった時は、最後の行を残して `unreachable: true` にし、作業中の印を消します。相手の流れから何か届けば (心拍も)、印は戻ります
@@ -37,9 +37,25 @@
 
 相手に聞くのは、画面が 1 つ以上つながっている間だけです。一覧は始まりと 60 秒ごと、そして相手のタブの集まりか階層が変わった時に読みます。印のための流れを相手 1 台につき 1 本、会話を読む画面ごとに 1 本張ります。切れた流れは間を空けて (最長 30 秒) 張り直し、会話は切れた位置から続けます。
 
+## 一覧の上への固定
+
+相手のタブも、この機械のタブと同じ表 (state の folder の `list_pins.json`) で固定し、1 つの folder の中で両方の順番を並べます。相手へは何も送りません。手元のタブと同じく、フォーク・子のタブと、階層のタブは固定しません。
+
+相手のタブの固定が消えるのは、相手の一覧を読めて、そこに無いと分かった時と、この画面から閉じた時だけです。一覧をまだ読めていない時と、相手に繋がらない時は残ります。
+
+## 新しいタブ
+
+「+ 新規会話」の agent の一覧に、`show_tabs` の在る相手の機械を 1 行ずつ足します (相手の `agent` の名前と機械の名前。相手が答えない時の名前は `as_agent` の物)。選ぶと相手の機械の口座を聞き、2 つ以上なら選んでもらい、1 つ以下か聞けない時は相手の既定で作ります。作る要求は、画面が何を書いても `show_tabs.agent` のタブとして渡り、ほかに運ぶのは `account_id` と `title` だけです。
+
+この画面から作ったタブは、階層の印が無くても一覧に出します (その子とフォークも)。作ったタブの id は `peer_tabs.json` に残し、この画面から閉じた時と、相手の一覧を読めてそこに無い時に忘れます。
+
+## Deck の中の path
+
+「あなたの番」に出る相手の機械の行では、見る物の釦と、引き出しの文の中の path は相手の機械の file を開きます。一覧に出している相手のタブ (行の持ち主のタブ、出していなければ同じ機械の別のタブ) を通して聞きます。その機械のタブを 1 つも出していない時は、この機械の file を開きに行きます。
+
 ## 通る口
 
-画面は、相手のタブにも自分のタブと同じ URL と本文で打ちます。相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。タブの id を持たない口は、`?session_id=<相手のタブ>` を足すと相手へ行き、`path` と `session_id` だけが渡ります。
+画面は、相手のタブにも自分のタブと同じ URL と本文で打ちます。相手のタブの id が path か `session_id` に在る要求は、router に届く前に次の表で分けます。表に無い口は通りません。タブの id を持たない口は、`?session_id=<相手のタブ>` を足すと相手へ行き、`path` と `session_id` だけが渡ります。まだ無いタブの口は、`?peer=<相手の名前>` で機械を指します。`show_tabs` の無い名前は断り、この機械では答えません。
 
 | 口 | 扱い |
 |---|---|
@@ -48,14 +64,18 @@
 | `POST /pty/{id}/send`、`/pty/{id}/send-with-files` | 相手へ。`ide_window` は落とします |
 | `POST /pty/{id}/send-raw-key`、`/pty/{id}/permission/answer` | 相手へ |
 | `POST /sessions/{id}/wake`、`/sessions/{id}/seen` | 相手へ |
+| `POST /sessions/{id}/pin` | この機械で固定します (上の「一覧の上への固定」)。相手へは送りません |
 | `PATCH /sessions/{id}` (名前・通知・口座の固定・子の口座・「その他」)、`DELETE /sessions/{id}` | 相手へ |
 | `POST /sessions/{id}/fork`、`/sessions/{id}/restart`、`/sessions/{id}/account` | 相手へ |
 | `GET`・`PUT /sessions/{id}/note` | 相手へ。保存の `If-Match` も運びます |
 | `GET /sessions/{id}/subagents`、`/sessions/{id}/workflows/{run_id}/agents`、`/sessions/{id}/subagents/{agent_id}/transcript` | 相手へ |
-| `GET /accounts?session_id={id}` | 相手へ (相手の口座の一覧) |
+| `GET /accounts?session_id={id}`、`GET /accounts?peer={name}` | 相手へ (相手の口座の一覧) |
+| `POST /sessions?peer={name}` | 相手の `POST /sessions` へ (上の「新しいタブ」) |
+| `GET /peer-tabs/agents` | この機械で答えます (新しいタブを作れる相手の一覧) |
 | `GET /settings?session_id={id}` | 相手へ。返すのは `tier_accounts.tab_accounts` のそのタブの欄だけで、ほかの設定と階層の名前は運びません |
 | `POST /tiers/close?session_id={id}` | 相手へ (本文はそのまま) |
 | `GET /task-output?session_id={id}` | 相手へ |
+| `GET`・`POST`・`DELETE /favorites?session_id={id}` | 相手へ。お気に入りは機械ごとの一覧で、相手のタブを開いている画面の ⭐・file の木・プレビューは相手の一覧を読み書きします。この機械に無い id の `session_id` は 404 にし、この機械の一覧は触りません |
 | `GET /file`、`/file/raw`、`/file/resolve`、`/files/tree`、`/file/download/check` の `session_id={id}`、`PUT /file?session_id={id}` | 相手へ。どの path を読み書きできるかは、相手が自分の決まりで判定します |
 | `GET /file/download?session_id={id}` | 相手へ。中身は溜めずに流します |
 | `GET /file/open?session_id={id}` (HTML と資料) | この機械の `/file/peer-view/{id}/<相手の path>` へ回します (下の「相手の頁」) |

@@ -38,6 +38,7 @@ main /sessions
 main /sessions/overview
 main /agents
 main /accounts
+main /peer-tabs/agents
 main /sessions/{session_id}/children
 main /tiers/closed
 main /sessions/{session_id}/child-account

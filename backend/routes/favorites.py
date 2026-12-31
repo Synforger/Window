@@ -9,18 +9,30 @@ file がフォルダに変わっても、 名前を付け替えても、 一覧�
 
 path として読めない行 (= 空行、 メモ書き) は一覧に出さず、 file からも消さない: 足す時は末尾に 1 行
 足すだけ、 外す時はその path の行だけを抜く。
+
+一覧は機械ごと。 別の機械のタブ (`backend/peer_tabs/`) を開いた画面は `?session_id=<そのタブ>` を付けて打ち、 要求は
+ここへ来る前にその機械へ回る。 ここへ `session_id` 付きで来るのはこの機械のタブだけで、 知らない id は 404 にする
+(= 一覧から消えた別の機械のタブの path を、 この機械の一覧に書かない)。
 """
 import os
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 import backend._common.paths as paths
 from backend._common.config import HOME
 from backend._common.state import atomic_write_text
+from backend.routes.sessions import require_session
 
-router = APIRouter()
+
+def _of_this_machine(session_id: str | None = Query(None)) -> None:
+    """A request that names a tab is answered only for a tab of this machine."""
+    if session_id is not None:
+        require_session(session_id)
+
+
+router = APIRouter(dependencies=[Depends(_of_this_machine)])
 
 # 読んで書き戻す間に別の要求が割り込むと、 片方の 1 行が消える
 _lock = threading.Lock()

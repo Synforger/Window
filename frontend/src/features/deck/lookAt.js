@@ -3,9 +3,9 @@
 
 const ENTRY = /^(\S.*?)\s*[:：]\s*((?:~\/|\/|https?:\/\/)\S.*)$/
 
-/** The tab of the row as this machine's list of tabs names it: a tab of another machine carries that machine's name before its id. */
+/** The tab of the row as Deck names it: a tab of another machine carries that machine's name before its id, and a row of another machine with no tab names the machine alone. */
 function tabOf(item) {
-  if (!item.counterpart_tab) return null
+  if (!item.counterpart_tab) return item.machine ? `${item.machine}:` : null
   return item.machine && !item.counterpart_tab.includes(':') ? `${item.machine}:${item.counterpart_tab}` : item.counterpart_tab
 }
 

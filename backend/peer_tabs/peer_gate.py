@@ -1,6 +1,7 @@
 """The one place a request for a tab of another machine is told apart, before it reaches a router: passed on, answered
 here or refused, by the table of `door_table.py`. A request that names no such tab goes through untouched after one
-look. Installed by `backend/main.py` inside the other middleware, so that the origin table, the operator's doors and the
+look. The doors of a new tab name the machine instead (`?peer=`) and are told apart here too. Installed by
+`backend/main.py` inside the other middleware, so that the origin table, the operator's doors and the
 compression see these requests as they see any other.
 """
 from __future__ import annotations
@@ -14,14 +15,17 @@ from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode
 
+from starlette.exceptions import HTTPException
 from starlette.routing import compile_path, get_route_path
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from backend._common import list_pins
 from backend._common.local_door import from_this_machine_scope
+from backend._common.tab_id import is_tab_id
 from backend._generated.http_endpoints import CALLER_BY_DOOR as HTTP_DOORS
 from backend._generated.ws_channels import CALLER_BY_DOOR as WS_DOORS
 from backend.documents import convert
-from backend.peer_tabs import refusals
+from backend.peer_tabs import agent_choices, refusals
 from backend.peer_tabs.door_table import (
     ANSWER_HERE,
     DOWNLOAD,
@@ -30,16 +34,20 @@ from backend.peer_tabs.door_table import (
     OPEN_PAGE,
     PAGE,
     PAGE_PREFIX,
+    PIN_HERE,
     TAB_CLOSED,
+    TAB_MADE,
     TAB_ROW,
     TAB_SETTINGS,
     Door,
     open_door,
+    open_peer_door,
 )
-from backend.peer_tabs.peer_board import ShownPeer, board
+from backend.peer_tabs.peer_board import ShownPeer, board, shown_peers
 from backend.peer_tabs.peer_download import PeerDownload
 from backend.peer_tabs.peer_http import PeerAnswer, PeerUnconfirmed, PeerUnreachable, ask
 from backend.peer_tabs.peer_socket import relay
+from backend.peer_tabs.pin_here import change_pin
 from backend.peer_tabs.request_rewrite import (
     carried_answer_headers,
     carried_request_headers,
@@ -47,6 +55,7 @@ from backend.peer_tabs.request_rewrite import (
     file_query,
     form_without_local_fields,
     json_without_local_fields,
+    new_tab_body,
     page_address,
     page_headers,
     settings_of_tab,
@@ -76,6 +85,17 @@ def _peer_tab(scope: Scope) -> tuple[ShownPeer, str] | None:
     return None
 
 
+def _peer_door(scope: Scope) -> tuple[Door, str] | None:
+    """The door named by the machine that the request comes to, and the machine it names; None for any other request."""
+    if scope["type"] != "http" or not (query := scope.get("query_string")):
+        return None
+    named = dict(parse_qsl(query.decode("latin-1"), keep_blank_values=True))
+    if "peer" not in named:
+        return None
+    door = open_peer_door(scope["method"], get_route_path(scope))
+    return None if door is None else (door, named["peer"])
+
+
 def _name_route(scope: Scope) -> None:
     """Put the route's template into the scope, as the router would: the watch of the operator's doors and the count of
     origins read it from there."""
@@ -93,10 +113,24 @@ async def _send(send: Send, status: int, headers: list[tuple[bytes, bytes]], bod
     await send({"type": "http.response.body", "body": body})
 
 
+async def _send_json(send: Send, status: int, value: object) -> None:
+    body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+    await _send(send, status, [(b"content-type", b"application/json")], body)
+
+
 async def _refuse(send: Send, code: str, peer: ShownPeer) -> None:
     status, detail = refusals.refusal(code, peer.name)
-    body = json.dumps({"detail": detail}, ensure_ascii=False).encode("utf-8")
-    await _send(send, status, [(b"content-type", b"application/json")], body)
+    await _send_json(send, status, {"detail": detail})
+
+
+async def _pin(receive: Receive, send: Send, peer: ShownPeer, tab_id: str) -> None:
+    body = await _read_body(receive)
+    if body is None:
+        return
+    try:
+        await _send_json(send, 200, change_pin(peer, tab_id, body))
+    except HTTPException as refused:
+        await _send_json(send, refused.status_code, {"detail": refused.detail})
 
 
 async def _until_left(receive: Receive) -> None:
@@ -140,7 +174,7 @@ async def _read_body(receive: Receive) -> bytes | None:
             return b"".join(chunks)
 
 
-def _with_effect(door: Door, peer: ShownPeer, tab_id: str,
+def _with_effect(door: Door, peer: ShownPeer, tab_id: str | None,
                  answer: PeerAnswer) -> tuple[list[tuple[bytes, bytes]], bytes]:
     """Do what a successful answer of `door` means for this screen's list. → the headers and body the screen gets."""
     headers = carried_answer_headers(answer.headers)
@@ -148,12 +182,13 @@ def _with_effect(door: Door, peer: ShownPeer, tab_id: str,
         board.forget(peer.name, tab_id)
     elif door.effect == TAB_SETTINGS:
         return [(b"content-type", b"application/json")], settings_of_tab(answer.body, tab_id)
-    elif door.effect == TAB_ROW:
+    elif door.effect in (TAB_ROW, TAB_MADE):
         try:
             row = json.loads(answer.body)
         except ValueError:
             row = None
-        if isinstance(row, dict) and isinstance(row.get("id"), str) and (listed := board.adopt(peer.name, row)):
+        keep = board.add_made if door.effect == TAB_MADE else board.adopt
+        if isinstance(row, dict) and is_tab_id(str(row.get("id"))) and (listed := keep(peer.name, row)):
             return headers, json.dumps(listed, ensure_ascii=False).encode("utf-8")
     return headers, answer.body
 
@@ -167,7 +202,10 @@ class PeerGate:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         found = _peer_tab(scope) if scope["type"] in ("http", "websocket") else None
         if found is None:
-            await self.app(scope, receive, send)
+            if (named := _peer_door(scope)) is None:
+                await self.app(scope, receive, send)
+            else:
+                await self._ask_machine(scope, receive, send, *named)
             return
         peer, tab_id = found
         _name_route(scope)
@@ -186,12 +224,27 @@ class PeerGate:
             await _refuse(send, refusals.SCREEN_ONLY, peer)
         elif door.handling == ANSWER_HERE:
             await self.app(scope, receive, send)
+        elif door.handling == PIN_HERE:
+            await _pin(receive, send, peer, tab_id)
         elif door.handling in (DOWNLOAD, PAGE):
             await self._stream(scope, receive, send, door, peer, tab_id)
         elif door.handling == OPEN_PAGE:
             await self._open_page(scope, send, peer, tab_id)
         else:
             await self._pass_on(scope, receive, send, door, peer, tab_id)
+
+    async def _ask_machine(self, scope: Scope, receive: Receive, send: Send, door: Door, name: str) -> None:
+        """A door named by the machine. A name that shows no tabs here is refused: the request must not be answered by
+        this machine instead."""
+        _name_route(scope)
+        peer = shown_peers().get(name)
+        if peer is None:
+            status, detail = refusals.refusal(refusals.NOT_HERE, name)
+            await _send_json(send, status, {"detail": detail})
+        elif from_this_machine_scope(scope):
+            await _refuse(send, refusals.SCREEN_ONLY, peer)
+        else:
+            await self._pass_on(scope, receive, send, door, peer, None)
 
     async def _stream(self, scope: Scope, receive: Receive, send: Send, door: Door, peer: ShownPeer,
                       tab_id: str) -> None:
@@ -256,12 +309,14 @@ class PeerGate:
             board.note_unreachable(peer.name)
 
     async def _pass_on(self, scope: Scope, receive: Receive, send: Send, door: Door, peer: ShownPeer,
-                       tab_id: str) -> None:
+                       tab_id: str | None) -> None:
         body = await _read_body(receive)
         if body is None:
             return
         headers = carried_request_headers(scope.get("headers") or (), door.carried)
-        if door.body == JSON_BODY:
+        if door.effect == TAB_MADE:
+            body = new_tab_body(body, peer.agent)
+        elif door.body == JSON_BODY:
             body = json_without_local_fields(body)
         elif door.body == FORM_BODY:
             body = form_without_local_fields(dict(headers).get("content-type", ""), body)
@@ -269,7 +324,9 @@ class PeerGate:
             await _refuse(send, refusals.NOT_HERE, peer)
             return
         query = scope.get("query_string", b"").decode("latin-1")
-        if door.is_named_by_query:
+        if door.is_named_by_peer:
+            query = ""
+        elif door.is_named_by_query:
             query = file_query(query, tab_id)
         target = quote(get_route_path(scope)) + (f"?{query}" if query else "")
         is_read = door.method == "GET"
@@ -297,5 +354,8 @@ class PeerGate:
 
 
 def install(app: Any) -> None:
-    """Register the gate on the main app (called from `backend/main.py` before the other middleware is added)."""
+    """Register the gate on the main app (called from `backend/main.py` before the other middleware is added) with the
+    door of the choices of a new tab, and have the pins of the other machines' tabs kept."""
     app.add_middleware(PeerGate)
+    app.include_router(agent_choices.router)
+    list_pins.keep_also(board.pinned_tabs)

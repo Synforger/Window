@@ -44,6 +44,21 @@ export function peerTabId(sid) {
 }
 
 /**
+ * Deck names a tab of another machine as `<machine>:<tab>`, which this screen's list does not: there a peer tab keeps its
+ * own id. → that tab when it is listed here, else another listed tab of the machine (a full path is the same through
+ * either). Any other name, and one of a machine with no tab listed here, is given back as it is.
+ * @param {string|null|undefined} named
+ * @returns {string|null|undefined}
+ */
+export function listedTabOf(named) {
+  const at = named?.indexOf(':') ?? -1
+  if (at < 0) return named
+  const [machine, tab] = [named.slice(0, at), named.slice(at + 1)]
+  const there = getSnapshot().sessions.filter((session) => peerOf(session) === machine)
+  return (there.find((session) => session.id === tab) ?? there[0])?.id ?? named
+}
+
+/**
  * A door that holds no tab id in its path or body is told the machine it asks by `session_id` in the query.
  * @param {string} url
  * @param {string|null} [tabId] a peer tab's id (`peerTabId`), null to ask this machine

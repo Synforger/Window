@@ -77,7 +77,7 @@ endpoints:
           kind:        { type: string, enum: [api], description: "api = a tab with no Claude Code whose conversation a program outside the client writes to a record file and the client only shows (id api_<name>, account_id = its wallet, tier null, never asleep). A Claude tab's row has no kind" }
           context_tokens: { type: integer, nullable: true, description: "API tabs only: how much of the context the conversation holds. A tab of api_tabs counts it from its record (= input_tokens + cache_read_input_tokens + cache_creation_input_tokens of the last answer that carries a usage); a tab an api_tab_sources file lists has the amount its program wrote (0 right after the program rolled the conversation over). null when there is none, never 0 for none" }
           context_window: { type: integer, nullable: true, description: "API tabs only: the size of the context window the tab's program says (api_tab_sources); null for a tab of api_tabs, or when the program says none" }
-          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are null, and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer" }
+          peer:        { type: string, description: "a tab of another machine only: the machine's name in agent_message_peers. Its agent_id is show_tabs.as_agent, pin and pin_folder are its place in this machine's list (the other machine's pins do not count), and parent_id (a child or fork of a listed tab has one) and list_in_other are the other machine's. A row of this machine has no peer" }
         required: [sid, title, agent_id]
     response_kind: json
     auth: tailnet
@@ -104,6 +104,8 @@ endpoints:
   - method: POST
     path: /sessions
     description: "セッション新規作成"
+    request_query:
+      peer: { type: string, description: "a machine of agent_message_peers with show_tabs: the tab is made there (backend/peer_tabs/), from a screen only" }
     request_body:
       type: object
       required: [agent_id]
@@ -124,6 +126,7 @@ endpoints:
       - "sid は server 採番 (= UUID v4)"
       - "agent_id 不正は 400"
       - "list_folder の形が違えば 400 invalid_list_folder (= <agent id>/<folder>/...)"
+      - "with ?peer= the request goes to that machine as show_tabs.agent's tab, with account_id and title only; the answer is the row as this screen lists it (peer), and the tab is listed here until it is closed. A name that shows no tabs is 409 peer_tab_not_here, a program of this machine 403 peer_tab_screen_only, and no tab is made here"
     implementation: backend/routes/sessions.py
 
   - method: PATCH
@@ -173,6 +176,7 @@ endpoints:
       - "action other than the four is 400 invalid_pin_action; a folder that is not text (or longer than 512) is 400 invalid_pin_folder"
       - "up / down / unpin of a tab that is not pinned in the folder is 409 not_pinned, and nothing changes"
       - "the pins live in list_pins.json of this machine's state folder, so a restart keeps them"
+      - "a tab of another machine is pinned here, in the same table, and nothing is sent to that machine; its pin is swept only once that machine's list has been read without the tab, or the tab is closed from this screen"
       - "不明な sid は 404"
     implementation: backend/routes/sessions.py
 
@@ -333,8 +337,31 @@ endpoints:
     implementation: backend/routes/accounts.py
 
   - method: GET
+    path: /peer-tabs/agents
+    description: "the other machines a new tab can be made on: one choice for each peer with show_tabs"
+    response:
+      type: array
+      items:
+        type: object
+        properties:
+          peer:         { type: string, description: "the machine's name in agent_message_peers" }
+          agent_id:     { type: string, description: "show_tabs.agent, the agent of that machine the new tab is of" }
+          display_name: { type: string, description: "the agent's name on that machine; the name of show_tabs.as_agent here when the machine does not say" }
+        required: [peer, agent_id, display_name]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "the choices come from the settings, so a machine that does not answer is offered too"
+      - "a program on this machine gets an empty list"
+    implementation: backend/peer_tabs/agent_choices.py
+
+  - method: GET
     path: /accounts
     description: "OAuth account 選択肢"
+    request_query:
+      session_id: { type: string, description: "the tab of another machine whose machine's accounts are asked; none = this machine's" }
+      peer: { type: string, description: "a machine of agent_message_peers with show_tabs: its accounts are asked, for a new tab there" }
     response:
       type: array
       items:
@@ -900,6 +927,8 @@ endpoints:
   - method: GET
     path: /favorites
     description: "お気に入りの一覧 (= 真値は利用者の置き場の favorites.txt、 1 行に 1 path)"
+    request_query:
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     response:
       type: object
       properties:
@@ -925,6 +954,8 @@ endpoints:
   - method: POST
     path: /favorites
     description: "お気に入りへ 1 件足す"
+    request_query:
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     request_body:
       type: object
       required: [path]
@@ -957,6 +988,7 @@ endpoints:
     description: "お気に入りから 1 件外す"
     request_query:
       path: { type: string, description: "絶対 path or `~/...`" }
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     response:
       type: object
       properties:
