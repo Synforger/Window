@@ -233,7 +233,7 @@ export function fetchOutlook(signal) {
  */
 export function fetchCalendar({ start, end }, signal) {
   const query = new URLSearchParams({ from: start.toISOString(), to: end.toISOString() })
-  return call(`/deck/operator/calendar?${query}`, { signal, timeoutMs: CALENDAR_TIMEOUT_MS, retry: 0, cache: 'no-store' })
+  return call(`/deck/operator/calendar?${query}`, { signal, timeoutMs: CALENDAR_TIMEOUT_MS, retry: 0, waitsWhileAway: true, cache: 'no-store' })
 }
 
 /**

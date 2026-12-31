@@ -28,11 +28,14 @@ function isIdempotent(method) {
  * fetch の薄いラッパ。 既定で:
  *   - AbortSignal + 10s timeout (= 永遠 pending 防止)
  *   - idempotent な動詞は 1 回だけ自動 retry (= backend 再起動直後の race 吸収)
- *   - idempotent な動詞は、 backend が居ない間は戻るまで待って打ち直す (= transport/awayRetry.js。 `retry: 0` なら待たない)
+ *   - idempotent な動詞は、 backend が居ない間は戻るまで待って打ち直す (= transport/awayRetry.js。 `retry: 0` なら待たない。
+ *     待つかだけを変える時は `waitsWhileAway`)
  *
  * options:
  *   - timeoutMs: number (= 既定 10_000、 false 指定で timeout 無効、 SSE / WS には使わない)
  *   - retry: number (= 既定 idempotent なら 1、 それ以外 0)。 明示指定で上書き
+ *   - waitsWhileAway: boolean (= 既定 `retry` が 0 でなければ true)。 `retry: 0` と一緒に true = 時間切れでは打ち直さず、
+ *     backend の起き直しは待つ (= 返事に長くかかる読み)。 idempotent でない動詞には効かない
  *   - signal: 外部 AbortSignal (= 渡された場合は内部 timeout と合成)
  *   - その他は fetch にそのまま forward
  *
@@ -42,6 +45,7 @@ export async function apiFetch(path, options = {}) {
   const {
     timeoutMs = DEFAULT_TIMEOUT_MS,
     retry,
+    waitsWhileAway = retry !== 0,
     signal: externalSignal,
     ...rest
   } = options
@@ -51,7 +55,7 @@ export async function apiFetch(path, options = {}) {
     : (isIdempotent(rest.method) ? 1 : 0)
 
   const send = () => sendWithRetries(url, rest, { timeoutMs, retryCount, externalSignal })
-  if (!isIdempotent(rest.method) || retry === 0) return send()
+  if (!isIdempotent(rest.method) || !waitsWhileAway) return send()
   return untilServed(send, { signal: externalSignal })
 }
 

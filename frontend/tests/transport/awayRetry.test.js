@@ -5,7 +5,8 @@ import { apiFetch } from '../../src/_common/api.js'
 import { apiFetch as httpFetch } from '../../src/transport/http.ts'
 import { registerConnection } from '../../src/transport/connectionStatus.js'
 import { fetchHistory } from '../../src/features/chat/historyCatchUp.js'
-import { fetchYourTurn } from '../../src/features/deck/deckApi.js'
+import { fetchCalendarEvent } from '../../src/features/deck/calendarApi.js'
+import { fetchCalendar, fetchYourTurn } from '../../src/features/deck/deckApi.js'
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const refused = () => { throw new TypeError('Load failed') }
@@ -55,6 +56,14 @@ describe.each([['no answer', refused], ['the proxy alone', proxyAlone], ['a stop
     expect(deck.rows).toEqual(['a row'])
   })
 
+  it('the calendar and an event of it show once the backend is back', async () => {
+    const range = { start: new Date('2027-01-01T00:00:00Z'), end: new Date('2027-01-08T00:00:00Z') }
+    const calendar = await readOverARestart(how, () => fetchCalendar(range))
+    expect(calendar.rows).toEqual(['a row'])
+    const event = await readOverARestart(how, () => fetchCalendarEvent({ book: 'personal', id: 'e1' }))
+    expect(event.rows).toEqual(['a row'])
+  })
+
   it('the other door of the requests waits the same', async () => {
     const response = await readOverARestart(how, () => httpFetch('/sessions'))
     expect(response.status).toBe(200)
@@ -67,6 +76,12 @@ describe('what is not waited for', () => {
     expect((await apiFetch('/x', { method: 'POST' })).status).toBe(502)
     expect((await httpFetch('/x', { method: 'POST' })).status).toBe(502)
     expect(calls).toBe(2)
+  })
+
+  it('a read asked for once is not made again, while the backend is away either', async () => {
+    away = proxyAlone
+    expect((await apiFetch('/x', { retry: 0 })).status).toBe(502)
+    expect(calls).toBe(1)
   })
 
   it('a refusal of the backend is handed back at once', async () => {

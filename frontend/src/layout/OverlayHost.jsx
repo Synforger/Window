@@ -1,4 +1,4 @@
-// overlayRegistry を走査して open 中 overlay を lazy + Suspense + LazyBoundary で 1 経路 render する
+// overlayRegistry を走査して open 中 overlay を latePart + Suspense + LazyBoundary で 1 経路 render する
 // 中央 host。 Layout.jsx は本 component を 1 行配置するだけで、 個別 overlay の
 // `lazy(() => import(...))` / Suspense / LazyBoundary / props 渡しを持たない (= ADR-010 中央非依存)。
 // 全 overlay が Component spec 登録済み (= E-2 完了、 旧 AppShell.jsx は物理削除済み)。
@@ -8,20 +8,21 @@
 //
 // LazyBoundary は chunk fetch 失敗時に該当 modal だけ閉じる (= F-60 互換)。
 
-import { lazy, Suspense, useMemo, useSyncExternalStore } from 'react'
-import { list, describe } from '../core/overlayRegistry.js'
+import { Suspense, useMemo, useSyncExternalStore } from 'react'
+import { list, describe, close } from '../core/overlayRegistry.js'
+import { latePart } from '../_common/latePart.js'
 import { subscribe as subscribeUi, getSnapshot as getUiSnapshot } from '../state/ui.js'
 import LazyBoundary from './LazyBoundary.jsx'
 
-// registry の Component spec を React.lazy で wrap した結果を name→Lazy で cache。
-// React.lazy は同 import factory を毎回 new Lazy する設計上避けるべきなので module-level cache 必須。
+// registry の Component spec を latePart (= `_common/latePart.js`) で wrap した結果を name→Lazy で cache。
+// 毎回 wrap すると別の component になって作り直されるので module-level cache 必須。
 // describe(name) は features/*/index.js が起動時 self-register した結果を返すので、 module load
 // 順 (= App.jsx → '../features/*/index.js' import → register call) で確定する。
 const LAZIES = new Map()
 function getLazy(name) {
   if (!LAZIES.has(name)) {
     const entry = describe(name)
-    LAZIES.set(name, entry?.Component ? lazy(entry.Component) : null)
+    LAZIES.set(name, entry?.Component ? latePart(entry.Component) : null)
   }
   return LAZIES.get(name)
 }
@@ -40,7 +41,7 @@ export default function OverlayHost() {
         const open = ui.overlays[name]
         if (!open) return null  // truthy check で十分 (= string / boolean / null/false で網羅)
         return (
-          <LazyBoundary key={name}>
+          <LazyBoundary key={name} onClose={() => close(name)}>
             <Suspense fallback={null}>
               <Lazy />
             </Suspense>

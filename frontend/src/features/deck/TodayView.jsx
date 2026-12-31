@@ -1,7 +1,8 @@
 // The today view: one day's grid by the hour (7:00 to 22:00) with the events of the calendars and the days of the tasks of that day, and the tasks of
 // the day beside it (under it on a narrow screen). It moves from day to day inside the range the week reads.
 
-import { Suspense, lazy, useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
+import { latePart } from '../../_common/latePart.js'
 import { useT } from '../../i18n/t.js'
 import { useIsWide } from '../../_common/useIsWide.js'
 import CalendarFrame from './CalendarFrame.jsx'
@@ -11,7 +12,7 @@ import { rangeFrom } from './weekData.js'
 import { useWeekFit } from './useWeekFit.js'
 import { useZoom } from './useZoom.js'
 
-const WeekGrid = lazy(() => import('./WeekGrid.jsx'))
+const WeekGrid = latePart(() => import('./WeekGrid.jsx'))
 
 // From this width of the view the tasks stand beside the grid.
 const SIDE_BY_SIDE_PX = 720
