@@ -19,7 +19,7 @@ from backend.cache_warm.warm_envelope import warm_envelope
 from backend.jsonl.session_status import busy_after_idle, compute_busy_from_tail
 from backend.sleep import sleep_judgement as j
 from backend.sleep import sleep_sensors as sensors
-from backend.sleep.record_facts import RecordFacts
+from backend.sleep.record_facts import RecordFacts, fold_row
 
 
 def _line(row: dict) -> bytes:
@@ -29,7 +29,15 @@ def _line(row: dict) -> bytes:
 PROMPT = {"type": "user", "message": {"content": "go"}}
 WAKEUP = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "ScheduleWakeup"}]}}
 RESULT = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}}
-DONE = {"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}}
+DONE = {"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}], "stop_reason": "end_turn"}}
+
+
+def _folded(*rows: dict) -> RecordFacts:
+    """The facts of `rows` folded at once, to hold what a reading of a record must give."""
+    facts = RecordFacts()
+    for row in rows:
+        fold_row(facts, row)
+    return facts
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +74,8 @@ def test_a_record_is_read_in_pieces_without_losing_a_line_on_the_seams(tmp_path,
     rows = [PROMPT, WAKEUP, RESULT, DONE, PROMPT, WAKEUP]
     record.write_bytes(b"".join(_line(row) for row in rows))
     facts = sensors.record_facts_of(record)
-    assert facts == RecordFacts(cron_open=0, wakeup_pending=True, awaiting_tool_result=True)
+    assert facts == _folded(*rows)
+    assert (facts.cron_open, facts.wakeup_pending, facts.awaiting_tool_result) == (0, True, True)
     assert sensors._scans[str(record)][0] == record.stat().st_size
 
 
@@ -75,7 +84,7 @@ def test_a_record_that_shrank_is_read_again_from_its_start(tmp_path):
     record.write_bytes(_line(PROMPT) + _line(WAKEUP) + _line(RESULT) + _line(DONE))
     assert sensors.record_facts_of(record).wakeup_pending is True
     record.write_bytes(_line(PROMPT))
-    assert sensors.record_facts_of(record) == RecordFacts()
+    assert sensors.record_facts_of(record) == _folded(PROMPT)
 
 
 def test_a_line_that_is_not_json_is_skipped(tmp_path):
@@ -318,7 +327,7 @@ def test_a_tab_that_may_sleep_has_all_its_facts_read(monkeypatch, tmp_path):
     calls = _stand_in(monkeypatch, tmp_path)
     facts = sensors.gather("ses_x", 60)
     assert j.judge(facts, 60) == ()
-    assert facts.foreign_processes == () and facts.record == RecordFacts() and facts.quiet_minutes > 100
+    assert facts.foreign_processes == () and facts.record == _folded(PROMPT, DONE) and facts.quiet_minutes > 100
     assert calls[-1] == "tree"
 
 
