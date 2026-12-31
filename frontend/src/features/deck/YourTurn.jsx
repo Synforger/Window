@@ -44,7 +44,7 @@ import TurnFace from './turn/TurnFace.jsx'
 import TurnTable from './turn/TurnTable.jsx'
 import UnsentWords from './UnsentWords.jsx'
 import { ANSWERED_ROW, CHANGED_ROW, DO_ROW, NEWS_ROW, PROPOSAL_ROW, QUESTION_ROW } from './turn/turnRows.js'
-import { changedSources, entrySources, newsSources, proposalSources } from './turn/turnSources.js'
+import { changedSources, entrySources, newsSources, proposalSources, replySources } from './turn/turnSources.js'
 import { placesResolverOf } from './turn/turnPlaces.js'
 import { SCREEN_TURN, TURN_KIND, shownTurnColumns } from './turn/turnShape.js'
 import { useDefaultTurnPreset } from './turn/useTurnPresets.js'
@@ -82,7 +82,7 @@ function TurnPane() {
   const today = todayText()
   // what the split every screen shares leaves of what waits (machine, company or personal, tier)
   const shown = useMemo(() => splitTurn(turn, changes, { ...cut, tabs }), [turn, changes, cut, tabs])
-  const { open, proposals, answered, news } = shown
+  const { open, proposals, answered, news, replies = [] } = shown
   const cutAway = (kind) => turn.open.some((entry) => kindOf(entry) === kind) && !open.some((entry) => kindOf(entry) === kind)
   // where each row belongs, read from the rows of every book (this machine's and the others')
   const { books: ownBooks, machines } = useBoard()
@@ -94,7 +94,7 @@ function TurnPane() {
   const questions = useMemo(() => entrySources(QUESTION_ROW, open.filter((entry) => kindOf(entry) === QUESTION)), [open])
   const dos = useMemo(() => entrySources(DO_ROW, open.filter((entry) => kindOf(entry) === DO)), [open])
   const answeredRows = useMemo(() => entrySources(ANSWERED_ROW, answered), [answered])
-  const looks = useMemo(() => newsSources(news), [news])
+  const looks = useMemo(() => [...replySources(replies), ...newsSources(news)], [replies, news])
   const proposalRows = useMemo(() => proposalSources(proposals, { t, resolver, books: ownBooks, machines }), [proposals, t, resolver, ownBooks, machines])
   const changedRows = useMemo(() => changedSources(cardsOf(shown.changes), { t, resolver }), [shown.changes, t, resolver])
   // the columns after the title, one choice for every table: a row with a line of actions that holds the way to the conversation has no column for it
@@ -126,7 +126,7 @@ function TurnPane() {
         <h2 className="deck-turn-heading">{t('deck.group_open')}</h2>
         <YourTurnSwitch
           view={view} onChange={(name) => choose({ turnView: name })} t={t}
-          counts={{ questions: questions.length, dos: dos.length, proposals: proposals.filter((bundle) => !bundle.blocked).length, watch: cardCount(shown.changes) + news.length }}
+          counts={{ questions: questions.length, dos: dos.length, proposals: proposals.filter((bundle) => !bundle.blocked).length, watch: cardCount(shown.changes) + looks.length }}
         />
         <HelpButton t={t} open={helpOpen} onToggle={() => setHelpOpen((was) => !was)} testId="deck-turn-help" />
         <ZoomControl t={t} />
@@ -158,7 +158,7 @@ function TurnPane() {
         {view === TURN_WATCH && (
           <WatchView
             seeAll={<SeeAll news={news} changes={shown.changes} t={t} />}
-            newsTable={looks.length > 0 ? table('news', t('deck.watch_news'), looks, lineColumns) : null}
+            newsTable={looks.length > 0 ? table('news', t(replies.length > 0 ? 'deck.watch_news_and_replies' : 'deck.watch_news'), looks, lineColumns) : null}
             changedTable={changedRows.length > 0 ? table('changed', t('deck.inbox_changed'), changedRows, lineColumns, NO_HEADINGS) : null}
             loaded={loaded} t={t}
           />

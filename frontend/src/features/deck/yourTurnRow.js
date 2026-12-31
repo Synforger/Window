@@ -101,6 +101,7 @@ export function rowOf(entry, today = null) {
     title: item.title,
     writtenAt: rowWrittenAt(item),
     evidenceWrittenAt: evidenceWrittenAt(item),
+    unseenReply: item.unseen_reply === true,
     // What the operator opens to see what the row is about (a plan, a page), and the tab whose machine the paths are read on.
     lookAt: lookAtOf(item),
     conclusion: clean(item.conclusion),

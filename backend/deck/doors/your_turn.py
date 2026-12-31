@@ -2,8 +2,9 @@
 theirs: what they do with their own hands), each with its `kind` and its way from the goal, when it began to wait for the operator (`waiting_since`, from its record) and the milestones its project works toward (`milestones`), and in the one order of what to do
 (`rules/priority_order.py`, put together over the books by `order_key`); the answered ones of the last week, which stay with their answer and the dos made for them (`dos`); the rows they asked for that were done by someone else and that they have not marked seen (`news`); and the rows that
 are put forward by the tabs for the operator to decide (`proposals`, see `doors/proposal_view.py`); and the words the operator sent about a row that are not known to have
-reached a tab (`unsent`), for them to send again. The count on the band holds only what is left to do (the open rows, the
-bundles and the words not sent); what is only to be looked at, the news and the sittings of the changes a tab made on its own that the operator has not seen (`changed_count`, `rules/review_lines.py`), is not in it. Reads only. Used by `routes/deck_operator.py` and by the `deck` channel (the count on the band).
+reached a tab (`unsent`), for them to send again; and a line for each row with an answer of a tab the operator has not seen that stands nowhere else in the picture (`replies`; a row that does says
+`unseen_reply` itself, `doors/reply_marks.py`). The count on the band holds only what is left to do (the open rows, the
+bundles and the words not sent); what is only to be looked at, the news, the replies and the sittings of the changes a tab made on its own that the operator has not seen (`changed_count`, `rules/review_lines.py`), is not in it. Reads only. Used by `routes/deck_operator.py` and by the `deck` channel (the count on the band).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from backend.deck.doors.kept_picture import kept_picture
 from backend.deck.doors.tab_alive import tab_is_alive
 from backend.deck.doors.place_view import milestone_ids_of
 from backend.deck.doors.proposal_view import proposals_json
+from backend.deck.doors.reply_marks import mark_rows, reply_lines, unseen_replies
 from backend.deck.doors.row_view import row_json, why_json
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
@@ -126,7 +128,7 @@ def _unsent_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item])
 
 
 def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
-    """`{open, answered, proposals, news, unsent, changed_count, count}` over the books (each row of `open` says `recheck` when the tab that made the task is checking whether it is still needed: it is open past its due day and was asked about, `rules/request_recheck.py`); `count` is what waits for the operator to act: the open rows (questions and dos) and the bundles of proposals (a bundle that holds an entry the rules would refuse now, `blocked`, waits for its tab to mend it and is not counted). The sittings of unseen changes (`changed_count`) and the news of rows done are only looked at and are not counted. `open` is in the one order of what to do, each row with its
+    """`{open, answered, proposals, news, unsent, replies, changed_count, count}` over the books (each row of `open` says `recheck` when the tab that made the task is checking whether it is still needed: it is open past its due day and was asked about, `rules/request_recheck.py`); `count` is what waits for the operator to act: the open rows (questions and dos) and the bundles of proposals (a bundle that holds an entry the rules would refuse now, `blocked`, waits for its tab to mend it and is not counted). The sittings of unseen changes (`changed_count`) and the news of rows done are only looked at and are not counted. `open` is in the one order of what to do, each row with its
     `order_key` (the screen puts the rows of books it read at different times together by the same key). `answered` is the rows answered
     within the last `ANSWERED_KEEP_DAYS` days (`rules/fork_keeping.py`), newest first. `unsent` is the words not known to have reached a tab, newest first,
     each counted."""
@@ -135,6 +137,7 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
     proposals: list[dict[str, Any]] = []
     news: list[dict[str, Any]] = []
     unsent: list[dict[str, Any]] = []
+    replies: list[dict[str, Any]] = []
     changed_count = 0
     for name, database in books:
         part = kept_picture(name, database, f"your_turn:{database.is_company}", lambda: _of_book(name, database))
@@ -144,12 +147,15 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
         proposals += [{**bundle, "tab_alive": tab_is_alive(bundle["tab"])} for bundle in part["proposals"]]
         news += part["news"]
         unsent += part["unsent"]
+        replies += part["replies"]
         changed_count += part["changed_count"]
+    replies.sort(key=lambda line: line["at"], reverse=True)
     open_rows.sort(key=lambda row: row["order_key"])
     answered.sort(key=lambda row: row["item"]["updated_at"], reverse=True)
     news.sort(key=lambda line: (line["at"], line["event_id"]), reverse=True)
     unsent.sort(key=lambda line: line["sent_at"], reverse=True)
-    return {"ok": True, "open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": unsent, "changed_count": changed_count,
+    return {"ok": True, "open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": unsent, "replies": replies,
+            "changed_count": changed_count,
             "count": len(open_rows) + sum(1 for bundle in proposals if not bundle.get("blocked")) + len(unsent)}
 
 
@@ -195,5 +201,8 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
             answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
     proposals = [{**bundle, "last_touch": _bundle_touch(database, bundle, by_id, records)} for bundle in shown_proposals]
     _put_origins(database, [*open_rows, *answered, *news], items)
+    unseen = unseen_replies(database)
+    mark_rows([*open_rows, *answered, *news], unseen)
+    replies = reply_lines(name, unseen, by_id, labels, {entry["item"]["id"] for entry in [*open_rows, *answered, *news]})
     return {"open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": _unsent_of(name, database, by_id),
-            "changed_count": changed_count}
+            "replies": replies, "changed_count": changed_count}

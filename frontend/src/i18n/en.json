@@ -1005,6 +1005,8 @@
   "deck.do_human_note": "This needs you at the PC. Press \"Did it\" when it is done",
   "deck.watch_news": "Done, as you asked",
   "deck.watch_news_empty": "Nothing you asked for is done and not yet seen",
+  "deck.watch_news_and_replies": "Replies, and done as you asked",
+  "deck.reply_came": "Reply came",
   "deck.watch_seen_all": "Seen all ({count})",
   "deck.turn_moved_to": "After the answer: {state}, held by {tier}",
   "deck.turn_moved_to_nobody": "After the answer: {state}",

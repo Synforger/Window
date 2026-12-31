@@ -4,6 +4,7 @@
 
 import LevelTag from './LevelTag.jsx'
 import PlacesMark from './table/PlacesMark.jsx'
+import ReplyMark from './ReplyMark.jsx'
 import { describeRow } from './boardRow.js'
 import { labelOr } from './labelOr.js'
 import { pressRow } from './openSheetPress.js'
@@ -34,6 +35,7 @@ export default function KanbanCard({ card, t }) {
         <PlacesMark count={places} />
       </div>
       <div className="deck-kanban-title" data-testid="deck-kanban-title"><button type="button" className="deck-sheet-open" aria-label={t('deck.kanban_open', { title: item.title })} onClick={() => pressRow(item)} data-testid="deck-kanban-open">{item.title}</button></div>
+      {item.unseen_reply && <ReplyMark row={item} />}
       <Blockers item={item} />
       {item.state === 'done' && doneDay && <div className="deck-kanban-facts"><span className="deck-kanban-done-on" data-testid="deck-kanban-done-on">{t('deck.kanban_done_on', { date: dayText(doneDay, today) })}</span></div>}
       {(info.due || info.deadline) && (

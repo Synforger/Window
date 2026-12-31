@@ -52,3 +52,10 @@ class Talk:
     replied_at: str | None = None
     #: Why the words of a `failed` or `unsure` talk are not known to be in the tab (the code of the refusal), `KEPT_REASON`, else empty.
     reason: str = ""
+    #: When the operator saw the answer, None while they have not.
+    seen_at: str | None = None
+
+    @property
+    def is_unseen(self) -> bool:
+        """Whether this is an answer to words sent from a row that the operator has not seen (words typed in a chat are answered in front of them)."""
+        return self.state is TalkState.ANSWERED and self.via is TalkVia.SHEET and self.seen_at is None

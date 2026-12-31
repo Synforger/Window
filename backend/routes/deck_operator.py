@@ -44,7 +44,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.milestone_question import is_open_milestone_question
 from backend.deck.rules.question_rules import waits_on_operator
 from backend.deck.rules.source_key import split_source_key
-from backend.deck.service import item_service, label_service, link_service, read_service, review_service
+from backend.deck.service import item_service, label_service, link_service, read_service, review_service, talk_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -57,7 +57,8 @@ from backend._generated.http_endpoints import (
     PostDeckOperatorProposalsBookProposalDecideRequest, PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest,
     PostDeckOperatorProposalsBookProposalWithdrawRequest, PutDeckOperatorViewPresetsRequest,
     PostDeckOperatorRunRequest, PostDeckOperatorRunStopRequest,
-    PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest)
+    PostDeckOperatorItemsBookItemTalksDeliverRequest, PostDeckOperatorItemsBookItemTalksRequest, PostDeckOperatorItemsBookItemTalksTalkReplyRequest,
+    PostDeckOperatorItemsBookItemTalksSeenRequest)
 
 router = APIRouter(route_class=ScreenRoute)
 Result = TypeVar("Result")
@@ -337,6 +338,17 @@ async def post_talk_resend(request: Request, book: str, item: int, talk: int) ->
         raise RelayRequired(remote)
     declaration, database = await asyncio.to_thread(_written_book, book)
     return await talk_sending.send_again(declaration, database, item, talk, _screen_of(request))
+
+
+@router.post("/deck/operator/items/{book}/{item}/talks/seen")
+async def post_talks_seen(request: Request, book: str, item: int, body: PostDeckOperatorItemsBookItemTalksSeenRequest) -> dict:
+    """The screen showed these answers of a row to the operator: the mark of a reply leaves the row."""
+    _from_the_operators_screen(request)
+    declaration, database = await asyncio.to_thread(_written_book, book)
+    seen = await _in_thread(talk_service.see, database, item, body.talks)
+    if seen:
+        deck_wake.changed(declaration.name)
+    return {"ok": True, "seen": seen}
 
 
 @router.post("/deck/operator/items/{book}/{item}/talks/deliver")

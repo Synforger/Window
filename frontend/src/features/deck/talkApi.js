@@ -17,6 +17,7 @@ import { call, postJson } from './deckApi.js'
  * @property {string} [reason] of `failed` and `unsure`, why (the code of the refusal); `kept` of a waiting line kept for a tab that cannot take it yet
  * @property {string | null} reply
  * @property {string | null} replied_at
+ * @property {boolean} [unseen] an answer to words sent from the row that the operator has not seen
  */
 
 const talksPath = (book, id) => `/deck/operator/items/${encodeURIComponent(book)}/${encodeURIComponent(id)}/talks`
@@ -29,6 +30,15 @@ const talksPath = (book, id) => `/deck/operator/items/${encodeURIComponent(book)
  */
 export function fetchRowTalks({ book, id }, signal) {
   return call(talksPath(book, id), { signal, cache: 'no-store' })
+}
+
+/**
+ * Say that the operator saw these answers of a row, so that the mark of a reply leaves on every device.
+ * @param {{ book: string, id: number, talks: number[] }} seen
+ * @returns {Promise<{ ok: boolean }>}
+ */
+export function postTalksSeen({ book, id, talks }) {
+  return call(`${talksPath(book, id)}/seen`, postJson({ talks }))
 }
 
 /**

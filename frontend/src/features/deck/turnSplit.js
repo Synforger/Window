@@ -36,5 +36,5 @@ export function splitTurn(turn, changes, { split, kinds, names, scope, tabs }) {
   const newsStays = (line) => rowStays(split, { machine: line.item.machine || null, kind: kinds[line.item.book] }, names) && byTier(tierOfRow(line.item, tabs))
   const lineStays = (line) => rowStays(split, { kind: kinds[line.book] }, names) && byTier(tierOfRow(line.item, tabs))
   if (split.machine === ALL && split.kind === ALL && !scope) return { ...turn, changes }
-  return { open: turn.open.filter(entryStays), answered: turn.answered.filter(entryStays), proposals: turn.proposals.filter(bundleStays), news: (turn.news ?? []).filter(newsStays), changes: changes.filter(lineStays) }
+  return { open: turn.open.filter(entryStays), answered: turn.answered.filter(entryStays), proposals: turn.proposals.filter(bundleStays), news: (turn.news ?? []).filter(newsStays), replies: (turn.replies ?? []).filter(newsStays), changes: changes.filter(lineStays) }
 }

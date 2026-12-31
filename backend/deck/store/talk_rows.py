@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from typing import Sequence
 
 from backend.deck.talk import UNSENT_STATES, Talk, TalkState, TalkVia
 
 
 def _talk(row: sqlite3.Row) -> Talk:
     return Talk(row["id"], row["item_id"], row["words"], row["sent_at"], TalkVia(row["via"]), row["tab"], row["tab_name"], TalkState(row["state"]),
-                row["reply"], row["replied_at"], row["reason"])
+                row["reply"], row["replied_at"], row["reason"], row["seen_at"])
 
 
 def add(connection: sqlite3.Connection, item_id: int, words: str, at: str, via: TalkVia, tab: str, tab_name: str, state: TalkState) -> int:
@@ -41,6 +42,20 @@ def list_in_states(connection: sqlite3.Connection, states: tuple[TalkState, ...]
     """The talks of every row that are in one of `states`, the oldest first."""
     found = connection.execute(f"SELECT * FROM talks WHERE state IN ({_marks(states)}) ORDER BY id", tuple(state.value for state in states))
     return [_talk(row) for row in found]
+
+
+def list_unseen(connection: sqlite3.Connection) -> list[Talk]:
+    """The answers of every row that the operator has not seen (`Talk.is_unseen`), the oldest first."""
+    found = connection.execute("SELECT * FROM talks WHERE state = ? AND seen_at IS NULL ORDER BY id", (TalkState.ANSWERED.value,))
+    return [talk for talk in map(_talk, found) if talk.is_unseen]
+
+
+def mark_seen(connection: sqlite3.Connection, item_id: int, talk_ids: Sequence[int], at: str) -> int:
+    """Say that the operator saw the answers of the talks `talk_ids` of a row; one already seen keeps its time. → how many were marked now."""
+    cursor = connection.execute(
+        f"UPDATE talks SET seen_at = ? WHERE item_id = ? AND state = ? AND seen_at IS NULL AND id IN ({', '.join('?' for _ in talk_ids)})",
+        (at, item_id, TalkState.ANSWERED.value, *talk_ids))
+    return cursor.rowcount
 
 
 def finish(connection: sqlite3.Connection, talk_id: int, state: TalkState, reply: str | None, at: str, ended: tuple[TalkState, ...]) -> bool:
