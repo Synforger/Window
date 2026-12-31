@@ -83,6 +83,12 @@ describe('a path in the reply of a peer tab', () => {
     expect(preview()[0]).toBeNull()
   })
 
+  it('opens an HTML page of a handover folder in the preview, which can save it', async () => {
+    await openLinkedPath('/home/me/渡す物/page.html', { tabId: 'ses_far' })
+    expect(browser.openInBrowser).not.toHaveBeenCalled()
+    expect(preview()).toEqual(['/home/me/渡す物/page.html', 'ses_far'])
+  })
+
   it('asks the OS as before for a tab of this machine', async () => {
     apiFetch.mockResolvedValue(answer({ opened: true }))
     await openLinkedPath('/home/me/main.py', { tabId: 'ses_here' })
