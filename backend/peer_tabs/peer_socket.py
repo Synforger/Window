@@ -74,7 +74,12 @@ async def relay(url: str, target: str, receive: Receive, send: Send, *, lost_rea
         await _close_as_lost(send, lost_reason, lost_message)
         return False
     finally:
-        await far.close()
+        try:
+            await far.close()
+        finally:
+            # a stop that lands while the close waits for its answer would leave the socket open, and the other machine
+            # would go on holding the terminal for it; after a close that ended this does nothing
+            far.transport.abort()
 
 
 async def _to_screen(far: ClientConnection, send: Send) -> bool:
