@@ -228,16 +228,17 @@ Simulator の Safari で確かめている)。 画面は起動した時と前面
 (= `app` / `home-screen` / `browser`)、 `navigation` と `transferSize` が頁の読み込み方 (= `transferSize` が 0 なら
 手元の控え) を表す。 `update:pending` は新しい build に気づいて移り待ちにした時 (= `from` / `to` / `container`。 service worker の
 入れ替えで気づいた時は `to` が null)、 `update:reload` は新しい build へ移った時 (= `when` が移った時 =
-`hidden` 裏へ回った時 / `foreground` 前面へ戻った時 / `boot` 起動の直後)、 `update:held` は違う build が
+`hidden` 裏へ回った時 / `foreground` 前面へ戻った時 / `boot` 起動の直後 / `pressed` 「新しい版あり」 を押した時)、 `update:held` は違う build が
 配られているのに移らなかった時の行で、 移ったばかりの build へは 10 分空くまで移り直さない。
-見えている間に移っていないことは、 配備の後の `update:reload` に `when` が `hidden` / `foreground` / `boot` 以外が
-無いことと、 `update:sw-navigate` の `moved` に見えていた画面が入らないことで確かめる。
+見えている間に勝手に移っていないことは、 配備の後の `update:reload` に `when` が `hidden` / `foreground` / `boot` /
+`pressed` 以外が無いことと、 `update:sw-navigate` の `moved` に見えていた画面が入らないことで確かめる。
 
 iPhone の app の中でも同じに移る (= app を終了させて開き直さなくてよい)。
 
-今の画面がどの build かは、 ドロワー (= 左上 ☰) → ⚙ (= 設定) の「↺ アプリを更新」 の横に
-`build <名前>` で出る。 `task build` が最後に印字する入口の file 名 (= `index-<名前>.js`) と
-同じなら最新。
+今の画面がどの版かは、 ドロワー (= 左上 ☰) → ⚙ (= 設定) の「この機械」 の「動いている版」 に、 その build の元の
+commit の日時で出る。 画面の file を変えない更新は build し直さないので、 日時は動かない。 移り待ちの間は、 その下に
+「新しい版あり」 の button が出て、 押すとすぐ移る (= 送っていない添付や声の会話が在っても移る。 記録の `when` は
+`pressed`)。 build の名前 (= 入口の file 名 `index-<名前>.js`) は、 上の `update:boot` の行の `build` で分かる。
 
 `task build` は、 配っている folder を空にせずに載せ替える (= build の最中に開いた画面が
 欠けた file を掴まない)。 直近 24 時間に配った build の file は残すので、 見られたまま移らない

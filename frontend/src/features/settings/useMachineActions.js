@@ -1,17 +1,17 @@
 // 「この機械」 の 2 つの操作: アプリを更新する (= 画面を新しい build へ入れ替える) と、 backend を再起動する。
 // 設定の画面を開いた時に、 backend が再起動できるか (= launchd の job として動いているか) と起動時刻を問い合わせる。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiFetch } from '../../_common/api.js'
 import { hardRefreshAppShell } from '../../_common/appRefresh.js'
-import { runningBuildId } from '../../_common/appUpdate.js'
+import { isNewBuildWaiting, moveToNewBuild, subscribeNewBuildWaiting } from '../../_common/appUpdate.js'
 
 // backend の再起動後、 新しい backend が応答したかを問い合わせる間隔。
 const RESTART_POLL_MS = 1000
 
-/** → { runningBuild, refreshing, refreshApp, restartable, restartConfirm, setRestartConfirm, restarting,
+/** → { newBuildWaiting, moveToNewBuild, refreshing, refreshApp, restartable, restartConfirm, setRestartConfirm, restarting,
  *       restartError, restart }。 */
 export function useMachineActions() {
-  const runningBuild = useMemo(() => runningBuildId(), [])
+  const newBuildWaiting = useSyncExternalStore(subscribeNewBuildWaiting, isNewBuildWaiting)
   const [refreshing, setRefreshing] = useState(false)
   const [restartable, setRestartable] = useState(false)
   const [restartConfirm, setRestartConfirm] = useState(false)
@@ -76,5 +76,5 @@ export function useMachineActions() {
     await hardRefreshAppShell()
   }, [])
 
-  return { runningBuild, refreshing, refreshApp, restartable, restartConfirm, setRestartConfirm, restarting, restartError, restart }
+  return { newBuildWaiting, moveToNewBuild, refreshing, refreshApp, restartable, restartConfirm, setRestartConfirm, restarting, restartError, restart }
 }

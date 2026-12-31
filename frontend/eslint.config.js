@@ -66,7 +66,8 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       // __VOICE_ASSET_BASE__ = 会話の部品の置き場 (= build/voiceAssets.js が vite の define で埋める)
-      globals: { ...globals.browser, __VOICE_ASSET_BASE__: 'readonly' },
+      // __SOURCE_COMMIT_AT__ = the date of the commit the screen is built from (build/sourceCommit.js)
+      globals: { ...globals.browser, __VOICE_ASSET_BASE__: 'readonly', __SOURCE_COMMIT_AT__: 'readonly' },
       parserOptions: {
         ecmaVersion: 'latest',
         ecmaFeatures: { jsx: true },

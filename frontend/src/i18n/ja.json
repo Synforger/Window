@@ -502,6 +502,7 @@
   "settings.notification.title_hint": "空なら既定 (Notification)。 タブのエージェントごとの題は設定ファイルで決めます",
   "settings.machine.title": "この機械",
   "settings.machine.version": "動いている版",
+  "settings.machine.new_version": "新しい版あり",
   "settings.machine.started_at": "backend の起動時刻",
   "settings.machine.stall": "止まりの見張りの最後の記録",
   "settings.machine.stall_none": "無し",

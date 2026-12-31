@@ -1,5 +1,6 @@
-// 設定の画面の「この機械」。 アプリの更新と backend の再起動 (= 操作) と、 動いている版・backend の起動時刻・
-// 止まりの見張りの最後の記録 (= 見るだけ)。
+// 設定の画面の「この機械」。 アプリの更新と backend の再起動 (= 操作) と、 動いている版 (= 画面の build の元の
+// commit の日時)・backend の起動時刻・止まりの見張りの最後の記録 (= 見るだけ)。 新しい build を待っている間は、
+// 版の下に移る button を出す。
 import { useT } from '../../i18n/t.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
 import { useMachineActions } from './useMachineActions.js'
@@ -31,9 +32,6 @@ export default function MachineSection({ view }) {
           <button type="button" className="modal-edit-btn settings-wide" onClick={actions.refreshApp}
             disabled={actions.refreshing} title={t('drawer.menu.update_app_title')} data-testid="settings-update-app">
             {t('drawer.menu.update_app')}
-            {actions.runningBuild && (
-              <span className="settings-build" data-testid="running-build">build {actions.runningBuild}</span>
-            )}
           </button>
           {actions.restartable && (
             <button type="button" className="modal-edit-btn settings-wide" onClick={() => actions.setRestartConfirm(true)}
@@ -46,7 +44,15 @@ export default function MachineSection({ view }) {
           )}
         </div>
         <div className="settings-block">
-          <Fact label={t('settings.machine.version')} value={machine.version ?? '—'} testId="settings-version" />
+          <Fact label={t('settings.machine.version')}
+            value={formatMoment(typeof __SOURCE_COMMIT_AT__ === 'number' ? __SOURCE_COMMIT_AT__ : null)}
+            testId="settings-version" />
+          {actions.newBuildWaiting && (
+            <button type="button" className="modal-edit-btn settings-wide" onClick={actions.moveToNewBuild}
+              data-testid="new-build">
+              {t('settings.machine.new_version')}
+            </button>
+          )}
           <Fact label={t('settings.machine.started_at')} value={formatMoment(machine.backend_started_at)}
             testId="settings-started-at" />
           <Fact label={t('settings.machine.stall')} value={stallText(t, machine.loop_stall)} testId="settings-stall" />

@@ -102,9 +102,9 @@ def test_get_shows_no_limit_on_the_child_tabs_as_null_once_the_field_is_removed(
     assert client.get("/settings").json()["child_sessions_max"] is None
 
 
-def test_get_shows_the_running_version_the_start_time_and_the_last_stall(client, tmp_path, monkeypatch):
+def test_get_shows_the_start_time_and_the_last_stall(client, tmp_path, monkeypatch):
     machine = client.get("/settings").json()["machine"]
-    assert machine["version"] == settings_view.RUNNING_VERSION and machine["backend_started_at"] > 0
+    assert machine["backend_started_at"] > 0
     log = tmp_path / "loop-stall.log"
     log.write_text("File \"x\", line 1\n--- the stacks above: loop stood still 20s, back at 2026-11-09T10:00:00 ---\n"
                    "File \"y\"\n--- the stacks above: loop stood still 31s, back at 2026-11-09T11:30:00 ---\n")

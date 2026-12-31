@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, defaultClientConditions } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { sourceCommitPlugin } from './build/sourceCommit.js'
 import { stampServiceWorker } from './build/stampServiceWorker.js'
 import { voiceAssetsPlugin } from './build/voiceAssets.js'
 
@@ -38,7 +39,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '')
   generateManifest(env)
   return {
-    plugins: [react(), stampServiceWorkerPlugin(), voiceAssetsPlugin()],
+    plugins: [react(), stampServiceWorkerPlugin(), voiceAssetsPlugin(), sourceCommitPlugin(import.meta.dirname)],
     // onnxruntime-web は、 本体 (= wasm) を外の置き場から読む版を使う (= 会話の部品の置き場から読む。
     // build/voiceAssets.js)。 同梱版を選ぶと、 本体が bundle の側にも 14MB 出力される。
     resolve: { conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions] },

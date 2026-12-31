@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import re
 import time
-import tomllib
 from pathlib import Path
 
 import backend._common.config as config
 from backend import api_tabs
 from backend._common import state
-from backend._common.paths import LOGS_DIR, REPO_ROOT
+from backend._common.paths import LOGS_DIR
 from backend.account_fallback import fallback_settings
 from backend.account_fallback.fallback_judgement import seven_day_line_pct
 from backend.account_fallback.fallback_settings import AHEAD_PCT_MAX, AHEAD_PCT_MIN, AT_PCT_MAX, AT_PCT_MIN, WEEKDAYS
@@ -32,18 +31,6 @@ from backend.usage.usage import latest_from_tail, read_all_rate_limits_tail
 # How much of the end of the stall log is read to find its last record.
 STALL_TAIL_BYTES = 64 * 1024
 _STALL_RECORD = re.compile(r"^--- the stacks above: loop stood still (\d+)s, back at (\S+) ---$", re.MULTILINE)
-
-
-def _read_version() -> str | None:
-    """The version of the code this process started with (= the one in `pyproject.toml` when it started)."""
-    try:
-        return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    except (OSError, KeyError, ValueError):
-        return None
-
-
-# The version is read once, when the backend starts: the checkout may move on while this process does not.
-RUNNING_VERSION = _read_version()
 
 
 def last_loop_stall(log_dir: Path = LOGS_DIR) -> dict | None:
@@ -176,8 +163,7 @@ def build_view(now: float | None = None) -> dict:
         "child_sessions_max": config.CHILD_SESSIONS_MAX,
         "child_usage_line_pct": config.CHILD_USAGE_LINE_PCT,
         "notification_title": config.NOTIFICATION_TITLE_DEFAULT,
-        "machine": {"version": RUNNING_VERSION, "backend_started_at": state.backend_start_time,
-                    "loop_stall": last_loop_stall()},
+        "machine": {"backend_started_at": state.backend_start_time, "loop_stall": last_loop_stall()},
         "limits": {"weekdays": list(WEEKDAYS), "line_pct_min": AT_PCT_MIN, "line_pct_max": AT_PCT_MAX,
                    "ahead_pct_min": AHEAD_PCT_MIN, "ahead_pct_max": AHEAD_PCT_MAX,
                    "context_pct_min": CONTEXT_PCT_MIN, "context_pct_max": CONTEXT_PCT_MAX, "minutes_min": MINUTES_MIN,
