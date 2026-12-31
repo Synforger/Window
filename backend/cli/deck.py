@@ -44,6 +44,8 @@
                                              purpose that only says its title, deliverable or done condition again is refused (these refusals are for a tab's writes only: what the operator writes on the screen is not refused) (`purpose_restates:<fields>`), and so is a done
                                              condition that is only a form ("the operator says it is done", "everything below is done": `done_condition_formal`; say what is put where
                                              and who receives it). Rows made before these rules are never refused for them: `mine` lists them under 決まりに合わない行
+                                             A task you give the operator says what happened since they last touched the matter (--since-last) and how it stands now (--now),
+                                             as a question does (`missing_field:since_last|now_state`); `set` mends both.
                                              What the operator does or checks with their own hands is a task assigned to them (--assignee operator, with --due and
                                              --done-condition and no --recommendation or --candidates: `operator_task_takes_no_question`); it takes no estimate, actual
                                              or proof. It is on their your turn under "do" once everything it needs is closed, until they press "did it", the --check holds,
@@ -146,10 +148,11 @@
                                              they last touched it, and why it is asked again now: 1 to 3 lines), --now (how things stand now), --outcome (for each candidate,
                                              what they would see happen if they chose it) and --recommendation with --conclusion (what you recommend, and why); a missing one
                                              is refused (`missing_field:<name>`). --rewrite writes a question the task asks now again in this form
-    tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <text|@file>] [--operator-does <title> --due D --done-condition C [--check "<kind> ..."]]
+    tabs deck answer <id> <text|@file> [--operator-said | --operator-quote <text|@file>] [--operator-does <title> --due D --done-condition C [--since-last S --now N] [--check "<kind> ..."]]
                                              write the answer the operator gave you in this conversation; the task goes back to work. With
                                              --operator-does the same write also makes, beside the task and related to it, the do the operator said they will do
-                                             later (a task assigned to the operator, you as its counterpart); it needs --due and --done-condition, and the task does not
+                                             later (a task assigned to the operator, you as its counterpart); it needs --due and --done-condition (--since-last and --now
+                                             left out are those the answered question was asked with), and the task does not
                                              wait for it (draw `link <task> depends <do>` when it must). A question that only a human answers (--box3) takes it only with
                                              --operator-quote <the words they answered with>: Deck finds them in the record of the conversation
                                              (you cannot make them up) and keeps them with the row as the proof. Use it when the operator

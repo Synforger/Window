@@ -17,7 +17,7 @@ from backend.deck.doors.proposal_view import proposals_json
 from backend.deck.doors.row_view import row_json, why_json
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
-from backend.deck.rules.last_touch import last_touch, row_touch
+from backend.deck.rules.last_touch import newest_touch, row_touch
 from backend.deck.rules.operator_do import turn_kind
 from backend.deck.rules.priority_order import order_heads, priority_order
 from backend.deck.rules.question_rules import answer_is_shown
@@ -98,15 +98,24 @@ def _put_origins(database: DeckDatabase, entries: Sequence[dict[str, Any]], item
         entry["item"].update(origins[entry["item"]["id"]])
 
 
-def _bundle_touch(bundle: dict[str, Any], by_id: dict[int | None, Item], records: dict[int, list]) -> dict[str, Any] | None:
-    """What the operator last said about the rows a bundle holds or the rows above them: `{at, words}`, None when they said nothing."""
-    return last_touch(*(records.get(number, ()) for number in _bundle_rows(bundle, by_id)))
+def _sent_about(database: DeckDatabase, item_id: int) -> list[tuple[str, str]]:
+    """The words the operator sent about the row, as `(time, words)`."""
+    return [(talk.sent_at, talk.words) for talk in talk_service.list_of(database, item_id)]
 
 
-def _bundle_rows(bundle: dict[str, Any], by_id: dict[int | None, Item]) -> set[int]:
-    """The rows a bundle holds and the rows just above them."""
-    numbers = {entry["item"]["id"] for entry in bundle["entries"]}
-    return numbers | {by_id[number].parent_id for number in numbers if number in by_id and by_id[number].parent_id is not None}
+def _row_touch_of(database: DeckDatabase, item: Item, records: dict[int, list]) -> dict[str, Any] | None:
+    """What the operator last said about the row (`rules/last_touch.py`)."""
+    return row_touch(records.get(item.id or 0, ()), item.created_at, _sent_about(database, item.id or 0))
+
+
+def _bundle_touch(database: DeckDatabase, bundle: dict[str, Any], by_id: dict[int | None, Item], records: dict[int, list]) -> dict[str, Any] | None:
+    """What the operator last said about a row a bundle holds: `{at, words}`, None when they said nothing."""
+    return newest_touch(_row_touch_of(database, by_id[number], records) for number in _bundle_rows(bundle) if number in by_id)
+
+
+def _bundle_rows(bundle: dict[str, Any]) -> set[int]:
+    """The rows a bundle holds."""
+    return {entry["item"]["id"] for entry in bundle["entries"]}
 
 
 def _unsent_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item]) -> list[dict[str, Any]]:
@@ -167,7 +176,7 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
     shown_proposals = proposals_json(name, database, items, labels, for_operator=True)
     # only the records something below reads: a book keeps tens of thousands of lines
     read_rows = set(kinds) | asked_ids | (answered_ids if now is not None else set())
-    read_rows.update(*(_bundle_rows(bundle, by_id) for bundle in shown_proposals))
+    read_rows.update(*(_bundle_rows(bundle) for bundle in shown_proposals))
     records = _events_by_row(database, read_rows)
     toward = {item.id: milestone_ids_of(item, by_id, links) for item in items if item.level is Level.PROJECT and item.id is not None}
     for item in items:
@@ -180,11 +189,11 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
             asked["waiting_since"] = waiting_since(records.get(item.id or 0, ()), asked["item"]["created_at"])
             asked["milestones"] = _milestones_of(asked["path"], by_id, toward)
             asked["recheck"] = recheck_is_open(item, records.get(item.id or 0, ()))
-            asked["last_touch"] = row_touch(records.get(item.id or 0, ()), asked["item"]["created_at"])
+            asked["last_touch"] = _row_touch_of(database, item, records)
             open_rows.append(asked)
         elif item.id in answered_ids and (now is None or answer_is_shown(item, records.get(item.id or 0, ()), now)):
             answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
-    proposals = [{**bundle, "last_touch": _bundle_touch(bundle, by_id, records)} for bundle in shown_proposals]
+    proposals = [{**bundle, "last_touch": _bundle_touch(database, bundle, by_id, records)} for bundle in shown_proposals]
     _put_origins(database, [*open_rows, *answered, *news], items)
     return {"open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": _unsent_of(name, database, by_id),
             "changed_count": changed_count}

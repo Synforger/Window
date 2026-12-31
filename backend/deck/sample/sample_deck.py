@@ -122,7 +122,8 @@ def build_sample(database: DeckDatabase) -> SampleRows:
     question_service.answer_question(database, OPERATOR_WRITER, task_answered, "items")
     task_operator = item_service.make_item(
         database, DECK_TAB, Item(level=Level.TASK, title="Unlock the phone", assignee=OPERATOR, counterpart_tab="tab-deck", no_depends=True,
-                                 done_condition="The phone is unlocked on the desk", due="2026-12-20"),
+                                 done_condition="The phone is unlocked on the desk", due="2026-12-20",
+                                 since_last="The build for the phone is ready.", now_state="It waits for the phone to be unlocked."),
         needed_by=task_waiting).item.id or 0
     task_from_source = item_service.upsert_by_source(
         database, CLIENT_TAB, "outside-list", "42",

@@ -25,6 +25,10 @@ QUESTION_FORM = dict(since_last="You said yes on Tuesday; the build has run sinc
                      conclusion="It is the smaller change.")
 
 
+# What a tab says of a task it makes or gives to the operator, besides the row itself: what happened and how it stands.
+DO_STORY: dict[str, Any] = dict(since_last="The step before it is done.", now_state="It waits for your hand.")
+
+
 def outcomes_for(candidates: tuple[str, ...] | list[str]) -> list[str]:
     """One sentence of what would happen for each of `candidates`."""
     return [f"{name} goes ahead." for name in candidates]
@@ -84,7 +88,7 @@ def step(**changes: Any) -> Item:
 
 def operator_task(**changes: Any) -> Item:
     """A task the operator does with their own hands, made by the tab `tab-alpha`."""
-    values: dict[str, Any] = dict(title="operator task", assignee=OPERATOR, due="2026-12-14", counterpart_tab="tab-alpha", state=State.TODO)
+    values: dict[str, Any] = dict(title="operator task", assignee=OPERATOR, due="2026-12-14", counterpart_tab="tab-alpha", state=State.TODO, **DO_STORY)
     return step(**{**values, **changes})
 
 

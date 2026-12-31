@@ -9,7 +9,7 @@ import pytest
 
 from backend.deck.doors.open_books import database_of
 from backend.deck.store.book_declarations import read_declarations
-from backend.tests.deck.builders import ESTIMATES, asked_form, emptied
+from backend.tests.deck.builders import DO_STORY, ESTIMATES, asked_form, emptied
 from backend.tests.deck.deck_env import DECK_TIER_ID, deck_env, make_tree, wait_for  # noqa: F401
 
 BOOK = "personal"
@@ -268,7 +268,7 @@ def test_a_tab_makes_no_task_without_its_estimates_and_a_task_of_the_operators_n
     w = World(deck_env)
     fields = {"level": "task", "no_depends": True, "parent_id": w.project, "title": "T", "done_condition": "x", "start_planned": START, "due": DUE, "state": state}
     assert codes_of(w.tab_make(**fields, assignee="me")) == [f"missing_field:{name}" for name in ESTIMATES]
-    assert w.tab_make(**{**fields, "state": "todo"}, assignee="operator").status_code == 200
+    assert w.tab_make(**{**fields, "state": "todo"}, assignee="operator", **DO_STORY).status_code == 200
 
 
 def test_a_tab_is_asked_as_before(deck_env) -> None:

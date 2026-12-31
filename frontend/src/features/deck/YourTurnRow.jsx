@@ -12,6 +12,7 @@ import RecommendLine from './RecommendLine.jsx'
 import RowHead from './RowHead.jsx'
 import OpenRowSheet from './OpenRowSheet.jsx'
 import LookAt from './LookAt.jsx'
+import NowLine from './NowLine.jsx'
 import { touchText } from './lastTouch.js'
 import { questionPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
@@ -35,6 +36,7 @@ export default function YourTurnRow({ turn, places, columns, today, t }) {
         {row.recommendation && <RecommendLine text={row.recommendation} t={t} />}
         {row.question && <span className="deck-turn-line deck-turn-question" data-testid="deck-row-question">{t('deck.turn_asks', { text: row.question })}</span>}
         {waiting && <span className="deck-turn-line" data-testid="deck-row-waiting">{t('deck.turn_waiting', { text: waiting })}</span>}
+        <NowLine row={row} t={t} />
         {row.recheck && <span className="deck-turn-line deck-turn-recheck" data-testid="deck-row-recheck">{t('deck.turn_recheck')}</span>}
       </RowHead>
       <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} />

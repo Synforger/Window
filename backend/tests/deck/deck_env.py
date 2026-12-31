@@ -26,7 +26,7 @@ from backend.terminal import tab_waking
 from backend.routes import deck_operator as deck_operator_routes
 from backend.routes import deck_operator_calendar as deck_operator_calendar_routes
 from backend.routes import deck_peer as deck_peer_routes
-from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
+from backend.tests.deck.builders import ACTUALS, DO_STORY, ESTIMATES, asked_form
 
 FAKE_GUARD = Path(__file__).with_name("fake_deck_guard.py")
 AGENT = "agent_a"
@@ -253,7 +253,7 @@ def make_do(env, project: int, title: str = "Make the key again") -> int:
     """A task the operator does with their own hands, made by the tab `ses_deck` under `project`. → its id."""
     made = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
         "level": "task", "no_depends": True, "parent_id": project, "title": title, "assignee": "operator", "done_condition": "the new key works",
-        "due": "2099-12-10"}})
+        "due": "2099-12-10", **DO_STORY}})
     return made.json()["item"]["id"]
 
 

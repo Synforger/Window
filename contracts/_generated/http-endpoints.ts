@@ -1468,6 +1468,11 @@ export interface GetDeckItemsResponse {
         target?: string | null
         title?: string | null
       } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
+      } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -1675,6 +1680,11 @@ export interface GetDeckItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -1963,6 +1973,11 @@ export interface GetDeckMineResponse {
         target?: string | null
         title?: string | null
       } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
+      } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -2220,6 +2235,11 @@ export interface GetDeckOrderResponse {
         target?: string | null
         title?: string | null
       } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
+      } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
       /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -2438,6 +2458,11 @@ export interface GetDeckReviewResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -2696,6 +2721,11 @@ export interface PostDeckItemsResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -2918,6 +2948,11 @@ export interface PatchDeckItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -3162,6 +3197,11 @@ export interface PostDeckItemsBookItemStateResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -3399,6 +3439,11 @@ export interface PostDeckItemsBookItemStartResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -3682,6 +3727,11 @@ export interface PostDeckItemsBookItemActualResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -3902,6 +3952,11 @@ export interface PostDeckItemsBookItemWorkResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4126,6 +4181,11 @@ export interface PostDeckItemsBookItemLogResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4361,6 +4421,11 @@ export interface PostDeckItemsBookItemAskResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -4433,6 +4498,10 @@ export interface PostDeckItemsBookItemAnswerRequest {
   does_done_condition?: string | null
   /** how the machine sees the do is done (= `--check "<kind> <arguments>"`, the `done_check` of a task of the operator's) */
   does_check?: string | null
+  /** what happened since the operator last touched the matter, for the do (= `--since-last` beside `--operator-does`); left out, the do takes that of the answered question */
+  does_since_last?: string | null
+  /** how the matter stands now, for the do (= `--now` beside `--operator-does`); left out, the do takes that of the answered question */
+  does_now?: string | null
 }
 
 /** POST /deck/items/{book}/{item}/answer response */
@@ -4587,6 +4656,11 @@ export interface PostDeckItemsBookItemAnswerResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -4809,6 +4883,11 @@ export interface PostDeckItemsBookReorderResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null
@@ -5045,6 +5124,11 @@ export interface PostDeckProposalsBookRowsResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -5658,6 +5742,11 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
+        } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -5716,7 +5805,7 @@ export interface GetAgentMessagesDeckYourTurnResponse {
       waiting_since?: string | null
       milestones?: (Record<string, unknown>)[]
       recheck?: boolean
-      /** the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
+      /** the newest thing the operator said about this row since it was made (their answer, a sentence with a decision, the answer a tab wrote on their words, words they sent about the row), read by Deck; the words another write of a tab rests on are not counted: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
       last_touch?: {
         at: string
         words: string
@@ -5873,6 +5962,11 @@ export interface GetAgentMessagesDeckYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -6097,6 +6191,11 @@ export interface GetAgentMessagesDeckItemsResponse {
             kind?: "deadline" | "event" | "after" | "operator"
             target?: string | null
             title?: string | null
+          } | null
+          /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+          now_line?: {
+            kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+            text: string
           } | null
           /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
@@ -6596,6 +6695,11 @@ export interface GetDeckOperatorYourTurnResponse {
           target?: string | null
           title?: string | null
         } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
+        } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -6675,7 +6779,7 @@ export interface GetDeckOperatorYourTurnResponse {
       kind?: "question" | "do"
       /** true when the tab that made this task of the operator's is checking whether it is still needed: it is open past its due day and that tab was asked once for that due day (`recheck` line of the record); the screen marks the card "the maker is checking" and keeps the row in the list. False when the due day was moved, or for a row that is not a task of the operator's */
       recheck?: boolean
-      /** the last line of the operator's own (their answer, a sentence with a decision, words a tab carried with `--operator-said`) in the record of the row and of the row above it, read by Deck: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
+      /** the newest thing the operator said about this row since it was made (their answer, a sentence with a decision, the answer a tab wrote on their words, words they sent about the row), read by Deck; the words another write of a tab rests on are not counted: when, and the words (the whole sentence; the screen shortens it); null when the operator has not touched it */
       last_touch?: {
         at: string
         words: string
@@ -6832,6 +6936,11 @@ export interface GetDeckOperatorYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -7074,6 +7183,11 @@ export interface GetDeckOperatorYourTurnResponse {
           kind?: "deadline" | "event" | "after" | "operator"
           target?: string | null
           title?: string | null
+        } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
         } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
@@ -7318,6 +7432,11 @@ export interface GetDeckOperatorYourTurnResponse {
               kind?: "deadline" | "event" | "after" | "operator"
               target?: string | null
               title?: string | null
+            } | null
+            /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+            now_line?: {
+              kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+              text: string
             } | null
             /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
             turn_kind?: "question" | "do" | null
@@ -7602,6 +7721,11 @@ export interface GetDeckOperatorChangesResponse {
           target?: string | null
           title?: string | null
         } | null
+        /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+        now_line?: {
+          kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+          text: string
+        } | null
         /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
         turn_kind?: "question" | "do" | null
         /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -7853,6 +7977,11 @@ export interface GetDeckOperatorItemsResponse {
             target?: string | null
             title?: string | null
           } | null
+          /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+          now_line?: {
+            kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+            text: string
+          } | null
           /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
           turn_kind?: "question" | "do" | null
           /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -8080,6 +8209,11 @@ export interface GetDeckOperatorItemsResponse {
                 kind?: "deadline" | "event" | "after" | "operator"
                 target?: string | null
                 title?: string | null
+              } | null
+              /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+              now_line?: {
+                kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+                text: string
               } | null
               /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
               turn_kind?: "question" | "do" | null
@@ -8611,6 +8745,11 @@ export interface PostDeckOperatorAnswerResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -8981,6 +9120,11 @@ export interface PostDeckOperatorConfirmResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -9254,6 +9398,11 @@ export interface PostDeckOperatorItemsResponse {
       target?: string | null
       title?: string | null
     } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
+    } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
     /** only in `mine`: how the row is the tab's: `assignee` (it is assigned to the tier) and `owner` (it is a task under a project the tier owns); each that holds */
@@ -9467,6 +9616,11 @@ export interface PatchDeckOperatorItemsBookItemResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9685,6 +9839,11 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
       kind?: "deadline" | "event" | "after" | "operator"
       target?: string | null
       title?: string | null
+    } | null
+    /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+    now_line?: {
+      kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+      text: string
     } | null
     /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
     turn_kind?: "question" | "do" | null
@@ -9930,6 +10089,11 @@ export interface PostDeckOperatorItemsBookReorderResponse {
         kind?: "deadline" | "event" | "after" | "operator"
         target?: string | null
         title?: string | null
+      } | null
+      /** how the row stands now in one line, the same in your turn and at the top of the sheet of the row: `text`, and `kind`, the field it is taken from (`done_evidence` or `cancel_reason` for a closed row; else the first of `now_state`, `hold_reason`, `wait_condition` that is not an open question, `next_step`); null when the row holds nothing to say it with */
+      now_line?: {
+        kind: "done_evidence" | "cancel_reason" | "now_state" | "hold_reason" | "wait_condition" | "next_step"
+        text: string
       } | null
       /** what the row asks of the operator now, judged as `your turn` judges it: `question` (answer it) or `do` (do it and press Did it); null for neither, also for a row that names the operator and asks no open question. The screen shows the buttons of the row by it and judges nothing of its own; only on the rows of a book read */
       turn_kind?: "question" | "do" | null

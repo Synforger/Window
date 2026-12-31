@@ -7,7 +7,7 @@ from backend.deck.rules.notices import assigned_notice
 from backend.deck.service import item_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, NoticeKind
-from backend.tests.deck.builders import HUMAN, build_tree, estimated, task, tab
+from backend.tests.deck.builders import DO_STORY, HUMAN, build_tree, estimated, tab, task
 
 ALPHA = tab("alpha")
 BETA = tab("beta")
@@ -39,7 +39,7 @@ def test_a_made_row_tells_the_tier_it_was_given_to(database: DeckDatabase) -> No
     made = item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="beta")))
     assert made.created and made.notices == (given(made.item.id, "beta"),)
     assert item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="alpha"))).notices == ()
-    assert item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee=OPERATOR, )),).notices == ()
+    assert item_service.make_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee=OPERATOR, **DO_STORY))).notices == ()
     assert item_service.create_item(database, ALPHA, estimated(task(parent_id=ids["project"], assignee="beta"))).assignee == "beta"
 
 
@@ -52,7 +52,7 @@ def test_a_row_given_to_another_tier_by_a_change_tells_it_once(database: DeckDat
     assert item_service.update_item(database, BETA.with_operator_said("rename it"), ids["task"], {"assignee": "beta", "title": "again"}).notices == ()
     back = item_service.update_item(database, BETA, ids["task"], {"assignee": "alpha"})
     assert back.notices == (given(ids["task"], "alpha", "again"),)
-    to_operator = item_service.update_item(database, ALPHA, ids["task"], {"assignee": OPERATOR})
+    to_operator = item_service.update_item(database, ALPHA, ids["task"], {"assignee": OPERATOR, **DO_STORY})
     assert to_operator.notices == ()
 
 

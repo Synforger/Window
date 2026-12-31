@@ -104,7 +104,7 @@ def test_each_row_says_what_the_operator_last_said_of_that_row_and_not_of_the_ro
     assert entry["last_touch"]["words"] == "A, please"
 
 
-def test_a_bundle_says_what_the_operator_last_said_about_its_rows_and_the_rows_above_them(database: DeckDatabase) -> None:
+def test_a_bundle_says_what_the_operator_last_said_about_its_own_rows(database: DeckDatabase) -> None:
     ids = build_tree(database)
     words = ProposalWords("why", "renames a task", "the operator asked", "It was asked on Monday.", "The task has no name yet.", "The task is renamed.")
     proposal_service.propose_change(database, ALPHA, ids["task"], {"title": "Renamed"}, proposal="p", words=words)
@@ -112,4 +112,4 @@ def test_a_bundle_says_what_the_operator_last_said_about_its_rows_and_the_rows_a
     assert bundle["last_touch"] is None and bundle["since_last"] == "It was asked on Monday." and bundle["if_passed"] == "The task is renamed."
     proposal_service.propose_change(database, ALPHA, said_project(database, ids), {"title": "Renamed too"}, proposal="p")
     (bundle,) = read_your_turn([("personal", database)])["proposals"]
-    assert bundle["last_touch"]["words"] == "start the map project"
+    assert bundle["last_touch"] is None, "what was said to make the project above is not about the rows of the bundle"
