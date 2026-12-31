@@ -4,13 +4,14 @@
 
 import { createStore } from '../../state/_store.js'
 import { takeBundle, takeEntry } from './proposalData.js'
-import { resetAgentNames, takeAgentNames } from './agentNames.js'
+import { agentNamesAsAnswer, resetAgentNames, takeAgentNames } from './agentNames.js'
 import { EMPTY_TURN, kindsOf, mergeRead, moveToAnswered, peersOf, takeDone, takeNews } from './yourTurnData.js'
 
 const INITIAL = {
   count: null,          // how many rows wait for the operator (from the channel; null until its first picture)
   revisions: {},        // by book, a number that changes whenever a write went through the backend
-  loaded: false,        // the first read of "your turn" has come back
+  loaded: false,        // there is a "your turn" to show: a read has come back, or the last picture was taken from the device
+  stale: false,         // what is shown is from before the screen was opened, and the read of every book asked for since has not come back
   readRevisions: {},    // the revisions the picture was read at
   turn: EMPTY_TURN,
   peers: { machines: [], down: {} }, // the other machines the last read named, and why one gave no picture
@@ -40,6 +41,7 @@ export function applyRead(books, revisions, response) {
   store.setState((prev) => ({
     ...prev,
     loaded: true,
+    stale: books === null ? false : prev.stale,
     readFailure: null,
     readRevisions: books === null ? revisions : { ...prev.readRevisions, ...Object.fromEntries(books.map((book) => [book, revisions[book]])) },
     turn: mergeRead(prev.turn, books, response),
@@ -95,6 +97,28 @@ export function applyChangesRead(response) {
 export function applyChangesSeen(lines) {
   const gone = new Set(lines.map(({ book, eventId }) => `${book}:${eventId}`))
   store.setState((prev) => ({ ...prev, changes: prev.changes.filter((line) => !gone.has(`${line.book}:${line.event_id}`)) }))
+}
+
+/** The screen is opened anew: what it has is from before, until every book has been read again. */
+export function markDeckStale() {
+  store.setState((prev) => (prev.loaded && !prev.stale ? { ...prev, stale: true } : prev))
+}
+
+const KEPT = ['turn', 'peers', 'kinds', 'changes']
+
+/** What of the picture is kept on the device, with the names its tier ids are written by. */
+export function keptDeck(picture) {
+  return { ...Object.fromEntries(KEPT.map((name) => [name, picture[name]])), names: agentNamesAsAnswer() }
+}
+
+/** Whether what `keptDeck` keeps differs between two pictures. */
+export const isOtherDeck = (one, other) => KEPT.some((name) => one?.[name] !== other[name])
+
+/** Show the picture kept on the device, as stale, unless a read has come back first. The count and the revisions are the channel's. */
+export function restoreDeck(kept) {
+  if (store.getSnapshot().loaded || !Array.isArray(kept?.turn?.open)) return
+  takeAgentNames(kept.names)
+  store.setState((prev) => ({ ...prev, ...Object.fromEntries(KEPT.map((name) => [name, kept[name] ?? prev[name]])), loaded: true, stale: true }))
 }
 
 /** Forget everything (a test starts from the same place). */

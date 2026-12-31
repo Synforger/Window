@@ -5,11 +5,12 @@
 
 import { createStore } from '../../state/_store.js'
 import { applyOrder } from './boardData.js'
-import { resetAgentNames, takeAgentNames } from './agentNames.js'
+import { agentNamesAsAnswer, resetAgentNames, takeAgentNames } from './agentNames.js'
 import { kindsOf, peersOf } from './yourTurnData.js'
 
 const INITIAL = {
-  loaded: false,        // the first read of the rows has come back
+  loaded: false,        // there are rows to show: a read has come back, or the last picture was taken from the device
+  stale: false,         // what is shown is from before the screen was opened, and the read asked for since has not come back
   today: null,          // the day on the machine of the backend, YYYY-MM-DD
   books: [],            // [{ name, items, links, health_advice }] as the backend gives them
   outlook: null,        // { accounts, today } or null before the read (and when only the outlook could not be read)
@@ -82,6 +83,7 @@ export function applyBoardRead({ items, outlook }, read = shownRead) {
   store.setState((prev) => ({
     ...prev,
     loaded: true,
+    stale: false,
     today: typeof items.today === 'string' ? items.today : prev.today,
     books: (Array.isArray(items.books) ? items.books : []).filter(isBook).map((book) => ({
       ...book, links: book.links || [], health_advice: book.health_advice || {},
@@ -106,6 +108,28 @@ export function applyReordered(book, reordered) {
     ...prev,
     books: prev.books.map((entry) => (entry.name === book ? { ...entry, items: applyOrder(entry.items, reordered) } : entry)),
   }))
+}
+
+/** The screen is opened anew: the rows it has are from before, until a read comes back. */
+export function markBoardStale() {
+  store.setState((prev) => (prev.loaded && !prev.stale ? { ...prev, stale: true } : prev))
+}
+
+const KEPT = ['today', 'books', 'outlook', 'machines', 'peers', 'kinds']
+
+/** What of the picture is kept on the device, with the names its tier ids are written by. */
+export function keptBoard(picture) {
+  return { ...Object.fromEntries(KEPT.map((name) => [name, picture[name]])), names: agentNamesAsAnswer() }
+}
+
+/** Whether what `keptBoard` keeps differs between two pictures. */
+export const isOtherBoard = (one, other) => KEPT.some((name) => one?.[name] !== other[name])
+
+/** Show the picture kept on the device, as stale, unless a read has come back first. */
+export function restoreBoard(kept) {
+  if (store.getSnapshot().loaded || !Array.isArray(kept?.books)) return
+  takeAgentNames(kept.names)
+  store.setState((prev) => ({ ...prev, ...Object.fromEntries(KEPT.map((name) => [name, kept[name] ?? prev[name]])), loaded: true, stale: true }))
 }
 
 /** Forget everything (a test starts from the same place). */

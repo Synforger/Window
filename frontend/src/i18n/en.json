@@ -1021,6 +1021,7 @@
   "deck.loading": "Loading…",
   "deck.read_failed": "Could not read it",
   "deck.retry": "Try again",
+  "deck.refreshing": "Updating",
   "deck.due": "Due {date}",
   "deck.error_network": "Could not connect. Press again",
   "deck.state_provisional": "Provisional",
