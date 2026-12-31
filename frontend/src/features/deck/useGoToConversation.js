@@ -11,6 +11,7 @@
 
 import { useCallback, useState } from 'react'
 import { tRaw } from '../../i18n/t.js'
+import { proposalPrefill, questionPrefill } from './talkPrefill.js'
 import { openPreferringApp } from '../../_common/appLink.js'
 import { setPrefill } from '../../state/inputPrefill.js'
 import { getSnapshot as getSessionsSnapshot, selectTab } from '../../state/sessions.js'
@@ -44,7 +45,7 @@ export async function openRowTalk({ book, id, title = '' }) {
       return null
     }
     if (!listHas(opened.tab)) await refetchFromBackend()
-    setPrefill(opened.tab, title ? tRaw('deck.talk_prefill_question', { title }) : '', { book, id })
+    setPrefill(opened.tab, title ? questionPrefill({ title }, tRaw) : '', { book, id })
     moveToConversation(opened.tab)
     return null
   } catch (caught) {
@@ -65,7 +66,7 @@ export async function openProposalTalk({ book, proposal, summary = '' }) {
       return null
     }
     if (!listHas(opened.tab)) await refetchFromBackend()
-    setPrefill(opened.tab, summary ? tRaw('deck.talk_prefill_proposal', { text: summary }) : '')
+    setPrefill(opened.tab, summary ? proposalPrefill({ summary }, '', tRaw) : '')
     moveToConversation(opened.tab)
     return null
   } catch (caught) {

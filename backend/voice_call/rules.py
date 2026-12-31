@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from backend._common.typed_words import without_row_line
 from backend.jsonl.jsonl_predicates import is_harness_xml_text
 from backend.speech.speech import parse_mark, without_input_marks
 
@@ -29,7 +30,7 @@ _LINE_MARK = re.compile(r"^\[[a-z][^\]\n]*\](?!\()\s*", re.MULTILINE)   # (= 行
 
 def shown_user_text(text: str | None) -> str | None:
     """タブの人の発話を、 小窓に出す文にする (= 頭の印は外す。 出さない物は None)。"""
-    said = without_input_marks((text or "").strip()).strip()
+    said = without_row_line(without_input_marks((text or "").strip())).strip()
     if not said or said.startswith(_ENVELOPE_HEADS) or is_harness_xml_text(said):
         return None
     return said

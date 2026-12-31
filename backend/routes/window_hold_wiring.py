@@ -16,7 +16,7 @@ import logging
 
 import backend.jsonl.jsonl_watcher as jsonl_watcher
 from backend._common.state import sessions_meta
-from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
+from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, client_envelope
 from backend.permission_window import window_hold
 from backend.permission_window.window_hold import NOT_TAKEN, NO_CLAUDE, OTHER_CONVERSATION, Wiring
 from backend.terminal.pty_discover import claude_in_pane
@@ -61,14 +61,13 @@ def not_delivered_envelope(receiver_title: str, text: str, reason: str) -> str:
     may have arrived."""
     quoted = " ".join(text.split())[:QUOTE_CHARS].replace('"', "'")
     if reason == KEPT_UNCONFIRMED:
-        return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} to="{receiver_title.replace(chr(34), chr(39))}" reason="{reason}">\n'
-                f'The message that begins "{quoted}" was kept for that tab and may have arrived: {_WHY[reason]}. '
-                "It was not typed again. Check that tab's conversation before sending it again.\n"
-                f"</{TAG}>")
-    kept = "was kept for that tab" if reason == KEPT_NOT_TAKEN else "was kept while a window was open on that tab"
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} to="{receiver_title.replace(chr(34), chr(39))}" reason="{reason}">\n'
-            f'The message that begins "{quoted}" {kept} and did not arrive: '
-            f'{_WHY.get(reason, reason)}. Send it again if it is still wanted.\n</{TAG}>')
+        words = (f'The message that begins "{quoted}" was kept for that tab and may have arrived: {_WHY[reason]}. '
+                 "It was not typed again. Check that tab's conversation before sending it again.")
+    else:
+        kept = "was kept for that tab" if reason == KEPT_NOT_TAKEN else "was kept while a window was open on that tab"
+        words = (f'The message that begins "{quoted}" {kept} and did not arrive: '
+                 f'{_WHY.get(reason, reason)}. Send it again if it is still wanted.')
+    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"to": receiver_title, "reason": reason})
 
 
 async def tell_sender(sender_tab: str, receiver_id: str, text: str, reason: str) -> None:

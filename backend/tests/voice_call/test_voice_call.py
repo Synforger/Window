@@ -315,6 +315,7 @@ def test_a_candidate_before_any_call_is_unknown(client, tabs):  # noqa: F811
 def test_the_picture_shows_what_was_said_without_marks_and_no_envelopes():
     assert shown_user_text("[voice] 明日の天気を教えて") == "明日の天気を教えて"
     assert shown_user_text("画面から打った文") == "画面から打った文"
+    assert shown_user_text("行の画面から打った文\n[Deck の行の画面から personal#12]") == "行の画面から打った文"
     for hidden in (None, "", "  ", "Message from another session, relayed by the client: …",
                    "Automatic session rollover, sent by the client …", "<session-rollover phase=\"start\">"):
         assert shown_user_text(hidden) is None

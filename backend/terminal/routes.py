@@ -717,14 +717,14 @@ async def pty_send_from_person(
         if added is not None:
             text = f"{text.rstrip()} {added}"
         payload = {**payload, "text": _with_input_marks(session_id, text, voice)}
-    started_at = time.time()
-    was_busy = _is_in_a_turn(session_id)
+    before = before_person_words(session_id)
     result = await pty_send(session_id, payload, idempotency_key, hold=True, answers_choice=answers_choice,
                             voice=voice if is_message else None)
     if payload.get("text") and payload.get("enter"):
-        _note_operator_send(session_id, result)
-        if not answers_choice and _is_queued_words(payload["text"], result, was_busy or _is_in_a_turn(session_id)):
-            _person_queued_at[session_id] = started_at
+        if answers_choice:
+            _note_operator_send(session_id, result)
+        else:
+            note_person_words(session_id, payload["text"], result, before)
     if is_message:
         operator_send.note_sent(session_id, ide_window, result)
     return operator_send.with_ide_line(result, ide_window, added)
@@ -764,6 +764,21 @@ def person_queued_at(session_id: str) -> float | None:
     """When the operator last sent words into the tab that Claude Code queued in a turn (None = none since the backend
     started). Whether they reached the record since is the reader's to judge, from the record's rows."""
     return _person_queued_at.get(session_id)
+
+
+def before_person_words(session_id: str) -> tuple[float, bool]:
+    """What `note_person_words` needs of the tab from before the typing: the time, and whether a turn was running."""
+    return time.time(), _is_in_a_turn(session_id)
+
+
+def note_person_words(session_id: str, text: str, result: dict, before: tuple[float, bool]) -> None:
+    """Note that the operator's words `text` were given to the tab (`result` is the typing's answer): the send has landed
+    for the conversation list, and words queued into a turn are on their way until the record holds them. Called by the
+    person's door and by the words written on a Deck row's screen (`deck/doors/talk_delivery.py`)."""
+    started_at, was_busy = before
+    _note_operator_send(session_id, result)
+    if _is_queued_words(text, result, was_busy or _is_in_a_turn(session_id)):
+        _person_queued_at[session_id] = started_at
 
 
 def _is_in_a_turn(session_id: str) -> bool:

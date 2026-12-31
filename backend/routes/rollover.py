@@ -52,7 +52,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from backend._common import child_role
 from backend._common.local_door import require_this_machine
 from backend.cli.child_start import settings_lines
-from backend.jsonl.jsonl_predicates import ROLLOVER_OPENING as OPENING, ROLLOVER_TAG
+from backend.jsonl.jsonl_predicates import ROLLOVER_OPENING as OPENING, ROLLOVER_TAG, client_envelope
 from backend._common.errors import raise_error
 from backend.jsonl import history as session_history
 from backend.routes.agent_messages import judge
@@ -107,12 +107,8 @@ def close_envelope(session_id: str, reason: str, context_pct: int, idle_minutes:
            "Wrap up at the next stopping point and hand over: write down what the next session needs, "
            f"then ask the client to start it (POST /sessions/{session_id}/rollover, form field `text` = what "
            "the next session opens with).")
-    return (
-        f'{OPENING}\n<{TAG} phase="close" reason="{reason}" context_pct="{context_pct}" '
-        f'idle_minutes="{idle_minutes}">\n'
-        f"{why} {how} {OPERATOR_FIRST} {ASKED_AGAIN}\n"
-        f"</{TAG}>"
-    )
+    return client_envelope(OPENING, TAG, f"{why} {how} {OPERATOR_FIRST} {ASKED_AGAIN}",
+                           {"phase": "close", "reason": reason, "context_pct": context_pct, "idle_minutes": idle_minutes})
 
 
 def answer_lines(answer: list[str]) -> list[str]:
@@ -136,7 +132,7 @@ def start_envelope(text: str, settings: dict[str, str] | None = None, role: list
     子の行、 settings は子のタブの model と effort (= この順に本文の後ろへ足す。 無ければ足さない)。"""
     body = "\n".join([_plain(text), *(said or []), *(answer or []), *(role or []),
                       *settings_lines(settings or {})])
-    return f'{OPENING}\n<{TAG} phase="start">\n{body}\n</{TAG}>'
+    return client_envelope(OPENING, TAG, body, {"phase": "start"})
 
 
 async def _roll(session_id: str, envelope: Callable[[list[str]], str]) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from backend.child_watch.watch_judgement import API_ERROR, LIMIT, PERMISSION
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope, plain_attr
 
 TAG = "child-stopped"
 
@@ -27,16 +28,10 @@ _IDLE_BODY = ("This child is waiting for input and has not reported. It stopped 
               "read the end of its conversation, then send it a message or close it.")
 
 
-def _attr(value: str) -> str:
-    return value.replace('"', "'").replace("\n", " ")
-
-
 def child_stopped_envelope(child_id: str, title: str, reason: str) -> str:
     """The message that tells a parent tab its child `child_id` (named `title`) stopped for `reason` (`LIMIT` or
     `IDLE`, `API_ERROR` or `PERMISSION` of `watch_judgement.py`)."""
-    return (f'{OPENING}\n<{TAG} child="{_attr(child_id)}" title="{_attr(title)}" reason="{_attr(reason)}">\n'
-            f"{_BODY.get(reason, _IDLE_BODY)}\n"
-            f"</{TAG}>")
+    return client_envelope(OPENING, TAG, _BODY.get(reason, _IDLE_BODY), {"child": child_id, "title": title, "reason": reason})
 
 
 USAGE_TAG = "child-usage"
@@ -49,10 +44,9 @@ def child_usage_envelope(child_id: str, title: str, used_pct: float, line_pct: f
     `substituted` names the models of the count that have no price of their own, and whose price they were counted at."""
     next_pct = line_pct * 2 ** step
     stood_in = ", ".join(f"{model} at the price of {other}" for model, other in sorted((substituted or {}).items()))
-    note = f"The table has no price for some models of this count, which counts {_attr(stood_in)}.\n" if stood_in else ""
-    return (f'{OPENING}\n<{USAGE_TAG} child="{_attr(child_id)}" title="{_attr(title)}" used_pct="{used_pct:.2f}" '
-            f'line_pct="{line_pct:g}" step="{step}">\n'
-            f"This child has used as much as {used_pct:.2f}% of one 7-day window of its account, past the line of "
-            f"{line_pct * 2 ** (step - 1):g}% (step {step}; the next notice is at {next_pct:g}%). Read the end of its "
-            f"conversation, then let it go on, narrow its work, or stop it.\n"
-            f"{note}</{USAGE_TAG}>")
+    note = f"The table has no price for some models of this count, which counts {plain_attr(stood_in)}.\n" if stood_in else ""
+    words = (f"This child has used as much as {used_pct:.2f}% of one 7-day window of its account, past the line of "
+             f"{line_pct * 2 ** (step - 1):g}% (step {step}; the next notice is at {next_pct:g}%). Read the end of its "
+             f"conversation, then let it go on, narrow its work, or stop it.\n{note}").rstrip("\n")
+    return client_envelope(OPENING, USAGE_TAG, words, {"child": child_id, "title": title, "used_pct": f"{used_pct:.2f}",
+                                                       "line_pct": f"{line_pct:g}", "step": step})

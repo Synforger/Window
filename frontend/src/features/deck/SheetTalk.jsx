@@ -8,13 +8,14 @@ import { readBoard } from './boardReader.js'
 import RecommendLine from './RecommendLine.jsx'
 import RowActions from './RowActions.jsx'
 import SheetTalkList from './SheetTalkList.jsx'
+import { rowPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { useKeptBody } from './useKeptBody.js'
 import { useRowTalks } from './useRowTalks.js'
 
 /** @param {{ item: { book: string, id: number, level: string, title: string, turn_kind?: string | null, recommendation?: string | null }, t: Function }} props */
 export default function SheetTalk({ item, t }) {
-  const { go, opening, error } = useGoToConversation(null, { book: item.book, id: item.id }, null, t('deck.talk_prefill_row', { title: item.title }))
+  const { go, opening, error } = useGoToConversation(null, { book: item.book, id: item.id }, null, rowPrefill(item, t))
   const { talks, failed, add, reload } = useRowTalks({ book: item.book, id: item.id })
   const foot = useKeptBody(talks.length > 0)
   // A row read from a backend of an earlier version says nothing of what it asks: it has "Talk ›" and the field alone, as it had.

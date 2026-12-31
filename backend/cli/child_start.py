@@ -1,6 +1,6 @@
 """The words `tabs new` takes and the `<child-start>` block it writes at the head of a child tab's first message.
 
-    tabs new <title> <task file> [--model <name>] [--effort <level>] [--account <account>]
+    tabs new <title> <task file> [--model <name>] [--effort <level>] [--account <account>] [--row <book#number>]...
 
 The block names the child's tier, and, when given, the model and the effort the parent chose for it, one `key=value`
 line each. The agent's launch script reads the block and takes only the values its own settings allow (falling back to
@@ -9,6 +9,10 @@ word of letters, digits, `.`, `_` and `-`).
 
 `--account` is not part of the block: the backend takes it with the request, keeps it as the account of the child's
 tab, and refuses an account it does not have. Without it the backend chooses one (`accounts/child_account.py`).
+
+`--row` names the Deck rows of the work handed over, once for each or several with `,`. It is not part of the block
+either: the backend reads the numbers as `tabs deck` does, refuses ones it cannot read, and keeps them on the child's
+record.
 
 The backend reads the chosen settings back from the block when it opens the child (`routes/child_sessions.py`), keeps
 them on the tab's record, and writes the same lines into the envelope of the child's rollover (`routes/rollover.py`),
@@ -24,6 +28,8 @@ from typing import NamedTuple
 OPTIONS = {"--model": "model", "--effort": "effort"}
 #: The option that names the child's account, which goes to the backend and not into the block
 ACCOUNT_OPTION = "--account"
+#: The option that names a Deck row of the child's work, which may be given more than once and goes to the backend
+ROW_OPTION = "--row"
 #: What a value may be: one word that cannot end the block's line or open another
 VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 #: The block at the head of a child's first message, and what is inside it
@@ -32,12 +38,14 @@ BLOCK = re.compile(r"<child-start>\n(.*?)\n</child-start>", re.S)
 
 class NewChild(NamedTuple):
     """What `tabs new` was asked to do. `settings` maps a block key (`model`, `effort`) to its value; `account` is
-    the account named for the child, None to leave it to the backend."""
+    the account named for the child, None to leave it to the backend; `rows` is what `--row` was given, joined with
+    `,` as written, None without it."""
 
     title: str
     file: Path
     settings: dict[str, str]
     account: str | None = None
+    rows: str | None = None
 
 
 def parse_new(words: list[str]) -> NewChild | str | None:
@@ -46,7 +54,14 @@ def parse_new(words: list[str]) -> NewChild | str | None:
         return None
     values: dict[str, str] = {}
     options = words[2:]
+    rows: list[str] = []
     while options:
+        if options[0] == ROW_OPTION and len(options) > 1:
+            if not options[1].strip():
+                return f"{ROW_OPTION} には行の番号を書いてください"
+            rows.append(options[1])
+            options = options[2:]
+            continue
         key = "account" if options[0] == ACCOUNT_OPTION else OPTIONS.get(options[0])
         if key is None or key in values or len(options) < 2:
             return None
@@ -54,7 +69,7 @@ def parse_new(words: list[str]) -> NewChild | str | None:
             return f"{options[0]} の値は英数字と . _ - の 1 語で書いてください: {options[1]!r}"
         values[key], options = options[1], options[2:]
     account = values.pop("account", None)
-    return NewChild(words[0], Path(words[1]), values, account)
+    return NewChild(words[0], Path(words[1]), values, account, ",".join(rows) if rows else None)
 
 
 def settings_lines(settings: dict[str, str]) -> list[str]:

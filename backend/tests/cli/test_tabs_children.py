@@ -36,6 +36,24 @@ def test_new_sends_the_named_account_with_the_request(tabs, tmp_path):
     assert "account" not in plain["form"] and "口座=" in tabs.out
 
 
+def test_new_sends_the_rows_of_the_work_with_the_request(tabs, tmp_path):
+    task = tmp_path / "task.txt"
+    task.write_text("mend the row\n", encoding="utf-8")
+    assert tabs.run("new", "SUB: row", str(task), "--row", "personal#12", "--row", "13") == 0, tabs.err
+    [call] = tabs.backend.called("POST", "/sessions/ses_parent/children")
+    assert call["form"]["rows"] == "personal#12,13" and "personal#12" not in call["form"]["text"]
+    assert tabs.run("new", "SUB: plain", str(task)) == 0
+    [plain] = tabs.backend.called("POST", "/sessions/ses_parent/children")
+    assert "rows" not in plain["form"]
+
+
+def test_children_shows_the_rows_of_each_child_that_has_them(family):
+    family.backend.tabs[1]["deck_rows"] = ["personal#12", "personal#13"]
+    lines = lines_by_tab(family)
+    assert lines["ses_a"].split("  ")[3:5] == ["A", "行=personal#12,personal#13"]
+    assert "行=" not in lines["ses_b"]
+
+
 def test_new_refuses_a_value_that_could_break_the_block(tabs, tmp_path):
     task = tmp_path / "task.txt"
     task.write_text("x\n", encoding="utf-8")

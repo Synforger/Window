@@ -1,5 +1,5 @@
 """The line a message sent from the side panel of VS Code carries at its end, and its removal where the operator's
-words are read. Called by the operator's send doors (`terminal/routes.py`) and by `jsonl_predicates.operator_words_in`.
+words are read. Called by the operator's send doors (`terminal/routes.py`) and by `_common/typed_words.py`.
 
     [VS Code <window>: <path>:<start>-<end> 選択中]
     [VS Code <window>: <path> 見ている行 <start>-<end>]      when nothing is selected
@@ -19,7 +19,7 @@ from backend.ide.window_table import Place
 
 # The first characters Claude Code's input treats specially (a command, a shell command, a memory): a line added to
 # such a text becomes part of the command.
-_COMMAND_HEADS = ("/", "!", "#")
+COMMAND_HEADS = ("/", "!", "#")
 # Only the last line of the shape, at the very end, in one of the four forms written here: a text that merely mentions
 # "[VS Code ...]" stays as it is. The path may hold brackets of its own (`app/[id]/page.tsx`). The form with the window
 # alone has no ": " in the name, so that "[VS Code proj: メモ]" typed at the end stays.
@@ -35,7 +35,7 @@ _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f  ]")
 def line_for(place: Place | None, text: str) -> str | None:
     """The line to add to the message `text` sent from a window at `place`; None when none is added: no connected
     window, or a text that is a command. A window that shows no file (or reports no lines for it) gets its name alone."""
-    if place is None or text.lstrip().startswith(_COMMAND_HEADS):
+    if place is None or text.lstrip().startswith(COMMAND_HEADS):
         return None
     where = _where(place)
     return _CONTROL.sub(" ", f"[VS Code {place.name}{': ' + where if where else ''}]")

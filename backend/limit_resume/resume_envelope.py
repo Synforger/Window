@@ -6,16 +6,12 @@ Used by `resume_patrol.py`.
 from __future__ import annotations
 
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope
 
 TAG = "limit-resume"
 
 
-def _attr(value: str) -> str:
-    return value.replace('"', "'").replace("\n", " ")
-
-
 def resume_envelope(account: str) -> str:
     """The message that asks a tab to carry on now that the usage limit of `account` is over."""
-    return (f'{OPENING}\n<{TAG} account="{_attr(account)}">\n'
-            f"The usage limit has ended. Carry on with the work you were doing before it stopped.\n"
-            f"</{TAG}>")
+    return client_envelope(OPENING, TAG, "The usage limit has ended. Carry on with the work you were doing before it stopped.",
+                           {"account": account})

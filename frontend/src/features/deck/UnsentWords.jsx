@@ -4,6 +4,7 @@
 import { clockOfTime, dayOfTime } from './doneDay.js'
 import { openRowSheet } from './sheetState.js'
 import TalkUnsent from './TalkUnsent.jsx'
+import { rowPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
 import { readYourTurn } from './yourTurnReader.js'
 import './Unsent.css'
@@ -13,7 +14,7 @@ const readAgain = () => { readYourTurn({ all: true }) }
 
 function UnsentLine({ line, t }) {
   const { book, id, title } = line.item
-  const { go, opening } = useGoToConversation(null, { book, id }, null, t('deck.talk_prefill_row', { title }))
+  const { go, opening } = useGoToConversation(null, { book, id }, null, rowPrefill({ title }, t))
   return (
     <li data-testid="deck-unsent-line" data-book={book} data-item={id}>
       <button type="button" className="deck-unsent-title" onClick={() => openRowSheet(book, id)} data-testid="deck-unsent-title">{title}</button>

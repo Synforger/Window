@@ -21,6 +21,7 @@ backend が runtime に持つ JSON ファイルの schema を一括宣言する�
 | `backend/data/sent_keys.txt` | 推奨 (= 画面が送信に付けた key、 新しい方から 4096 件) | 失うと、 再起動の前に打った送信を画面が後から送り直した時に、 もう一度打たれる |
 | `backend/data/launch_marks.json` | 不要 (= 起動を打って、 Claude がまだ起動を知らせていないタブと、 打った時刻) | 失うと、 その間に backend が再起動した時に、 起動途中の pane へ文が打たれうる (= 600 秒で自然に消える) |
 | `backend/data/tab_stop_alerts.json` | 不要 (= [続けられない誤りで止まったタブ](tab-stops.md) について知らせた事の控え) | 失うと、 続いている止まりをもう 1 回知らせる |
+| `backend/data/login_expiry_looks.json`・`login_expiry_alerts.json` | 不要 (= [ログインの期限](tab-stops.md#ログインが切れる前の知らせ) を訊いた日と、 知らせた期限) | 失うと、 その日の分をもう 1 回訊き、 知らせ済みの期限をもう 1 回知らせる |
 | `backend/data/peer_health.json` | 不要 (= 別の機械の見張りの最後の結果) | 次の見回り (5 分ごと) で書き直される |
 | `backend/data/peer_tabs.json` | 不要 (= 一覧に並べている別の機械のタブの行、 最後に読めた物) | 画面をつないで相手が答えた時に書き直される (それまでの間、 相手のタブは一覧に出ない) |
 | `backend/data/list_pins.json` | 不要 (= 一覧の folder の上に留めたタブと、 その並び) | 失うと、 留めが全部外れる (= 着地順の並びに戻るだけで、 タブは消えない) |
@@ -82,6 +83,7 @@ backend は起動の時にだけ一覧を読みます (`backend/_common/tab_list
 | `child_settings` | object | NO | 子のタブに親が `tabs new` で選んだ値 (= `model`・`effort` の文字列。 子の最初の発話の `<child-start>` の塊から読む)。 [自動の入れ替え](rollover.md#新しい会話の最初の発話) が、 子の次の会話の封筒に同じ行を書く。 子でないタブと、 選ばれなかった子は `{}` |
 | `open_request` | str? | NO | 子のタブを立てた request の id ([backend の再起動と重なった時](child-sessions.md#backend-の再起動と重なった時))。 同じ id で打ち直した request が、 2 つ目のタブを作らないための印。 ほかのタブと、 id の無い request で立てた子は null |
 | `task_owed` | bool | NO | 子のタブの最初の発話が、 まだ端末に入っていない。 立てた時に true、 発話か親のタブからの連絡が入った時に false。 `tabs children` が印を付ける。 ほかのタブは false |
+| `deck_rows` | list[str] | NO | 子のタブに渡した仕事の Deck の行 (= `"<帳面>#<番号>"` の並び。 `tabs new --row`。 [子が受け持つ行](child-sessions.md#子が受け持つ行))。 指定の無い子と、 子でないタブは `[]` |
 
 `GET /sessions` の各行の **`tier`** は、 この物の `tier` です。 無ければ `tier_tab`、 どちらも無ければ `null` を返します (= 画面の一覧は、 タブをこの階層の folder に入れます)。
 `tier` は backend が Claude のプロセスを見つけた時に読み、 変わっていれば保存するので、 backend や機械を再起動して Claude が居ない間も残ります。

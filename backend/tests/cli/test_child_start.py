@@ -13,6 +13,17 @@ def test_without_options_the_block_names_the_tier_only():
     assert child_start_text("tiers/AP", {}, "do it") == "<child-start>\ntier=tiers/AP\n</child-start>\n\ndo it"
 
 
+def test_the_rows_of_the_work_are_taken_as_written_from_every_row_option():
+    asked = parse_new(["t", "task.md", "--row", "personal#12,13", "--model", "haiku", "--row", "14"])
+    assert asked == NewChild("t", Path("task.md"), {"model": "haiku"}, rows="personal#12,13,14")
+    assert parse_new(["t", "task.md"]).rows is None
+
+
+@pytest.mark.parametrize("words", [["t", "f", "--row"], ["t", "f", "--row", "  "]])
+def test_a_row_option_without_a_row_is_not_a_child_without_rows(words):
+    assert parse_new(words) is None or "--row" in parse_new(words)
+
+
 def test_the_model_and_the_effort_follow_the_tier_in_a_fixed_order():
     asked = parse_new(["t", "task.md", "--effort", "low", "--model", "haiku"])
     assert asked == NewChild("t", Path("task.md"), {"effort": "low", "model": "haiku"})

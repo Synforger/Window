@@ -7,6 +7,7 @@ Used by `ahead_notice.py`.
 from __future__ import annotations
 
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope
 from backend.routes.rollover import OPERATOR_FIRST, TAG
 
 HEAD = f'{OPENING}\n<{TAG} phase="notice" '
@@ -31,4 +32,4 @@ def ahead_envelope(context_pct: int, line_pct: float) -> str:
              "`wait` is for a close after the ask to close comes or when the operator says to close. "
              f"At {line_pct:g}% the ask to close comes: then, unless the operator is talking to you, stop without "
              f"waiting for a stopping point, write the handover and close. {OPERATOR_FIRST}")
-    return f'{HEAD}context_pct="{context_pct}" line="{line_pct:g}">\n{words}\n</{TAG}>'
+    return client_envelope(OPENING, TAG, words, {"phase": "notice", "context_pct": context_pct, "line": f"{line_pct:g}"})

@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope
 from backend.peers.outbox_judgement import EXPIRY_SEC, UNKNOWN_RECEIVER, words_taken
 
 TAG = "peer-outbox"
@@ -60,12 +61,10 @@ def notice_envelope(event: str, entry: dict, detail: str = "", code: str = "", a
     in `code` and `detail`, `UNCONFIRMED`, or `EXPIRED`)."""
     if code == UNKNOWN_RECEIVER:
         detail = "there is no such tab on that machine (it was renamed or closed)"
-    target = _attr(f"{entry['peer']}:{entry['to']}")
-    code_attribute = f' code="{_attr(code)}"' if code else ""
     told = _words_told(entry, answer) if event == DELIVERED else {}
-    words_attributes = "".join((f' operator_said="{str(told["operator_said"]).lower()}"' if told else "",
-                                f' operator_said_left_out="{_attr(told["operator_said_left_out"])}"'
-                                if told.get("operator_said_left_out") else ""))
-    return (f'{OPENING}\n<{TAG} event="{event}" to="{target}"{code_attribute}{words_attributes}>\n'
-            f"{_sentence(event, entry, detail, answer)}\n"
-            f"</{TAG}>")
+    attributes = {"event": event, "to": f"{entry['peer']}:{entry['to']}", **({"code": code} if code else {})}
+    if told:
+        attributes["operator_said"] = str(told["operator_said"]).lower()
+    if told.get("operator_said_left_out"):
+        attributes["operator_said_left_out"] = told["operator_said_left_out"]
+    return client_envelope(OPENING, TAG, _sentence(event, entry, detail, answer), attributes)

@@ -364,3 +364,16 @@ describe('進行中かは表示位置から導出する', () => {
     expect(container.textContent).not.toContain('<limit-resume')
   })
 })
+
+describe('words written on the screen of a Deck row', () => {
+  it('are the operator\'s own bubble, with the row in a chip in place of the line', () => {
+    setLang('ja')
+    const { container, getByTestId } = render(
+      <MessageItem {...baseProps} msg={{ id: 'u9', role: 'user', text: '直して\n[Deck の行の画面から personal#12]' }} />,
+    )
+    expect(getByTestId('deck-row-chip').textContent).toBe('Deck の行 personal#12')
+    expect(container.querySelector('.bubble').textContent).toBe('直して')
+    expect(container.querySelector('.message').className).not.toContain('relayed')
+    setLang('en')
+  })
+})

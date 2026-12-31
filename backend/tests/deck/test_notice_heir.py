@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from backend.deck.doors import notice_sender, open_books
 from backend.deck.service import pending_notice_service
 from backend.deck.store.book_declarations import read_declarations
-from backend.tests.deck.deck_env import DECK_TIER, ask_decision, deck_env, make_do, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import DECK_TIER, age_last_tries, ask_decision, deck_env, make_do, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.holder_env import agent_tree, put_tab_in_tier, record_placing
 
 ASKER = "ses_asker"
@@ -153,5 +153,6 @@ def test_a_given_row_that_was_closed_or_given_on_before_the_send_is_not_told(dec
 
 def test_a_given_row_that_still_stands_is_told_on_the_next_pass(deck_env):
     _given_to_the_client_and_not_delivered(deck_env)
+    age_last_tries()
     assert asyncio.run(notice_sender.resend_owed()) == 1
     assert _told(deck_env, "assigned") == ["ses_client"]

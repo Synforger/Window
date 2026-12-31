@@ -8,6 +8,7 @@ Used by `rollover.py`.
 from __future__ import annotations
 
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope
 from backend.rollover.tool_shells import ToolShell
 
 TAG = "rollover-held"
@@ -41,6 +42,5 @@ def held_envelope(reason: str, context_pct: int | None, line_pct: float | None, 
     line = "?" if line_pct is None else f"{line_pct:g}"
     commands = "\n".join(f"- pid {shell.pid}, running {running_for(shell.elapsed_seconds)}: {_plain(shell.command)}"
                          for shell in shells)
-    return (f'{OPENING}\n<{TAG} reason="{reason}" context_pct="{context_pct}" line="{line}" commands="{len(shells)}">\n'
-            f"{_INTRO}\n{commands}\n{_OUTRO}\n"
-            f"</{TAG}>")
+    return client_envelope(OPENING, TAG, f"{_INTRO}\n{commands}\n{_OUTRO}",
+                           {"reason": reason, "context_pct": context_pct, "line": line, "commands": len(shells)})

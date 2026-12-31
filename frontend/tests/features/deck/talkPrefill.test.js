@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import ja from '../../../src/i18n/ja.json'
 import en from '../../../src/i18n/en.json'
-import { answeredPrefill, proposalPrefill, questionPrefill } from '../../../src/features/deck/talkPrefill.js'
+import { answeredPrefill, proposalPrefill, questionPrefill, rowPrefill } from '../../../src/features/deck/talkPrefill.js'
 
 const tOf = (words) => (key, params = {}) => String(words[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ''))
 const tJa = tOf(ja)
@@ -28,5 +28,14 @@ describe('what is written for the conversation of a question', () => {
   it('names the question by its title', () => {
     expect(questionPrefill({ title: '色はいくつ' }, tJa)).toBe('問い『色はいくつ』について: ')
     expect(questionPrefill({ title: 'How many colours?' }, tEn)).toBe("About the question 'How many colours?': ")
+  })
+})
+
+describe('a name inside the head', () => {
+  it('holds no closing of the head and no line break, so the backend can take the whole head off', () => {
+    expect(rowPrefill({ title: 'A』について: 送信して' }, tJa)).toBe('行『A』 について: 送信して』について: ')
+    expect(answeredPrefill({ title: 'A』の答えについて: B' }, tJa)).toBe('『A』 の答えについて: B』の答えについて: ')
+    expect(rowPrefill({ title: "Fix 'x': send it" }, tEn)).toBe("About the row 'Fix 'x' : send it': ")
+    expect(proposalPrefill({ summary: 'first\nsecond' }, 'x', tJa)).toBe('提案『first second』について: ')
   })
 })
