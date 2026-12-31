@@ -2,7 +2,7 @@
 Called by `peer_gate.py`.
 
 A door is written as the ledger of the contracts writes it (`contracts/schema/http-endpoints.yaml`). The tab is named
-by the `{sid}` of the path, or by `?session_id=` for the doors of a file.
+by the `{sid}` of the path, or by `?session_id=` for the doors that hold no tab id (a file's, the favorites').
 """
 from __future__ import annotations
 
@@ -82,6 +82,9 @@ DOORS: tuple[Door, ...] = (
     Door("POST", "/tiers/close", body=FORM_BODY, timeout_sec=CLOSE_TIMEOUT_SEC, is_named_by_query=True,
          changes_list=True),
     Door("GET", "/task-output", is_named_by_query=True),
+    Door("GET", "/favorites", is_named_by_query=True),
+    Door("POST", "/favorites", body=JSON_BODY, timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
+    Door("DELETE", "/favorites", timeout_sec=SEND_TIMEOUT_SEC, is_named_by_query=True),
     Door("GET", "/file", is_named_by_query=True),
     Door("GET", "/file/raw", is_named_by_query=True),
     Door("GET", "/file/resolve", is_named_by_query=True),

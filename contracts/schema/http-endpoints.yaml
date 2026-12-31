@@ -900,6 +900,8 @@ endpoints:
   - method: GET
     path: /favorites
     description: "お気に入りの一覧 (= 真値は利用者の置き場の favorites.txt、 1 行に 1 path)"
+    request_query:
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     response:
       type: object
       properties:
@@ -925,6 +927,8 @@ endpoints:
   - method: POST
     path: /favorites
     description: "お気に入りへ 1 件足す"
+    request_query:
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     request_body:
       type: object
       required: [path]
@@ -957,6 +961,7 @@ endpoints:
     description: "お気に入りから 1 件外す"
     request_query:
       path: { type: string, description: "絶対 path or `~/...`" }
+      session_id: { type: string, description: "a tab: with the tab of another machine the request goes to that machine's list; a tab of this machine or none means this one, an unknown id is 404" }
     response:
       type: object
       properties:
