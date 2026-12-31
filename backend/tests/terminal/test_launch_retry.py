@@ -140,13 +140,16 @@ def test_a_terminal_that_only_attaches_again_leaves_the_launch_to_go_in(tmux, sp
     assert _commands(tmux) == [COMMAND]
 
 
-@pytest.mark.parametrize("new_launch", ["agent_b", None], ids=["a launch of its own", "removed and no other"])
-def test_a_launch_is_not_typed_once_its_terminal_was_removed(tmux, spawns, new_launch):
-    """A restart, a move or a close removes the tmux session; what comes after types its own launch or none."""
+@pytest.mark.parametrize("killed, new_launch", [(True, "agent_b"), (True, None), (False, None)],
+                         ids=["a launch of its own", "removed and no other", "ended by itself and no other"])
+def test_a_launch_is_not_typed_once_its_terminal_was_removed(tmux, spawns, killed, new_launch):
+    """A restart, a move or a close removes the tmux session, and one also ends by itself (its shell ended, the tmux
+    server died); what comes after types its own launch or none."""
     async def scenario():
         spawns.prompt = asyncio.Event()
         await spawns.make(COMMAND)
-        runner.kill_tmux_session(SID)
+        if killed:
+            runner.kill_tmux_session(SID)
         await spawns.make(new_launch)
         spawns.prompt.set()
         await _settle()

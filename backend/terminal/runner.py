@@ -402,6 +402,10 @@ async def spawn_pty_session(
         # alias を投入しない = 既に claude が走っている pane への再 attach か、 そもそも
         # claude を起こさない起動。 どちらも待たせる意味がない。 同じ tmux session への再 attach で
         # 起動が途中の時は旗を下ろさない (= 待っている本文が claude の居ない shell へ打たれる)。
+        if is_new_tmux_session:
+            # 前の session が `kill_tmux_session` を通らずに消えた (shell の終了・tmux server ごと)。 まだ打っていない
+            # 起動はその session の物なので、 新しい shell へは打たない。
+            _launch_to_type.pop(session_id, None)
         input_ready.mark_ready(session_id)
     # 新規 tmux session でも reattach でも、 claude プロセス起動 (= launch_alias 後の数秒、
     # 既存セッションなら即時) を待って backend mem の binding に登録する
@@ -486,7 +490,7 @@ LAUNCH_RETRY_LOOK_SEC: float = 1.0
 
 
 # The launch each tab's tmux session has yet to get, by its number. A terminal made with a launch of its own takes a new
-# one, and the removal of the tmux session drops it. A terminal that only attaches again to the same tmux session leaves
+# one, and the removal of the tmux session, or a new session made without a launch, drops it. A terminal that only attaches again to the same tmux session leaves
 # it, so that the launch still goes in.
 _launch_to_type: dict[str, int] = {}
 _launch_numbers = itertools.count()
