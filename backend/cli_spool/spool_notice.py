@@ -11,16 +11,13 @@ from datetime import datetime
 
 from backend.cli_spool.spool_judgement import EXPIRY_SEC, REPORT
 from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING as OPENING
+from backend.jsonl.jsonl_predicates import client_envelope
 
 TAG = "cli-spool"
 REFUSED = "refused"
 EXPIRED = "expired"
 
 _HOUR_SEC = 3600
-
-
-def _attr(value: str) -> str:
-    return value.replace('"', "'").replace("\n", " ").replace("<", "&lt;")
 
 
 def _typed_at(message: dict) -> str:
@@ -48,7 +45,5 @@ def notice_envelope(event: str, message: dict, detail: str = "", code: str = "",
     """The notice about the kept `message` that was refused (`REFUSED`, with the words and the code of the refusal in
     `detail` and `code`) or ran out of time (`EXPIRED`). `for_parent` words it for the parent of the child that wrote a
     report."""
-    code_attribute = f' code="{_attr(code)}"' if code else ""
-    return (f'{OPENING}\n<{TAG} event="{event}" to="{_attr(message["to"])}"{code_attribute}>\n'
-            f"{_sentence(event, message, detail, for_parent=for_parent).rstrip()}\n"
-            f"</{TAG}>")
+    attributes = {"event": event, "to": message["to"], **({"code": code} if code else {})}
+    return client_envelope(OPENING, TAG, _sentence(event, message, detail, for_parent=for_parent).rstrip(), attributes)

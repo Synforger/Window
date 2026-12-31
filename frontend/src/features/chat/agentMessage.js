@@ -14,7 +14,7 @@ const OPENINGS = [AGENT_MESSAGE_OPENING, AGENT_MESSAGE_REMOTE_OPENING]
 // 送り主のタブで人が最後に打った発話。 backend が封筒の先頭に入れる (= 在る時だけ)。
 const OPERATOR_SAID = /^<operator-said>\n([\s\S]*?)\n<\/operator-said>\n?/
 // backend は中身の側の「封筒のタグと同じ形」 を &lt; に替えて届ける。 表示では元に戻す。
-const restore = (text) => text.replace(/&lt;(\/?)(agent-message|operator-said|session-rollover|ticket-answer)/g, '<$1$2')
+const restore = (text) => text.replace(/&lt;(\/?)(agent-message|operator-said|session-rollover|ticket-answer|pasted_content)/g, '<$1$2')
 
 // 以前の記録に残る、 票を渡した 1 行は、 タグに `ticket="<id>"` が 1 つ付いている。 今は付かないが、 読めるようにしておく。
 const ENVELOPE = /^<agent-message from="([^"\n]*)" session="([^"\n]*)"(?: ticket="[^"\n]*")?>\n([\s\S]*)\n<\/agent-message>\s*$/
@@ -124,7 +124,8 @@ export function parseClientNotice(text) {
     contextPct: attribute(m[2], 'context_pct'),
     commandCount: attribute(m[2], 'commands'),
     ticket: attribute(m[2], 'ticket'),
-    text: m[3],
+    // a closing tag of the block that a tab wrote inside it arrives made harmless
+    text: m[3].replaceAll(`&lt;/${m[1]}`, `</${m[1]}`),
   }
 }
 
@@ -191,8 +192,11 @@ export function parseInterrupt(text) {
   return { duringTool: /for tool use/i.test(text) }
 }
 
-/** 端末から入ったが人が打っていない発話か (= 別のタブからの連絡、 自動の入れ替えの発話、 階層のタブの最初の発話、
- *  client の連絡、 中断の印)。 */
+// The first lines of everything the client types itself (= `CLIENT_OPENINGS` of `backend/jsonl/jsonl_predicates.py`).
+const CLIENT_OPENINGS = [...OPENINGS, ROLLOVER_OPENING, TAB_OPEN_OPENING, CLIENT_NOTICE_OPENING]
+
+/** 端末から入ったが人が打っていない発話か (= client の 1 行目で始まる物と、 中断の印)。 形を知らない種類の知らせも、
+ *  1 行目で人の発話と分ける。 */
 export const isClientMessage = (text) => !!(
-  parseAgentMessage(text) || parseRollover(text) || parseTabOpen(text) || parseClientNotice(text) || parseInterrupt(text)
+  typeof text === 'string' && (CLIENT_OPENINGS.some((line) => text.trimStart().startsWith(line)) || parseInterrupt(text))
 )

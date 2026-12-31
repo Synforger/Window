@@ -46,7 +46,7 @@ def _turn(env) -> dict:
 
 
 def _typed_words(env) -> list[str]:
-    return [text for _, text in env.typed if "<operator-said>" in text]
+    return [text for _, text in env.typed if "[Deck の行の画面から " in text]
 
 
 def _refuse(monkeypatch, error: Exception) -> None:
@@ -155,7 +155,7 @@ def test_words_are_sent_again_once_and_not_while_they_are_on_their_way_or_after_
     settle(deck_env)
     assert _again(deck_env, row, talk).status_code == 409
     [sent] = _typed_words(deck_env)
-    assert f"<operator-said>\n{WORDS}\n</operator-said>" in sent
+    assert sent == f"{WORDS}\n[Deck の行の画面から personal#{row}]"
     [found] = _talks(deck_env, row)
     assert (found["id"], found["state"], found["reason"]) == (talk, "waiting", "")
     records.write("ses_client", user(sent), said("it is the map"))

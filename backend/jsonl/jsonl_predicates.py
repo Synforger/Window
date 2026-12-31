@@ -14,8 +14,9 @@ core/ 配置の理由 (= 層一方向化): jsonl / terminal 両 subsystem が使
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
-from backend.ide.ide_line import without_ide_line
+from backend._common.typed_words import own_words
 
 # claude が JSONL の user 行に書く harness 内部表現を検出するための regex (= 公開)。
 # 該当行はユーザ発話ではないので chat には出さない + busy 判定でも除外する。
@@ -87,14 +88,32 @@ def _attr(value: str) -> str:
     return _TAG_LIKE.sub(r"&lt;\1\2", value.replace('"', "'").replace("\n", " "))
 
 
+def _cannot_close(tag: str, text: str) -> str:
+    """`text` with no closing tag of the block `tag`, and no mark of a paste: the reader takes those marks off before it
+    looks for the closing tag, which would join one that a mark splits."""
+    return re.sub(rf"<(?=/{re.escape(tag)}|/?pasted_content)", "&lt;", text)
+
+
+def client_envelope(opening: str, tag: str, body: str, attributes: Mapping[str, object] | None = None) -> str:
+    """A message of the client: its first line `opening`, then the block `<tag name="value" …>` that holds `body`.
+
+    Every message of the client is built here, so that the first closing tag of a block is the block's own: `body` and
+    the values of `attributes` may hold words a tab or a program wrote, and whatever stands after a block is read as the
+    operator's (`operator_words_in`)."""
+    head = "".join(f' {name}="{_cannot_close(tag, _attr(str(value)))}"' for name, value in (attributes or {}).items())
+    return f"{opening}\n<{tag}{head}>\n{_cannot_close(tag, body)}\n</{tag}>"
+
+
 def agent_envelope(opening: str, title: str, session: str, text: str, operator_said: str | None = None) -> str:
     """連絡の封筒 (= 1 行目・送り主のタブ名・返事の宛先・本文。 画面は「From <タブ名>」 の吹き出しにする)。"""
     said = f"<{OPERATOR_SAID_TAG}>\n{_plain(operator_said)}\n</{OPERATOR_SAID_TAG}>\n" if operator_said else ""
-    return (f'{opening}\n<{AGENT_MESSAGE_TAG} from="{_attr(title)}" session="{_attr(session)}">\n'
-            f"{said}{_plain(text)}\n</{AGENT_MESSAGE_TAG}>")
+    return client_envelope(opening, AGENT_MESSAGE_TAG, f"{said}{_plain(text)}", {"from": title, "session": session})
 
 
-_ENVELOPE_TAG_RE = re.compile(r"<([a-z][a-z0-9-]*)\b[^>\n]*>\n?")
+# The head of the block that follows a client's first line: `<name …>` up to `</name>`, or `<name …/>`. A value in quotes
+# may hold `>`, so it is passed over as a whole.
+_BLOCK_HEAD_RE = re.compile(r'<([a-z][a-z0-9-]*)\b(?:"[^"\n]*"|[^>"])*?(/?)>')
+_ENVELOPE_TAG_RE = re.compile(rf"{_BLOCK_HEAD_RE.pattern}\n?")
 _OPERATOR_SAID_RE = re.compile(rf"<{OPERATOR_SAID_TAG}>.*?</{OPERATOR_SAID_TAG}>\n?", re.S)
 
 
@@ -172,6 +191,7 @@ TAB_OPEN_OPENING = "Tab opened by the client for its tier (the operator did not 
 CLIENT_NOTICE_OPENING = "Sent by the client (the operator did not type this):"
 # 端末から入るが、 人が打っていない発話の 1 行目の全部。
 CLIENT_OPENINGS = (*AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, TAB_OPEN_OPENING, CLIENT_NOTICE_OPENING)
+_OPENING_RE = re.compile("|".join(map(re.escape, CLIENT_OPENINGS)))
 
 
 def is_client_message(text) -> bool:
@@ -182,8 +202,6 @@ def is_client_message(text) -> bool:
 # The rows of a command the operator ran in the terminal with `!`: its input and what it printed. The operator typed the
 # input, but it is a command for the terminal, not words to the tab, and Claude does not answer it.
 TERMINAL_COMMAND_RE = re.compile(r"^\s*<(bash-input|bash-stdout|bash-stderr)\b")
-# The head of the block that follows a client's first line: `<name …>` up to `</name>`, or `<name …/>`.
-_BLOCK_HEAD_RE = re.compile(r"<([a-z][a-z0-9-]*)\b[^>]*?(/?)>")
 # The operator's answer inside a ticket's answer (= the `<ticket-answer>` block that earlier conversations hold).
 _TICKET_SAID_RE = re.compile(rf"<{OPERATOR_SAID_TAG}>\n?(.*?)\n?</{OPERATOR_SAID_TAG}>", re.S)
 
@@ -196,22 +214,37 @@ def is_terminal_command(text) -> bool:
 def operator_words_in(text) -> str:
     """The words the operator said in a prompt that came in at the terminal, "" when it holds none. The one reading of
     the operator's words: the envelope of a rollover (`routes/operator_last.py`), `--operator-said`
-    (`routes/agent_messages.py`) and the rollover's watch (`rollover/rollover.py`) all read them here.
+    (`routes/agent_messages.py`), `--operator-quote` (`deck/doors/operator_words.py`) and the rollover's watch
+    (`rollover/rollover.py`) all read them here.
 
-    The client's envelopes at the head of a prompt (another tab's message, a rollover's ask or start, a notice) are not
-    the operator's, and what follows them is: Claude Code puts what waited in the input back into it when a turn is
-    stopped, and the operator's next words are typed after it, so one prompt can hold an envelope and then the
-    operator's words. The operator's answer to a ticket (`<operator-said>` inside `<ticket-answer>`) is theirs. A
-    command run with `!` is not words, and neither is the line the client adds to a message sent from VS Code. The first
-    closing tag of a block is the block's own, since a body cannot write one (the envelopes make such strings
-    harmless)."""
+    The client's envelopes (another tab's message, a rollover's ask or start, a notice) are not the operator's, and what
+    stands around them is: Claude Code puts what waited in the input back into it when a turn is stopped, so one prompt
+    can hold an envelope and then the operator's words, or the operator's words and then an envelope. The operator's
+    answer to a ticket (`<operator-said>` inside `<ticket-answer>`) is theirs. A command run with `!` is not words, and
+    what the client puts around typed words is taken off (`_common/typed_words.py`: the line that names a Deck row, the
+    head of "Talk ›", the line of VS Code). The first closing tag of a block is the block's own, since a body cannot
+    write one (`client_envelope`)."""
     if isinstance(text, str) and TERMINAL_COMMAND_RE.match(unwrap_pasted(text).strip()):
         return ""
     blocks, rest = client_blocks_in(text)
-    words = [said.group(1).strip() for _, tag, block in blocks
-             if tag == TICKET_ANSWER_TAG and (said := _TICKET_SAID_RE.search(block))]
-    words.append(without_ide_line(rest))
-    return "\n".join(word for word in words if word)
+    words: list[str] = []
+    while True:
+        words += [said.group(1).strip() for _, tag, block in blocks
+                  if tag == TICKET_ANSWER_TAG and (said := _TICKET_SAID_RE.search(block))]
+        at = _next_envelope_at(rest)
+        words.append(own_words(rest[:at].strip()))
+        if at is None:
+            return "\n".join(word for word in words if word)
+        blocks, rest = client_blocks_in(rest[at:])
+
+
+def _next_envelope_at(text: str) -> int | None:
+    """Where the next envelope of the client begins in `text`, None when there is none. A first line of the client with no
+    block under it is a line the operator wrote."""
+    for found in _OPENING_RE.finditer(text):
+        if _BLOCK_HEAD_RE.match(text[found.end():].lstrip()):
+            return found.start()
+    return None
 
 
 def client_blocks_in(text) -> tuple[list[tuple[str, str, str]], str]:

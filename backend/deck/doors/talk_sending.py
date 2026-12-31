@@ -103,7 +103,7 @@ async def record_chat(declaration: BookDeclaration, database: DeckDatabase, item
     talk = await asyncio.to_thread(talk_service.keep, database, item_id, words, TalkVia.CHAT, written)
     try:
         if machine == here:
-            answer = await talk_delivery.give(declaration, bare, item_id=item_id, title=item.title, words=words, talk=talk, keeper=None, send=False)
+            answer = await talk_delivery.give(declaration, bare, item_id=item_id, words=words, talk=talk, keeper=None, send=False)
         else:
             answer = await talk_carry.deliver(RemoteBook(declaration.name, machine, declaration.place), item_id, {
                 "tab": bare, "tiers": [], "title": item.title, "words": words, "talk": talk, "place": False, "fallback": False, "send": False})

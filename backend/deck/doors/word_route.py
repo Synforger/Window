@@ -77,7 +77,7 @@ class WordRoute:
     async def give(self, machine: str, tab: str, talk: int) -> dict[str, Any]:
         """Type the words into `tab` of `machine` (`find`), the answer waited for as that of `talk`. → `{tab, tab_name, kept}`."""
         if machine == self.here:
-            return await talk_delivery.give(self.declaration, tab, item_id=self.item.id or 0, title=self.item.title, words=self.words,
+            return await talk_delivery.give(self.declaration, tab, item_id=self.item.id or 0, words=self.words,
                                             talk=talk, keeper=None, send=True)
         return await talk_carry.deliver(self._remote(machine), self.item.id or 0, {
             "tab": tab, "tiers": [], "title": self.item.title, "words": self.words, "talk": talk, "place": False, "fallback": False, "send": True})

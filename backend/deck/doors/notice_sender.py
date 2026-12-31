@@ -34,7 +34,7 @@ from backend.deck.service import pending_notice_service, read_service, row_origi
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind
-from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING
+from backend.jsonl.jsonl_predicates import CLIENT_NOTICE_OPENING, client_envelope
 from backend.routes.agent_messages import UNCONFIRMED_CODE, deliver_or_keep
 from backend.terminal.tab_tier import tab_tier
 from backend.tier_tabs.tier_tabs import folder_tiers, tier_agents
@@ -102,9 +102,14 @@ FREED_BREAK = "\x1f"
 FREED_SENTENCE = "。 これを待っていた行 {rows} は、 進めていた仕事なら続けてよい状態です (まだ始めていない行なら、 始める合図ではありません)"
 
 
+def _block(notice: Notice, book: str, words: str) -> str:
+    """The message of a notice: the client's opening line, then a block that names the kind, the book and the row and holds `words`."""
+    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"kind": notice.kind.value, "book": book, "item": notice.item_id})
+
+
 def _off_rule_text(notice: Notice, book: str) -> str:
     """The message of rows that no longer fit the rules: the lines (`#<row> : <codes>`) and how each kind of code is mended."""
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
+    return _block(notice, book, (
             f"Deck の決まりに合わなくなった行があります (帳面 {book})。 行と、 断られる理由のコードです:\n{notice.detail}\n"
             f"直し方: `tabs deck show <番号> --book {book}` で読み、 `missing_field:<欄>` は `tabs deck set <番号> --<欄> <値>` で欄を埋めてください。 "
             "`missing_field:depends` は、 先に要る行があれば `--depends <番号>`、 無ければ `--no-depends` です (同じ `set` で見積もりの 3 つも書いてください)。 "
@@ -112,13 +117,12 @@ def _off_rule_text(notice: Notice, book: str) -> str:
             "行の後ろが (問い) の行は、 操作者を待っている問いが今の形でない物です。 `missing_field:since_last|now_state|outcomes|conclusion` は欄が無く、 "
             "`unreadable_words:<欄>:<語>` は行の番号・commit の hash・棚卸しの番号・票の名前が入っています。 番号を使わない普通の文で、 `tabs deck ask <問い> --under <番号> --rewrite "
             "--since-last <その後の流れ> --now <今どうなっているか> --outcome \"<候補>: <選ぶと起きる事>\" (候補の数だけ) --recommendation <推奨> --conclusion <理由> --candidates <a,b> --due <日>` で書き直します。 "
-            "直るまで、 `tabs deck mine` の末尾に「決まりに合わない行」と出ます\n</" + TAG + ">")
+            "直るまで、 `tabs deck mine` の末尾に「決まりに合わない行」と出ます"))
 
 
 def _digest_text(notice: Notice, book: str) -> str:
     """The message of a digest of what stands still: its words are made when it is kept (`rules/stall_digest_text.py`)."""
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
-            f"{notice.detail}\n中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+    return _block(notice, book, f"{notice.detail}\n中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
 def _numbers(item_ids: Sequence[int]) -> str:
@@ -152,8 +156,7 @@ def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
             lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
         lines.append(f"名指した行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
     body = "。 ".join(lines)
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
-            f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
+    return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
 def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = None) -> str:
@@ -181,10 +184,8 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         said = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book) if notice.kind is NoticeKind.UNBLOCKED else sentence
         sentence = f"{said}。 {RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)])}"
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
-        return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
-                f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます\n</{TAG}>")
-    return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
-            f"{sentence}。 中身は `tabs deck show {notice.item_id} --book {book}` で読めます\n</{TAG}>")
+        return _block(notice, book, f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます")
+    return _block(notice, book, f"{sentence}。 中身は `tabs deck show {notice.item_id} --book {book}` で読めます")
 
 
 async def run_forms(database: DeckDatabase, notice: Notice) -> dict[int, str]:

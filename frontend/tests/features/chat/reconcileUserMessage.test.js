@@ -361,3 +361,13 @@ describe('reconcileUserMessage: a turn sent again under the same parent replaces
     expect(users(cur)).toEqual(['一つ目', '二つ目'])
   })
 })
+
+describe('words written on the screen of a Deck row', () => {
+  it('are added as a bubble of their own and never confirm a send that waits', () => {
+    const cur = [opt('typed in the chat')]
+    const next = reconcileUserMessage(cur, 'はい\n[Deck の行の画面から personal#12]', 'u1')
+    expect(next.map((m) => [m.text, !!m.optimistic])).toEqual([
+      ['typed in the chat', true], ['はい\n[Deck の行の画面から personal#12]', false],
+    ])
+  })
+})
