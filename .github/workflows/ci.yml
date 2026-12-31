@@ -19,6 +19,12 @@ name: CI
 # after the value, and the drift check turns red when a repository's choices and its ci.yml no longer agree: run
 # `task template:sync` after changing the choices file. `task pr:create` reads `base_branch` with shell.
 #
+# A push that brings nothing new runs nothing more: when the pushed commit has the tree of the head of the pull
+# request it merged and that head's gates passed, the step after the checkout (.tooling/runners/same_tree.py) says
+# so and every later step is skipped, so the job ends green. It stays inside the gates job: a job of its own could be
+# green while the gates are not registered yet, and a reader of the check runs would take the commit as passed.
+# Every step after it carries the same `if`, a new one too. A push with `ci_push_select: all` is never skipped.
+#
 # Visibility guard: public-repo runner minutes are free; on a private
 # repository this workflow refuses to run so it can never consume the
 # plan's minute quota. Local gates remain the source of truth there.
@@ -46,6 +52,11 @@ jobs:
     name: gates
     runs-on: ubuntu-latest   # choice: ci_runner
     timeout-minutes: 15
+    # Read only: the judgement of a push reads the merged pull request and the check runs of its head.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     strategy:
       fail-fast: false
       matrix:
@@ -65,8 +76,16 @@ jobs:
         with:
           fetch-depth: 0   # the docs gate resolves references against history
           persist-credentials: false
+      # Never turns the job red: without its `same=true` every step below runs.
+      - name: Compare the push with the pull request it merged
+        id: same-tree
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .tooling/runners/same_tree.py
       # A pinned release archive, verified against its checksum, instead of an install script fetched at run time.
       - name: Install go-task
+        if: steps.same-tree.outputs.same != 'true'
         env:
           TASK_VERSION: v3.54.0
         run: |
@@ -94,8 +113,11 @@ jobs:
           echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
           rm task.tar.gz
       - name: Set up the repository's tools and dependencies
+        if: steps.same-tree.outputs.same != 'true'
         uses: ./.github/actions/setup
       - name: Check the template's files
+        if: steps.same-tree.outputs.same != 'true'
         run: python3 .tooling/template/check_drift.py
       - name: Run the local gate suite
+        if: steps.same-tree.outputs.same != 'true'
         run: task ci

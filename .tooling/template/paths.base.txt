@@ -44,6 +44,7 @@
 .tooling/runners/run_scripts.py
 .tooling/runners/run_selected.py
 .tooling/runners/running_scripts.py
+.tooling/runners/same_tree.py
 .tooling/runners/select_rules.py
 .tooling/runners/select_tests.py
 .tooling/runners/shards.py
