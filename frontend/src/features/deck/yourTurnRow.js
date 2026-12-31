@@ -55,6 +55,12 @@ export function counterpartOf(id, tab) {
   return { id, name: tab.title || '', kind: tab.parent_id && !tab.child ? 'fork' : 'tab', asleep: !!tab.asleep, waking: tab.wake === 'waking' }
 }
 
+/** The name of the tab of a `counterpartOf` as a row writes it (a fork carries its mark); empty for no tab and for one that is no longer listed. */
+export function tabName(counterpart) {
+  if (!counterpart?.name) return ''
+  return counterpart.kind === 'fork' ? `⑂ ${counterpart.name}` : counterpart.name
+}
+
 /** Whether the tab has to be opened before the screen moves to its conversation: one that is gone from the list, or that sleeps. */
 export const needsOpening = (counterpart) => counterpart.kind === 'gone' || counterpart.asleep
 
@@ -139,8 +145,8 @@ export function rowOf(entry, today = null) {
     doneCondition: clean(item.done_condition),
     // The titles of the dos still open under an answered task: what the operator does after the answer.
     dos: (Array.isArray(entry.dos) ? entry.dos : []).map((one) => clean(one.title)).filter(Boolean),
-    // The first words of the request the row was made from, as they were said.
-    requestText: clean(item.request_text),
+    // The words the operator asked for the row in, as the backend read them from a conversation (never the text a tab wrote).
+    askedWords: clean(item.asked_words),
     // Whether the question holds the sentences it is asked with now (a question of the old form does not, and is shown as it was).
     hasForm: !!(clean(item.since_last) || clean(item.now_state) || (Array.isArray(item.outcomes) && item.outcomes.length > 0)),
   }

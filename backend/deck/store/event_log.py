@@ -42,6 +42,19 @@ def read_of_rows(connection: sqlite3.Connection, item_ids: Collection[int]) -> l
     return [_event(row, parties_of(connection)) for row in rows]
 
 
+def read_origin_lines(connection: sqlite3.Connection, item_ids: Collection[int]) -> list[Event]:
+    """The lines of the rows `item_ids` that say who asked for a row or put it into the run, oldest first: a line that made or gave a row by the
+    operator or with their words, one that keeps the words Deck found for a request, and one that wrote a time into `run_at`. The kind of a line is
+    looked at first, so that the payload of the others is not parsed."""
+    rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT value FROM json_each(?)) AND ("
+                              "(kind IN (?, ?) AND (writer_kind = ? OR json_extract(payload, '$.operator_said') IS NOT NULL)) "
+                              "OR (kind = ? AND json_extract(payload, '$.request_words') IS NOT NULL) "
+                              "OR (kind = ? AND json_extract(payload, '$.run_at.to') IS NOT NULL)) ORDER BY id",
+                              (json.dumps(sorted(item_ids)), EventKind.CREATED.value, EventKind.ASSIGNEE_CHANGED.value, WriterKind.HUMAN.value,
+                               EventKind.PATROLLED.value, EventKind.FIELDS_CHANGED.value))
+    return [_event(row, parties_of(connection)) for row in rows]
+
+
 def read_moves(connection: sqlite3.Connection, item_ids: Collection[int], to: State) -> list[Event]:
     """The lines that moved one of the rows `item_ids` into the state `to`, oldest first."""
     rows = connection.execute(f"{_SELECT} WHERE item_id IN (SELECT value FROM json_each(?)) AND kind = ? AND json_extract(payload, '$.to') = ? ORDER BY id",

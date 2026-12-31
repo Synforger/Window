@@ -27,7 +27,7 @@ from backend.deck.rules.request_recheck import is_rechecked, recheck_is_open
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.waiting_since import waiting_since
 from backend.deck.rules.review_lines import sitting_count
-from backend.deck.service import read_service, review_service, talk_service
+from backend.deck.service import read_service, review_service, row_origin_service, talk_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.link import Link
 from backend.deck.vocabulary import CLOSED_STATES, Level, LinkKind, State
@@ -89,6 +89,15 @@ def _news_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item], l
     """The rows the operator asked for that were done by someone else and not marked seen, as `{event_id, at, writer_id, item}`, newest first."""
     return [{"event_id": line.id, "at": line.at, "writer_id": line.writer_id, "item": row_json(name, by_id[line.item_id], labels.get(line.item_id, ()))}
             for line in review_service.unseen_done(database) if line.item_id in by_id]
+
+
+def _put_origins(database: DeckDatabase, entries: Sequence[dict[str, Any]], items: Sequence[Item]) -> None:
+    """Put `asked_words` and `started_by` on the row of each of `entries`, reading the record of those rows alone (`items` are every row of the book,
+    for the title of a row another is needed by)."""
+    shown = {entry["item"]["id"] for entry in entries}
+    origins = row_origin_service.origins(database, [item for item in items if item.id in shown], titled=items)
+    for entry in entries:
+        entry["item"].update(origins[entry["item"]["id"]])
 
 
 def _bundle_touch(bundle: dict[str, Any], by_id: dict[int | None, Item], records: dict[int, list]) -> dict[str, Any] | None:
@@ -178,5 +187,6 @@ def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:
         elif item.id in answered_ids and (now is None or answer_is_shown(item, records.get(item.id or 0, ()), now)):
             answered.append({**_entry(name, item, labels, by_id, ranks, company_book=database.is_company), "dos": dos.get(item.id or 0, [])})
     proposals = [{**bundle, "last_touch": _bundle_touch(bundle, by_id, records)} for bundle in shown_proposals]
+    _put_origins(database, [*open_rows, *answered, *news], items)
     return {"open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": _unsent_of(name, database, by_id),
             "changed_count": changed_count}

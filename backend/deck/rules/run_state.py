@@ -16,6 +16,7 @@ from backend.deck.notice import Notice
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import DONE_NEWS_DAYS, closing_line
 from backend.deck.rules.prerequisites import holds_back
+from backend.deck.rules.run_reason import REASON_KEY
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, NoticeKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
@@ -41,10 +42,6 @@ _WAIT_FIELDS = ("waiting_on", "wait_condition", "hold_reason")
 # press tells, the rows of the run in any of the second.
 RUNNABLE_STATES = frozenset({State.TODO, State.WAITING})
 TAB_RUNNABLE_STATES = RUNNABLE_STATES | {State.DOING}
-# Who put a row into the run (`by` of its `run` field).
-BY_SCREEN = "screen"
-BY_TALK = "talk"
-
 # The end of the detail of an `unblocked` or `answered` notice that also tells its holder to start (it crosses to the other machine with the detail).
 _START_MARK = "\x1frun"
 # What keeps the two lists of a stop apart in the detail of its notice.
@@ -208,6 +205,27 @@ def _put_in_line(events: Sequence[Event]) -> Event | None:
                key=lambda line: line.id, default=None)
 
 
+def reason_of_run(events: Sequence[Event]) -> Mapping[str, Any] | None:
+    """The reason (`rules/run_reason.py`) kept on the line that last put the row into the run; None for a line written before it was kept."""
+    put_in = _put_in_line(events)
+    return put_in.payload.get(REASON_KEY) if put_in is not None else None
+
+
+def needer_in(item_id: int, roots: Collection[int], links: Sequence[Link]) -> int | None:
+    """The nearest row of `roots` that needs `item_id` first, directly or through others; None when none does."""
+    needed_by: dict[int, list[int]] = {}
+    for link in links:
+        if link.kind is LinkKind.DEPENDS and link.other_id is not None:
+            needed_by.setdefault(link.other_id, []).append(link.item_id)
+    seen, layer = {item_id}, [item_id]
+    while layer:
+        layer = sorted({above for one in layer for above in needed_by.get(one, ()) if above not in seen})
+        if found := [above for above in layer if above in roots]:
+            return found[0]
+        seen.update(layer)
+    return None
+
+
 def trace(events: Sequence[Event], prerequisite_events: Sequence[Sequence[Event]], *, doing: bool = False) -> Trace:
     """The `Trace` of a row from its record (`events`) and the records of the rows it needs. A row that waits to be started is told again once after the
     line that told it to start; a row being worked on (`doing`) is told no start, so what counts is what came after its last sign."""
@@ -266,8 +284,7 @@ def in_hand(item: Item, found: Trace, now: datetime, *, stuck: bool, at_work: bo
 
 
 def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool) -> dict[str, Any] | None:
-    """`{at, by, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `by` is `talk` when a tab put
-    the row in and `screen` when the operator did. `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
+    """`{at, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
     seen, as does one done longer ago than the news of it is kept."""
     if item.run_at is None or item.state in (State.CANCELLED, State.SOMEDAY):
         return None
@@ -275,9 +292,7 @@ def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], 
     line = closing_line(events) if done else None
     closed_at = parse_time(line.at) if line is not None else None
     seen = done and (line is None or line.id in seen_lines or (closed_at is not None and now - closed_at >= timedelta(days=DONE_NEWS_DAYS)))
-    put_in = _put_in_line(events)
-    by = BY_TALK if put_in is not None and put_in.writer_kind is WriterKind.TAB else BY_SCREEN
-    return {"at": item.run_at, "by": by, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
+    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
 
 
 def with_start_mark(notice: Notice) -> Notice:

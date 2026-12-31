@@ -24,7 +24,7 @@ from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
 from backend.deck.doors.caller import Caller, caller_of
 from backend.deck.doors.open_books import database_of
-from backend.deck.doors.operator_words import operator_quote_is_said, operator_words_of
+from backend.deck.doors.operator_words import operator_quote_is_said, operator_words_of, operator_words_time_of
 from backend.deck.doors.outlook import read_outlook
 from backend.deck.doors.party import names_another_tab, parties_of_a_write, with_parties_resolved
 from backend.deck.doors.proposal_view import proposals_json, proposals_of_caller
@@ -342,11 +342,13 @@ async def _writer_on_words(caller: Caller, last_said: bool | None, quote: str | 
     conversation of the tab (`operator_quote_not_found` when it is not there); with `operator_said` it reads what the operator last
     typed there (`no_operator_words` when it holds none). The tab cannot make the words up: both are read from the record. A call carried from
     the other machine brings the words that machine read from its record of the tab (`relay_take.py` asked it back first).
-    The writer knows which of the two it was, since only a quote answers a row that needs a human's answer."""
+    The writer knows which of the two it was, since only a quote answers a row that needs a human's answer. It also knows when the words were said,
+    when the conversation is one of this machine (a carried call brings no time)."""
     words = caller.operator_words if isinstance(caller, RelayedCaller) else await checked_words(caller.tab_id, last_said, quote, quote_is_said=operator_quote_is_said, last_words=operator_words_of)
     if words is None or words.kind == RAN:  # the time of a command is no word of theirs: only the door of a state takes it
         return caller.writer, None
-    return caller.writer.with_operator_said(words.text, quoted=words.quoted), words.text
+    said_then = None if isinstance(caller, RelayedCaller) else await asyncio.to_thread(operator_words_time_of, caller.tab_id, words.text)
+    return caller.writer.with_operator_said(words.text, quoted=words.quoted, at=said_then), words.text
 
 
 async def _writer_after_a_command(caller: Caller, body: PostDeckItemsBookItemStateRequest) -> Writer:

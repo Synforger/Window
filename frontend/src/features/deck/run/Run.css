@@ -112,7 +112,10 @@ button.deck-run-card { display: flex; flex-direction: column; cursor: pointer; }
 .deck-run-card > span { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dim, #8a8f98); }
 /* a card that says why it is held keeps its height: the title gives up its second line, and the reason keeps clear of the button of a card at the operator's turn */
 .deck-run-card-held b { -webkit-line-clamp: 1; }
-.deck-run-from-talk { font-style: normal; color: #cfcaff; }
+/* a card of "Running" also says why it was started, on up to two lines (RunView.jsx gives its rails the same height) */
+.deck-run-view .deck-run-card { height: 100px; }
+.deck-run-card > span.deck-run-card-start { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.deck-run-card-ask > span.deck-run-card-start { padding-right: 66px; }
 .deck-run-card-ask > .deck-run-card-hold { padding-right: 66px; }
 .deck-run-card-ask { border-color: #e0b341; background: #2a2617; }
 .deck-run-card-ask > span { color: #e0b341; }

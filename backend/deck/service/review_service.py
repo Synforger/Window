@@ -11,7 +11,7 @@ from typing import Sequence
 from backend.deck.event import Event
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.rules.dates import local_day, parse_time
-from backend.deck.rules.done_news import done_news, is_asked_for_and_done, seen_lines
+from backend.deck.rules.done_news import done_news, is_done_by_others, news_line, seen_lines
 from backend.deck.rules.proposal_rules import one_line
 from backend.deck.rules.review_lines import unseen_lines
 from backend.deck.store import event_log, item_rows
@@ -29,13 +29,18 @@ def unseen_changes(database: DeckDatabase) -> list[Event]:
 def unseen_done_within(connection: sqlite3.Connection, now: str) -> list[Event]:
     """The lines that closed the rows the operator asked for and has not marked seen (`rules/done_news.py`), newest first. `now` is the time the days are counted to."""
     stamp = parse_time(now)
-    asked = [item for item in item_rows.list_all(connection) if is_asked_for_and_done(item)]
-    if stamp is None or not asked:
+    done = [item for item in item_rows.list_all(connection) if is_done_by_others(item)]
+    if stamp is None or not done:
         return []
-    closes: dict[int, list[Event]] = {}
-    for line in event_log.read_moves(connection, [item.id or 0 for item in asked], State.DONE):
-        closes.setdefault(line.item_id, []).append(line)
-    return done_news(asked, closes, seen_lines(event_log.read_review_lines(connection)), stamp)
+    records: dict[int, list[Event]] = {}
+    for line in event_log.read_moves(connection, [item.id or 0 for item in done], State.DONE):
+        records.setdefault(line.item_id, []).append(line)
+    seen = seen_lines(event_log.read_review_lines(connection))
+    # who asked is read only for the rows whose close is still news and that the run does not already answer for
+    lately = [item for item in done if news_line(records.get(item.id or 0, ()), seen, stamp) is not None]
+    for line in event_log.read_origin_lines(connection, [item.id or 0 for item in lately if item.run_at is None]):
+        records.setdefault(line.item_id, []).append(line)
+    return done_news(lately, records, seen, stamp)
 
 
 def unseen_done(database: DeckDatabase) -> list[Event]:

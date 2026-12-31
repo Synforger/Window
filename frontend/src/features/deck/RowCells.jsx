@@ -6,9 +6,9 @@ import { openPreferringApp } from '../../_common/appLink.js'
 import { machineLabel } from './agentNames.js'
 import { holderText } from './holderLabel.js'
 import { PlacesCell } from './table/KindCells.jsx'
+import { tabName } from './yourTurnRow.js'
 
 const PLACE_COLUMNS = new Set(['theme', 'milestone', 'project'])
-const FORK_MARK = '⑂'
 
 function TabCell({ counterpart, t }) {
   if (!counterpart) return null
@@ -19,7 +19,7 @@ function TabCell({ counterpart, t }) {
     <>
       {counterpart.name && (
         <span className={`deck-row-tab${fork ? ' deck-turn-fork' : ''}`} data-testid="deck-row-tab" data-kind={counterpart.kind}>
-          {fork ? `${FORK_MARK} ${counterpart.name}` : counterpart.name}
+          {tabName(counterpart)}
         </span>
       )}
       {note && <span className="deck-turn-tab-note" data-testid="deck-row-tab-note">{note}</span>}

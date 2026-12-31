@@ -42,7 +42,7 @@ const ANSWERED_TASK = {
 }
 const NEWS = {
   event_id: 77, at: '2026-12-13T08:30:00+09:00', writer_id: 'tab-deck',
-  item: { ...BASE, id: 40, book: 'personal', level: 'task', parent_id: 2, assignee: 'agent_a:tiers/AP/tiers/Deck', state: 'done', title: 'Write the release note', request_text: 'Please write the release note',
+  item: { ...BASE, id: 40, book: 'personal', level: 'task', parent_id: 2, assignee: 'agent_a:tiers/AP/tiers/Deck', state: 'done', title: 'Write the release note', asked_words: 'Please write the release note',
     done_evidence: 'Written' },
 }
 const RESPONSE = { ...SAMPLE_RESPONSE, open: [QUESTION, DO(31)], answered: [ANSWERED_TASK], proposals: [], news: [NEWS], count: 3 }

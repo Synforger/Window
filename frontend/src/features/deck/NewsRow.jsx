@@ -44,7 +44,7 @@ export default function NewsRow({ turn, columns, today, t }) {
     <div className="deck-table-row deck-turn-row deck-news-row" data-testid="deck-news-row" data-book={row.book} data-item={row.id} data-machine={row.machine || undefined}>
       <DrawerToggle open={open} onToggle={() => setOpen(!open)} title={row.title} t={t} />
       <RowHead row={row} onGo={here ? go : null}>
-        {row.requestText && <span className="deck-turn-line" data-testid="deck-news-request">{t('deck.turn_sum_request', { text: row.requestText })}</span>}
+        {row.askedWords && <span className="deck-turn-line" data-testid="deck-news-request">{t('deck.turn_sum_request', { text: row.askedWords })}</span>}
       </RowHead>
       <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} onGo={null} stateKey="deck.state_done" stateWhen={stampText(line.at)} />
       <div className="deck-do-actions" data-testid="deck-news-actions">

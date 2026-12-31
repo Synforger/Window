@@ -37,6 +37,6 @@ export function summaryLines(row, t) {
     { name: 'conclusion', text: !row.hasForm && row.conclusion && t('deck.turn_sum_conclusion', { text: row.conclusion }) },
     { name: 'offer', text: offerLine(row, t) },
     { name: 'why', text: row.why && t('deck.turn_sum_why', { text: row.why }) },
-    { name: 'request', text: row.requestText && t('deck.turn_sum_request', { text: row.requestText }) },
+    { name: 'request', text: row.askedWords && t('deck.turn_sum_request', { text: row.askedWords }) },
   ].filter((line) => line.text)
 }

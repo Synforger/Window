@@ -2,8 +2,9 @@
 // the rows under it and the way it came to be (its record). A "✎" in its head turns the fields into a form, and only then are they written. At its foot are "Talk ›" and a field to write in and send to the tab that holds the
 // row. The row is read from the board each time, so what a write or a tab changes shows in the open sheet. Used by `DeckSheet.jsx`.
 
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useT } from '../../i18n/t.js'
+import { subscribe as subscribeSessions, getSnapshot as getSessionsSnapshot } from '../../state/sessions.js'
 import { getSnapshot, subscribe } from './boardState.js'
 import { clockOfTime, dayOfTime } from './doneDay.js'
 import LevelTag from './LevelTag.jsx'
@@ -39,6 +40,8 @@ export default function ItemSheet({ book, id }) {
   const item = byId.get(id)
   const withAgent = hasSeveralAgents(books)
   const record = useRecord({ book, id }, item?.updated_at)
+  const { sessions } = useSyncExternalStore(subscribeSessions, getSessionsSnapshot)
+  const tabs = useMemo(() => Object.fromEntries(sessions.map((session) => [session.id, session])), [sessions])
 
   if (!item) {
     return (
@@ -47,7 +50,7 @@ export default function ItemSheet({ book, id }) {
       </SheetFrame>
     )
   }
-  const context = { t, today, byId, links: shown.links, withAgent }
+  const context = { t, today, byId, links: shown.links, withAgent, tabs }
   const titleOf = (otherId) => byId.get(otherId)?.title ?? null
   const below = shown.items.filter((row) => row.parent_id === item.id).sort((a, b) => a.position - b.position || a.id - b.id)
   const head = (

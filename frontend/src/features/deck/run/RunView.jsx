@@ -17,6 +17,9 @@ import RunResult from './RunResult.jsx'
 import { indexRows } from './runRows.js'
 import './Run.css'
 
+// The height `Run.css` gives a card of "Running", px: one line more than a card of the picking, for why the row was started.
+const RUNNING_CARD_HEIGHT = 100
+
 /** From this width of the view a rail's label stands at its left. */
 const SIDE_LABEL_PX = 640
 /** How often the times on the screen are worked out again. */
@@ -74,6 +77,7 @@ export default function RunView() {
           keys={lane.keys}
           narrow={narrow}
           renderCard={card}
+          cardHeight={RUNNING_CARD_HEIGHT}
           isLit={(key) => plan.cards.get(key).status === 'done'}
           label={<><b>{t('deck.run_lane_done', { done, total: lane.members.length })}</b><span>{t(word)}</span>{button}</>}
         />

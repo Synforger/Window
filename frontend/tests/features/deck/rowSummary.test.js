@@ -17,7 +17,7 @@ const tOf = (words) => (key, params = {}) => String(words[key] ?? key).replace(/
 const tJa = tOf(ja)
 const tEn = tOf(en)
 const TODAY = '2026-12-13'
-const asked = { ...QUESTION, item: { ...QUESTION.item, owner: 'agent_a:tiers/AP/tiers/Deck', request_text: 'Decide where the books live' } }
+const asked = { ...QUESTION, item: { ...QUESTION.item, owner: 'agent_a:tiers/AP/tiers/Deck', asked_words: 'Decide where the books live' } }
 
 describe('the sentences of a row', () => {
   it('says who asks what from where, then the conclusion, what is offered, why and the words it was asked in, in that order', () => {

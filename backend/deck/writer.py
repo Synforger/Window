@@ -32,6 +32,8 @@ class Writer:
     operator_said: str | None = None
     quoted: bool = False
     operator_ran_at: str | None = None
+    #: When the words of `operator_said` were said, as the record of the conversation holds it; None when that was not read (a call of the other machine).
+    operator_said_at: str | None = None
 
     @property
     def is_human(self) -> bool:
@@ -53,10 +55,10 @@ class Writer:
         operator said."""
         return self.is_human or (self.quoted and bool(self.operator_said))
 
-    def with_operator_said(self, said: str | None, *, quoted: bool = False) -> Writer:
+    def with_operator_said(self, said: str | None, *, quoted: bool = False, at: str | None = None) -> Writer:
         """The same writer carrying the words the operator said (none for a blank text); `quoted` for a quote found in the record."""
         words = said.strip() if said and said.strip() else None
-        return replace(self, operator_said=words, quoted=quoted and words is not None)
+        return replace(self, operator_said=words, quoted=quoted and words is not None, operator_said_at=at if words is not None else None)
 
     def with_operator_ran(self, at: str) -> Writer:
         """The same writer carrying the time (ISO 8601) of a command the operator ran; `at` is not looked at here."""

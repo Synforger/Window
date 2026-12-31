@@ -78,7 +78,7 @@ def test_a_quote_the_conversation_does_not_hold_is_refused_and_one_it_holds_puts
     assert refused.status_code == 409 and refused.json()["detail"]["params"]["codes"] == ["operator_quote_not_found"]
     assert rows_of(deck_env)[own]["run_at"] is None
     assert add(deck_env, own, operator_quote="do that one").json()["started"] == [own]
-    assert rows_of(deck_env)[own]["run"]["by"] == "talk"
+    assert rows_of(deck_env)[own]["started_by"]["kind"] == "talk"
 
 
 def test_a_row_another_tier_holds_and_asked_for_is_not_the_tabs(deck_env):
@@ -99,7 +99,7 @@ def test_a_row_the_tab_asked_another_tier_for_is_put_in_and_its_holder_told(deck
 
     assert settled()
     (tab_id, text), = told(deck_env, "run_start")
-    assert tab_id == "ses_client" and f"#{asked}" in text and "操作者が画面で実行を押した行か、 会話の頼みで実行中に入った行です" in text
+    assert tab_id == "ses_client" and f"#{asked}" in text and "会話の頼みで実行中に入った行です" in text
 
 
 def test_the_tabs_own_row_is_written_down_as_told_and_nothing_is_sent(deck_env):
@@ -151,7 +151,7 @@ def test_taking_up_a_row_the_operator_asked_for_puts_it_in_and_no_other(deck_env
         assert answer.status_code == 200 and answer.json()["item"]["state"] == "doing"
 
     rows = rows_of(deck_env)
-    assert [rows[item]["run"] and rows[item]["run"]["by"] for item in (asked, on_words, only_the_request, pressed)] == ["talk", "talk", None, "screen"]
+    assert [rows[item]["started_by"] and rows[item]["started_by"]["kind"] for item in (asked, on_words, only_the_request, pressed)] == ["given", "talk", None, "screen"]
     assert rows[pressed]["run_at"] == before
 
 
@@ -161,7 +161,7 @@ def test_a_book_kept_on_the_other_machine_takes_the_add_with_the_words_read_here
 
     assert add(env, ids["task"]).json()["refused"] == [{"item": ids["task"], "code": "run_needs_operator_words"}]
     assert add(env, ids["task"], operator_quote="put it in").json() == {"ok": True, "started": [ids["task"]], "refused": []}
-    assert rows_of(env)[ids["task"]]["run"]["by"] == "talk"
+    assert rows_of(env)[ids["task"]]["started_by"]["kind"] == "talk"
 
 
 def test_a_row_the_operator_stopped_goes_back_only_by_their_press_or_their_words(deck_env):
@@ -192,7 +192,7 @@ def test_the_operators_press_puts_a_stopped_row_back(deck_env):
     for path in (run_door.RUN_PATH, run_door.STOP_PATH, run_door.RUN_PATH):
         assert deck_env.screen.post(path, json={"rows": [{"book": "personal", "item": item}]}).status_code == 200
 
-    assert rows_of(deck_env)[item]["run"]["by"] == "screen"
+    assert rows_of(deck_env)[item]["started_by"]["kind"] == "screen"
 
 
 class Clock:

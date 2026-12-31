@@ -6,13 +6,14 @@
 const WIDE = { width: 182, gap: 32 }
 const NARROW = { width: 164, gap: 30 }
 const CARD_HEIGHT = 70
-const LINE_HEIGHT = 80
+// The room between two lines of cards, px.
+const LINE_GAP = 10
 const HEAD_LENGTH = 7
 
 /** The lines between the cards: out of the row waited for, down or up beside the row that waits, and into it. */
-function Lines({ rail, size, isLit }) {
+function Lines({ rail, size, isLit, cardHeight }) {
   const step = size.width + size.gap
-  const middle = (key) => rail.lines.get(key) * LINE_HEIGHT + CARD_HEIGHT / 2
+  const middle = (key) => rail.lines.get(key) * (cardHeight + LINE_GAP) + cardHeight / 2
   return rail.edges.map(([from, to]) => {
     const out = rail.columns.get(from) * step + size.width
     const into = rail.columns.get(to) * step
@@ -27,21 +28,23 @@ function Lines({ rail, size, isLit }) {
 
 /**
  * @param {{ rail: import('./railLayout.js').Rail | null, keys: string[], label: import('react').ReactNode, renderCard: (key: string, style: object | undefined) => import('react').ReactNode,
- *   narrow: boolean, isLit?: (key: string) => boolean, isLongest?: boolean }} props `rail` is null for the rows joined to nothing
+ *   narrow: boolean, isLit?: (key: string) => boolean, isLongest?: boolean, cardHeight?: number }} props `rail` is null for the rows joined to nothing; `cardHeight` is
+ *   the height the style sheet gives the cards of the caller
  */
-export default function RunRail({ rail, keys, label, renderCard, narrow, isLit, isLongest = false }) {
+export default function RunRail({ rail, keys, label, renderCard, narrow, isLit, isLongest = false, cardHeight = CARD_HEIGHT }) {
   const size = narrow ? NARROW : WIDE
   const step = size.width + size.gap
   const width = rail && rail.steps * step - size.gap
-  const height = rail && (rail.lineCount - 1) * LINE_HEIGHT + CARD_HEIGHT
+  const lineHeight = cardHeight + LINE_GAP
+  const height = rail && (rail.lineCount - 1) * lineHeight + cardHeight
   return (
     <div className="deck-run-rail-frame">
       <div className={`deck-run-rail${isLongest ? ' deck-run-rail-longest' : ''}`} data-testid="deck-run-rail">
         <div className="deck-run-rail-label">{label}</div>
         {rail ? (
           <div className="deck-run-net" style={{ width, height }}>
-            <svg width={width} height={height} aria-hidden="true"><Lines rail={rail} size={size} isLit={isLit} /></svg>
-            {keys.map((key) => renderCard(key, { width: size.width, left: rail.columns.get(key) * step, top: rail.lines.get(key) * LINE_HEIGHT }))}
+            <svg width={width} height={height} aria-hidden="true"><Lines rail={rail} size={size} isLit={isLit} cardHeight={cardHeight} /></svg>
+            {keys.map((key) => renderCard(key, { width: size.width, left: rail.columns.get(key) * step, top: rail.lines.get(key) * lineHeight }))}
           </div>
         ) : (
           <div className="deck-run-alone">{keys.map((key) => renderCard(key, undefined))}</div>

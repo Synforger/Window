@@ -8,14 +8,14 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.notice import Notice
 from backend.deck.refused import Refused
-from backend.deck.rules import run_state
-from backend.deck.rules.approval_line import asking_tier_of, was_asked_by_operator
+from backend.deck.rules import run_reason, run_state
+from backend.deck.rules.approval_line import Words, asking_tier_of, was_asked_by_operator
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import seen_lines
 from backend.deck.store import event_log, item_rows, link_rows, pending_notice_rows, proposal_rows
@@ -141,10 +141,12 @@ class _Board:
         event_log.append(self._connection, item_id, now, CHECK_WRITER, EventKind.PATROLLED, {run_state.RUN_KEY: word})
         self._records.pop(item_id, None)
 
-    def set_run_at(self, item: Item, now: str, writer: Writer, run_at: str | None) -> Item:
+    def set_run_at(self, item: Item, now: str, writer: Writer, run_at: str | None, reason: Mapping[str, Any] | None = None) -> Item:
+        """Write `run_at` of the row, with why it went in on the same line of the record (`rules/run_reason.py`)."""
         after = item.with_changes(run_at=run_at, updated_at=now)
         item_rows.replace(self._connection, after)
-        event_log.append(self._connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED, {"run_at": {"from": item.run_at, "to": run_at}})
+        why = {run_reason.REASON_KEY: dict(reason)} if reason else {}
+        event_log.append(self._connection, item.id or 0, now, writer, EventKind.FIELDS_CHANGED, {"run_at": {"from": item.run_at, "to": run_at}, **why})
         self.items[item.id or 0] = after
         self._records.pop(item.id or 0, None)
         return after
@@ -190,7 +192,8 @@ def press(database: DeckDatabase, writer: Writer, item_ids: Sequence[int], bring
             else:
                 refused.append((item_id, code))
         # the rows are read again: bringing one in wrote it
-        calls, replacements = _put_in(connection, _Board(connection), now, writer, taken, run_state.TAB_RUNNABLE_STATES)
+        reasons = {item_id: run_reason.by_screen() for item_id in taken}
+        calls, replacements = _put_in(connection, _Board(connection), now, writer, reasons, run_state.TAB_RUNNABLE_STATES)
     return PutIn(tuple(taken), tuple(refused), calls, replacements, tuple(notices))
 
 
@@ -214,12 +217,17 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
                 codes[item_id] = run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES)
         candidates = [item_id for item_id, code in codes.items() if code is None]
         stopped = {item_id for item_id in candidates if board.stopped_by_operator(item_id)}
+        in_run = [item_id for item_id, item in board.items.items() if run_state.is_in_run(item)]
         grounded = run_state.grounded_adds(
             candidates, on_words=writer.answers_for_human, asked_by_operator=[item_id for item_id in candidates if board.asked_by_operator(item_id)],
-            in_run=[item_id for item_id, item in board.items.items() if run_state.is_in_run(item)], stopped=stopped, links=board.links)
+            in_run=in_run, stopped=stopped, links=board.links)
         codes.update({item_id: "run_stopped_by_operator" if item_id in stopped else "run_needs_operator_words" for item_id in candidates if item_id not in grounded})
         taken = [item_id for item_id in candidates if item_id in grounded]
-        calls, replacements = _put_in(connection, board, now, writer, taken, run_state.RUNNABLE_STATES)
+        carried = Words(writer.operator_said, writer.operator_said_at) if writer.operator_said else None
+        roots = {*in_run, *taken}
+        reasons = {item_id: run_reason.by_tab(board.record(item_id), carried=carried, needed_by=run_state.needer_in(item_id, roots, board.links))
+                   for item_id in taken}
+        calls, replacements = _put_in(connection, board, now, writer, reasons, run_state.RUNNABLE_STATES)
     refused = tuple((item_id, code) for item_id, code in codes.items() if code is not None)
     return PutIn(tuple(taken), refused, calls, replacements)
 
@@ -231,24 +239,24 @@ def add_taken_up_within(connection: sqlite3.Connection, now: str, writer: Writer
     item = board.items.get(item_id)
     if (item is not None and run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES) is None and board.asked_by_operator(item_id)
             and not board.stopped_by_operator(item_id)):
-        board.set_run_at(item, now, writer, now)
+        board.set_run_at(item, now, writer, now, run_reason.by_tab(board.record(item_id), carried=None, needed_by=None))
 
 
-def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, item_ids: Sequence[int],
+def _put_in(connection: sqlite3.Connection, board: _Board, now: str, writer: Writer, reasons: Mapping[int, Mapping[str, Any]],
             told_in: frozenset[State]) -> tuple[tuple[Call, ...], tuple[Notice, ...]]:
-    """Mark the rows run, and write down the telling of the ones in a state of `told_in` whose waits are over. → the holders of those that are not the writer's own tier, and the stops
+    """Mark the rows of `reasons` run, each with its reason, and write down the telling of the ones in a state of `told_in` whose waits are over. → the holders of those that are not the writer's own tier, and the stops
     still owed that named one of the rows, written again for the others."""
-    for item_id in item_ids:
-        board.set_run_at(board.items[item_id], now, writer, now)
+    for item_id, reason in reasons.items():
+        board.set_run_at(board.items[item_id], now, writer, now, reason)
     calls: list[Call] = []
-    for item_id in item_ids:
+    for item_id in reasons:
         item = board.items[item_id]
         if run_state.ready(item, board.links, board.items, told_in):
             board.note(item_id, now, run_state.TOLD)
             holder = run_state.holder_of(item) or ""
             if holder != writer.tier:
                 calls.append(Call(item_id, holder))
-    return tuple(calls), tuple(_withdraw_stops(connection, now, set(item_ids)))
+    return tuple(calls), tuple(_withdraw_stops(connection, now, set(reasons)))
 
 
 def stop(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> Stopped:

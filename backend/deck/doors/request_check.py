@@ -18,7 +18,7 @@ from backend.deck.doors.open_books import database_of
 from backend.deck.doors.operator_words import timed_utterances
 from backend.deck.item import Item
 from backend.deck.rules.origin_link import read_conversation_link
-from backend.deck.rules.request_words import said_part
+from backend.deck.rules.request_words import said_at, said_part
 from backend.deck.service import request_words_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -36,9 +36,11 @@ ROWS_PER_LOOK = 20
 
 @dataclass(frozen=True, slots=True)
 class Looked:
-    """What a look could tell: the part of the words the operator said, None when they are not in the conversation."""
+    """What a look could tell: the part of the words the operator said, None when they are not in the conversation, and when they said it (read only
+    for a conversation of this machine: the other machine answers with the words alone)."""
 
     found: str | None
+    at: str | None = None
 
 
 @dataclass
@@ -72,7 +74,7 @@ async def look(item: Item, *, bounded: bool, read: _Pass | None = None) -> Looke
         tab = tab.removeprefix(f"{_config.MACHINE_NAME}:")
         known, found = await asyncio.to_thread(said_here, tab, at, text, read)
         if known:
-            return Looked(found)
+            return Looked(found, said_at(found, read.utterances[tab][1], until=at) if found else None)
         asked = list(machines.items())
     else:
         machine, tab = named
@@ -101,7 +103,7 @@ async def look_at_made(declaration: BookDeclaration, database: DeckDatabase, ite
         looked = await look(item, bounded=declaration.boundary is not None)
         if looked is None:
             return None
-        await asyncio.to_thread(request_words_service.mark, database, item.id or 0, looked.found)
+        await asyncio.to_thread(request_words_service.mark, database, item.id or 0, looked.found, said_at=looked.at)
         return looked.found is not None
     except Exception:  # noqa: BLE001 (the write it follows has been made and must be answered)
         logger.exception("deck request words not looked at book=%s item=%s", declaration.name, item.id)
@@ -127,7 +129,7 @@ async def look_in_books() -> int:
             try:
                 if (looked := await look(item, bounded=declaration.boundary is not None, read=read)) is None:
                     continue
-                await asyncio.to_thread(request_words_service.mark, database, item.id or 0, looked.found)
+                await asyncio.to_thread(request_words_service.mark, database, item.id or 0, looked.found, said_at=looked.at)
                 marked += 1
             except Exception:  # noqa: BLE001 (one row that cannot be looked at does not keep the rows after it from it)
                 logger.exception("deck request words not looked at book=%s item=%s", declaration.name, item.id)

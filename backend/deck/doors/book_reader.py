@@ -15,7 +15,7 @@ from backend.deck.refused import Refused
 from backend.deck.rules.due_follows import EVENT_KIND, Follow, due_kind_of, parse_follow
 from backend.deck.rules.operator_do import turn_kind
 from backend.deck.rules.prerequisites import rows_held_by_lines
-from backend.deck.service import read_service
+from backend.deck.service import read_service, row_origin_service
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
 
@@ -40,12 +40,13 @@ def read_rows(database: DeckDatabase, book: str, *, with_accounts: bool = True) 
     used = account_uses(database, items) if with_accounts else {}
     behind_lines = rows_held_by_lines(links, by_id)
     waited_by_id = {item.id: item for item in read_service.list_for_waits(database)}
+    origins = row_origin_service.origins(database, items)
     return [{**row_json(book, item, labels.get(item.id or 0, ()), marks.get(item.id or 0, ()), ranks.get(item.id),
                         done_times.get(item.id or 0) if item.state is State.DONE else None, today=database.today(),
                         waits_on_line=item.id in behind_lines),
              "why": why_json(item, by_id, company_book=database.is_company), "state_at": state_times.get(item.id or 0),
              "due_kind": due_kind_of(item), "due_follow": follow_json(item, by_id, event_titles), "operator_waits": behind_operator.get(item.id or 0, []),
-             "account_use": used.get(item.id or 0), "turn_kind": turn_kind(item, links, waited_by_id),
+             "account_use": used.get(item.id or 0), "turn_kind": turn_kind(item, links, waited_by_id), **origins[item.id or 0],
              **progress_fields(item.id or 0, derived, situations, theme_counts, milestone_progress), **place_fields(item, by_id, links)}
             for item in items]
 

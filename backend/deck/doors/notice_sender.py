@@ -13,7 +13,7 @@ import asyncio
 import logging
 from dataclasses import replace
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from fastapi import HTTPException
 
@@ -28,9 +28,9 @@ from backend.deck.event import Event
 from backend.deck.doors.tier_id import make_tier_id, party_in_log, split_tier_id
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.pending_notice import PendingNotice
-from backend.deck.rules import run_state
+from backend.deck.rules import run_reason, run_state
 from backend.deck.rules.notice_rules import RESULT_KINDS, rows_of, stale_reason
-from backend.deck.service import pending_notice_service, read_service, run_service
+from backend.deck.service import pending_notice_service, read_service, row_origin_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import NoticeKind
@@ -70,8 +70,19 @@ SENTENCES = {
 RUN_LIMITS = "人や外へ届く物・金・戻せない物は、 今までどおり問いで止まってください"
 # What the rows of the run are, whichever way they came in: the receiving tab's rules read the words of the press in it.
 RUN_ROWS = "操作者が画面で実行を押した行か、 会話の頼みで実行中に入った行"
+# The rows of the run by the way each came in (`rules/run_reason.py`), so that the receiving tab reads them apart. The operator's words are never put
+# in a notice, which crosses places and machines: the tab reads them with `tabs deck show`.
+RUN_ROWS_BY_FORM = {
+    run_reason.SCREEN: "操作者が画面で実行を押した行",
+    run_reason.TALK: "会話の頼みで実行中に入った行",
+    run_reason.GIVEN: "操作者が画面で渡し、 タブが実行中に入れた行",
+    run_reason.NEEDED: "実行中の行に先に要るので入った行",
+    run_reason.UNKNOWN: RUN_ROWS,
+}
+# Where the tab reads the words of a request.
+TALK_WORDS_HINT = " (頼みの言葉は `tabs deck show <番号> --book {book}` の「始まったきっかけ」で読めます)"
 # What an `unblocked` or `answered` notice of a run row says on top of its own sentence.
-RUN_SENTENCE = f"実行中の行です。 始めてください ({RUN_ROWS}です。 {RUN_LIMITS})"
+RUN_SENTENCE = "実行中の行です。 始めてください ({rows}です。 " + RUN_LIMITS + ")"
 RUN_UNBLOCKED_SENTENCE = "Deck の行 {item} (帳面 {book}) が待っていた行は、 全部済か取りやめになりました"
 
 _tasks: set[asyncio.Task] = set()
@@ -114,7 +125,17 @@ def _numbers(item_ids: Sequence[int]) -> str:
     return "、 ".join(f"#{item_id}" for item_id in item_ids)
 
 
-def _run_text(notice: Notice, book: str) -> str:
+def _rows_by_form(numbers: Sequence[int], book: str, forms: Mapping[int, str]) -> list[str]:
+    """A line for each way the rows `numbers` came into the run, in the order of `RUN_ROWS_BY_FORM`."""
+    lines = []
+    for form, words in RUN_ROWS_BY_FORM.items():
+        if found := [number for number in numbers if forms.get(number, run_reason.UNKNOWN) == form]:
+            hint = TALK_WORDS_HINT.format(book=book) if form == run_reason.TALK else ""
+            lines.append(f"{words}です (帳面 {book}): {_numbers(found)}{hint}")
+    return lines
+
+
+def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     """The message of a press, of telling again and of a stop: the rows by number, and how to go about them."""
     if notice.kind is NoticeKind.RUN_STOP:
         working, queued = run_state.stop_numbers(notice.detail)
@@ -125,8 +146,8 @@ def _run_text(notice: Notice, book: str) -> str:
             lines.append(f"{_numbers(queued)} は始めないでください")
     else:
         numbers = run_state.numbers_of(notice.detail)
-        head = f"{RUN_ROWS}です" if notice.kind is NoticeKind.RUN_START else f"知らせ直しです。 {RUN_ROWS}が、 動いていません"
-        lines = [f"{head} (帳面 {book}): {_numbers(numbers)}", f"着手してください (`tabs deck start <番号> --book {book}`)"]
+        head = [] if notice.kind is NoticeKind.RUN_START else ["知らせ直しです。 次の行が動いていません"]
+        lines = [*head, *_rows_by_form(numbers, book, forms), f"着手してください (`tabs deck start <番号> --book {book}`)"]
         if len(numbers) > 1:
             lines.append("2 本以上なので、 子のタブに 1 本ずつ渡して同時に進めてください")
         lines.append(f"名指した行についての操作者の頼みとして扱います。 {RUN_LIMITS}")
@@ -135,15 +156,17 @@ def _run_text(notice: Notice, book: str) -> str:
             f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます\n</{TAG}>")
 
 
-def notice_text(notice: Notice, book: str) -> str:
+def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = None) -> str:
     """The message a notice is sent as: the client's opening line, then a block that names the kind, the book and the row. A decision of a proposal
-    that carries the operator's sentence (after `NOTE_BREAK` in the detail) says the proposal and the sentence."""
+    that carries the operator's sentence (after `NOTE_BREAK` in the detail) says the proposal and the sentence. `forms` says how each row of the run
+    it names came in (`run_forms`)."""
+    forms = forms or {}
     if notice.kind is NoticeKind.OFF_RULE:
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
     if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
-        return _run_text(notice, book)
+        return _run_text(notice, book, forms)
     starts = run_state.has_start_mark(notice)
     notice = run_state.without_start_mark(notice)
     said, _, freed = notice.detail.partition(FREED_BREAK)
@@ -156,12 +179,19 @@ def notice_text(notice: Notice, book: str) -> str:
         sentence += FREED_SENTENCE.format(rows=freed)
     if starts:
         said = RUN_UNBLOCKED_SENTENCE.format(item=notice.item_id, book=book) if notice.kind is NoticeKind.UNBLOCKED else sentence
-        sentence = f"{said}。 {RUN_SENTENCE}"
+        sentence = f"{said}。 {RUN_SENTENCE.format(rows=RUN_ROWS_BY_FORM[forms.get(notice.item_id, run_reason.UNKNOWN)])}"
     if notice.kind in (NoticeKind.DECIDED, NoticeKind.WITHDRAWN):
         return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
                 f"{sentence}。 中身は `tabs deck proposals --book {book}` で読めます\n</{TAG}>")
     return (f'{CLIENT_NOTICE_OPENING}\n<{TAG} kind="{notice.kind.value}" book="{book}" item="{notice.item_id}">\n'
             f"{sentence}。 中身は `tabs deck show {notice.item_id} --book {book}` で読めます\n</{TAG}>")
+
+
+async def run_forms(database: DeckDatabase, notice: Notice) -> dict[int, str]:
+    """How each row a notice tells a holder to start came into the run, read from the record as the notice is sent; {} for any other notice."""
+    if not run_state.asks_to_start(notice):
+        return {}
+    return await asyncio.to_thread(row_origin_service.forms_of_runs, database, rows_of(notice))
 
 
 def is_remote_tab(text: str) -> bool:
@@ -314,7 +344,7 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice) 
     if tab_id is None:
         return False
     try:
-        await deliver_or_keep(tab_id, notice_text(pending.notice, book))
+        await deliver_or_keep(tab_id, notice_text(pending.notice, book, await run_forms(database, pending.notice)))
     except BackendStopping:
         return False
     except Exception as error:  # noqa: BLE001 (a failed send is counted and tried again by the patrol, whatever it was)
@@ -341,7 +371,7 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
     if unreachable is not None and machine in unreachable:
         return False
     try:
-        carried = await carry(book, pending, route, notice_text(pending.notice, book))
+        carried = await carry(book, pending, route, notice_text(pending.notice, book, await run_forms(database, pending.notice)))
     except BackendStopping:
         return False
     if carried.outcome is Carried.UNREACHABLE:
