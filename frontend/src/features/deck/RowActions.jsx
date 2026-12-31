@@ -14,9 +14,9 @@ import './YourTurn.css'
 import './Proposals.css'
 
 /**
- * @param {{ item: { book: string, id: number }, kind: 'question' | 'do' | null, recommendation?: string, go: (() => void) | null, opening: boolean, openError?: Error | null,
+ * @param {{ item: { book: string, id: number }, kind: 'question' | 'do' | 'wait' | null, recommendation?: string, go: (() => void) | null, opening: boolean, openError?: Error | null,
  *   testIds: { actions: string, go: string }, sendTestId: string, onSent?: (answer: object, words: string) => void, onWritten?: () => unknown, t: Function }} props
- *   `kind` is null for a row that asks nothing (or one a backend says nothing of): it has "Talk ›" and the line to the tab alone. `openError` is the failure of "Talk ›", said under the
+ *   `kind` is null for a row that asks nothing (or one a backend says nothing of) and `wait` for one that waits with no question: both have "Talk ›" and the line to the tab alone. `openError` is the failure of "Talk ›", said under the
  *   buttons with the refusals. `onWritten` runs after a press that wrote or was refused, and the buttons stay held until it is done.
  */
 export default function RowActions({ item, kind, recommendation = '', go, opening, openError = null, testIds, sendTestId, onSent, onWritten, t }) {

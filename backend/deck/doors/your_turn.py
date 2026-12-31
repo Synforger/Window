@@ -3,7 +3,7 @@ theirs: what they do with their own hands), each with its `kind` and its way fro
 (`rules/priority_order.py`, put together over the books by `order_key`); the answered ones of the last week, which stay with their answer and the dos made for them (`dos`); the rows they asked for that were done by someone else and that they have not marked seen (`news`); and the rows that
 are put forward by the tabs for the operator to decide (`proposals`, see `doors/proposal_view.py`); and the words the operator sent about a row that are not known to have
 reached a tab (`unsent`), for them to send again. The count on the band holds only what is left to do (the open rows, the
-bundles and the words not sent); what is only to be looked at, the news and the sittings of the changes a tab made on its own that the operator has not seen (`changed_count`, `rules/review_lines.py`), is not in it. Reads only. Used by `routes/deck_operator.py` and by the `deck` channel (the count on the band).
+bundles and the words not sent); a row that waits with nothing asked (`kind` `wait`) and what is only to be looked at, the news and the sittings of the changes a tab made on its own that the operator has not seen (`changed_count`, `rules/review_lines.py`), is not in it. Reads only. Used by `routes/deck_operator.py` and by the `deck` channel (the count on the band).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.last_touch import last_touch, row_touch
-from backend.deck.rules.operator_do import turn_kind
+from backend.deck.rules.operator_do import WAIT, turn_kind
 from backend.deck.rules.priority_order import order_heads, priority_order
 from backend.deck.rules.question_rules import answer_is_shown
 from backend.deck.rules.request_recheck import is_rechecked, recheck_is_open
@@ -119,7 +119,7 @@ def _unsent_of(name: str, database: DeckDatabase, by_id: dict[int | None, Item])
 
 
 def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
-    """`{open, answered, proposals, news, unsent, changed_count, count}` over the books (each row of `open` says `recheck` when the tab that made the task is checking whether it is still needed: it is open past its due day and was asked about, `rules/request_recheck.py`); `count` is what waits for the operator to act: the open rows (questions and dos) and the bundles of proposals (a bundle that holds an entry the rules would refuse now, `blocked`, waits for its tab to mend it and is not counted). The sittings of unseen changes (`changed_count`) and the news of rows done are only looked at and are not counted. `open` is in the one order of what to do, each row with its
+    """`{open, answered, proposals, news, unsent, changed_count, count}` over the books (each row of `open` says `recheck` when the tab that made the task is checking whether it is still needed: it is open past its due day and was asked about, `rules/request_recheck.py`); `count` is what waits for the operator to act: the open rows that are questions or dos and the bundles of proposals (a bundle that holds an entry the rules would refuse now, `blocked`, waits for its tab to mend it and is not counted). The sittings of unseen changes (`changed_count`) and the news of rows done are only looked at and are not counted. `open` is in the one order of what to do, each row with its
     `order_key` (the screen puts the rows of books it read at different times together by the same key). `answered` is the rows answered
     within the last `ANSWERED_KEEP_DAYS` days (`rules/fork_keeping.py`), newest first. `unsent` is the words not known to have reached a tab, newest first,
     each counted."""
@@ -143,7 +143,7 @@ def read_your_turn(books: Sequence[tuple[str, DeckDatabase]]) -> dict[str, Any]:
     news.sort(key=lambda line: (line["at"], line["event_id"]), reverse=True)
     unsent.sort(key=lambda line: line["sent_at"], reverse=True)
     return {"ok": True, "open": open_rows, "answered": answered, "proposals": proposals, "news": news, "unsent": unsent, "changed_count": changed_count,
-            "count": len(open_rows) + sum(1 for bundle in proposals if not bundle.get("blocked")) + len(unsent)}
+            "count": sum(1 for row in open_rows if row["kind"] != WAIT) + sum(1 for bundle in proposals if not bundle.get("blocked")) + len(unsent)}
 
 
 def _of_book(name: str, database: DeckDatabase) -> dict[str, Any]:

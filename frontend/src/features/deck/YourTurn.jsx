@@ -49,7 +49,7 @@ import { placesResolverOf } from './turn/turnPlaces.js'
 import { SCREEN_TURN, TURN_KIND, shownTurnColumns } from './turn/turnShape.js'
 import { useDefaultTurnPreset } from './turn/useTurnPresets.js'
 import WatchView from './WatchView.jsx'
-import { DO, QUESTION, kindOf } from './yourTurnData.js'
+import { DO, QUESTION, WAIT, kindOf } from './yourTurnData.js'
 import { todayText } from './yourTurnRow.js'
 
 const ROW_OF = { [QUESTION_ROW]: YourTurnRow, [DO_ROW]: DoRow, [ANSWERED_ROW]: AnsweredRow, [NEWS_ROW]: NewsRow, [PROPOSAL_ROW]: ProposalCard, [CHANGED_ROW]: ChangedCard }
@@ -83,7 +83,9 @@ function TurnPane() {
   // what the split every screen shares leaves of what waits (machine, company or personal, tier)
   const shown = useMemo(() => splitTurn(turn, changes, { ...cut, tabs }), [turn, changes, cut, tabs])
   const { open, proposals, answered, news } = shown
-  const cutAway = (kind) => turn.open.some((entry) => kindOf(entry) === kind) && !open.some((entry) => kindOf(entry) === kind)
+  // the table of the questions also holds the rows that wait with no question, so both count as one group
+  const groupOf = (entry) => (kindOf(entry) === WAIT ? QUESTION : kindOf(entry))
+  const cutAway = (kind) => turn.open.some((entry) => groupOf(entry) === kind) && !open.some((entry) => groupOf(entry) === kind)
   // where each row belongs, read from the rows of every book (this machine's and the others')
   const { books: ownBooks, machines } = useBoard()
   const resolver = useMemo(
@@ -91,7 +93,7 @@ function TurnPane() {
     [ownBooks, machines],
   )
   // what waits, as the rows of the tables: the questions to answer, the things to do, the rows answered, the proposals, the news and the cards of changes
-  const questions = useMemo(() => entrySources(QUESTION_ROW, open.filter((entry) => kindOf(entry) === QUESTION)), [open])
+  const questions = useMemo(() => entrySources(QUESTION_ROW, open.filter((entry) => kindOf(entry) !== DO)), [open])
   const dos = useMemo(() => entrySources(DO_ROW, open.filter((entry) => kindOf(entry) === DO)), [open])
   const answeredRows = useMemo(() => entrySources(ANSWERED_ROW, answered), [answered])
   const looks = useMemo(() => newsSources(news), [news])
@@ -126,7 +128,7 @@ function TurnPane() {
         <h2 className="deck-turn-heading">{t('deck.group_open')}</h2>
         <YourTurnSwitch
           view={view} onChange={(name) => choose({ turnView: name })} t={t}
-          counts={{ questions: questions.length, dos: dos.length, proposals: proposals.filter((bundle) => !bundle.blocked).length, watch: cardCount(shown.changes) + news.length }}
+          counts={{ questions: open.filter((entry) => kindOf(entry) === QUESTION).length, dos: dos.length, proposals: proposals.filter((bundle) => !bundle.blocked).length, watch: cardCount(shown.changes) + news.length }}
         />
         <HelpButton t={t} open={helpOpen} onToggle={() => setHelpOpen((was) => !was)} testId="deck-turn-help" />
         <ZoomControl t={t} />

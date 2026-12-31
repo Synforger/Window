@@ -13,13 +13,14 @@ from typing import Mapping, Sequence
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules.prerequisites import holds_back
-from backend.deck.rules.question_rules import is_open_question, waits_for_a_do, waits_on_operator
+from backend.deck.rules.question_rules import holds_asked_question, is_open_question, waits_for_a_do, waits_without_question
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
 
-# What a row asks of the operator: answer it or do it.
+# What a row asks of the operator: answer it or do it; `WAIT` is a row that names them and asks neither, shown as waiting with nothing to press.
 QUESTION = "question"
 DO = "do"
+WAIT = "wait"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,17 +44,22 @@ def is_open_do(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item
     judged over (the closed ones out of sight among them)."""
     if not item.is_operators_task or item.state in CLOSED_STATES or item.state in (State.PROVISIONAL, State.SOMEDAY):
         return False
-    return not waits_on_operator(item) and not holds_back(item, links, items_by_id)
+    return not holds_asked_question(item) and not holds_back(item, links, items_by_id)
 
 
 def turn_kind(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> str | None:
-    """What the row asks of the operator now: `DO` for a task of theirs whose turn it is, `QUESTION` for a row that asks, None for neither (a provisional
-    row waits to be confirmed, not for this). `links` and `items_by_id` as `is_open_do` takes them."""
+    """What the row asks of the operator now: `DO` for a task of theirs whose turn it is, `QUESTION` for a row that asks, `WAIT` for a row that stands on
+    them with no open question and no task of theirs before it, None for none of these (a provisional row waits to be confirmed, not for this). `links`
+    and `items_by_id` as `is_open_do` takes them."""
     if item.state is State.PROVISIONAL:
         return None
     if is_open_do(item, links, items_by_id):
         return DO
-    return QUESTION if is_open_question(item) and not waits_for_a_do(item, links, items_by_id) else None
+    if waits_for_a_do(item, links, items_by_id):
+        return None
+    if is_open_question(item):
+        return QUESTION
+    return WAIT if waits_without_question(item) else None
 
 
 def made_do_problems(item: Item) -> list[str]:

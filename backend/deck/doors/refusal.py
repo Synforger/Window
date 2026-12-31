@@ -348,13 +348,14 @@ def _hold_words(codes: list[str]) -> str:
 
 
 def _question_place_words(codes: list[str]) -> str:
-    """` (…)` that says where a wait for the operator's answer is kept, and what to do instead, for a write that would leave a row the operator asked for
-    waiting with no question of its own; and the line a reason goes with."""
+    """` (…)` that says where a wait for the operator is kept, and what to do instead, for a write that would leave a row waiting for them with nothing of its
+    own to answer or do; and the line a reason goes with."""
     if "hold_reason_only_on_depends" in codes:
         return " (--hold-reason は depends の線にだけ付けます。 ほかの線は行を待たせません)"
     if "question_not_on_this_row" not in codes:
         return ""
-    return (" (操作者の返事を待てるのは、 その行に自分の問いが在る時だけです。 操作者の答えが要るなら、 この行に `tabs deck ask <問い> --under <番号> ...` で問いを出します。 "
+    return (" (行を操作者待ちにできるのは、 その行に答えの無い問いが在る時か、 操作者の「やる」の行が要る時だけです。 操作者の答えが要るなら、 この行に `tabs deck ask <問い> --under <番号> ...` で問いを出します。 "
+            "操作者の手が要るなら、 `tabs deck add task <題> --assignee operator --needed-by <番号> --done-condition <済の条件> --no-depends` で「やる」の行を作ります。 "
             "前に許可が出ている仕事なら、 待たせずに始めます。 操作者が待てと言ったのなら、 その言葉を --operator-said か --operator-quote で付けます。 "
             "ほかの人の返事なら、 --waiting-on に相手を書きます)")
 

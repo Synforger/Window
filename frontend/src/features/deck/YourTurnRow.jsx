@@ -13,8 +13,9 @@ import RowHead from './RowHead.jsx'
 import OpenRowSheet from './OpenRowSheet.jsx'
 import LookAt from './LookAt.jsx'
 import { touchText } from './lastTouch.js'
-import { questionPrefill } from './talkPrefill.js'
+import { questionPrefill, rowPrefill } from './talkPrefill.js'
 import { useGoToConversation } from './useGoToConversation.js'
+import { WAIT } from './yourTurnData.js'
 import { counterpartOf, rowOf } from './yourTurnRow.js'
 
 /** @param {{ turn: object, places?: number, columns: string[], today: string | null, t: Function }} props `turn` is the row of the table (`turnRowOf`): the entry, the tab that asks and where it belongs */
@@ -24,7 +25,7 @@ export default function YourTurnRow({ turn, places, columns, today, t }) {
   const waiting = row.waiting || whoText(row.waitingOn, { t, withAgent: false, machine: row.machine || null })
   // A row of another machine is read here and talked about there: it has no conversation on this machine and nothing the operator writes
   const here = !row.machine
-  const { go, opening, error: openError } = useGoToConversation(here ? counterpart : null, here ? { book: row.book, id: row.id } : null, null, questionPrefill(row, t))
+  const { go, opening, error: openError } = useGoToConversation(here ? counterpart : null, here ? { book: row.book, id: row.id } : null, null, row.kind === WAIT ? rowPrefill(row, t) : questionPrefill(row, t))
   const [open, setOpen] = useState(false)
   return (
     <div className={`deck-table-row deck-turn-row${row.state === 'waiting' ? ' deck-turn-row-waiting' : ''}`} data-testid="deck-row" data-book={row.book} data-item={row.id} data-machine={row.machine || undefined}>

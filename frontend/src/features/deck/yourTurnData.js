@@ -21,9 +21,11 @@ export const EMPTY_TURN = Object.freeze({ open: [], answered: [], proposals: [],
 
 export const QUESTION = 'question'
 export const DO = 'do'
+// A row that names the operator and asks no open question: it is shown as waiting, with no button to decide or to close it.
+export const WAIT = 'wait'
 
 /** What a row of `open` asks of the operator: the backend says (`kind`); a row of a machine that does not say is a question (before the dos, every row that waited for the operator was one). */
-export const kindOf = (entry) => (entry.kind === DO ? DO : QUESTION)
+export const kindOf = (entry) => (entry.kind === DO || entry.kind === WAIT ? entry.kind : QUESTION)
 
 const entryKey = (entry) => `${entry.item.machine || ''}:${entry.item.book}:${entry.item.id}`
 // The rows the operator answers are this machine's: a row of another machine is read here and never answered here.

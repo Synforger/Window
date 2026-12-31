@@ -9,19 +9,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
+from backend._common import config as _config
+
 from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, Proposal
 from backend.deck.rules.confirm_rules import confirm_problems
 from backend.deck.rules.labels_wanted import labels_wanted
 from backend.deck.rules.prerequisites import depends_unwritten, rows_with_lines
 from backend.deck.rules.proposal_rules import entry_is_live
+from backend.deck.rules.question_place import NOT_ON_THIS_ROW, stands_with_nothing_asked
 from backend.deck.rules.question_rules import form_problems, holds_asked_question
 from backend.deck.rules.required_fields import entry_value_problems, is_blank
 from backend.deck.rules.why_end_rules import standing_problems
 from backend.deck.service import proposal_service
 from backend.deck.store import item_rows, label_rows, link_rows, proposal_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, State
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, LinkKind, State
 
 
 # How a question that is not in the form the operator reads stands in the line that names it.
@@ -84,8 +87,14 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
         bundles: dict[int, Proposal] = {bundle.id: bundle for bundle in proposal_rows.list_proposals(connection)}
         entries = proposal_rows.all_entries(connection)
         backed = proposal_rows.live_back_marks(connection)
-        with_lines = rows_with_lines(link_rows.list_all(connection))
-        every_item, labelled = list(items.values()), label_rows.names_by_item(connection).keys()
+        links = link_rows.list_all(connection)
+        with_lines = rows_with_lines(links)
+        every_item, label_names = list(items.values()), label_rows.names_by_item(connection)
+        labelled = label_names.keys()
+        needed: dict[int, list[Item | None]] = {}
+        for link in links:
+            if link.kind is LinkKind.DEPENDS:
+                needed.setdefault(link.item_id, []).append(items.get(link.other_id) if link.other_id is not None else None)
         said_by = {entry.item_id: bundles[entry.proposal_id] for entry in entries if entry.kind is EntryKind.ADD and entry.settled_at is None and entry.proposal_id in bundles}
         for item in items.values():
             if item.state in CLOSED_STATES or item.id in backed:
@@ -98,7 +107,10 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
                 found.append(OffRule(item, tuple(asked), item.counterpart_tab or holder_of(item), holder_of(item), QUESTION_WHERE))
             codes = list(dict.fromkeys([*confirm_problems(item, items.get(item.parent_id)), *standing_problems(item, company_book=database.is_company), *labels_wanted(item, every_item, labelled),
                                         *(entry_value_problems(item) if item.state is State.DOING else []),
-                                        *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else [])]))
+                                        *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else []),
+                                        *([NOT_ON_THIS_ROW] if stands_with_nothing_asked(
+                                            item, needed=needed.get(item.id or 0, []),
+                                            asked_together=not set(label_names.get(item.id or 0, ())).isdisjoint(_config.DECK_SHARED_QUESTION_LABELS)) else [])]))
             if not codes:
                 continue
             bundle = said_by.get(item.id) if item.state is State.PROVISIONAL else None

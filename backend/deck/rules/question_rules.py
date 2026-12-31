@@ -1,5 +1,5 @@
 """A question of the operator's kept on a task: the task waits (`waiting_on` the operator, the question in `wait_condition`), and the answer puts
-it back to work. What an open question is, what asking and answering ask of the row, and the day an answer is due. Pure over the rows. Used by `service/question_service.py`,
+it back to work. What an open question is (the one place that judges it: your turn, the sheet, the commands and the notices read it from here), what asking and answering ask of the row, and the day an answer is due. Pure over the rows. Used by `service/question_service.py`,
 `service/item_service.py`, `doors/your_turn.py`, `doors/row_conversation.py` and `rules/notices.py`.
 """
 from __future__ import annotations
@@ -40,24 +40,38 @@ def tab_put_on_operator(before: Item | None, after: Item, writer: Writer) -> str
     return writer.id
 
 
+def is_answered(item: Item) -> bool:
+    """Whether the last question of the row has its answer. A row shows its last question in its own fields, so it says so itself; what that question
+    offered is then history, read from the questions table alone."""
+    return not is_blank(item.answer)
+
+
 def holds_asked_question(item: Item) -> bool:
-    """Whether the task `item` waits on the operator with a question put by `ask`: it holds a recommendation, candidates or a day the answer is due.
-    A row that only names the operator in `waiting_on` and holds none of them waits for the operator's hand, not for an answer, and may be put back."""
-    return waits_on_operator(item) and not (is_blank(item.recommendation) and is_blank(item.candidates) and is_blank(item.question_due))
+    """Whether the task `item` waits on the operator with a question put by `ask` that has no answer yet: it holds a recommendation, candidates or a day
+    the answer is due. A row that names the operator in `waiting_on` and holds no such question asks nothing, also when it was asked and answered before."""
+    return waits_on_operator(item) and not is_answered(item) and not (is_blank(item.recommendation) and is_blank(item.candidates) and is_blank(item.question_due))
 
 
 def is_open_question(item: Item) -> bool:
-    """Whether `item` is a question that waits for the operator now: a task that waits on them. A milestone holds the one question Deck asks of it
-    (`rules/milestone_question.py`)."""
+    """Whether `item` is a question that waits for the operator now: a task that waits on them with a question that has no answer (`holds_asked_question`).
+    A milestone holds the one question Deck asks of it (`rules/milestone_question.py`)."""
     if item.level is Level.MILESTONE:
         return is_open_milestone_question(item)
     if item.state in CLOSED_STATES or item.state is State.PROVISIONAL:
         return False
-    return waits_on_operator(item)
+    return holds_asked_question(item)
+
+
+def waits_without_question(item: Item) -> bool:
+    """Whether the task `item` stands on the operator with no open question and is not their own to do: there is nothing for them to answer. Whether a
+    task of theirs that it needs is what they are waited on for is the caller's to look at (`waits_for_a_do`)."""
+    if item.state in CLOSED_STATES or item.state is State.PROVISIONAL or item.is_operators_task:
+        return False
+    return waits_on_operator(item) and not holds_asked_question(item)
 
 
 def waits_for_a_do(item: Item, links: Sequence[Link], items_by_id: Mapping[int, Item]) -> bool:
-    """Whether `item` waits on the operator only for a task of theirs that it needs: no question was put on it (it holds no day an answer is due),
+    """Whether `item` waits on the operator only for a task of theirs that it needs: no question waits on it (it holds no day an answer is due),
     and that task is what is on their turn."""
     if not is_blank(item.question_due):
         return False
@@ -94,14 +108,14 @@ def ask_problems(task: Item, *, question: str, recommendation: str, candidates: 
     if task.level is not Level.TASK:
         return ["ask_under_not_task"]
     if rewrite:
-        if not waits_on_operator(task) or task.state in CLOSED_STATES:
+        if not holds_asked_question(task) or task.state in CLOSED_STATES:
             return ["not_asking"]
     else:
-        if waits_on_operator(task):
+        if holds_asked_question(task):
             return ["already_asking"]
         if task.state not in ASKABLE_STATES:
             return [f"not_askable:{task.state.value}"]
-        if not is_blank(task.waiting_on):
+        if not is_blank(task.waiting_on) and not waits_on_operator(task):
             return [f"already_waiting:{task.waiting_on}"]
     wanted = {"question": question, "candidates": candidates, "due": due}
     problems = [f"missing_field:{name}" for name, value in wanted.items() if is_blank(value)]
@@ -111,9 +125,9 @@ def ask_problems(task: Item, *, question: str, recommendation: str, candidates: 
 
 
 def answer_problems(task: Item, *, answers_human_row: bool) -> list[str]:
-    """The codes of everything that stops the question of `task` from being answered: it asks nothing now (`not_asking`), or only a human may
+    """The codes of everything that stops the question of `task` from being answered: no question waits on it now (`not_asking`), or only a human may
     answer it and the write is neither the operator's own nor one that quotes them (`human_answer_required`)."""
-    if not waits_on_operator(task) or task.state in CLOSED_STATES:
+    if not holds_asked_question(task) or task.state in CLOSED_STATES:
         return ["not_asking"]
     return [] if answers_human_row or not task.needs_human else ["human_answer_required"]
 
