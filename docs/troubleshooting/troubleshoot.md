@@ -82,7 +82,7 @@ cat backend.access.log* | awk -v from='2026-12-31 14:00' -v to='2026-12-31 15:00
 起動した claude を待つのを backend が諦めるたびに、 `backend.error.log` に 1 行出る。 画面の中身は写さない。
 
 ```
-gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume pane=yes claude=no
+gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume pane=yes claude=no why=command-exited exit=127 front=zsh since_launch=600s lines=4 window=none
 ```
 
 | 欄 | 値 |
@@ -90,6 +90,26 @@ gave up waiting for claude: session=ses_… wait=launch waited=600s typed=resume
 | `wait` | 諦めた待ち。 `keys` = 打鍵の前の待ち (20 秒)、 `launch` = 起動の知らせの待ち (10 分)、 `process` = claude の process を探す待ち、 `wake` = 別のタブの伝言が宛先を起こす待ち |
 | `typed` | pane に打った起動の命令。 `new` = 新しい会話、 `resume` = 会話の開き直し、 `nothing` = 打てていない、 `before-restart` = backend を入れ直す前に打った (種類は分からない) |
 | `pane` / `claude` | 諦めた時に、 タブの tmux の pane が在ったか / その中で claude が動いていたか (`unknown` = 見られなかった) |
+| `why` | 起動が何で止まったかの名前 (下の表)。 諦めた時に pane を 1 回見て決める |
+| `exit` | `why=command-exited` の時の終了の値。 shell 自身が画面に書いた時 (`127` = 命令が無い、 `126` = 実行できない) だけ分かり、 ほかは `unknown` |
+| `front` | pane の端末の一番前に居る process の名前 |
+| `since_launch` | 起動を始めてからの秒 (`none` = 始まっている起動が無い) |
+| `lines` / `window` | 画面の、 文字の在る行の数 / 画面に当たった起動の窓の名前 (`none` = 当たらない) |
+
+| `why` | 意味 |
+|---|---|
+| `window-trust` / `window-login` / `window-resume-choice` / `window-bypass-accept` / `window-theme` / `window-api-key` / `window-mcp` | Claude Code の起動の窓で待っている (folder の信頼 / ログイン / 会話の開き直し方 / 許可を省くモードの確認 / 初回の見た目の設定 / API key の確認 / MCP server の確認) |
+| `window-other` | 選択肢の窓が出ているが、 知っている文に当たらない |
+| `no-hook` | claude は動き、 入力欄も出ているのに、 起動の知らせ (SessionStart の hook) が届いていない |
+| `unknown-screen` | claude は動いているが、 入力欄も窓も見分けられない (何も出さずに待っている時を含む) |
+| `command-running` | claude は居らず、 別の命令が端末の前に居る (起動の命令が claude まで進んでいない) |
+| `command-exited` | 命令を打った後、 claude は居らず shell が前に戻っている |
+| `not-typed` | shell のままで、 起動の命令が打たれていない |
+| `no-terminal` | タブの tmux の pane が無い |
+| `unknown` | pane を見られなかった (tmux が答えない時を含む) |
+
+送り手への誤りの文にも、 この名前から決まる短い理由が付く (10 分の起動の待ちを諦めた時。 pane を見るのが 1 秒を超えた時は付けず、 行にだけ残る)。 窓の見分けは Claude Code の画面の文に頼るので、
+Claude Code の版で文が変わると `window-other` か `unknown-screen` になる。
 
 ## backend: しばらく何も答えなくなる (機械が重い時など)
 

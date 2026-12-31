@@ -130,7 +130,9 @@ def typed_kind(session_id: str) -> str:
 def note_give_up(session_id: str, *, wait: str, waited_sec: float) -> None:
     """Write down that the wait `wait` for the tab's claude gave up after `waited_sec` (`launch_give_up`). Every wait
     that gives up calls this."""
-    launch_give_up.write_later(session_id, wait=wait, waited_sec=waited_sec, typed=typed_kind(session_id))
+    started = _launch_started.get(session_id)
+    launch_give_up.write_later(session_id, wait=wait, waited_sec=waited_sec, typed=typed_kind(session_id),
+                               since_launch_sec=None if started is None else time.monotonic() - started)
 
 
 def restore_launch_marks() -> list[str]:

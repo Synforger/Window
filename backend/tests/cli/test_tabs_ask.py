@@ -21,6 +21,12 @@ CONTEXT = {"tokens": 45678, "window": 1000000, "pct": 4.6}
 BASE_URL = "http://127.0.0.1:1"                    # nothing listens: the tests of one answer never call it
 
 
+@pytest.fixture(autouse=True)
+def outside_every_tab(monkeypatch):
+    """The forms these tests read are those of a program outside every tab, also when the tests run in a tab."""
+    monkeypatch.delenv("PWA_SID", raising=False)
+
+
 @pytest.mark.parametrize(("argv", "expected"), [
     (["ses_head", "q.txt"], ask.AskArguments("ses_head", Path("q.txt"), False, 180.0)),
     (["ses_head", "q.txt", "--fresh"], ask.AskArguments("ses_head", Path("q.txt"), True, 180.0)),

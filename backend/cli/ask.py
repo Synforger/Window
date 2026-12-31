@@ -10,7 +10,8 @@
                                 stops the turn after that
 
 `tabs.py` reads the command word and hands the rest here with its way of calling the backend. It needs no `PWA_SID`,
-so a program outside every tab (= a subprocess of it) can run it. The door is `POST /sessions/{tab}/ask`
+so a program outside every tab (= a subprocess of it) can run it. With one (= run in a tab) the door is told which tab
+asks, and the question is checked like that tab's messages before it is typed. The door is `POST /sessions/{tab}/ask`
 (`backend/routes/ask.py`). With `--stream` the door answers a line of JSON at a time, and each line is printed as it
 arrives (= the answer so far while the turn runs, then the end); with `--json` the answer is printed as
 `{"answer": ..., "session": ..., "context": ...}` (= the id of the conversation it was given in, and how full that is);
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
@@ -97,6 +99,8 @@ def run(argv: list[str], call: Call, base_url: str) -> int:
     form = {"text": text, "fresh": "true" if arguments.is_fresh else "false", "timeout_sec": str(arguments.timeout_sec)}
     if arguments.resume is not None:
         form.update({"resume": arguments.resume, "fork": "true" if arguments.is_fork else "false"})
+    if sender := os.environ.get("PWA_SID"):
+        form["from"] = sender
     path = f"/sessions/{urllib.parse.quote(arguments.to, safe='')}/ask"
     timeout_sec = arguments.timeout_sec + WAKE_MARGIN_SEC
     if arguments.is_stream:

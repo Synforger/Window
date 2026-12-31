@@ -137,7 +137,7 @@ function TurnPane() {
           <DisplayButton t={t} open={menu.open} onToggle={menu.toggle} buttonRef={menu.buttonRef} testId="deck-turn-display" />
         </div>
         <ViewBand t={t} kind={TURN_KIND} screen={SCREEN_TURN} onShow={menu.show} />
-        {menu.open && <TurnFace t={t} faceRef={menu.faceRef} part={menu.part} />}
+        {menu.open && <TurnFace t={t} faceRef={menu.faceRef} anchorRef={menu.buttonRef} onClose={menu.close} part={menu.part} />}
         <SplitBar t={t} testId="deck-turn-split" />
         {readFailure && (
           <div className="deck-read-failure" role="alert" data-testid="deck-read-failure">

@@ -1,4 +1,4 @@
-// What a row's title stands in so that pressing it goes where the row is read (`openRowOnPage`: the page of a goal, a project or a milestone, the sheet of a task over the page of its project): a plain button
+// What a row's title stands in so that pressing it goes where the row is read (`openRowOnPage`: the page of a goal, a project or a milestone, the sheet of a task over the screen it was pressed on): a plain button
 // around the text. Used by the list, the milestones' band and the calendar's tasks.
 
 import { useT } from '../../i18n/t.js'

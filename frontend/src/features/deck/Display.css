@@ -1,5 +1,6 @@
-/* The "Display ▾" button and the face it opens under the bar of the task seat and the calendar seat. The face is in the flow of the bar, which is a
-   wrapping row (a column when narrow), so it takes the whole row under the bar's lines; it stands above the "?" note (order 9, the note's is 10). */
+/* The "Display ▾" button and the face it opens. The calendar seat's face is in the flow of its bar, which is a wrapping row (a column when narrow), so it
+   takes the whole row under the bar's lines and stands above the "?" note (order 9, the note's is 10). The faces of the task seat, the pages and "your turn" stand
+   in a window over the rows (below). */
 .deck-display-button { flex: 0 0 auto; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
 .deck-display-button[aria-expanded="true"] { border-color: var(--accent); }
 .deck-task-bar:not(.deck-task-bar-two) .deck-display-button { order: 3; }
@@ -54,3 +55,23 @@
 .deck-view-band { display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 4px 0; }
 .deck-view-tag { max-width: 100%; padding: 2px 10px; font-size: 12px; line-height: 18px; color: var(--text); text-align: left; background: var(--surface, #1e2127); border: 1px solid var(--border, #333); border-radius: 12px; cursor: pointer; }
 .deck-view-tag-name { color: var(--dim, #8a8f98); }
+
+/* The window of the face (DisplayWindow.jsx): over the rows, under the button on a wide screen and a plate at the foot on a narrow one, no taller than 8 tenths of the screen. It stands over the whole
+   window like the sheet, so it keeps clear of the clock and the home bar. Its head (the ✕) stays and only its body slides, without handing the slide on to what lies under it. */
+.deck-display-overlay { position: fixed; inset: 0; z-index: 100; }
+.deck-display-window {
+  position: fixed; top: max(var(--display-top, 8px), env(safe-area-inset-top)); left: var(--display-left, 8px); width: var(--display-width, 780px); max-height: var(--display-height, 80vh);
+  display: flex; flex-direction: column; box-sizing: border-box; background: var(--surface, #202024); border: 1px solid var(--border, #333); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .55); color: var(--text);
+}
+.deck-display-window-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 14px; font-size: 13px; border-bottom: 1px solid var(--border, #333); }
+.deck-display-window-close { flex: none; min-width: 36px; min-height: 36px; font-size: 16px; color: var(--text); background: none; border: none; cursor: pointer; }
+.deck-display-window-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.deck-display-window .deck-display-face { background: none; border: none; border-radius: 0; }
+
+@media (max-width: 719px) {
+  .deck-display-overlay { background: rgba(0, 0, 0, .35); }
+  .deck-display-window {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: min(80vh, calc(100vh - env(safe-area-inset-top))); max-height: min(80dvh, calc(100dvh - env(safe-area-inset-top)));
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-width: 1px 0 0; border-radius: 14px 14px 0 0;
+  }
+}
