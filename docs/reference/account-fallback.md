@@ -91,8 +91,8 @@ prompt のキャッシュは口座ごとに持たれ、寿命は 60 分です。
 | Claude が返事を作っている、または積まれた発話がある | `turn_open` |
 | 会話の記録が見つからない | `no_record` |
 | Claude のすぐ下に、コマンドを走らせている shell か `caffeinate` がある ([sleep.md](sleep.md)) | `processes_running` |
-| 起こす予約 (`ScheduleWakeup`) が残っている | `wakeup_scheduled` |
-| 定期の予約 (`CronCreate`) が残っている | `cron_scheduled` |
+| 起こす予約 (`ScheduleWakeup`) が残っている ([予約の数え方](sleep.md#予約の数え方)) | `wakeup_scheduled` |
+| 定期の予約 (`CronCreate`) が残っている ([予約の数え方](sleep.md#予約の数え方)) | `cron_scheduled` |
 | 会話の最後が、結果のまだ無い道具の呼び出し (結果待ち) | `awaiting_tool_result` |
 | 声の通話中 | `voice_call` |
 | 自動の入れ替えの最中 (頼みの期限切れは最中と数えない。[rollover.md](rollover.md#締めの手が止まった時)) | `rolling_over` |

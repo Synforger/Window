@@ -47,8 +47,8 @@
 | そのタブの会話の記録が見つかる | `no_record` |
 | 会話の記録と、その会話の子の Agent の記録 (記録と同じ名前の folder の `subagents/`) のどちらにも、`minutes` 分のあいだ新しい行が無い。行の新しさは、行が持つ時刻 (`timestamp`) で測る | `not_quiet` |
 | Claude のすぐ下に、命令を走らせている shell も `caffeinate` も無い | `processes_running` |
-| 最後の発話より後に `ScheduleWakeup` で起きる予約をしていない | `wakeup_scheduled` |
-| 会話の中で `CronCreate` で作った定期実行が、`CronDelete` で消されずに残っていない | `cron_scheduled` |
+| `ScheduleWakeup` で起きる予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `wakeup_scheduled` |
+| `CronCreate` で作った予約が、この先に残っていない ([予約の数え方](#予約の数え方)) | `cron_scheduled` |
 | 会話の最後の行が、結果のまだ無い道具の呼び出しではない (人の答えや許可を待っていない) | `awaiting_tool_result` |
 | 承認の窓 (実行してよいかの問い) を開いて、 人の答えを待っていない ([permission-window.md](permission-window.md)) | `permission_open` |
 | 声の通話中ではない | `voice_call` |
@@ -71,9 +71,25 @@
   `fsmonitor--daemon` と丸ごと同じかどうかです。同じ語を文の中に含むだけのコマンドは、作業と数えます
 - 口座の振り分けは眠ったタブを見ないので、頼みや借りのあるタブを眠らせると、その頼みが宙に浮きます。そのタブは
   振り分けが片付けるまで起きています。振り分けが自分でタブを止める時と、親の `tabs sleep` は、この条件を見ません
-- `ScheduleWakeup` の予約と `CronCreate` の定期実行は、Claude が終わると消えます。眠らせると予約した作業が
-  起きなくなるので、残っているタブは眠らせません。一度しか動かない `CronCreate` が動き終えた後も、
-  `CronDelete` で消さない限り残っているものとして数えます
+- 予約の残っているタブは眠らせません。予約は、それを持つ Claude が動いている間にしか起きないので、眠らせると
+  予約した作業が起きなくなります
+
+### 予約の数え方
+
+予約が残っているかは、会話の記録と Claude の起動の時刻から決めます。決まりは Claude Code の
+[scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) の Limitations と When a recurring task expires です
+(`backend/sleep/bookings.py`)。眠り・口座の振り分け・温め・入れ替えの見張り・子の見張り・Deck の見回りは、同じ
+判定を使います。
+
+| 予約 | 数えなくなる時 |
+|---|---|
+| `ScheduleWakeup` | 発話が届いた / `stop: true` で取り消した / 今の Claude の起動より前に作った (起動し直した Claude には戻らない) / 起きる時刻 (呼んだ時刻 + `delaySeconds`) を 5 分過ぎた |
+| `CronCreate` の 1 回きり (`recurring` が偽) | `CronDelete` で消した / 起きる時刻を 5 分過ぎた |
+| `CronCreate` の繰り返し (`recurring` が真、または指定なし) | `CronDelete` で消した / 作ってから 30 日 (2.1.330 より前の Claude Code で作った物は 7 日) と 5 分 |
+
+`CronCreate` の予約は、会話を開き直すと戻るので、Claude の起動し直しでは外しません。時刻や欄が無い、cron の式が
+読めない、といった読めない予約は、残っているものとして数えます。`CronDelete` は、結果の文が名指した id の予約を
+消します。
 
 静かな時間を file の更新時刻で測らないのは、動いている Claude が、行を足さずに自分の会話の記録を書き換えることがあるからです。更新時刻で測ると、何時間も何もしていないタブが、いつまでも静かになりません。時刻を持つ行が 1 つも無い記録だけは、file の更新時刻で測ります。
 
@@ -82,6 +98,20 @@
 ```
 sleep: awake session=ses_0123456789ab reasons=not_quiet,processes_running
 ```
+
+## タブが自分で動き出すか
+
+Deck の見回りのように、タブが放っておいても先へ進むかを知りたい所は、`backend/tab_work/` の `read_work` に
+タブの id を渡します。条件は上の表と同じ判定です。
+
+| 答え | 中身 |
+|---|---|
+| 動いている | 返事を作っている / 道具の結果を待っている / 始まって 2 時間以内の裏のコマンドがある / 予約が残っている |
+| 何もしていない | この機械のタブで、眠っている / Claude が無い / 閉じた / 区切りで止まっている |
+| 分からない | ほかの機械のタブ (id の前に `<機械の名前>:` が付く) |
+
+裏のコマンドの 2 時間は、この口だけの線です。眠り・口座の振り分け・入れ替えは、時間がたったコマンドも数えます
+(Claude を終わらせるとコマンドが止まるため)。始まりの時刻が読めないコマンドは、2 時間以内と数えます。
 
 ## 眠らせる手順
 

@@ -137,15 +137,17 @@ def _node_of(process: psutil.Process, children: tuple[ProcessNode, ...]) -> Proc
     whether it is the file watch. One that cannot be read has the name `?` (= it counts as work)."""
     names: list[str] = []
     arguments: list[str] = []
+    started_at: float | None = None
     try:
+        started_at = process.create_time()
         names.append(Path(process.name()).name)
         arguments = process.cmdline()
         names.extend(Path(arg).name for arg in arguments[:NAMED_ARGUMENTS] if arg and not arg.startswith("-"))
     except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-        # benign: a process that ended or cannot be read keeps the names read so far; none at all reads as `?` (= work)
+        # benign: a process that ended or cannot be read keeps what was read so far; no name at all reads as `?` (= work)
         pass
     return ProcessNode(names=tuple(dict.fromkeys(name for name in names if name)) or ("?",), children=children,
-                       is_file_watch=FILE_WATCH_ARGUMENT in arguments)
+                       is_file_watch=FILE_WATCH_ARGUMENT in arguments, started_at=started_at)
 
 
 def process_tree(pid: int) -> tuple[ProcessNode, ...]:
@@ -211,10 +213,11 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
     record = jsonl_watcher.get_jsonl_for(session_id)
+    claude_started = claude_started_at(pid)
     try:
         scanned = record_facts_of(record) if record is not None else None
         activity, row_activity = last_activities(record, scanned) if record is not None and scanned else (None, None)
-        started = max(_woken_at.get(session_id, 0.0), claude_started_at(pid))
+        started = max(_woken_at.get(session_id, 0.0), claude_started)
         quiet = _quiet_since(activity, started)
         row_quiet = _quiet_since(row_activity, started)
     except OSError:
@@ -229,7 +232,8 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
                                 ends_in_limit_stop=scanned is not None and scanned.limit_stop is not None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
-    facts = dataclasses.replace(facts, record=scanned)
+    facts = dataclasses.replace(facts, record=scanned.booked_at(time.time(), claude_started) if scanned else None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
-    return dataclasses.replace(facts, foreign_processes=foreign_processes(process_tree(pid)))
+    tree = process_tree(pid)
+    return dataclasses.replace(facts, processes=tree, foreign_processes=foreign_processes(tree))

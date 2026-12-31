@@ -526,3 +526,105 @@ def test_read_all_reads_past_a_condition_that_fails(monkeypatch, tmp_path):
     assert sensors.gather("ses_x", 60).record is None
     facts = sensors.gather("ses_x", 0, read_all=True)
     assert facts.turn_open and facts.record is not None and calls[-1] == "tree"
+
+
+# --- the bookings that are over ---
+
+_HOUR = 3600.0
+_DAY = 86400.0
+
+
+def _booking(name: str, at: float, version: str = "2.1.337", call: str = "b", **tool_input) -> dict:
+    """A row in which claude booked (or dropped) a wake-up or a cron job at `at`."""
+    block = {"type": "tool_use", "id": call, "name": name, "input": tool_input}
+    return _stamped({"type": "assistant", "version": version, "message": {"content": [block]}}, at)
+
+
+def _pinned(at: float) -> str:
+    """The cron expression that names the minute of `at`, in this machine's time."""
+    local = datetime.fromtimestamp(at)
+    return f"{local.minute} {local.hour} {local.day} {local.month} *"
+
+
+def _job_result(call: str, job: str, at: float) -> dict:
+    words = f"Scheduled recurring job {job} (7 * * * *). Next run: today 10:07am."
+    return _stamped({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": call, "content": words}]}}, at)
+
+
+def _booked_reasons(monkeypatch, tmp_path, *rows: dict, started: float = 0.0) -> tuple[str, ...]:
+    """The reasons of the sleep that name a booking, for a tab whose record ends with `rows` and whose claude started at
+    `started`."""
+    _stand_in(monkeypatch, tmp_path, started=started)
+    with (tmp_path / "c.jsonl").open("ab") as fh:
+        fh.write(b"".join(_line(row) for row in rows))
+    sensors._scans.clear()
+    reasons = j.judge(sensors.gather("ses_x", 0, by_hand=True, read_all=True), 0, by_hand=True)
+    return tuple(reason for reason in reasons if reason in (j.WAKEUP_SCHEDULED, j.CRON_SCHEDULED))
+
+
+def test_a_wakeup_booked_before_the_claude_now_running_started_is_gone(monkeypatch, tmp_path):
+    now = time.time()
+    row = _booking("ScheduleWakeup", now - 600, delaySeconds=3600)
+    assert _booked_reasons(monkeypatch, tmp_path, row, started=now - 300) == ()
+    assert _booked_reasons(monkeypatch, tmp_path, row, started=now - 900) == (j.WAKEUP_SCHEDULED,)
+
+
+def test_a_wakeup_whose_time_is_past_is_gone(monkeypatch, tmp_path):
+    now = time.time()
+    assert _booked_reasons(monkeypatch, tmp_path, _booking("ScheduleWakeup", now - _HOUR, delaySeconds=600)) == ()
+    assert _booked_reasons(monkeypatch, tmp_path, _booking("ScheduleWakeup", now - 700, delaySeconds=600)) == (j.WAKEUP_SCHEDULED,)
+
+
+def test_a_stopped_wakeup_is_not_booked(monkeypatch, tmp_path):
+    now = time.time()
+    rows = (_booking("ScheduleWakeup", now - 60, delaySeconds=600), _booking("ScheduleWakeup", now - 30, stop=True))
+    assert _booked_reasons(monkeypatch, tmp_path, *rows) == ()
+
+
+def test_a_one_shot_cron_job_is_gone_once_its_time_is_past(monkeypatch, tmp_path):
+    now = time.time()
+    past = _booking("CronCreate", now - 3 * _HOUR, cron=_pinned(now - 2 * _HOUR), recurring=False)
+    ahead = _booking("CronCreate", now - 3 * _HOUR, cron=_pinned(now + 2 * _HOUR), recurring=False)
+    assert _booked_reasons(monkeypatch, tmp_path, past) == ()
+    assert _booked_reasons(monkeypatch, tmp_path, ahead) == (j.CRON_SCHEDULED,)
+
+
+def test_a_cron_job_outlives_the_claude_that_booked_it(monkeypatch, tmp_path):
+    now = time.time()
+    recurring = _booking("CronCreate", now - 2 * _DAY, cron="7 * * * *")
+    one_shot = _booking("CronCreate", now - 2 * _DAY, cron=_pinned(now + _DAY), recurring=False)
+    for row in (recurring, one_shot):
+        assert _booked_reasons(monkeypatch, tmp_path, row, started=now - 60) == (j.CRON_SCHEDULED,)
+
+
+@pytest.mark.parametrize(("version", "days", "reasons"), [
+    ("2.1.337", 29, (j.CRON_SCHEDULED,)), ("2.1.337", 31, ()), ("2.1.330", 8, (j.CRON_SCHEDULED,)),
+    ("2.1.329", 6, (j.CRON_SCHEDULED,)), ("2.1.329", 8, ()), ("", 8, (j.CRON_SCHEDULED,))])
+def test_a_recurring_cron_job_expires(monkeypatch, tmp_path, version, days, reasons):
+    row = _booking("CronCreate", time.time() - days * _DAY, version=version, cron="7 * * * *", recurring=True)
+    assert _booked_reasons(monkeypatch, tmp_path, row) == reasons
+
+
+def test_a_cron_job_is_dropped_by_the_delete_that_names_it(monkeypatch, tmp_path):
+    now = time.time()
+    rows = (_booking("CronCreate", now - 40 * _DAY, call="old", cron="7 * * * *"), _job_result("old", "0a0a0a0a", now - 40 * _DAY),
+            _booking("CronCreate", now - 60, call="new", cron="7 * * * *"), _job_result("new", "1b1b1b1b", now - 60))
+    assert _booked_reasons(monkeypatch, tmp_path, *rows, _booking("CronDelete", now - 30, id="1b1b1b1b")) == ()
+    assert _booked_reasons(monkeypatch, tmp_path, *rows, _booking("CronDelete", now - 30, id="0a0a0a0a")) == (j.CRON_SCHEDULED,)
+
+
+@pytest.mark.parametrize("row", [
+    pytest.param({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "b", "name": "ScheduleWakeup"}]}},
+                 id="wake-up with no time and no delay"),
+    pytest.param(_booking("ScheduleWakeup", time.time() - _DAY, delaySeconds="soon"), id="wake-up with no readable delay"),
+])
+def test_a_wakeup_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, row):
+    assert _booked_reasons(monkeypatch, tmp_path, row) == (j.WAKEUP_SCHEDULED,)
+
+
+@pytest.mark.parametrize("tool_input", [
+    {}, {"cron": "every day", "recurring": False}, {"cron": "7 * * * MON", "recurring": False},
+    {"cron": "0 0 30 2 *", "recurring": False}, {"cron": "7 3 1 1 *", "recurring": "no"}])
+def test_a_cron_job_that_cannot_be_read_stays_booked(monkeypatch, tmp_path, tool_input):
+    row = _booking("CronCreate", time.time() - 400 * _DAY, **tool_input)
+    assert _booked_reasons(monkeypatch, tmp_path, row) == (j.CRON_SCHEDULED,)
