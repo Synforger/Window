@@ -7,7 +7,9 @@ name: Nightly
 # - the end of a CI run of a push to develop, so that a night whose schedule GitHub did not run still starts.
 # A run that started the night leaves an artifact named after it; a later one that finds it starts nothing. No mark is
 # left unless both workflows were started, so the next one tries both again.
-# A start by hand does not look for the mark:
+# Nothing is started and no mark is left while a CI run of develop is running or waiting: the run started here would
+# cancel it (ci.yml cancels in progress for every event but a push). The end of a push's run calls this file again.
+# A start by hand does not look for the mark, but holds back for a CI run all the same:
 #   gh workflow run nightly.yml
 # GitHub takes `schedule` and `workflow_run` from the workflow file of the repository's default branch, so this file
 # takes effect once it is on that branch, and e2e.yml has to be there with it.
@@ -53,20 +55,29 @@ jobs:
         run: |
           run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${ARTIFACT}" --jq '[.artifacts[] | select(.workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')"
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
-      # The scenarios are started on main so that their checks land on no commit of develop: a promotion into main
-      # waits for every check of the commit it takes. They test develop's newest commit all the same.
-      - name: Start the gates over every test on the base branch, and the end-to-end scenarios
+      # A pull request's run is on a ref of its own, so the run started here does not cancel it.
+      - name: Count the CI runs of develop that have not ended
+        id: ci
         if: ${{ steps.earlier.outputs.run_id == '' }}
         run: |
-          gh workflow run ci.yml --repo "${GITHUB_REPOSITORY}" --ref develop
+          running="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --branch develop --json status,event --jq '[.[] | select(.status != "completed" and .event != "pull_request")] | length')"
+          echo "running=${running}" >> "$GITHUB_OUTPUT"
+      # The scenarios are started on main so that their checks land on no commit of develop: taking develop into a
+      # machine waits for every check of the commit it takes. They test develop's newest commit all the same.
+      # They go first: e2e.yml never runs one commit twice, so starting it again after ci.yml failed to start costs
+      # nothing, while every new start of ci.yml runs every test.
+      - name: Start the end-to-end scenarios, and the gates over every test on the base branch
+        if: ${{ steps.ci.outputs.running == '0' }}
+        run: |
           gh workflow run e2e.yml --repo "${GITHUB_REPOSITORY}" --ref main
+          gh workflow run ci.yml --repo "${GITHUB_REPOSITORY}" --ref develop
       - name: Mark tonight as started
-        if: ${{ steps.earlier.outputs.run_id == '' }}
+        if: ${{ steps.ci.outputs.running == '0' }}
         env:
           MARK: ${{ steps.tonight.outputs.mark }}
         run: echo "$MARK" > night.txt
       - name: Keep the mark for the rest of the night
-        if: ${{ steps.earlier.outputs.run_id == '' }}
+        if: ${{ steps.ci.outputs.running == '0' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ steps.tonight.outputs.mark }}

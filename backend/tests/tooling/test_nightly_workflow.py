@@ -1,9 +1,10 @@
 """When the nightly workflow (`.github/workflows/nightly.yml`) starts the night's tests: once a night, whichever of its
-triggers arrives first, again after a start that failed, and always when started by hand.
+triggers arrives first, again after a start that failed, also when started by hand on a marked night, and never while a
+CI run of develop has not ended.
 
 The job is walked as GitHub walks it: each step's condition is evaluated as the file writes it, its shell lines are run
-by bash, and a failing step ends the job. `gh` is a stand-in that answers from the artifacts a case gives it (through the
-step's own jq filter) and records what it was asked to start."""
+by bash, and a failing step ends the job. `gh` is a stand-in that answers from the artifacts and CI runs a case gives it (through
+the step's own jq filter) and records what it was asked to start."""
 from __future__ import annotations
 
 import functools
@@ -25,7 +26,7 @@ NOON = datetime(2027, 1, 1, 12, 0, tzinfo=JAPAN)
 SCHEDULE = {"github.event_name": "schedule"}
 BY_HAND = {"github.event_name": "workflow_dispatch"}
 CI_OF_A_PUSH = {"github.event_name": "workflow_run", "github.event.workflow_run.event": "push"}
-STARTS = ["ci.yml --ref develop", "e2e.yml --ref main"]
+STARTS = ["e2e.yml --ref main", "ci.yml --ref develop"]
 
 GH = """#!{python}
 import json, os, subprocess, sys
@@ -35,6 +36,11 @@ if arguments[0] == "api":
     artifacts = [each for each in json.loads(os.environ["ARTIFACTS"]) if each["name"] == name]
     filtered = arguments[arguments.index("--jq") + 1]
     subprocess.run(["jq", "-r", filtered], input=json.dumps({{"artifacts": artifacts}}), text=True, check=True)
+elif arguments[:2] == ["run", "list"]:
+    assert arguments[arguments.index("--workflow") + 1] == "ci.yml"
+    assert arguments[arguments.index("--branch") + 1] == "develop"
+    filtered = arguments[arguments.index("--jq") + 1]
+    subprocess.run(["jq", "-r", filtered], input=os.environ["CI_RUNS"], text=True, check=True)
 else:
     assert arguments[:2] == ["workflow", "run"]
     if arguments[2] == os.environ["REFUSED"]:
@@ -76,6 +82,7 @@ def _run_job(
     now: datetime = NOON,
     artifacts: tuple = (),
     refused: str = "",
+    ci_runs: tuple = (),
 ):
     """(whether the job ended green, the workflows it started, the name of the mark it left or None)."""
     job = workflow()["jobs"]["every-test"]
@@ -93,6 +100,7 @@ def _run_job(
         "ARTIFACTS": json.dumps(list(artifacts)),
         "STARTED": str(started),
         "REFUSED": refused,
+        "CI_RUNS": json.dumps([{"status": "completed", "event": "push"}, *ci_runs]),
     }
 
     def filled(text: str) -> str:
@@ -162,9 +170,22 @@ def test_a_private_copy_starts_nothing(run_job, event):
     assert run_job({**event, "github.event.repository.private": True}) == (True, [], None)
 
 
-@pytest.mark.parametrize(("refused", "started"), [("ci.yml", []), ("e2e.yml", STARTS[:1])], ids=["ci", "e2e"])
+@pytest.mark.parametrize(("refused", "started"), [("e2e.yml", []), ("ci.yml", STARTS[:1])], ids=["e2e", "ci"])
 def test_a_start_that_fails_leaves_no_mark(run_job, refused, started):
     assert run_job(CI_OF_A_PUSH, refused=refused) == (False, started, None)
+
+
+@pytest.mark.parametrize(
+    ("event", "status"),
+    [(SCHEDULE, "in_progress"), (CI_OF_A_PUSH, "queued"), (BY_HAND, "pending")],
+    ids=["running", "waiting", "by-hand"],
+)
+def test_a_ci_run_of_develop_that_has_not_ended_holds_the_night_back(run_job, event, status):
+    assert run_job(event, ci_runs=({"status": status, "event": "push"},)) == (True, [], None)
+
+
+def test_a_pull_request_run_does_not_hold_the_night_back(run_job):
+    assert run_job(SCHEDULE, ci_runs=({"status": "in_progress", "event": "pull_request"},))[1] == STARTS
 
 
 @pytest.mark.parametrize(
