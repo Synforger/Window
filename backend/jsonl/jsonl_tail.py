@@ -127,29 +127,27 @@ def rows_backward(path: Path, end: int | None = None) -> Iterator[tuple[str, int
         return
     with handle:
         pos = size if end is None else max(0, min(end, size))
-        held = b""       # pos から、 まだ返していない一番古い行の改行まで
-        trimmed = False  # 末尾の書きかけを捨てたか (= held が改行で終わる)
+        # 長い行は塊を何十個もまたぐので、 持っている分をつなぎ直さず、 改行も探し直さない: 改行は新しく読んだ塊の中
+        # だけで探し、 行の部品は行の頭が見つかった時に 1 回だけつなぐ。
+        parts: list[bytes] = []          # 頭がまだ見つからない行の部品 (file の後ろの方から順)
+        row_end: int | None = None       # その行の改行の直後。 None の間に読んだ物は書き込み途中の行
         while pos > 0:
             step = min(BACKWARD_STEP_BYTES, pos)
             pos -= step
             handle.seek(pos)
-            data = handle.read(step) + held
-            if not trimmed:
-                last_newline = data.rfind(b"\n")
-                if last_newline == -1:
-                    continue
-                data = data[: last_newline + 1]
-                trimmed = True
-            stop = len(data)  # 次に返す行の改行の直後
-            while True:
-                head = data.rfind(b"\n", 0, stop - 1) + 1
-                if head == 0:
-                    break  # この行の頭は、 まだ読んでいない手前かもしれない
-                yield data[head: stop - 1].decode("utf-8", errors="replace"), pos + head, pos + stop
-                stop = head
-            held = data[:stop]
-        if held:
-            yield held[:-1].decode("utf-8", errors="replace"), 0, len(held)
+            data = handle.read(step)
+            stop = len(data)             # その行の部品が data の中で終わる所
+            while (newline := data.rfind(b"\n", 0, stop)) != -1:
+                if row_end is not None:
+                    parts.append(data[newline + 1: stop])
+                    yield b"".join(parts[::-1]).decode("utf-8", errors="replace"), pos + newline + 1, row_end
+                    parts.clear()
+                row_end = pos + newline + 1
+                stop = newline
+            if row_end is not None:
+                parts.append(data[:stop])
+        if row_end is not None:
+            yield b"".join(parts[::-1]).decode("utf-8", errors="replace"), 0, row_end
 
 
 def rows_forward(path: Path) -> Iterator[tuple[str, int]]:

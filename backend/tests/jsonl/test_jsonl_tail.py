@@ -1,6 +1,8 @@
 """backend/jsonl/jsonl_tail.py の unit test (= 記録の file を行に割って読む部品、 F-41)。"""
 import json
 
+import pytest
+
 from backend.jsonl import jsonl_tail as jt
 
 
@@ -42,6 +44,49 @@ def test_rows_backward_joins_rows_longer_than_one_step(tmp_path, monkeypatch):
     assert [row for row, _start, _end in read] == rows[::-1]
     data = p.read_bytes()
     assert all(data[start:end] == (row + "\n").encode() for row, start, end in read)
+
+
+def _rows_by_joining_every_step(path, end, step_bytes):
+    """rows_backward の前の形 (= 読んだ分を毎回つなぎ直す、 遅いが読めば分かる形)。 答え合わせの相手。"""
+    size = path.stat().st_size
+    pos = size if end is None else max(0, min(end, size))
+    held, trimmed, out = b"", False, []
+    with path.open("rb") as handle:
+        while pos > 0:
+            step = min(step_bytes, pos)
+            pos -= step
+            handle.seek(pos)
+            data = handle.read(step) + held
+            if not trimmed:
+                last_newline = data.rfind(b"\n")
+                if last_newline == -1:
+                    continue
+                data = data[: last_newline + 1]
+                trimmed = True
+            stop = len(data)
+            while True:
+                head = data.rfind(b"\n", 0, stop - 1) + 1
+                if head == 0:
+                    break
+                out.append((data[head: stop - 1].decode("utf-8", errors="replace"), pos + head, pos + stop))
+                stop = head
+            held = data[:stop]
+    if held:
+        out.append((held[:-1].decode("utf-8", errors="replace"), 0, len(held)))
+    return out
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"\n", b"\n\n\n", b"half", b"a\nhalf", b"a\n", b"\nabc\n\n", "あい\n🙂🙂x\nうえお".encode(),
+    b"short\n" + b"x" * 40 + b"\n\ny\n" + b"z" * 17, b"\xff\xfe\nok\n",
+])
+def test_rows_backward_answers_as_the_form_that_joined_every_step(tmp_path, monkeypatch, content):
+    p = tmp_path / "a.jsonl"
+    p.write_bytes(content)
+    for step_bytes in (1, 2, 3, 7, 8, 64 * 1024):
+        monkeypatch.setattr(jt, "BACKWARD_STEP_BYTES", step_bytes)
+        for end in (None, *range(len(content) + 3)):
+            assert list(jt.rows_backward(p, end)) == _rows_by_joining_every_step(p, end, step_bytes), (step_bytes, end)
 
 
 def test_rows_forward_gives_the_oldest_first_and_holds_back_the_row_being_written(tmp_path):
