@@ -1,4 +1,4 @@
-// The boxes of Deck that stand over the whole window (the sheet, the window of a write, the gantt shown alone) cover the clock and the notch at the top and the home bar at the foot of
+// The boxes of Deck that stand over the whole window (the sheet, the window of a write, the window of "Display", the gantt shown alone) cover the clock and the notch at the top and the home bar at the foot of
 // a phone, so each keeps its head (where the ✕ and the Back are) and its foot clear of them. A sheet whose head began at the top edge of the window would have its ✕ under the clock band the moment
 // it opened. How it looks is tried in a headless Chrome with the safe areas given (`env(safe-area-inset-*)`); here is what the stylesheets promise.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -18,11 +18,11 @@ describe('the boxes of Deck that stand over the whole window keep clear of the s
   const stylesheets = readdirSync(DECK_DIR, { recursive: true }).filter((name) => name.endsWith('.css'))
   const windowBoxes = stylesheets.flatMap((name) => rulesOf(read(name)).filter((rule) => /position:\s*fixed/.test(rule.body) && /inset:\s*0/.test(rule.body)).map((rule) => ({ name, ...rule })))
 
-  it('finds the boxes there are (the sheet, the window of a write, the gantt shown alone)', () => {
-    expect(windowBoxes.map((box) => box.selector).sort()).toEqual(['.deck-gantt-full', '.deck-row-overlay', '.deck-sheet-overlay'])
+  it('finds the boxes there are (the sheet, the window of a write, the window of "Display", the gantt shown alone)', () => {
+    expect(windowBoxes.map((box) => box.selector).sort()).toEqual(['.deck-display-overlay', '.deck-gantt-full', '.deck-row-overlay', '.deck-sheet-overlay'])
   })
 
-  it.each(['Sheet.css', 'RowDialog.css', 'Gantt.css'])('%s says the room the clock and the home bar take', (name) => {
+  it.each(['Sheet.css', 'RowDialog.css', 'Gantt.css', 'Display.css'])('%s says the room the clock and the home bar take', (name) => {
     expect(read(name)).toContain(TOP)
     expect(read(name)).toContain(BOTTOM)
   })

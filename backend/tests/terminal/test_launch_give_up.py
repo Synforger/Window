@@ -49,7 +49,8 @@ def test_a_launch_given_up_says_what_was_typed_and_that_no_claude_ran(monkeypatc
         assert await input_ready.wait_launched(SID) is False
 
     (line,) = _run(caplog, wait)
-    assert line == f"gave up waiting for claude: session={SID} wait=launch waited=0s typed={typed} pane=yes claude=no"
+    assert line == (f"gave up waiting for claude: session={SID} wait=launch waited=0s typed={typed} pane=yes claude=no"
+                    f" why=unknown front=none since_launch=0s lines=none window=none")
     assert "7a1c9e2e" not in line
 
 
@@ -106,4 +107,5 @@ def test_a_pane_that_cannot_be_looked_at_is_written_as_unknown(monkeypatch, capl
         input_ready.note_give_up(SID, wait="wake", waited_sec=105)
 
     (line,) = _run(caplog, wait)
-    assert line == f"gave up waiting for claude: session={SID} wait=wake waited=105s typed=nothing pane=unknown claude=unknown"
+    assert line == (f"gave up waiting for claude: session={SID} wait=wake waited=105s typed=nothing pane=unknown claude=unknown"
+                    " why=unknown front=none since_launch=none lines=none window=none")

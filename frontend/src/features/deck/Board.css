@@ -134,7 +134,7 @@
 }
 /* The colours belong to the four levels, so a state is told by a sign and a shape (▶ doing, ⏸ waiting, ✓ done), and red is only a day
    that has passed or a deadline. The ⏸ is followed by U+FE0E, which asks for its text form, so a phone does not draw it as a blue emoji box. */
-.deck-row-state-doing::before { content: '▶ '; font-size: 10px; }
+.deck-row-state-doing::before { content: '\25B6\FE0E '; font-size: 10px; }
 .deck-row-state-waiting::before { content: '\23F8\FE0E '; font-size: 10px; }
 .deck-row-state-done::before { content: '✓ '; }
 .deck-row-deadline { color: #e5534b; }

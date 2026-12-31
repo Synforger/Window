@@ -14,16 +14,18 @@ from starlette.testclient import TestClient
 
 from backend._common.errors import raise_error
 from backend._common.state import SessionDef
+from backend.cli import deck_text
 from backend.deck.doors import notice_sender, open_books
 from backend.deck.doors.notice_relay import notice_carry, notice_take
-from backend.deck.service import pending_notice_service
+from backend.deck.rules import run_state
+from backend.deck.service import pending_notice_service, read_service, stall_digest_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.peers import peer_call, peer_health
 from backend.routes import deck_peer_notices
 from backend.tests.deck.builders import ACTUALS, ESTIMATES, asked_form
 from backend.tests.deck.deck_env import AGENT, CLIENT_TIER, CLIENT_TIER_ID, COMPANY_TIER_ID, age_last_tries, deck_env, holding_project, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.held_env import hold  # noqa: F401
-from backend.tests.deck.holder_env import agent_tree, record_placing
+from backend.tests.deck.holder_env import PLACE_TIER, agent_tree, record_placing
 
 PEER_ADDRESS = "203.0.113.9"
 PEER_URL = "http://company.test:8766"
@@ -377,8 +379,7 @@ def test_a_machine_that_is_not_trusted_to_call_for_its_tabs_is_carried_no_words(
 
 @pytest.mark.parametrize("titles", [("Waits",), ("Waits", "Waits too")], ids=["one", "together"])
 def test_the_words_of_a_book_with_a_boundary_never_leave_this_machine(machines, monkeypatch, titles):
-    """The call for a notice of such a book goes out, and the other machine types nothing of it (the ask-back answers for the books given to it alone):
-    what the call holds has left this machine all the same."""
+    """A tab recorded as one of the other machine wrote the rows: the notice is typed into this machine's tab of the tier, and nothing is sent."""
     project = holding_project(machines, "ses_company", "company")
     fields = {"level": "task", "parent_id": project, "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20", **ESTIMATES, **ACTUALS}
     front = machines.client.post("/deck/items", json={"tab": "ses_company", "book": "company", "fields": {
@@ -403,9 +404,8 @@ def test_the_words_of_a_book_with_a_boundary_never_leave_this_machine(machines, 
     done = machines.client.post(f"/deck/items/company/{front}/state", json={"tab": "ses_company", "to": "done", "evidence": WORDS})
     assert done.status_code == 200, done.json()
 
-    assert wait_for(lambda: sent) and wait_for(lambda: not notice_sender._tasks)
-    carried = [payload for payload in sent if payload is not None]
-    assert carried and all("closed" not in payload and "example.test/run" not in str(payload) for payload in carried)
+    assert wait_for(lambda: machines.typed) and wait_for(lambda: not notice_sender._tasks)
+    assert sent == [] and [tab for tab, _ in machines.typed] == ["ses_client"]
 
 
 def _refusing(word: str, code: str, status: int):
@@ -459,3 +459,111 @@ def test_words_the_sending_machine_did_not_send_are_not_typed(machines):
     answer = machines.other.post(notice_carry.PEER_NOTICE_PATH, json=body)
     assert answer.status_code == 403 and answer.json()["detail"]["code"] == "deck_notice_unverified" and machines.typed == []
     assert machines.other.post(notice_carry.PEER_NOTICE_PATH, json={**body, "closed": [{"item_id": "1"}]}).status_code == 400
+
+
+# A tier no tab of this machine works in and whose folder is not here.
+GONE_TIER_ID = f"{AGENT}:tiers/AP/tiers/Gone"
+UNREACHED = "届け先のタブがこの機械に無い"
+
+
+def _company_book(env):
+    declaration = next(book for book in read_declarations().books if book.name == "company")
+    return open_books.database_of(declaration)
+
+
+def _company_row(env) -> int:
+    """A task of the book with a boundary, held by the Company tier. → its id."""
+    project = holding_project(env, "ses_company", "company")
+    made = env.client.post("/deck/items", json={"tab": "ses_company", "book": "company", "fields": {
+        **ESTIMATES, "level": "task", "no_depends": True, "parent_id": project, "title": "Behind the boundary", "assignee": "me",
+        "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20"}})
+    assert made.status_code == 200, made.json()
+    return made.json()["item"]["id"]
+
+
+def _owe(env, kind: str, to: str, row: int, *, starts: bool = False):
+    notice = notice_sender.Notice(notice_sender.NoticeKind(kind), to, row)
+    (kept,) = pending_notice_service.keep_notices(_company_book(env), [run_state.with_start_mark(notice) if starts else notice])
+    return kept
+
+
+def _said_unreached(env, row: int) -> list[str]:
+    return [event.payload["why"] for event in read_service.events_of(_company_book(env), row) if "notice_unreached" in event.payload]
+
+
+@pytest.mark.parametrize("kind, to, starts", [
+    ("unblocked", GONE_TIER_ID, True),
+    ("unblocked", GONE_TIER_ID, False),
+    ("unblocked", f"company:{GONE_TIER_ID}", False),
+    ("answered", "company:ses_elsewhere", False),
+    ("answered", "ses_closed_here", False),
+], ids=["a start of the run", "a tier not here", "a tier written with the other machine", "a tab of the other machine", "a closed tab of nobody here"])
+def test_a_notice_of_a_book_with_a_boundary_with_no_place_on_this_machine_is_finished_at_once_and_the_other_machine_is_never_called(machines, kind, to, starts):
+    row = _company_row(machines)
+    if to == "ses_closed_here":
+        del machines.tabs["ses_company"]
+    _owe(machines, kind, to, row, starts=starts)
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert machines.state["calls"] == [] and machines.typed == [] and pending_notice_service.owed_notices(_company_book(machines)) == []
+    assert _said_unreached(machines, row) == [UNREACHED]
+    assert asyncio.run(notice_sender.resend_owed()) == 0 and _said_unreached(machines, row) == [UNREACHED]
+
+
+def test_a_notice_of_a_book_with_a_boundary_waiting_out_a_refusal_is_finished_in_one_pass(machines):
+    row = _company_row(machines)
+    kept = _owe(machines, "unblocked", f"company:{GONE_TIER_ID}", row)
+    pending_notice_service.count_failed_try(_company_book(machines), kept.id)
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert pending_notice_service.owed_notices(_company_book(machines)) == [] and _said_unreached(machines, row) == [UNREACHED]
+
+
+def test_a_notice_of_a_book_with_a_boundary_is_typed_into_the_tab_of_the_tier_that_is_here(machines):
+    row = _company_row(machines)
+    _owe(machines, "unblocked", f"company:{COMPANY_TIER_ID}", row, starts=True)
+    assert asyncio.run(notice_sender.resend_owed()) == 1
+    assert [tab for tab, _ in machines.typed] == ["ses_company"] and machines.state["calls"] == [] and _said_unreached(machines, row) == []
+
+
+def test_a_notice_of_a_book_with_a_boundary_for_a_tier_that_is_here_with_no_tab_stays_owed(machines, monkeypatch):
+    folder = agent_tree(machines, monkeypatch)
+    monkeypatch.setattr(notice_sender, "tier_agents", lambda: {AGENT: {"cwd": str(folder)}})
+    row = _company_row(machines)
+    _owe(machines, "unblocked", f"{AGENT}:{PLACE_TIER}", row)
+    assert asyncio.run(notice_sender.resend_owed()) == 0
+    assert machines.state["calls"] == [] and [owed.attempts for owed in pending_notice_service.owed_notices(_company_book(machines))] == [0]
+    assert _said_unreached(machines, row) == []
+
+
+def test_the_tier_that_holds_the_row_sees_in_mine_that_a_notice_had_no_place_and_the_asker_reads_it_in_the_digest_once(machines):
+    row = _company_row(machines)
+    _owe(machines, "unblocked", GONE_TIER_ID, row)
+    asyncio.run(notice_sender.resend_owed())
+    mine = machines.client.get("/deck/mine", params={"tab": "ses_company"}).json()
+    assert [(one["book"], one["id"], one["kind"]) for one in mine["unreached"]] == [("company", row, "unblocked")]
+    assert f"company#{row} (待ちが解けた): {UNREACHED}" in deck_text.waiting_rows_text(mine, "none")
+    assert machines.client.get("/deck/mine", params={"tab": "ses_deck"}).json()["unreached"] == []
+    database = _company_book(machines)
+    days = [f"{(database.today() + timedelta(days=ahead)).isoformat()}T12:00:00+00:00" for ahead in (2, 3)]
+    (digest,) = stall_digest_service.make_digests(database, "company", machine_of=lambda writer: None, at=days[0])
+    assert digest.notice.to == COMPANY_TIER_ID and "知らせが前の日から届かなかった" in digest.notice.detail and f"#{row}" in digest.notice.detail
+    assert "(待ちが解けた)" in digest.notice.detail
+    pending_notice_service.mark_delivered(database, digest.id)
+    assert stall_digest_service.make_digests(database, "company", machine_of=lambda writer: None, at=days[1]) == []
+
+
+def test_the_tier_that_asked_for_the_row_sees_in_mine_too_that_a_notice_of_the_boundary_had_no_place(machines):
+    project = holding_project(machines, "ses_company", "company")
+    asker_tier = "tiers/AP/tiers/Asker"
+    (machines.root / "tier-folders" / asker_tier).mkdir(parents=True)
+    machines.tabs["ses_asker"] = SessionDef(id="ses_asker", agent_id=AGENT, title="asker", created_at=0, tier=asker_tier)
+    made = machines.client.post("/deck/items", json={"tab": "ses_asker", "book": "company", "fields": {
+        **ESTIMATES, "level": "task", "no_depends": True, "parent_id": project, "title": "Asked for", "assignee": COMPANY_TIER_ID,
+        "done_condition": "it works", "start_planned": "2099-12-01", "due": "2099-12-20"}})
+    assert made.status_code == 200, made.json()
+    row = made.json()["item"]["id"]
+    assert wait_for(lambda: not notice_sender._tasks)
+    _owe(machines, "unblocked", GONE_TIER_ID, row)
+    asyncio.run(notice_sender.resend_owed())
+    # `mine` reads the tab's default book when none is named, so the asker, which does not work inside the boundary, names it
+    seen = {tab: machines.client.get("/deck/mine", params={"tab": tab, "book": "company"}).json()["unreached"] for tab in ("ses_asker", "ses_company")}
+    assert {tab: [(one["id"], one["kind"]) for one in found] for tab, found in seen.items()} == {"ses_asker": [(row, "unblocked")], "ses_company": [(row, "unblocked")]}

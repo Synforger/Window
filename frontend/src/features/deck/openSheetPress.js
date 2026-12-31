@@ -1,5 +1,5 @@
-// Where a press on a row's title in the gantt or the kanban goes, decided in one place: a goal, a project or a milestone goes to its page; a task goes
-// to the page of its parent project with the sheet of the row open over it. Called by the gantt's titles and the kanban's cards and bands.
+// Where a press on a row's title in the gantt or the kanban goes, decided in one place: a goal, a project or a milestone goes to its page; a task opens
+// as the sheet of the row over the screen as it stands. Called by the gantt's titles and the kanban's cards and bands.
 
 import { openPage, openRowOnPage } from './pages/pageState.js'
 
@@ -12,7 +12,7 @@ const PAGE_KINDS = { goal: 'goal', project: 'project', milestone: 'milestone' }
  */
 export const pressKindOf = (item) => PAGE_KINDS[item.level] ?? 'row'
 
-/** Press a row's title: its page for a goal, a project or a milestone, the sheet of the row on its project's page for any other. */
+/** Press a row's title: its page for a goal, a project or a milestone, the sheet of the row for any other. */
 export function pressRow(item) {
   const kind = pressKindOf(item)
   if (kind === 'row') openRowOnPage(item)

@@ -270,8 +270,11 @@ def _system_events(line: dict) -> list[dict]:
             "uuid": line.get("uuid"),
             "subtype": sub,
             "content": line.get("content") or "",
+            # 目覚まし (scheduled_task_fire) が何をするために起きたか。 画面はこれを理由の 1 行にする
+            "prompt": line.get("prompt") if isinstance(line.get("prompt"), str) else None,
             "level": line.get("level") or "info",
             "timestamp": line.get("timestamp"),
+            "ts": _ts_ms(line),
         }]
     return []
 
@@ -368,8 +371,9 @@ def _user_events(line: dict) -> list[dict]:
         # background task の完了通知は専用 system カードに変換 (= user バブルにしない)
         task = parse_task_notification(text)
         if task is not None:
+            # この行は知らせで turn が始まった印 (= 作業中に受け取った知らせは user 行にならない)。 画面はカードをここへ移す
             return [{"type": "task_notification", "uuid": task_notification_key(text, task), "ts": _ts_ms(line),
-                     **task}]
+                     "startsTurn": True, **task}]
         # claude TUI の slash command / stdout 内部表現は user 発話ではないので chat には出さない
         if HARNESS_XML_RE.match(text):
             return []

@@ -56,9 +56,9 @@ test.describe('golden: what the pictures of the Deck screens showed wrong', () =
       await byId(page, 'deck-gantt-scroll').waitFor({ state: 'visible' })
       await takePicture(page, testInfo, `gantt-${width}.png`)
       const cuts = async (title) => ganttRow(page, title).locator('[data-testid=deck-gantt-cut]').evaluateAll((arrows) => arrows.map((arrow) => `${arrow.dataset.cut}:${arrow.textContent}`))
-      expect(await cuts('左の端をまたぐ棒')).toEqual(['before:◀'])
-      expect(await cuts('右の端をまたぐ棒')).toEqual(['after:▶'])
-      expect(await cuts('両方の端をまたぐ棒')).toEqual(['before:◀', 'after:▶'])
+      expect(await cuts('左の端をまたぐ棒')).toEqual(['before:◀\uFE0E'])
+      expect(await cuts('右の端をまたぐ棒')).toEqual(['after:▶\uFE0E'])
+      expect(await cuts('両方の端をまたぐ棒')).toEqual(['before:◀\uFE0E', 'after:▶\uFE0E'])
       expect(await cuts('端の中の棒')).toEqual([])
       // The arrow stands beside the bar, on the side it goes on to, and not over it.
       const bar = await boxOf(ganttRow(page, '左の端をまたぐ棒').locator('[data-testid=deck-gantt-bar]'))

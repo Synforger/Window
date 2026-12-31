@@ -51,8 +51,9 @@ from backend.deck.rules.due_follows import with_operator_follow
 from backend.deck.rules.origin_link import with_conversation_origin
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.rules.source_key import split_source_key
-from backend.deck.service import (calendar_service, follow_service, item_service, label_service, link_service, proposal_service,
-                                  question_service, read_service, run_service)
+from backend.deck.rules.stall_digest_text import KIND_WORDS
+from backend.deck.service import (calendar_service, follow_service, item_service, label_service, link_service, pending_notice_service,
+                                  proposal_service, question_service, read_service, run_service)
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -118,14 +119,14 @@ async def _book(caller: Caller, name: str) -> tuple[BookDeclaration, DeckDatabas
 
 
 def _rows(book: BookDeclaration, database: DeckDatabase) -> list[dict[str, Any]]:
-    return book_reader.read_rows(database, book.name)
+    return book_reader.kept_rows(database, book.name)
 
 
 def _row(book: BookDeclaration, database: DeckDatabase, item_id: int) -> dict[str, Any]:
-    found = next((row for row in _rows(book, database) if row["id"] == item_id), None)
-    if found is None:
+    found = book_reader.kept_rows(database, book.name, [item_id])
+    if not found:
         raise Refused(["not_found"])
-    return found
+    return found[0]
 
 
 async def _write(book: BookDeclaration, text: str, work: Callable[[], Result]) -> Result:
@@ -233,7 +234,8 @@ async def get_mine(request: Request, tab: str, book: str | None = None) -> dict:
     a project it owns, each with how it holds it (`held_by`). The provisional rows wait for the operator and are only counted
     (`provisional_count`), except those that were put back to provisional, which are held like the rows they were and named (`back_marked`, each with
     the state it was put back from: only their shape waits for the operator). The rows of the tier that the rules would refuse now are listed (`off_rule`, each with its
-    codes) until they are mended, and the changes of Deck the tab has not been told (`changes`, each said once: it is marked told to this tab by the read). The open bundles of the tier that have no summary are listed (`missing_summary`) so that the tab mends them."""
+    codes) until they are mended, the rows the tier holds or asked for about which a notice had no tab or tier on this machine to go to are listed for a
+    week (`unreached`), and the changes of Deck the tab has not been told (`changes`, each said once: it is marked told to this tab by the read). The open bundles of the tier that have no summary are listed (`missing_summary`) so that the tab mends them."""
     caller = await _serve(request, tab)
     chosen = await _books(caller, book)
     items: list[dict[str, Any]] = []
@@ -241,7 +243,10 @@ async def get_mine(request: Request, tab: str, book: str | None = None) -> dict:
     provisional_count = 0
     back_marked: list[dict[str, Any]] = []
     off_rule: list[dict[str, Any]] = []
+    unreached: list[dict[str, Any]] = []
     for declaration, database in chosen:
+        unreached += [{"book": declaration.name, "id": item_id, "kind": kind.value, "about": KIND_WORDS[kind], "why": pending_notice_service.UNREACHED_WORDS}
+                      for item_id, kind in await asyncio.to_thread(pending_notice_service.unreached_for, database, caller.tier_id)]
         off_rule += [{"book": declaration.name, "id": found.item.id, "codes": list(found.codes), "where": found.where}
                      for found in await asyncio.to_thread(follow_service.rows_off_the_rules, database) if found.tier == caller.tier_id]
         back_marked += [{"book": declaration.name, "id": found.id, "title": found.title, "back_to": state.value}
@@ -254,7 +259,7 @@ async def get_mine(request: Request, tab: str, book: str | None = None) -> dict:
     changes = [note.as_json() for note in await asyncio.to_thread(change_notice.unread_for, caller.tab_id)] if caller.tab_id else []
     local = {"ok": True, "tier": caller.tier_id, "books": [declaration.name for declaration, _ in chosen], "items": items,
              "provisional_count": provisional_count, "back_marked": back_marked,
-             "missing_summary": missing_summary, "off_rule": off_rule, "changes": changes}
+             "missing_summary": missing_summary, "off_rule": off_rule, "unreached": unreached, "changes": changes}
     return await joined(request, caller, local, _remote_books(caller, book), relay_merge.merge_mine)
 
 

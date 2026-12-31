@@ -104,7 +104,7 @@ from backend.peers.peer_call import (  # noqa: F401 (= re-exported: the tests an
 from backend.peers import seen_message_ids
 from backend.peers.seen_message_ids import delivering, release
 from backend.routes import e2e_wake
-from backend.terminal import first_task, input_ready, tab_waking
+from backend.terminal import first_task, input_ready, launch_give_up, launch_stall, tab_waking
 from backend.terminal.first_message import LAUNCH_DISCOVER_SEC
 from backend.terminal.pane_order import deciding_launch, in_typing_order
 from backend.terminal.pty_discover import PaneState, claude_in_pane, register_claude_when_ready, scan_panes
@@ -749,8 +749,10 @@ async def _wake(tab_id: str) -> bool:
     # A claude that is slow to start is waited for as long as its launch counts as under way (`input_ready`).
     if not await input_ready.wait_launched(tab_id):
         input_ready.abandon_launch(tab_id)
+        reason = launch_stall.words_for_sender(await launch_give_up.why_of(tab_id) or launch_stall.UNKNOWN)
         raise_error(409, "agent_message_receiver_not_ready",
-                    f"宛先の claude が {input_ready.LAUNCH_GIVE_UP_SEC:.0f} 秒以内に起動しませんでした。 もう一度送ってください")
+                    f"宛先の claude が {input_ready.LAUNCH_GIVE_UP_SEC:.0f} 秒以内に起動しませんでした。 "
+                    f"{f'{reason}。 ' if reason else ''}もう一度送ってください")
     if not starting and not await asyncio.to_thread(claude_in_pane, tab_id):
         return True  # nothing started: the pane holds a shell, and the message's own typing starts the conversation
     if not await wait_for_claude_screen(tab_id):

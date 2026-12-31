@@ -1,11 +1,9 @@
 // Which page of Deck the screen is on: the page of the book (the top one), of a goal, of a project or of a milestone, or none while the screen shows the list it had. The page is also
 // written in the address (`#deck/<kind>/<book>/<id>`, `#deck/book/<book>` for the book's own), so a reload or a link comes back to it. A task or a request has no page: it is a sheet over the
-// page of its project (`openRowOnPage`). No request. Called by the rows, cards and bars that go to a page, and by `PageHost.jsx`.
+// screen as it stands (`openRowOnPage`). No request. Called by the rows, cards and bars that go to a page, and by `PageHost.jsx`.
 
 import { createStore } from '../../../state/_store.js'
-import { getSnapshot as getBoardSnapshot } from '../boardState.js'
-import { openRow, openRowSheet } from '../sheetState.js'
-import { projectOf } from './pageTree.js'
+import { closeSheet, closeSheetForPage, openRow } from '../sheetState.js'
 
 export const PAGE_KINDS = Object.freeze(['book', 'goal', 'project', 'milestone'])
 const HASH_PREFIX = '#deck/'
@@ -36,13 +34,15 @@ const samePage = (a, b) => a === b || (!!a && !!b && a.kind === b.kind && a.book
 
 function writeHash(page) {
   const next = page ? hashOf(page) : ''
-  if (window.location.hash !== next) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${next}`)
+  if (window.location.hash !== next) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${next}`)
 }
 
-/** Go to a page (the address follows). */
+/** Go to a page (the address follows). A sheet that is open is shut, so that the page is seen. */
 export function openPage({ kind, book, id = null }) {
   const page = { kind, book, id: kind === 'book' ? null : id }
-  if (samePage(store.getSnapshot().page, page)) return
+  // the page under the sheet already: its address stands under the sheet's entry, which is taken out
+  if (samePage(store.getSnapshot().page, page)) return closeSheet()
+  closeSheetForPage()
   store.setState({ page })
   writeHash(page)
 }
@@ -54,17 +54,13 @@ export function closePage() {
 }
 
 /**
- * Open a row where it is read: a goal, a project and a milestone as their page; a task or a request as its sheet over the page of the project it is under (a row with no project over it, and a
- * row of another machine, as `openRow` opens them).
- * @param {{ book: string, id: number, level: string, parent_id?: number | null, machine?: string | null }} item
+ * Open a row where it is read: a goal, a project and a milestone as their page; a task or a request as its sheet over the screen as it stands, so that shutting it leaves the operator where
+ * they were (a row of another machine as `openRow` opens it).
+ * @param {{ book: string, id: number, level: string, machine?: string | null }} item
  */
 export function openRowOnPage(item) {
-  if (item.machine) return openRow(item)
-  if (item.level === 'goal' || item.level === 'project' || item.level === 'milestone') return openPage({ kind: item.level, book: item.book, id: item.id })
-  const items = getBoardSnapshot().books.find((book) => book.name === item.book)?.items ?? []
-  const project = projectOf(item, items)
-  if (project) openPage({ kind: 'project', book: item.book, id: project.id })
-  openRowSheet(item.book, item.id)
+  if (!item.machine && (item.level === 'goal' || item.level === 'project' || item.level === 'milestone')) return openPage({ kind: item.level, book: item.book, id: item.id })
+  openRow(item)
 }
 
 /** Follow the address: the page it names now, and each change of it afterwards. → the function that stops following. */

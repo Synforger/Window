@@ -75,6 +75,9 @@ def waiting_rows_text(body: dict[str, Any], empty: str) -> str:
     if count:
         lines.append(f"仮 {count} 件 (操作者の確定待ち。 着手しない)")
     lines += [f"{_note_heading(note)} [{note['id']}] {note['title']}\n  何が変わったか: {note['what']}\n  あなたがする事: {note['do']}" for note in body.get("changes") or []]
+    if unreached := body.get("unreached") or []:
+        lines.append(f"知らせが届かなかった行 {len(unreached)} 件 (もう 1 台へは運ばず、 打ち直しません。 この機械に在る段へ渡し直すか、 中身を自分で伝えてください):")
+        lines += [f"  {one['book']}#{one['id']} ({one['about']}): {one['why']}" for one in unreached]
     off = body.get("off_rule") or []
     if off:
         lines.append(f"決まりに合わない行 {len(off)} 本 (今の決まりだと断られます。 `tabs deck show <番号>` で読んで直します。 直るまで出続けます):")
@@ -338,6 +341,7 @@ def _request_words_line(body: dict[str, Any]) -> str:
 # Why a row is not put into the run, by the code (the part before `:`).
 RUN_REFUSALS = {
     "run_needs_operator_words": "根拠がありません。 操作者がこの会話で頼んだ言葉を付けてください (--operator-said か --operator-quote <原文>)",
+    "run_words_not_a_request": "付けた言葉に頼みの形 (〜して・やれ・直せ・お願い など) がありません。 操作者に画面で実行を押してもらうか、 頼んだ言葉を --operator-quote で引いてください",
     "run_not_yours": "この行を持つ段でも頼んだ段でもありません。 持つ段のタブに頼んでください",
     "run_stopped_by_operator": "操作者が画面で止めた行です。 戻すのは、 操作者がもう一度押すか、 やってよいと言った言葉を付けた時だけです (--operator-said か --operator-quote <原文>)",
     "already_running": "もう実行中です",
@@ -354,6 +358,19 @@ def _run_text(body: dict[str, Any]) -> str:
         code = str(row["code"])
         lines.append(f"入れなかった行: #{row['item']} [{code}] {RUN_REFUSALS.get(code.partition(':')[0], '')}".rstrip())
     return "\n".join(lines)
+
+
+# The states of a task a tab's `run` takes into 実行中
+RUN_HINT_STATES = frozenset({"todo", "waiting", "doing"})
+
+
+def run_hint_line(body: dict[str, Any]) -> str:
+    """The line under an `add` or a `start` whose task of a tier holds the operator's words and is not in 実行中: how it is put in; else nothing."""
+    row = body.get("item") or {}
+    if (row.get("level") != "task" or row.get("state") not in RUN_HINT_STATES or row.get("run_at") or not row.get("asked_words")
+            or ":" not in str(row.get("assignee"))):
+        return ""
+    return f"\n実行中には入っていません。 頼まれて始める時: tabs deck run {row['id']} --book {row['book']} --operator-quote \"<頼みの言葉>\""
 
 
 def wrote_text(body: dict[str, Any], verb: str) -> str:

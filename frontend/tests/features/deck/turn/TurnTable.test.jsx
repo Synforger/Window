@@ -202,6 +202,13 @@ describe('the cells of the places', () => {
 describe('the face of the table', () => {
   const open = async () => { await show(); press('deck-turn-display') }
 
+  it('stands in the same window over the rows as the task seat\'s, and is shut by its ✕', async () => {
+    await open()
+    expect(screen.getByTestId('deck-display-window').contains(screen.getByTestId('deck-turn-face'))).toBe(true)
+    press('deck-display-close')
+    expect(screen.queryByTestId('deck-turn-face')).toBeNull()
+  })
+
   it('keeps the view as a preset of the screen `turn`, with the split and the choices of the table', async () => {
     act(() => chooseDisplay({ turnGroup: ['theme'], turnSort: [{ column: 'waiting', direction: 'desc' }], turnColumns: ['theme', 'tab'] }))
     await open()
