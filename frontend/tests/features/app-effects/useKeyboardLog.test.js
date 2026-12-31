@@ -8,6 +8,7 @@
 // viewport's height, the window and page events); a conversion left open is looked at again a little later.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { watchKeyboard, watchRollovers, describeField } from '../../../src/features/app-effects/useKeyboardLog.js'
+import { endComposition } from '../../../src/features/chat/endComposition.js'
 import { osVersionOf } from '../../../src/features/app-effects/leaveClues.js'
 import { createKeyboardHistory } from '../../../src/features/app-effects/keyboardHistory.js'
 import { ROLLOVER_OPENING } from '../../../src/features/chat/agentMessage.js'
@@ -247,6 +248,59 @@ describe('watchKeyboard', () => {
       { leftComposing: true, kanaOnlyCommits: 1, convertedCommits: 0 },
       { leftComposing: false, kanaOnlyCommits: 0, convertedCommits: 1 },
     ])
+  })
+
+  it('tells a conversion left behind by an earlier focus apart from one left open in this focus', () => {
+    const field = document.querySelector('[data-testid=chat-input]')
+    field.focus()
+    compose(field)
+    field.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'きょう' }))
+    field.blur()
+    // Past the window that keeps a repeat focus out of the record, so that each leave writes its line.
+    for (let turn = 0; turn < 2; turn += 1) {
+      clock += 60_000
+      field.focus()
+      field.blur()
+    }
+
+    expect(lines('keyboard:composition')).toMatchObject([
+      { leftComposing: true, carriedConversion: false, compositions: 1, kanaOnlyCommits: 1 },
+      { leftComposing: false, carriedConversion: true, compositions: 0, kanaOnlyCommits: 0 },
+      { leftComposing: false, carriedConversion: true, compositions: 0, kanaOnlyCommits: 0 },
+    ])
+  })
+
+  it('tells a conversion that goes on after the focus came back as left open again, and counts it once', () => {
+    const field = document.querySelector('[data-testid=chat-input]')
+    const update = () => field.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'きょう' }))
+    field.focus()
+    compose(field)
+    update()
+    field.blur()
+    clock += 60_000
+    field.focus()
+    update()
+    field.blur()
+
+    expect(lines('keyboard:composition')).toMatchObject([
+      { leftComposing: true, carriedConversion: false, kanaOnlyCommits: 1 },
+      { leftComposing: true, carriedConversion: false, kanaOnlyCommits: 0 },
+    ])
+  })
+
+  it('keeps a conversion open over the focus that a send gives back, until the next new focus', () => {
+    const field = document.querySelector('[data-testid=chat-input]')
+    field.focus()
+    compose(field)
+    clock += 60_000
+    endComposition(field, true)
+    clock += 60_000
+    field.blur()
+    field.focus()
+    field.blur()
+
+    expect(lines('keyboard:composition').map(({ leftComposing, carriedConversion }) => [leftComposing, carriedConversion]))
+      .toEqual([[true, false], [true, false], [false, true]])
   })
 
   it('counts the stretches in the background once each, with the longest and the last', () => {
