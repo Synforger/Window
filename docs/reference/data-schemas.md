@@ -20,6 +20,7 @@ backend が runtime に持つ JSON ファイルの schema を一括宣言する�
 | `backend/data/seen_message_ids.json` | 推奨 (= 別の機械から受け取った連絡の id、 96 時間) | 失うと、 その間に同じ id で送り直された連絡が重なって届く |
 | `backend/data/sent_keys.txt` | 推奨 (= 画面が送信に付けた key、 新しい方から 4096 件) | 失うと、 再起動の前に打った送信を画面が後から送り直した時に、 もう一度打たれる |
 | `backend/data/launch_marks.json` | 不要 (= 起動を打って、 Claude がまだ起動を知らせていないタブと、 打った時刻) | 失うと、 その間に backend が再起動した時に、 起動途中の pane へ文が打たれうる (= 600 秒で自然に消える) |
+| `backend/data/tab_stop_alerts.json` | 不要 (= [続けられない誤りで止まったタブ](tab-stops.md) について知らせた事の控え) | 失うと、 続いている止まりをもう 1 回知らせる |
 | `backend/data/peer_health.json` | 不要 (= 別の機械の見張りの最後の結果) | 次の見回り (5 分ごと) で書き直される |
 | `backend/data/peer_tabs.json` | 不要 (= 一覧に並べている別の機械のタブの行、 最後に読めた物) | 画面をつないで相手が答えた時に書き直される (それまでの間、 相手のタブは一覧に出ない) |
 | `backend/data/list_pins.json` | 不要 (= 一覧の folder の上に留めたタブと、 その並び) | 失うと、 留めが全部外れる (= 着地順の並びに戻るだけで、 タブは消えない) |

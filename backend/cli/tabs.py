@@ -519,6 +519,18 @@ OPERATOR_SAID_LEFT_OUT = {
 }
 
 
+# The stop of a whole login a receiver stands at (= the backend's `stopped`).
+STOPPED_WORDS = {
+    "login": "ログインが切れている",
+    "billing": "支払いの誤り",
+    "organization": "組織の許可が無い",
+    "account_on_hold": "口座が保留",
+    "cloud_credential": "クラウドの認証の誤り",
+    "model": "model が使えない",
+    "network_setup": "証明書か中継の設定の誤り",
+}
+
+
 def send(to: str, file: Path, operator_said: bool = False, hands_work: bool = True) -> int:
     me = os.environ.get("PWA_SID")
     if not me:
@@ -556,6 +568,8 @@ def send(to: str, file: Path, operator_said: bool = False, hands_work: bool = Tr
             print(f"届きました: {body.get('to')} (同じ連絡が既に届いていたので、 打ち直していません)")
         else:
             print(f"届きました: {body.get('to')} ({said})")
+        if body.get("stopped"):
+            print(f"宛先は止まっています ({STOPPED_WORDS.get(body['stopped'], body['stopped'])})。 原因が直り、 もう一度送るまで処理されません")
         if operator_said and body.get("operator_said_left_out"):
             reason = OPERATOR_SAID_LEFT_OUT.get(body["operator_said_left_out"], body["operator_said_left_out"])
             print(f"操作者の発話は付きませんでした: {reason}。 要るなら、 操作者の言葉を本文に「」で写して送り直してください")

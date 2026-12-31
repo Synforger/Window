@@ -4,8 +4,8 @@ memo, the process table, the usage log); callers on the event loop run it in a t
 The record is read first and alone: a tab whose conversation does not end in a passing API error (nearly every tab,
 nearly every time) costs nothing more. A sleeping tab's record is the one its next start reopens.
 
-Used by `error_patrol.py` and by the child watch (`child_watch/watch_sensors.py`), which keeps quiet about a child the
-error resume holds.
+Used by `error_patrol.py`, by the child watch (`child_watch/watch_sensors.py`), which keeps quiet about a child the
+error resume holds, and (`facts_of_tab`) by the patrol of the stops nothing carries on (`backend/tab_stop/`).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class ErrorLook:
     last_row_at: float | None = None
 
 
-def _facts_of(meta: SessionDef) -> RecordFacts | None:
+def facts_of_tab(meta: SessionDef) -> RecordFacts | None:
     """What the tab's record says; None when it has no record or it cannot be read."""
     record = Path(meta.sleep.record) if meta.sleep is not None else jsonl_watcher.get_jsonl_for(meta.id)
     if record is None:
@@ -46,7 +46,7 @@ def _facts_of(meta: SessionDef) -> RecordFacts | None:
     try:
         return record_facts_of(record)
     except OSError:
-        logger.debug("error resume: a record could not be read: %s", record)
+        logger.debug("a record could not be read: %s", record)
         return None
 
 
@@ -61,7 +61,7 @@ def _may_run(meta: SessionDef, rows: list[dict], now: float) -> bool:
 def look_at_tab(meta: SessionDef, now: float, rows: list[dict] | None = None) -> ErrorLook:
     """The error resume's answer for the tab. `rows` is the usage log's tail when the caller read it already (one read
     for a whole patrol); it is read here when needed and not given."""
-    facts = _facts_of(meta)
+    facts = facts_of_tab(meta)
     if facts is None or facts.error_stop is None:
         return ErrorLook(NONE)
     stop = facts.error_stop

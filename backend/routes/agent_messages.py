@@ -1019,6 +1019,8 @@ async def deliver_agent_message(to: str, text: str, *, message_id: str | None, s
         with failing_as(NOT_SENT_CODE, NOT_SENT_MESSAGE):
             if not await tab_reachable(receiver_id):
                 raise_error(409, "agent_message_receiver_not_running", "宛先のタブで claude が動いておらず、 起動できません")
+            # Read before the typing, which starts a turn that hides the stop.
+            stopped = await asyncio.to_thread(_stopped_answer, receiver_id)
             await check(receiver_id, text, sender)
             if relay is None:
                 said, left_out = await operator_said_for(sender, receiver_id) if operator_said else (None, None)
@@ -1036,7 +1038,20 @@ async def deliver_agent_message(to: str, text: str, *, message_id: str | None, s
     count_wake(sender if relay is None else f"{relay.peer_name}:{relay.session}", receiver_id, result)
     if relay is None and hands_work:
         await hand_over_work(sender, receiver_id)
-    return {**result, "to": receiver_id, **_words_answer(said is not None, left_out)}
+    return {**result, "to": receiver_id, **stopped, **_words_answer(said is not None, left_out)}
+
+
+def _stopped_answer(receiver_id: str) -> dict:
+    """The part of an answer that says the receiver stands at a stop of its whole login, so the sender knows the message
+    will most likely not be acted on."""
+    # Imported here: the patrol of the stops sends through this module.
+    from backend.tab_stop.stop_reason import standing_login_stop  # noqa: PLC0415
+    try:
+        stop = standing_login_stop(receiver_id)
+    except Exception:       # it only adds to the answer: it must not keep the message from being sent
+        logger.exception("agent message: whether the receiver is stopped could not be read receiver=%s", receiver_id)
+        return {}
+    return {} if stop is None else {"stopped": stop.kind}
 
 
 def _words_answer(went: bool, left_out: str | None) -> dict:

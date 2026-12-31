@@ -22,6 +22,8 @@ Claude Code は、網や API の一時的な誤り (接続が切れた・応答�
 | `rate_limit` | それ以外 | 使用量の上限 | 続けない ([上限が戻った時の続き](limit-resume.md) が受け持つ) |
 | `invalid_request`・`authentication_failed`・`model_not_found`・`max_output_tokens`・`unknown` | ― | 要求・認証・model・出力の上限など | 続けない (続けても同じか、人の判断が要る) |
 
+続けない誤りのうち上限でない物は、[続けられない誤りで止まったタブの知らせ](tab-stops.md) が操作者と送り主に知らせます。
+
 誤りの行の後に何か行が来れば、止まりは消えます。人の発話、連絡、道具の結果、Esc の中断の行
 (`[Request interrupted by user]`)、Claude Code が自分で続ける時の隠れた行 (`isMeta`)、誤りでない答えです。
 
