@@ -19,7 +19,10 @@ export function EstimatedTokens({ tokens, outlook, t }) {
   })
 }
 
-/** @param {{ planned: import('../accountUse.js').AccountShare[], spent: import('../accountUse.js').AccountShare[], t: Function }} props */
+/**
+ * One line of spent against planned for each account; the account is named only when there are two or more.
+ * @param {{ planned: import('../accountUse.js').AccountShare[], spent: import('../accountUse.js').AccountShare[], t: Function }} props
+ */
 export function SpentTokens({ planned, spent, t }) {
   const accounts = [...new Set([...planned, ...spent].map((entry) => entry.account))]
   const of = (list, account) => {
@@ -28,7 +31,7 @@ export function SpentTokens({ planned, spent, t }) {
   }
   return accounts.map((account) => (
     <span key={account ?? ''} className="deck-run-fact" data-testid="deck-run-tokens">
-      {t('deck.run_tokens', { account: accountName(account, t) })} <b>{of(spent, account)}</b> {t('deck.run_planned', { value: of(planned, account) })}
+      {accounts.length > 1 ? t('deck.run_spent_of', { account: accountName(account, t) }) : t('deck.run_spent')} <b>{of(spent, account)}</b> {t('deck.run_planned', { value: of(planned, account) })}
     </span>
   ))
 }

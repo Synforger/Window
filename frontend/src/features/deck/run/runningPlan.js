@@ -1,8 +1,10 @@
-// What "Running" shows: every row that was started and not looked at yet, in rails, each card with how it stands, the figures of the head, and the rails
-// whose rows are all done set apart. All the runs are one: a row started later joins the rail of what it waits for. The rows that are joined to nothing
-// make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the numbers beside the name of the view, by `RunTab.jsx`.
+// What "Running" shows: every row that was started and not looked at yet, in rails, each card with how it stands, the figures of the head (a row looked at is
+// still counted as done there), and the rails whose rows are all done set apart. All the runs are one: a row started later joins the rail of what it waits
+// for. The rows that are joined to nothing make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the
+// numbers beside the name of the view, by `RunTabLabel.jsx`.
 
 import { rowKey } from '../boardData.js'
+import { finishTime } from './finishTime.js'
 import { railsOf } from './railLayout.js'
 import { asksOperator, hasQuestion, isEstimated, openNeeds } from './runRows.js'
 import { estimatedByAccount, spentByAccount } from './tokenSums.js'
@@ -28,8 +30,22 @@ function heldUpBy(index, { item }) {
   return { title: index.get(rowKey({ book: item.book, id: item.run.blocker }))?.item.title ?? null }
 }
 
-/** @param {Map<string, import('./runRows.js').RunRow>} index every row (`indexRows`) */
-export function runningPlan(index) {
+/** When the run began: the middle of the times its open rows were started (of two, the earlier), so that a row added later does not begin it anew. */
+function startOf(open) {
+  const times = open.map((row) => Date.parse(row.item.run.at)).sort((a, b) => a - b)
+  return times[Math.floor((times.length - 1) / 2)]
+}
+
+/** The items done since `start`, looked at or not: what the head counts as done while rows are open. */
+function doneSince(index, start) {
+  return [...index.values()].map((row) => row.item).filter((item) => item.run && !item.machine && item.state === 'done' && Date.parse(item.done_at) >= start)
+}
+
+/**
+ * @param {Map<string, import('./runRows.js').RunRow>} index every row (`indexRows`)
+ * @param {number | null} [now] the time the expected end is counted from; left out, no end is worked out (`finish` is null, as it is with no open row)
+ */
+export function runningPlan(index, now = null) {
   const members = [...index.values()].filter((row) => isRunning(row.item))
   const isMember = new Set(members.map((row) => row.key))
   const cards = new Map(members.map((row) => [row.key, { key: row.key, kind: 'run', status: statusOf(row), row, need: null, heldUp: heldUpBy(index, row) }]))
@@ -50,16 +66,19 @@ export function runningPlan(index) {
   const isDone = (key) => cards.get(key).status === 'done'
   const together = [alone.filter((key) => !isDone(key)), alone.filter(isDone)].filter((keys) => keys.length > 0)
   const lanes = [...rails.map((rail) => laneOf(rail, rail.keys, false)), ...together.map((keys) => laneOf(null, keys, true))]
-  const items = members.map((row) => row.item)
-  const estimated = items.filter(isEstimated)
+  const open = members.filter((row) => row.item.state !== 'done')
+  const start = open.length > 0 ? startOf(open) : null
+  // with no open row there is no run to date, and the done rows not looked at are what is shown
+  const done = open.length > 0 ? doneSince(index, start) : members.map((row) => row.item)
+  const items = [...done, ...open.map((row) => row.item)]
   const countOf = (status) => members.filter((row) => cards.get(row.key).status === status).length
   return {
     cards,
     lanes: lanes.filter((lane) => !lane.done),
     finished: lanes.filter((lane) => lane.done),
-    counts: { total: members.length, done: countOf('done'), doing: countOf('doing'), asks: countOf('ask'), stuck: countOf('stuck') },
-    planned: estimatedByAccount(estimated),
+    counts: { total: items.length, done: done.length, left: open.length, doing: countOf('doing'), asks: countOf('ask'), stuck: countOf('stuck') },
+    planned: estimatedByAccount(items.filter(isEstimated)),
     spent: spentByAccount(items),
-    since: items.map((item) => item.run.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
+    finish: now === null || open.length === 0 ? null : finishTime(index, { open, done, start, now }),
   }
 }

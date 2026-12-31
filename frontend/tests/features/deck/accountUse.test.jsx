@@ -101,9 +101,12 @@ describe('the heads of running', () => {
   it('adds what is planned and spent account by account, keeping the mark of an assumed share', () => {
     render(<SpentTokens planned={estimatedByAccount(rows)} spent={spentByAccount(rows)} t={t} />)
     expect(screen.getAllByTestId('deck-run-tokens').map((node) => node.textContent)).toEqual([
-      'Tokens (Company) 0.05% / estimated 0.40%',
-      'Tokens (Personal) 0.65% (assumed) / estimated 0.80%',
+      'Spent (Company) 0.05% / estimated 0.40%',
+      'Spent (Personal) 0.65% (assumed) / estimated 0.80%',
     ])
+    cleanup()
+    render(<SpentTokens planned={estimatedByAccount([ASSUMED])} spent={[{ account: 'personal', pct: 0.2 }]} t={t} />)
+    expect(screen.getByTestId('deck-run-tokens').textContent).toMatch(/^Spent 0\.20% \/ estimated /)
   })
 
   it('sets what the window has left beside what is still planned, and takes nothing from either', () => {

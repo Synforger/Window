@@ -61,6 +61,12 @@
 .deck-run-view > .deck-run-head { padding-bottom: 12px; margin-bottom: 12px; }
 .deck-run-narrow > .deck-run-head { gap: 4px 12px; }
 .deck-run-head h2 { margin: 0; font-size: 15px; }
+/* the figures of "Running", one kind to a line */
+.deck-run-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.deck-run-narrow .deck-run-lines { flex-basis: 100%; }
+.deck-run-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; }
+.deck-run-narrow .deck-run-line { column-gap: 12px; }
+.deck-run-note { font-size: 11px; color: var(--dim, #8a8f98); }
 .deck-run-fact { font-size: 12px; color: var(--dim, #8a8f98); }
 .deck-run-fact b { font-size: 15px; color: var(--text); }
 .deck-run-fact b.deck-run-amber { color: #e0b341; }
