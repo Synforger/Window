@@ -9,10 +9,12 @@ from types import SimpleNamespace
 import pytest
 
 import backend.account_fallback.fallback_patrol as patrol
+import backend.accounts.account_move as account_move
 from backend.account_fallback.tab_looks import TabLooks
 from backend._common.state import register_session
 from backend.accounts.tier_accounts import Applied
 from backend.sleep.sleep_judgement import CLAUDE_UNKNOWN
+from backend.terminal.stop_result import StopResult
 from backend.terminal.receipt import Stage
 from backend.tests.account_fallback.conftest import usage_row
 from backend.tests.account_fallback.test_fallback_setting_move import (  # noqa: F401  (= the `tiered` fixture)
@@ -319,6 +321,54 @@ def test_an_unread_look_on_the_interval_keeps_what_the_one_before_saw(tiered):
     tiered.blocked_by = ANSWERING
     run(patrol.tick())
     assert len(_asks(tiered)) == 1
+
+
+# --- a move refused at its stop ---
+
+def _stop_answers(monkeypatch, answer) -> None:
+    async def stop(_session_id):
+        return answer
+    monkeypatch.setattr(account_move, "stop_tab_claude", stop)
+
+
+def _requests(monkeypatch) -> list[int]:
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC)
+    requests = []
+    monkeypatch.setattr(patrol, "request_look", lambda: requests.append(1))
+    return requests
+
+
+def test_a_move_refused_for_a_pane_it_could_not_read_is_tried_again_soon(tiered, monkeypatch):
+    requests = _requests(monkeypatch)
+    tiered.on("personal")
+    tiered.save("work")
+    _stop_answers(monkeypatch, StopResult.PANE_UNKNOWN)
+
+    async def scenario():
+        await patrol.tick(False)
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+
+    run(scenario())
+    assert requests == [1] and _pair(tiered) == ("personal", "work")
+
+
+def test_a_move_whose_claude_would_not_stop_is_left_to_the_interval(tiered, monkeypatch):
+    requests = _requests(monkeypatch)
+    tiered.on("personal")
+    tiered.save("work")
+
+    async def scenario():
+        _stop_answers(monkeypatch, StopResult.NOT_STOPPED)
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert requests == []
+        _stop_answers(monkeypatch, StopResult.PANE_UNKNOWN)        # the same tab, refused for the other reason
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert requests == [1]
+
+    run(scenario())
 
 
 def test_stopping_the_patrol_cancels_the_looks_under_way(tiered, monkeypatch):

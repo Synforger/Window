@@ -190,4 +190,4 @@ def test_the_watch_starts_once_the_launch_is_typed_and_ends_with_one_given_up(tm
 def test_a_stop_is_done_only_once_the_terminal_is_seen_to_be_gone(tmux, monkeypatch, silent, exists, stopped):
     tmux.silent, tmux.exists = silent, exists
     monkeypatch.setattr(tab_stop, "GONE_WAIT_SEC", 0.05, raising=False)
-    assert tab_stop.stop_claude(SID) is stopped
+    assert bool(tab_stop.stop_claude(SID)) is stopped

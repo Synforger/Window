@@ -20,7 +20,8 @@ break, the same look moves it and tells it to carry on; when it ends its answer 
 running, it is told to carry on where it is and not asked again for that move.
 
 A tab whose claude could not be read (`claude_unknown`: tmux gave no answer, say) is neither moved nor asked. While
-it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs.
+it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs. So is one
+after a move that was refused because the pane could not be read when its claude was to be stopped.
 
 No line moves a tab onto an account at its hold line, and with both accounts at their lines the tab is not asked to
 pause either, and the account hold stops it where it is (`account_hold/`). The setting may send a tab to an account at
@@ -48,7 +49,7 @@ from backend.account_fallback.fallback_judgement import (
 from backend.account_fallback.fallback_sensors import TabBreak, read_tab_break, sleeping_stop
 from backend.account_fallback.fallback_settings import FallbackRule, display_name_of, read_rules
 from backend.account_fallback.tab_looks import TabLooks
-from backend.accounts.account_move import move_tab_account
+from backend.accounts.account_move import is_pane_unread, move_tab_account
 from backend.accounts.account_kept import keeps_home
 from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
@@ -234,6 +235,8 @@ async def _move(session_id: str, current: str, home: str, rule: FallbackRule | N
     except HTTPException as error:
         logger.warning("account fallback: could not move session=%s from=%s to=%s: %s", session_id, current, target,
                        error.detail)
+        if is_pane_unread(error):
+            _look_later()                       # the pane answers again in moments, and the tab is still at its break
         return False
     _log_move(session_id, current, target, action, lines, tab_break, cold,
               returns_over_line=returns_over_target_line(current=current, home=home, rule=rule, limited=lines.limited,
