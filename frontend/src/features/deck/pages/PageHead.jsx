@@ -4,11 +4,11 @@
 
 import { useState } from 'react'
 import { dueKindText } from '../dueKind.js'
+import { whoText } from '../holderLabel.js'
 import LevelTag from '../LevelTag.jsx'
 import { dayText } from '../listFormat.js'
 import RefLine from '../RefLine.jsx'
 import ThemeCounts from '../ThemeCounts.jsx'
-import { parseTierId, tierLabel } from '../tierId.js'
 import { daysBetween } from './pageDays.js'
 import PageHeadEdit from './PageHeadEdit.jsx'
 import { derivedStateOf, projectCountsOf, taskCountsOf } from './pageProgress.js'
@@ -67,8 +67,7 @@ function MilestoneCounts({ item, book, t }) {
 export default function PageHead({ item, book, today, withAgent, t }) {
   const [isEditing, setIsEditing] = useState(false)
   const keys = HEAD_KEYS[item.level]
-  const tier = parseTierId(item.owner)
-  const owner = item.owner ? (tier ? tierLabel(tier, { withAgent }) : item.owner) : ''
+  const owner = whoText(item.owner, { t, withAgent, machine: item.machine || null })
   const ahead = item.level === 'goal' ? milestonesOfGoal(book, item) : item.level === 'project' ? milestonesOfProject(book, item) : []
   const days = item.level === 'milestone' && item.due && today ? daysBetween(today, item.due) : null
   const dueText = item.due ? `${dayText(item.due, today)}${days !== null ? ` · ${days >= 0 ? t('deck.page_days_left', { count: days }) : t('deck.page_days_over', { count: -days })}` : ''}` : ''

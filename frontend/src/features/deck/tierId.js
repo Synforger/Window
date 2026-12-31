@@ -22,6 +22,12 @@ export function parseTierId(text) {
   return { id: text, agent, names: tierFolders(text.slice(at + 1)) }
 }
 
+// A tier id and nothing else, as the backend tells one (`deck/doors/tier_id.py` `is_tier_id`): no space or slash in the agent, then `normal` or `tiers/<name>/tiers/<name>…`
+const TIER_ID = /^[^\s/:]+:(normal|tiers\/[^/]+(\/tiers\/[^/]+)*)$/
+
+/** Whether `text` is, whole, the id of a tier. `parseTierId` also splits other texts with a colon; this tells them apart in a field that may hold free words. */
+export const isTierId = (text) => typeof text === 'string' && TIER_ID.test(text)
+
 /** The tier a row is given itself: its assignee's, else its owner's. None for a row given to the operator, to a person or to nobody. */
 export function ownTierOf(item) {
   return parseTierId(item.assignee) || parseTierId(item.owner)

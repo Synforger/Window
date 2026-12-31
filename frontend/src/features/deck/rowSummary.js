@@ -4,11 +4,11 @@
 // (`yourTurnRow.js`) and the words (`t`). Used by `RowSummary.jsx`.
 
 import { PATH_SEPARATOR } from './yourTurnRow.js'
-import { tierLabel } from './tierId.js'
+import { holderText } from './holderLabel.js'
 
 /** The sentence that says who asks what, and from where in the work (the goal down to the task the question is under; a task that asks is named itself). */
 function askLine(row, t) {
-  const who = row.tier ? tierLabel(row.tier, { withAgent: false, machine: row.machine || null }) : ''
+  const who = row.tier ? holderText({ kind: 'tier', tier: row.tier }, { t, withAgent: false, machine: row.machine || null }) : ''
   const where = row.way.map((step) => step.title).filter(Boolean).join(PATH_SEPARATOR)
   const onTask = row.level === 'task' && row.question
   const key = `deck.turn_sum_${onTask ? 'task_ask' : 'ask'}${who ? '_who' : ''}${where ? '_where' : ''}`

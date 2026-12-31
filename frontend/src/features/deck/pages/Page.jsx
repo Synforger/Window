@@ -44,7 +44,7 @@ export default function Page({ page, book, item, today, withAgent, t }) {
           </>
         )}
         <h2 className="deck-page-sec">{t('deck.page_timeline')}</h2>
-        <PageTimeline page={page} book={book} today={today} t={t} />
+        <PageTimeline page={page} book={book} today={today} withAgent={withAgent} t={t} />
       </ZoomBody>
     </ZoomPane>
   )

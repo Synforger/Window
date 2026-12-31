@@ -11,15 +11,16 @@ import { rowAttributes, rowClasses } from './rowClasses.js'
 import { progressOf } from './listStats.js'
 import MilestoneTag from './MilestoneTag.jsx'
 import { DerivedState, EstimateFigure, HiddenNote, ProgressFigure, SituationChip } from './TreeFacts.jsx'
-import { parseTierId, tierLabel } from './tierId.js'
+import { holderText } from './holderLabel.js'
+import { isTierId, parseTierId } from './tierId.js'
 
 export default function ProjectCard({ node, children }) {
   const book = useListBook()
   const { t, today, withAgent, facts, milestonesOf } = book
   const { item } = node
   const toward = milestonesOf?.get(item.id) || []
-  const owner = parseTierId(item.owner)
-  const ownerLabel = owner ? tierLabel(owner, { withAgent, machine: item.machine || null }) : ''
+  const owner = isTierId(item.owner) ? parseTierId(item.owner) : null
+  const ownerLabel = owner ? holderText({ kind: 'tier', tier: owner }, { t, withAgent, machine: item.machine || null }) : ''
   // what Deck counted under the project; a row that carries none is counted here
   const tasks = item.progress ?? progressOf(item, facts, 'task')
   return (

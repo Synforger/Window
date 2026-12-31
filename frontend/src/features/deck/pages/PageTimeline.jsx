@@ -14,8 +14,8 @@ import { fetchTimeline } from './pageApi.js'
 import { openPage, openRowOnPage } from './pageState.js'
 import { useFeed } from './useFeed.js'
 
-/** @param {{ page: import('./pageState.js').Page, book: { items: object[] }, today: string | null, t: Function }} props */
-export default function PageTimeline({ page, book, today, t }) {
+/** @param {{ page: import('./pageState.js').Page, book: { items: object[] }, today: string | null, withAgent: boolean, t: Function }} props */
+export default function PageTimeline({ page, book, today, withAgent, t }) {
   const [isAll, setIsAll] = useState(false)
   const { entries: fetched } = useFeed({ page, read: fetchTimeline })
   const order = useListOrder('page_timeline')
@@ -28,7 +28,7 @@ export default function PageTimeline({ page, book, today, t }) {
       <div className="deck-page-feed-head"><OrderToggle list="page_timeline" t={t} /></div>
       {entries.length === 0 && <p className="dim" data-testid="deck-page-timeline-empty">{t('deck.page_timeline_empty')}</p>}
       <ol className="deck-page-tl">
-        {page.kind === 'project' && <PageNow now={nowFromRows(page, book)} today={today} t={t} />}
+        {page.kind === 'project' && <PageNow now={nowFromRows(page, book)} today={today} withAgent={withAgent} t={t} />}
         {groupByDay(shown).map((group) => (
           <li key={group.day} className="deck-page-tl-day" data-testid="deck-page-timeline-day">
             <h3>{group.label}</h3>
