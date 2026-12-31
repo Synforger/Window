@@ -54,7 +54,7 @@ def take_up(env, item: int) -> dict | None:
     answer = env.client.post(f"/deck/items/personal/{item}/start", json={"tab": "ses_deck", "session_id": "conv-ses_deck"})
     assert answer.status_code == 200, answer.text
     rows = {row["id"]: row for row in env.screen.get("/deck/operator/items", params={"book": "personal"}).json()["books"][0]["items"]}
-    return rows[item]["run"]
+    return rows[item]["started_by"]
 
 
 def look(env) -> int:
@@ -68,7 +68,7 @@ def test_a_row_whose_words_are_found_is_marked_goes_into_the_run_and_asks_nothin
     item = made["item"]["id"]
 
     assert made["request_found"] is True and marks(deck_env, item) == [SAID]
-    assert take_up(deck_env, item)["by"] == "talk"
+    assert take_up(deck_env, item)["kind"] == "talk"
     path = f"/deck/items/personal/{item}"
     assert deck_env.client.patch(path, json={"tab": "ses_deck", "changes": {"title": "Renamed", "done_condition": "it is tidy"}}).status_code == 200
     assert deck_env.client.post(f"{path}/state", json={"tab": "ses_deck", "to": "cancelled", "reason": "not needed"}).status_code == 200

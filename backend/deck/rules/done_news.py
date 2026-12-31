@@ -40,6 +40,15 @@ def seen_lines(reviews: Iterable[Event]) -> frozenset[int]:
     return frozenset(line.payload.get("event_id") for line in reviews if line.kind is EventKind.REVIEWED)
 
 
+def news_line(record: Sequence[Event], seen: Collection[int], now: datetime) -> Event | None:
+    """The closing line of `record` when it is still news: not marked seen, and `DONE_NEWS_DAYS` not yet passed; None otherwise."""
+    line = closing_line(record)
+    stamp = parse_time(line.at) if line is not None else None
+    if line is None or line.id in seen or stamp is None or now - stamp >= timedelta(days=DONE_NEWS_DAYS):
+        return None
+    return line
+
+
 def done_news(items: Iterable[Item], events_by_item: Mapping[int, Sequence[Event]], seen: Collection[int], now: datetime) -> list[Event]:
     """The lines that closed the rows `items` the operator asked for and has not marked seen, newest first, for `DONE_NEWS_DAYS` days after the close.
     `events_by_item` holds of each row its closing moves and the lines that say who asked for it."""
@@ -48,8 +57,6 @@ def done_news(items: Iterable[Item], events_by_item: Mapping[int, Sequence[Event
         record = events_by_item.get(item.id or 0, ())
         if not is_asked_for_and_done(item, record):
             continue
-        line = closing_line(record)
-        stamp = parse_time(line.at) if line is not None else None
-        if line is not None and line.id not in seen and stamp is not None and now - stamp < timedelta(days=DONE_NEWS_DAYS):
+        if (line := news_line(record, seen, now)) is not None:
             found.append(line)
     return sorted(found, key=lambda line: (line.at, line.id), reverse=True)

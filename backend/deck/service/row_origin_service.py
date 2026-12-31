@@ -15,11 +15,12 @@ from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import State
 
 
-def origins(database: DeckDatabase, items: Sequence[Item]) -> dict[int, dict[str, Any]]:
-    """`{asked_words, started_by}` of each row of `items` (the rows of one book, whose titles name the row another is needed by), by number. Each is
-    None when there is nothing to say: no words the backend read, and a row that is not in the run."""
+def origins(database: DeckDatabase, items: Sequence[Item], *, titled: Sequence[Item] | None = None) -> dict[int, dict[str, Any]]:
+    """`{asked_words, started_by}` of each row of `items` (rows of one book), by number. Each is None when there is nothing to say: no words the
+    backend read, and a row that is not in the run. `titled` are the rows whose titles name the row another is needed by (`items` when left out):
+    a caller that asks only for the rows it shows gives every row of the book."""
     records = _records(database, [item.id or 0 for item in items])
-    titles = {item.id: item.title for item in items}
+    titles = {item.id: item.title for item in (items if titled is None else titled)}
     found: dict[int, dict[str, Any]] = {}
     for item in items:
         record = records.get(item.id or 0, [])

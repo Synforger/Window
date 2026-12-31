@@ -42,10 +42,6 @@ _WAIT_FIELDS = ("waiting_on", "wait_condition", "hold_reason")
 # press tells, the rows of the run in any of the second.
 RUNNABLE_STATES = frozenset({State.TODO, State.WAITING})
 TAB_RUNNABLE_STATES = RUNNABLE_STATES | {State.DOING}
-# Who put a row into the run (`by` of its `run` field).
-BY_SCREEN = "screen"
-BY_TALK = "talk"
-
 # The end of the detail of an `unblocked` or `answered` notice that also tells its holder to start (it crosses to the other machine with the detail).
 _START_MARK = "\x1frun"
 # What keeps the two lists of a stop apart in the detail of its notice.
@@ -288,8 +284,7 @@ def in_hand(item: Item, found: Trace, now: datetime, *, stuck: bool, at_work: bo
 
 
 def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], now: datetime, *, is_stuck: bool) -> dict[str, Any] | None:
-    """`{at, by, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `by` is `talk` when a tab put
-    the row in and `screen` when the operator did. `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
+    """`{at, done_event_id, seen, stuck}` of the row, None for a row not in the run (a cancelled one has nothing left to show). `done_event_id` is the line the operator marks seen; a row the operator closed themself has none and counts as
     seen, as does one done longer ago than the news of it is kept."""
     if item.run_at is None or item.state in (State.CANCELLED, State.SOMEDAY):
         return None
@@ -297,9 +292,7 @@ def run_field(item: Item, events: Sequence[Event], seen_lines: Collection[int], 
     line = closing_line(events) if done else None
     closed_at = parse_time(line.at) if line is not None else None
     seen = done and (line is None or line.id in seen_lines or (closed_at is not None and now - closed_at >= timedelta(days=DONE_NEWS_DAYS)))
-    put_in = _put_in_line(events)
-    by = BY_TALK if put_in is not None and put_in.writer_kind is WriterKind.TAB else BY_SCREEN
-    return {"at": item.run_at, "by": by, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
+    return {"at": item.run_at, "done_event_id": line.id if line is not None else None, "seen": seen, "stuck": is_stuck}
 
 
 def with_start_mark(notice: Notice) -> Notice:
