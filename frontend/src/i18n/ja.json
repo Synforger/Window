@@ -1345,6 +1345,7 @@
   "deck.sheet_edit": "編集",
   "deck.page_book": "帳面",
   "deck.page_crumbs": "ページの道筋",
+  "deck.page_here": "このページ",
   "deck.page_progress": "進み",
   "deck.page_progress_project": "PJ 済 {done} / {total}",
   "deck.page_progress_task": "タスク 済 {done} / {total}",

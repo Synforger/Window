@@ -1345,6 +1345,7 @@
   "deck.sheet_edit": "Edit",
   "deck.page_book": "Book",
   "deck.page_crumbs": "Path to this page",
+  "deck.page_here": "This page",
   "deck.page_progress": "Progress",
   "deck.page_progress_project": "Projects done {done} / {total}",
   "deck.page_progress_task": "Tasks done {done} / {total}",
