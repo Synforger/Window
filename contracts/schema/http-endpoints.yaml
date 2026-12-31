@@ -491,6 +491,31 @@ endpoints:
     implementation: backend/routes/machine_load.py
 
   - method: GET
+    path: /platform-update
+    description: "the tools the platform's update has not brought up to date for too long, for the screen's update band. Only reads the update's record"
+    response:
+      type: object
+      properties:
+        stalled:
+          type: array
+          description: "the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read"
+          items:
+            type: object
+            properties:
+              repo:  { type: string, description: "the repository's name in the record" }
+              why:   { type: string, description: "what the last run met (the words of the platform's manifest/README.md)" }
+              since: { type: string, description: "the first run in a row that left it behind (ISO 8601 with its offset)" }
+              runs:  { type: integer, description: "how many runs in a row that has been" }
+      required: [stalled]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "a failure is answered from 1 hour behind, a wait (ci-pending, restart-waiting) from 3 hours; an unknown word counts as a failure"
+      - "a missing or broken record and a machine without the platform answer an empty list; the record is never written"
+    implementation: backend/routes/platform_update.py
+
+  - method: GET
     path: /tab-status
     description: "the tab's child tabs, counted when asked (= `tabs status`). Only a program on this machine may ask"
     request_query:

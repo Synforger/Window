@@ -36,6 +36,7 @@ import TabWakingNote from '../features/deck/TabWakingNote.jsx'
 import StatusBar from '../features/status-bar/StatusBar.jsx'
 import StorageWarningHost from '../features/status-bar/StorageWarningHost.jsx'
 import MachineLoadBand from '../features/machine-load/MachineLoadBand.jsx'
+import PlatformUpdateBand from '../features/platform-update/PlatformUpdateBand.jsx'
 import AppEffects from '../features/app-effects/AppEffects.jsx'
 import { LeaveAsk } from '../features/session-drawer/LeaveAsk.jsx'
 import { useDockedDrawer } from '../features/session-drawer/useDockedDrawer.js'
@@ -69,6 +70,7 @@ export default function Layout() {
       <div className="app-main">
         <StorageWarningHost />
         <MachineLoadBand />
+        <PlatformUpdateBand />
         <Topbar />
         <TabWakingNote />
         <ExtensionHost />

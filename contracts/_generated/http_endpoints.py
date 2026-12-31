@@ -199,6 +199,12 @@ class GetMachineLoadResponse(BaseModel):
     top: Optional[list[dict[str, Any]]] = None  # the heaviest bundles, by CPU% first, at most 10
 
 
+class GetPlatformUpdateResponse(BaseModel):
+    """GET /platform-update response"""
+    model_config = ConfigDict(extra="forbid")
+    stalled: list[dict[str, Any]]  # the repositories behind past their line, the longest behind first; empty when there are none or the record cannot be read
+
+
 class GetTabStatusResponse(BaseModel):
     """GET /tab-status response"""
     model_config = ConfigDict(extra="forbid")
@@ -2760,6 +2766,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "POST", "/accounts/{account}/continue"): "operator",
     ("main", "GET", "/capacity"): "agent",
     ("main", "GET", "/machine-load"): "operator",
+    ("main", "GET", "/platform-update"): "operator",
     ("main", "GET", "/tab-status"): "agent",
     ("main", "GET", "/settings"): "operator",
     ("main", "PUT", "/settings"): "operator",
