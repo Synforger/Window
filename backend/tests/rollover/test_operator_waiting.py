@@ -69,9 +69,37 @@ def test_words_typed_into_a_turn_are_on_their_way_until_a_newer_row_settles_them
     assert ow.is_send_on_its_way(reversed(rows), _seconds("14:10:00")) is on_its_way
 
 
+def test_the_answer_is_the_text_written_after_the_operator_s_newest_words():
+    rows = [_prompt(CLOSE, "14:00:00"), _queued("待って", "14:01:00"), _wrote("前の答え", "14:01:30"),
+            _queued("もう 1 つ", "14:02:00"), _wrote("答えます", "14:02:05"), _result("14:02:10"),
+            _queued(RELAYED, "14:02:20"), _wrote("起動し直します", "14:02:30")]
+    assert ow.answer_in(reversed(rows)) == ["答えます", "起動し直します"]
+
+
+@pytest.mark.parametrize("rows", [
+    [_prompt(CLOSE, "14:00:00"), _wrote("journal を書きます", "14:00:05")],          # the operator said nothing
+    [_prompt("待って", "13:00:00"), _wrote("済み", "13:30:00", stop="end_turn"), _wrote("書きます", "14:00:00")],
+    [],
+], ids=["no-words-of-the-operator", "the-turn-ended-since", "empty"])
+def test_a_turn_without_words_of_the_operator_has_no_answer(rows):
+    assert ow.answer_in(reversed(rows)) == []
+
+
+@pytest.mark.parametrize("unanswered, on_the_way, answer, waits", [
+    ([("t", "待って")], 0, ["見ました"], False),
+    ([("t", "待って")], 0, [], True),
+    ([("t", "待って")], 1, ["見ました"], True),
+    ([], 1, ["見ました"], True),
+], ids=["answered", "no-text", "answered-and-on-its-way", "on-its-way"])
+def test_an_answered_tab_waits_only_without_text_or_with_a_send_on_its_way(unanswered, on_the_way, answer, waits):
+    waiting = ow.OperatorWaiting(unanswered, on_the_way, True, answer)
+    assert ow.is_waiting(waiting, answered=True) is waits
+    assert ow.is_waiting(waiting) is True
+
+
 def test_the_refusal_when_only_a_send_is_on_its_way():
     message = ow.refusal(ow.OperatorWaiting([], 1, True), is_asked_again=False)
-    assert message.startswith("操作者の発話が届く途中です。締めを止めて、この会話で答えて turn を返してください。")
+    assert message.startswith("操作者の発話が届く途中です。締めを止めて、この会話で先に答えを地の文で書いてから")
 
 
 def test_the_refusal_says_whether_the_ask_to_close_comes_again():

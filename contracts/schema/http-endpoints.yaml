@@ -1325,7 +1325,7 @@ endpoints:
     description: "タブの中の claude が、 自分の会話を終了して新しい会話を起動し直すよう頼む (= multipart / urlencoded form)"
     request_body:
       type: object
-      description: "form: text (= 新しい会話の最初の発話に入れる本文)"
+      description: "form: text (= 新しい会話の最初の発話に入れる本文)、 conversation (省ける。 頼む会話の id)、 answered (省ける bool。 操作者の最後の発話にこの turn で答えた印)"
     response:
       type: object
       properties:
@@ -1336,6 +1336,7 @@ endpoints:
     caller: agent
     invariants:
       - "202 を返してからタブを終了する (= 呼び手は終了されるタブの中で動いている)"
+      - "答えていない操作者の発話か届く途中の発話が在れば 409 (rollover_operator_waiting)。 answered が在る時は、 最後の発話の後にこの会話の地の文が在れば、 答えていない発話では断らない"
       - "終了の後、 本文を封筒に入れた発話を最初の発話として新しい会話を起動する (= 1 行目は固定、 人の送信口 /pty/{sid}/send には付かない)"
       - "config の agent_message_check が在れば、 本文を「どの会話でもない宛先」 の名前 (= rollover:<sid>) で検査し、 0 以外で終われば 403 で返して終了しない"
     implementation: backend/routes/rollover.py

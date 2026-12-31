@@ -1,7 +1,9 @@
 """Tests of `tabs rollover` against the door's refusal while the operator talks to the tab: the command sends its own
-conversation's id and prints the refusal's words as they are. Uses the fake backend and
-tabs of `tabs_harness.py`."""
+conversation's id, says `--answered` when it is given, and prints the refusal's words as they are. Uses the fake
+backend and tabs of `tabs_harness.py`."""
 from __future__ import annotations
+
+import pytest
 
 from backend.cli import tabs as tabs_cli
 from backend.rollover import operator_waiting
@@ -10,11 +12,11 @@ from backend.tests.cli.tabs_harness import SESSION, backend, family, tabs  # noq
 REFUSAL = "操作者の発話にまだ答えていません (1 件、最後は 23:41)。締めを止めて、この会話で答えて turn を返してください。"
 
 
-def _roll(family, mode: str = "continue") -> int:
+def _roll(family, *args: str) -> int:
     note = family.note("ses_c", "# C\n\n- 状態: 作業中\n\n## 渡された仕事\n\nx\n\n## 引き継ぎ\n\n- 試験を 3 本足した所まで\n")
     family.record.write_text("", encoding="utf-8")
     family.used("Edit", note)
-    return family.run("rollover", mode, PWA_SID="ses_c", AGENT_CHILD="1", PWA_NOTE=str(note))
+    return family.run("rollover", *(args or ("continue",)), PWA_SID="ses_c", AGENT_CHILD="1", PWA_NOTE=str(note))
 
 
 def test_the_command_sends_its_own_conversation_s_id(family):
@@ -22,6 +24,19 @@ def test_the_command_sends_its_own_conversation_s_id(family):
     assert _roll(family) == 0
     [call] = family.backend.called("POST", "/sessions/ses_c/rollover")
     assert call["form"]["conversation"] == SESSION
+
+
+@pytest.mark.parametrize("args, answered", [
+    (("continue",), None),
+    (("continue", "--answered"), "true"),
+    (("wait", "--tier", "normal", "--answered"), "true"),
+    (("wait", "--answered", "--tier", "normal"), "true"),
+])
+def test_the_command_says_it_answered_only_when_asked_to(family, args, answered):
+    family.backend.answers["rollover"] = (202, {"rolling": True})
+    assert _roll(family, *args) == 0
+    [call] = family.backend.called("POST", "/sessions/ses_c/rollover")
+    assert call["form"].get("answered") == answered
 
 
 def test_a_refusal_while_the_operator_waits_is_printed_as_it_is_and_ends_not_at_zero(family):
