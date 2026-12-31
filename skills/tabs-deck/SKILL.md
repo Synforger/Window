@@ -265,11 +265,17 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **Keep the next step of your tasks written.** Each task you hold has `--next-step "<one sentence>"`: what is done next on it. Set it
   when you take the task up and rewrite it as the work moves (`set <id> --next-step "..."`); the operator's screens show it under the task.
 - **A task you give the operator that a machine can see is done carries a check (`--check`).** `tabs deck add task ... --assignee operator --check "<kind> <arguments>"` or `tabs deck set <id> --check "..."`.
-  The kinds are four and nothing else (the line is read, never run as a command; anything else is refused `invalid_check:<reason>`, and a check on a row that is not a task of the operator's is refused
-  `invalid_check:operator_task_only`): `vm_stopped <name or UUID>` (`utmctl status` says `stopped`), `process_gone <pid file>` (the file is gone, or no process has that pid), `port_closed <port>` (nothing listens
+  The line is read, never run as a command; anything else than the kinds here and `peer_has_commit` below is refused `invalid_check:<reason>`. Four kinds look at the machine that holds the book, and are for
+  a task of the operator's only (on a row of a tier: `invalid_check:operator_task_only`): `vm_stopped <name or UUID>` (`utmctl status` says `stopped`), `process_gone <pid file>` (the file is gone, or no process has that pid), `port_closed <port>` (nothing listens
   on it), `branch_gone <repo path> <branch>` (the repo's own references have no such branch: neither `refs/heads/<branch>` nor `origin`'s trace `refs/remotes/origin/<branch>`; the network is never asked). Quote an argument that holds a space. The backend of the machine that holds the book looks every ten minutes
   and, when the check holds, marks the task done with the check, the time and what it saw as the proof, and tells the tab that made it (`<deck-notice kind="checked" ...>`). Put `--check` whenever you tie
   a task to the state of a machine (stop a VM, close a port, delete a branch): a task that stays open after what it asked is done is one the operator has to close by hand.
+- **A task that waits for a change to reach another machine carries `--check "peer_has_commit <machine> <repo> <commit>"`, and nobody has to look.** Deck closes it (no actuals are asked; the wait fields are
+  emptied) once the version running on that machine contains the commit, and tells your tier (`checked`, or only `unblocked` when your tier holds a row that waited for it). It is the one kind a task of your own
+  tier takes (also a task of the operator's); only the tier that holds the row, or a write with the operator's words, puts it on. `<machine>` is a name from `agent_message_peers` of the machine that holds the book,
+  `<repo>` a name of the shared list (`$AGENT_PLATFORM_ROOT/manifest/repos.toml`), `<commit>` the commit **on the followed branch** (after a squash merge, the merged one; the branch commit of the pull request never gets there).
+  A commit this machine has not taken in yet is refused (`commit_not_on_branch`): write it once it has. Not closed: a row that needs an open row first, waits for the operator's answer, needs a human's
+  answer, is provisional or put away. A row you open again is not closed by the same check a second time; write the check anew (another value, or take it off and put it back) to have it looked at.
 - **`<deck-notice kind="recheck" ...>`: a task you gave the operator is still open the day after its due.** Deck asks once for each due day (the mark is a line of the row's record) whether it is still needed;
   until you answer, the operator's card says "the maker is checking". Read it with `tabs deck show <id>`, then close it (`done` with the proof, or `cancel --reason`) when it is no longer needed, or move its `--due` when it is. A
   task the operator made themselves is not asked about.

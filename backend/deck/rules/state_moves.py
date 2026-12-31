@@ -7,7 +7,7 @@ below are those of a tab.
 The moves: a provisional row leaves toward `todo`, `doing`, `waiting` and `someday` only by the operator's hand or on the operator's own words; a tab may still cancel it, and
 its holder may close it as done with the proof, kept provisional (the work was done while the row waited for the operator: `kept_provisional`), a task is done
 only with its proof, a task of the operator's is closed by its maker on the operator's words or on a command the operator ran after the row was made, a row that needs a human answer is done only by a human write or one that quotes the operator, a project is closed by its owner, a
-task by its assignee, a task whose `done_check` holds by Deck's own look at the machine (`Writer.is_check`), a theme's state is moved and a milestone is closed by the operator's screen only (`operator_only:goal`,
+task by its assignee, a task whose `done_check` holds by Deck's own look at the machine (`Writer.is_check`: no actuals are asked, and a row of a tier that needs a human answer stays), a theme's state is moved and a milestone is closed by the operator's screen only (`operator_only:goal`,
 `operator_only:milestone`; one still provisional is only a proposal, so a tab may cancel it), a row that still names whom it waits on is not done, a row whose dependency is
 not closed is neither taken up nor done, a row is cancelled only with a reason, a task enters `doing` only with
 its estimates and `done` only with its actuals, and a standing row is closed only when no open row is left below it.
@@ -66,7 +66,9 @@ def move_problems(before: Item, after: Item, parent: Item | None, writer: Writer
     problems = _permission_problems(before, after, writer)
     if problems:
         return problems
-    return stops(writer, [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry_value_problems(after)])
+    # a row Deck closes by its own look is not work a tab did, so no actuals are asked
+    entry = [] if writer.is_check else entry_value_problems(after)
+    return stops(writer, [*_waiting_problems(after), *_dependency_problems(after, prerequisites), *item_problems(after, parent), *entry])
 
 
 def _permission_problems(before: Item, after: Item, writer: Writer) -> list[str]:
@@ -76,7 +78,7 @@ def _permission_problems(before: Item, after: Item, writer: Writer) -> list[str]
         return ["operator_ran_only_on_a_do"]
     if before.state is State.PROVISIONAL and after.state not in KEPT_PROVISIONAL_CLOSES and not writer.answers_for_human:
         return ["operator_only:confirm_provisional"]
-    if after.state is State.DONE and before.needs_human and not writer.answers_human_row and not writer.is_check:
+    if after.state is State.DONE and before.needs_human and not writer.answers_human_row and not (writer.is_check and before.is_operators_task):
         return ["human_answer_required"]
     if after.state is State.DONE and not writer.is_human and not writer.is_check:
         if not _may_close(before, writer):

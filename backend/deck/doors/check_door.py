@@ -1,5 +1,6 @@
-"""The one door of the look at the requests made for the operator (`service/check_service.py`): in every declared book this machine has a file for (never the other machine's:
-a book is looked at by the backend that holds it), the requests whose `done_check` holds are closed and the requests open the day after their due are asked about, the waiting rows past their next-check day and the rows whose due day follows something that moved are looked at (`service/follow_check_service.py`), and the
+"""The one door of the look at the books (`service/check_service.py`): in every declared book this machine has a file for (never the other machine's:
+a book is looked at by the backend that holds it), the tasks whose `done_check` holds are closed (what a check asks another machine is asked first, each question once a look, with no book held:
+`peer_commit.py`) and the requests open the day after their due are asked about, the waiting rows past their next-check day and the rows whose due day follows something that moved are looked at (`service/follow_check_service.py`), and the
 maker of each is told (`NoticeKind.CHECKED`, `NoticeKind.RECHECK`, `NoticeKind.NEXT_CHECK`, `NoticeKind.DUE_FOLLOW`). The maker is the tab that made the request when it is there, else the tab of its tier, else the tab of the nearest tier above
 it that can hold the book (`tier_holder.py`, the way a question of the operator's finds its tab); a notice that finds none is kept as owed and sent again by the patrol
 (`notice_sender.py`). Called by `check_loop.py`.
@@ -12,7 +13,7 @@ import logging
 from fastapi import HTTPException
 
 from backend._common.state import sessions_meta
-from backend.deck.doors import check_probe, notice_sender
+from backend.deck.doors import check_probe, notice_sender, peer_commit
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.tier_holder import holder_tab
 from backend.deck.notice import Notice
@@ -26,12 +27,15 @@ logger = logging.getLogger(__name__)
 
 
 async def look_in_books(look: Look = check_probe.look) -> int:
-    """One look in every declared book that has a file here. → how many requests it closed or asked about."""
+    """One look in every declared book that has a file here. `look` is the look at this machine. → how many rows it closed or asked about."""
+    books = [(declaration, await asyncio.to_thread(database_of, declaration))
+             for declaration in read_declarations().books if declaration.database_file.is_file()]
+    questions = set()
+    for _, database in books:
+        questions |= await asyncio.to_thread(check_service.peer_questions, database)
+    look = peer_commit.with_answers(look, await peer_commit.ask(questions))
     seen = 0
-    for declaration in read_declarations().books:
-        if not declaration.database_file.is_file():
-            continue
-        database = await asyncio.to_thread(database_of, declaration)
+    for declaration, database in books:
         told = await asyncio.to_thread(_look_in_book, database, look)
         for request in told:
             await _tell(declaration, database, request)
@@ -46,8 +50,8 @@ def _look_in_book(database: DeckDatabase, look: Look) -> list[MakerNotice]:
 
 
 async def _tell(declaration: BookDeclaration, database: DeckDatabase, request: MakerNotice) -> None:
-    """Keep and send the notice to the maker of the request, and the notices the close made for other tabs."""
-    to = await _maker_of(declaration, request)
+    """Keep and send the notice to the maker of the request, and the notices whose address is known."""
+    to = await _maker_of(declaration, request) if request.creator is not None else ""
     own = [Notice(request.kind, to, request.item_id, request.detail)] if to else []
     notices = [*own, *request.others]
     if notices:
