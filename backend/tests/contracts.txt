@@ -243,6 +243,7 @@ backend/jsonl/jsonl_watcher.py | backend/tests/jsonl/test_jsonl_watcher.py | A t
 backend/jsonl/tab_records.py | backend/tests/jsonl/test_tab_records.py | The records a tab was bound to are kept after it closes with the tab that opened it (the empty text for a tab that is no child's, none for a line written before the key), the records of the children and grandchildren of a tab are followed and no others, a record of unknown parent is listed apart, and binding a child tab notes its parent.
 backend/jsonl/head_records.py | backend/tests/jsonl/test_head_records.py | The records of one tab are the noted, the ended and the running ones, each once and only while the file is there, whether the notes were read for the tab alone or for every tab at once.
 backend/jsonl/message_window.py | backend/tests/jsonl/test_jsonl_message_window.py | A screen is sent only the latest messages of a tab, and reading back reaches the first message of the oldest conversation kept, each once.
+backend/jsonl/record_row_cache.py | backend/tests/jsonl/test_jsonl_record_row_cache.py | A long record row read once is not parsed again, and what a screen is sent stays byte for byte what reading the record anew gives.
 backend/jsonl/notifications.py | backend/tests/jsonl/test_notifications_once.py | A completion written in two rows is pushed once.
 backend/jsonl/history.py | backend/tests/jsonl/test_session_history.py | Each tab keeps its last three ended conversations across restarts, and forgetting one tab leaves the others.
 
