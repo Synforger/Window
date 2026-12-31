@@ -427,6 +427,26 @@ def test_a_message_sent_again_after_a_launch_given_up_keeps_its_place_and_is_not
     assert [text for text, _ in queue] == ["one", "two"] and queue[0][1] == first
 
 
+# --- what a stop drops is counted --------------------------------------------------------------------------------------------
+
+def test_a_stop_says_how_many_held_messages_it_drops_and_none_of_their_words(launcher, caplog):
+    input_ready.mark_starting(SID)
+
+    async def scenario():
+        fm.hold_while_launching(SID, "first secret words", "count-1")
+        fm.hold_while_launching(SID, "from another tab")
+        _stop()
+    _run(scenario())
+    lines = [record.getMessage() for record in caplog.records if "dropped by the stop" in record.getMessage()]
+    assert lines == ["held messages dropped by the stop: 2"]
+    assert "secret" not in caplog.text
+
+
+def test_a_stop_with_nothing_held_says_nothing(launcher, caplog):
+    _stop()
+    assert "dropped by the stop" not in caplog.text
+
+
 # --- main.py gives the held messages back before the streams end ----------------------------------------------------------------
 
 def test_the_stop_signal_of_the_app_gives_back_the_held_messages_before_the_streams_end():
