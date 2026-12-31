@@ -5,6 +5,7 @@ The lists leave out a hidden row (one with `hidden_at`); a row read by its numbe
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, Sequence
 
@@ -35,6 +36,7 @@ def to_item(row: sqlite3.Row, parties: PartyForm = IDENTITY, question: Question 
     values["health"] = Health(values["health"]) if values["health"] is not None else None
     values["needs_human"] = bool(values["needs_human"])
     values["no_depends"] = bool(values["no_depends"])
+    values["look_at"] = tuple(json.loads(values["look_at"]))
     return Item(**values)
 
 
@@ -46,6 +48,7 @@ def _parameters(item: Item, parties: PartyForm) -> dict[str, Any]:
         values[name] = values[name].value if values[name] is not None else None
     values["needs_human"] = int(item.needs_human)
     values["no_depends"] = int(item.no_depends)
+    values["look_at"] = json.dumps(list(item.look_at), ensure_ascii=False)
     values.update(candidates="[]", outcomes="[]", **{name: None for name in QUESTION_FIELDS if name not in ("candidates", "outcomes")})
     return values
 

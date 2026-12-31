@@ -534,11 +534,11 @@ async def post_ask(request: Request, book: str, item: int, body: PostDeckItemsBo
     declaration, database = await _book(caller, book)
     outcomes = body.outcomes or []
     words = {"wait_condition": body.question, "recommendation": body.recommendation, "candidates": body.candidates, "conclusion": body.conclusion,
-             "since_last": body.since_last, "now_state": body.now_state, "outcomes": outcomes}
+             "since_last": body.since_last, "now_state": body.now_state, "outcomes": outcomes, "look_at": body.look_at}
     result = await _write(declaration, judged_text(words), lambda: question_service.ask_item(
         database, caller.writer, item, question=body.question, recommendation=body.recommendation, candidates=body.candidates, due=body.due,
         conclusion=body.conclusion, since_last=body.since_last, now_state=body.now_state, outcomes=outcomes,
-        needs_human=bool(body.needs_human), rewrite=bool(body.rewrite), at=body.at))
+        needs_human=bool(body.needs_human), rewrite=bool(body.rewrite), look_at=body.look_at or (), at=body.at))
     _tell(caller, declaration, database, result)
     return {"ok": True, "item": await _in_thread(_row, declaration, database, item)}
 
