@@ -3,6 +3,8 @@ ended, types one message to carry on; when those messages do not get it going, t
 operator (any other tab) once. A tab asleep is woken by the message, in the same conversation. See
 `docs/reference/error-resume.md`.
 
+The same loop carries on the tabs a lapsed login stopped, once the login is back (`login_patrol.py`).
+
 The judgement is `error_judgement.py`, read through `error_sensors.py`. A tab found due is claimed, and read and judged
 again inside the claim, since another feature may have sent it a message in between. The message is marked in the
 tab's definition before it is typed (write-ahead), with how many times it was sent for the same error row, so neither a
@@ -21,6 +23,7 @@ from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
 from backend.child_watch.watch_judgement import API_ERROR
 from backend.child_watch.watch_patrol import tell_parent
+from backend.error_resume import login_patrol
 from backend.error_resume.error_envelope import gave_up_words, resume_envelope
 from backend.error_resume.error_judgement import GIVE_UP, SEND
 from backend.error_resume.error_sensors import ErrorLook, look_at_tab
@@ -112,18 +115,24 @@ async def tick() -> dict[str, str]:
     return acted
 
 
+async def _round() -> None:
+    """One look for each kind of stop, a failure of one leaving the other's alone."""
+    for look_over in (tick, login_patrol.tick):
+        try:
+            await look_over()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("error resume loop iteration failed")
+
+
 async def resume_loop(interval_sec: float = TICK_SEC) -> None:
     """Look over the tabs every `interval_sec` (= the rollover's interval)."""
     logger.info("error resume loop started (interval=%ds)", interval_sec)
     try:
         while True:
             await asyncio.sleep(interval_sec)
-            try:
-                await tick()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("error resume loop iteration failed")
+            await _round()
     except asyncio.CancelledError:
         logger.info("error resume loop cancelled")
         raise
