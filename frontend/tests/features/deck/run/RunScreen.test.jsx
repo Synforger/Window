@@ -50,6 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   act(() => { resetBoard(); resetDeck(); resetSeats(); resetDisplay(); resetSplit(); resetPick(); closeSheet() })
   vi.resetAllMocks()
   vi.unstubAllGlobals()
@@ -190,7 +191,7 @@ describe('starting', () => {
     expect(api.postRun).toHaveBeenCalledWith([{ book: 'personal', item: 101 }, { book: 'personal', item: 201 }])
     expect(getSeats().taskView).toBe('run')
     expect(screen.queryByTestId('deck-run-panel')).toBeNull()
-    expect(screen.getByTestId('deck-run-head').textContent).toContain('Running 0 / 1')
+    expect(screen.getByTestId('deck-run-head').textContent).toContain('Done 0 / 1')
     expect(screen.getByTestId('deck-run-refused').textContent).toContain('Test the restore: It cannot start as it is (')
   })
 
@@ -209,13 +210,14 @@ describe('starting', () => {
 })
 
 describe('"Running"', () => {
+  const doneAt = '2026-12-12T10:00:00+09:00'
   const RUNNING = changed({
-    101: { run: started({ done_event_id: 71 }), state: 'done', done_evidence: 'The lines are written.\nThe table reads them.\n\nSecond paragraph.' },
+    101: { run: started({ done_event_id: 71 }), state: 'done', done_at: doneAt, done_evidence: 'The lines are written.\nThe table reads them.\n\nSecond paragraph.' },
     102: { run: started(), state: 'doing' },
     111: { run: started() },
     112: { run: started() },
-    201: { run: started({ done_event_id: 72 }), state: 'done' },
-    205: { run: started({ done_event_id: 73 }), state: 'done' },
+    201: { run: started({ done_event_id: 72 }), state: 'done', done_at: doneAt },
+    205: { run: started({ done_event_id: 73 }), state: 'done', done_at: doneAt },
   })
   const open = async (items = RUNNING) => {
     api.fetchItems.mockResolvedValue(response(items))
@@ -342,6 +344,26 @@ describe('"Running"', () => {
     await act(async () => { press('deck-run-seen') })
     expect(api.postSeenChanges).toHaveBeenCalledWith({ book: 'personal', eventIds: [72, 73] })
     await waitFor(() => expect(screen.queryByTestId('deck-run-finished')).toBeNull())
+    // the two rows leave the rails and stay counted
+    expect(screen.getByTestId('deck-run-head').textContent).toContain('Done 3 / 6Left 3')
+    expect(screen.getByTestId('deck-run-tab').textContent).toBe('Running 3/6 · check 1')
+  })
+
+  it('says at the head when the rest is expected to be done, and how many rows the time leaves out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 12, 17, 0))
+    const until = new Date(2026, 11, 12, 20, 40).toISOString()
+    await open(changed({ 102: { run: started(), state: 'waiting', wait_until: until }, 111: { run: started() } }, RUNNING))
+    const finish = screen.getByTestId('deck-run-finish').textContent
+    // it starts at 20:40 and takes two hours, rounded up to the half hour
+    expect(finish).toContain('Expected to finish tonight about 23:00')
+    expect(finish).toContain('(not counting 2 that wait for you or are stopped)')
+  })
+
+  it('has no line of an end once every row is done', async () => {
+    await open(changed({ 101: { run: started(), state: 'done', done_at: doneAt } }))
+    expect(screen.getByTestId('deck-run-head').textContent).toContain('All done 1 / 1')
+    expect(screen.queryByTestId('deck-run-finish')).toBeNull()
   })
 
   it('says nothing runs when nothing was started', async () => {

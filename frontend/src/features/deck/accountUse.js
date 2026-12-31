@@ -47,10 +47,10 @@ export function byAccount(shares) {
 /** The name the screen calls an account by. */
 export const accountName = (account, t) => (account === null ? t('deck.run_account_unknown') : labelOr(t, `deck.account_${account}`, account))
 
-/** `0.30%`, the same marked as assumed, or the words for a share that cannot be converted. @param {AccountShare} share */
-export function shareText({ pct, assumed }, t) {
+/** `0.30%`, the same marked as assumed, or the words for a share that cannot be converted; `write` writes the number. @param {AccountShare} share */
+export function shareText({ pct, assumed }, t, write = pctText) {
   if (pct === null) return t('deck.share_unconvertible')
-  return assumed ? t('deck.share_assumed', { value: pctText(pct) }) : pctText(pct)
+  return assumed ? t('deck.share_assumed', { value: write(pct) }) : write(pct)
 }
 
 /** `Personal 0.30% · Company 0.10%`; an empty text for no share at all. @param {Share[]} shares */
