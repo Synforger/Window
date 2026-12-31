@@ -109,6 +109,11 @@ describe('the heads of running', () => {
     expect(screen.getByTestId('deck-run-tokens').textContent).toMatch(/^Spent 0\.20% \/ estimated /)
   })
 
+  it('writes no decimals from ten per cent on', () => {
+    render(<SpentTokens planned={[{ account: 'personal', pct: 37.4 }]} spent={[{ account: 'personal', pct: 23.78, assumed: true }]} t={t} />)
+    expect(screen.getByTestId('deck-run-tokens').textContent).toMatch(/^Spent 24% .*37%$/)
+  })
+
   it('sets what the window has left beside what is still planned, and takes nothing from either', () => {
     const items = book().items.map((item) => (item.id === 101 ? { ...item, ...used([share('head', 'personal', 0.6)], [share('head', 'personal', 0.4)], [share('head', 'personal', 0.2)]) } : item))
     const { summary } = pickPlan(indexRows([book(items)]), ['personal:101'])

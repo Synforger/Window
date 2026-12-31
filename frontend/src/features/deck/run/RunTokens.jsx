@@ -19,6 +19,12 @@ export function EstimatedTokens({ tokens, outlook, t }) {
   })
 }
 
+// From this % on, the head of "Running" writes no decimals.
+const WHOLE_FROM_PCT = 10
+
+/** `24%`, and `0.30%` below ten, where the decimals still tell two runs apart. */
+const headPct = (pct) => (pct >= WHOLE_FROM_PCT ? `${Math.round(pct)}%` : pctText(pct))
+
 /**
  * One line of spent against planned for each account; the account is named only when there are two or more.
  * @param {{ planned: import('../accountUse.js').AccountShare[], spent: import('../accountUse.js').AccountShare[], t: Function }} props
@@ -27,7 +33,7 @@ export function SpentTokens({ planned, spent, t }) {
   const accounts = [...new Set([...planned, ...spent].map((entry) => entry.account))]
   const of = (list, account) => {
     const found = list.find((entry) => entry.account === account)
-    return found ? shareText(found, t) : '—'
+    return found ? shareText(found, t, headPct) : '—'
   }
   return accounts.map((account) => (
     <span key={account ?? ''} className="deck-run-fact" data-testid="deck-run-tokens">
