@@ -5569,7 +5569,7 @@ endpoints:
     caller: agent
     invariants:
       - "answered only to the configured other machine's address (403 agent_message_unknown_peer)"
-      - "an account that is not among the accounts of that machine's entry is 403 agent_message_peer_not_allowed (an entry without accounts may ask about all of them)"
+      - "an account that is not among the usage_accounts of that machine's entry is 403 agent_message_peer_not_allowed (without usage_accounts its accounts decide, and an entry with neither may ask about all of them); usage_accounts opens no message and lists no tab"
       - "sums and counts alone leave the machine: no text, title, path or session id"
     implementation: backend/routes/usage_cost.py
 

@@ -4,7 +4,7 @@ USD against it has to ask each of them.
 
 `GET /usage-cost` is for the programs of this machine: it counts here (`usage/account_cost.py`) or, given `peer`, asks
 that machine (`agent_message_peers`) at its `GET /agent-messages/usage-cost`, which answers only a configured machine,
-and only about an account that machine may talk to. Nothing of a conversation leaves: the answer is sums and counts.
+and only about an account its entry opens the sums of. Nothing of a conversation leaves: the answer is sums and counts.
 Nothing is kept for a machine that does not answer; the caller asks again.
 """
 from __future__ import annotations
@@ -68,14 +68,15 @@ async def get_usage_cost(request: Request, account: str = Query(...), since: int
 @router.get(PEER_PATH)
 async def get_usage_cost_for_peer(request: Request, account: str = Query(...), since: int = Query(...),
                                   until: int | None = Query(None)) -> dict:
-    """The same sums of this machine, for the backend of a configured other machine. An account that machine may not
-    talk to (= its entry's `accounts`) is refused, as its tabs are not listed to it either."""
+    """The same sums of this machine, for the backend of a configured other machine. The accounts it may ask about are
+    its entry's `usage_accounts`, or its `accounts` (= the tabs it may talk to) when that is not written."""
     peer_name, peer = require_peer(request)
     _refuse_bad_span(since, until)
     _refuse_unknown_account(account)
-    if peer.get("accounts") is not None and account not in peer["accounts"]:
+    opened = peer.get("usage_accounts", peer.get("accounts"))
+    if opened is not None and account not in opened:
         raise_error(403, "agent_message_peer_not_allowed",
-                    f"口座 {account} の数は {peer_name} の機械へ出せません (= 相手の設定の accounts に無い)",
+                    f"口座 {account} の数は {peer_name} の機械へ出せません (= 相手の設定の usage_accounts に無い。 書いていなければ accounts)",
                     peer=peer_name)
     return await _count_here(account, since, until)
 

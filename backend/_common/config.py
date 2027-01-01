@@ -225,11 +225,24 @@ def _show_tabs_problems(raw: object) -> list[str]:
             if isinstance(entry, dict) and "show_tabs" in entry and _show_tabs(entry["show_tabs"]) is None]
 
 
+def _usage_accounts(raw: object) -> list[str] | None:
+    """`usage_accounts` of one peer (= the accounts whose sums it may ask for), None when it is not of the shape."""
+    return list(raw) if isinstance(raw, list) and all(isinstance(account, str) for account in raw) else None
+
+
+def _usage_accounts_problems(raw: object) -> list[str]:
+    """The `usage_accounts` of the peers that are not of the shape, so that `accounts` decides the sums too."""
+    return [f"config.agent_message_peers.{name}.usage_accounts ignored: it takes a list of account ids"
+            for name, entry in (raw.items() if isinstance(raw, dict) else ())
+            if isinstance(entry, dict) and "usage_accounts" in entry and _usage_accounts(entry["usage_accounts"]) is None]
+
+
 def _agent_message_peers(raw: Any) -> dict[str, dict[str, Any]]:
     """config の `agent_message_peers` のうち、 形の正しい相手だけを返す (= 1 件の書き損じで全部は消えない)。
 
         {"<名前>": {"url": "https://...", "address": "<その相手からの呼び出しが届く時の接続元>",
                     "accounts": ["<この相手と連絡してよいタブの account>", ...], "operator_said": true,
+                    "usage_accounts": ["<an account whose sums this peer may ask for>", ...],
                     "show_tabs": {"agent": "<its agent>", "as_agent": "<an agent here>", "tiers": ["normal", ...]}}}
 
     accounts は省ける (= 省けば全部のタブ)。 operator_said は、 この相手が運んでくる人の発話を (この機械の検査を通した上で)
@@ -237,6 +250,8 @@ def _agent_message_peers(raw: Any) -> dict[str, dict[str, Any]]:
     その相手の物と認める接続元 (= 両方が揃って 1 つの相手)。
     `show_tabs` (optional) lists tabs of that machine on this screen (`backend/peer_tabs/`); one that is not of the
     shape is left out by itself and the rest of the entry stays.
+    `usage_accounts` (optional) names the accounts `GET /agent-messages/usage-cost` answers this peer about, in place
+    of `accounts`, and opens no message. One that is not of the shape is left out the same way.
     """
     peers: dict[str, dict[str, Any]] = {}
     if not isinstance(raw, dict):
@@ -258,6 +273,9 @@ def _agent_message_peers(raw: Any) -> dict[str, dict[str, Any]]:
         shown = _show_tabs(entry.get("show_tabs"))
         if shown is not None:
             peers[name]["show_tabs"] = shown
+        usage_accounts = _usage_accounts(entry.get("usage_accounts"))
+        if usage_accounts is not None:
+            peers[name]["usage_accounts"] = usage_accounts
     return peers
 
 
@@ -681,6 +699,7 @@ def validate_runtime_paths() -> None:
     for problem in (_scan_extensions()[1] + _scan_calendar()[1] + _scan_page_origin()[1] + _scan_documents()[1]
                     + tier_setting_problems(cfg.get("agents"))
                     + _show_tabs_problems(cfg.get("agent_message_peers"))
+                    + _usage_accounts_problems(cfg.get("agent_message_peers"))
                     + _scan_message_receivers(cfg.get("agent_message_receivers"))[1]
                     + _scan_request_origin()[1] + _scan_child_usage_line(cfg.get("child_usage_line_pct"))[1]):
         logger.warning("runtime check: %s", problem)

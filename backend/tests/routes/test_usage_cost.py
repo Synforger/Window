@@ -3,6 +3,7 @@ what comes back from a machine that is asked. No machine is called: the one call
 from __future__ import annotations
 
 import json
+import logging
 import urllib.error
 import urllib.parse
 from types import SimpleNamespace
@@ -14,7 +15,7 @@ from starlette.testclient import TestClient
 import backend._common.config as config_mod
 from backend._generated import http_endpoints as declared
 from backend.peers import peer_call, peer_health
-from backend.routes import usage_cost
+from backend.routes import agent_messages, usage_cost
 
 PEER_ADDRESS = "100.64.0.2"
 ASKED = {"account": "personal", "since": 1_796_000_000, "until": 1_796_000_100}
@@ -87,6 +88,36 @@ def test_the_peer_door_answers_a_configured_machine():
 def test_the_peer_door_keeps_an_account_the_other_machine_may_not_talk_to():
     response = _client(PEER_ADDRESS).get(usage_cost.PEER_PATH, params={**ASKED, "account": "work"})
     assert _code(response) == (403, "agent_message_peer_not_allowed")
+
+
+def _peer_entry(**fields) -> dict:
+    return {"home": {"url": "https://home.test", "address": PEER_ADDRESS, "accounts": ["personal"], **fields}}
+
+
+def test_an_account_opened_for_its_sums_is_answered_and_its_tabs_stay_closed(machine, monkeypatch):
+    machine(agent_message_peers=_peer_entry(usage_accounts=["personal", "work"]))
+    response = _client(PEER_ADDRESS).get(usage_cost.PEER_PATH, params={**ASKED, "account": "work"})
+    assert response.status_code == 200 and response.json()["account"] == "work"
+    tab = SimpleNamespace(fallback_from=None, account_id="work", parent_home=None)
+    monkeypatch.setitem(agent_messages.sessions_meta, "ses_work", tab)
+    assert agent_messages.allowed_for_peer(config_mod.AGENT_MESSAGE_PEERS["home"], "ses_work") is False
+
+
+@pytest.mark.parametrize("opened", [[], ["work"]])
+def test_the_accounts_opened_for_their_sums_are_the_only_ones(machine, opened):
+    machine(agent_message_peers=_peer_entry(usage_accounts=opened))
+    response = _client(PEER_ADDRESS).get(usage_cost.PEER_PATH, params=ASKED)
+    assert _code(response) == (403, "agent_message_peer_not_allowed")
+
+
+@pytest.mark.parametrize("wrong", ["work", ["work", 1], {"work": True}, None])
+def test_a_wrong_setting_opens_nothing_and_is_said_at_the_start(machine, caplog, wrong):
+    machine(agent_message_peers=_peer_entry(usage_accounts=wrong))
+    response = _client(PEER_ADDRESS).get(usage_cost.PEER_PATH, params={**ASKED, "account": "work"})
+    assert _code(response) == (403, "agent_message_peer_not_allowed")
+    with caplog.at_level(logging.WARNING, logger=config_mod.__name__):
+        config_mod.validate_runtime_paths()
+    assert len([line for line in caplog.messages if "home.usage_accounts" in line]) == 1
 
 
 @pytest.mark.parametrize("path, address", [(usage_cost.LOCAL_PATH, None), (usage_cost.PEER_PATH, PEER_ADDRESS)])
