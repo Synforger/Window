@@ -26,12 +26,11 @@ _MAX_FOLDER_NAME_CHARS = 200
 _OWN_NAME_VARIABLE = "CLAUDE_CODE_PROJECT_DIR_NAME"
 
 
-def folder_claude_looks_in(meta: SessionDef, account_id: str | None = None) -> Path | None:
-    """The folder Claude Code looks in first for a conversation of the tab, run on `account_id` (its own account when
-    None); None when it cannot be told."""
-    agent = config.AGENTS.get(meta.agent_id) or {}
+def folder_claude_looks_in(meta: SessionDef) -> Path | None:
+    """The folder Claude Code looks in first for a conversation of the tab; None when it cannot be told."""
+    agent = config.AGENTS.get(getattr(meta, "agent_id", None)) or {}
     cwd = agent.get("cwd")
-    env = _environment_of(agent, account_id or meta.account_id)
+    env = _environment_of(agent, getattr(meta, "account_id", None))
     if not cwd or env.get(_OWN_NAME_VARIABLE):
         return None
     name = config.cwd_to_project_dirname(os.path.realpath(os.path.expanduser(cwd)))

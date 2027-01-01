@@ -67,7 +67,8 @@ def test_other_words_send_nothing(words, capsys):
 
 def test_a_switch_of_an_agent_counts_the_sleeping_tabs_apart_from_the_ones_it_moves_now(capsys):
     applied = {"moving": 20, "staying": 1, "pinned": 0, "by_row": 0, "asleep": 18}
-    assert tier_account.run(["--agent", "agent_a", "--account", "work"], _Calls(body={"applied": applied})) == 0
+    assert tier_account.run(["--agent", "agent_a", "--account", "work"],
+                            lambda _path, body=None: (200, {"applied": applied})) == 0
     assert "2 moving now, 18 asleep (moved when they wake), 1 already on it" in capsys.readouterr().out
 
 

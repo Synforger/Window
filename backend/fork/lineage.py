@@ -27,7 +27,7 @@ from backend.fork.fork import (
 from backend.fork.lineage_hook import LineageHookFailed, carry_over
 from backend.jsonl import resolver as jsonl_resolver
 from backend.jsonl.jsonl_tail import split_jsonl_text
-from backend.terminal.record_folder import find_record, folder_claude_looks_in, folder_to_write_in
+from backend.terminal.record_folder import find_record, folder_to_write_in
 from backend.terminal.session_resolver import last_resumable_claude_sid
 
 logger = logging.getLogger(__name__)
@@ -191,8 +191,7 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
         cwd = (_config.AGENTS.get(parent.agent_id) or {}).get("cwd")
         if not cwd:
             raise_error(400, "cwd_unresolved", "この会話の作業ディレクトリが解決できません")
-        dest_dir = (folder_claude_looks_in(parent, target_account_id)
-                    or cwd_to_project_dir(cwd, account_id=target_account_id))
+        dest_dir = cwd_to_project_dir(cwd, account_id=target_account_id)
     else:
         dest_dir = folder_to_write_in(parent, src_path)
     dest_dir.mkdir(parents=True, exist_ok=True)

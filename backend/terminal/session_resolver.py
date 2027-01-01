@@ -141,7 +141,7 @@ def reopen_claude_sid(session_id: str) -> str | None:
     # shell it left behind must still be given a claude rather than have the message typed into it.
     if meta is not None and meta.new_conversation is not None and uses_launcher(session_id):
         return None
-    return ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
+    return ((meta.sleeping_claude_sid() or getattr(meta, "resume_session_id", None)) if meta is not None else None) \
         or last_resumable_claude_sid(session_id)
 
 
