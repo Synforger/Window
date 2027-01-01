@@ -192,7 +192,7 @@ async def get_your_turn(request: Request, book: str | None = None, here: bool = 
         return {**await reading, "book_kinds": _book_kinds(), **_names(), "elsewhere": _elsewhere(book)}
     own, found = await asyncio.gather(reading, peer_books.read(peer_books.PEER_YOUR_TURN_PATH))
     merged = peer_books.merge_your_turn(own, found)
-    return {**await joined(request, None, merged, _remote_books(book), peer_books.merge_own_your_turn), "book_kinds": _book_kinds(), **_names()}
+    return {**await joined(request, None, merged, _remote_books(book), peer_books.merge_own_your_turn, found.late()), "book_kinds": _book_kinds(), **_names()}
 
 
 @router.get("/deck/operator/changes")
@@ -233,7 +233,7 @@ async def get_items(request: Request, book: str | None = None, here: bool = Fals
                 "elsewhere": _elsewhere(book)}
     pictures, found = await asyncio.gather(reading, peer_books.read(peer_books.PEER_ITEMS_PATH))
     merged = peer_books.merge_items({"ok": True, "today": date.today().isoformat(), "books": pictures}, found)
-    return {**await joined(request, None, merged, _remote_books(book), relay_merge.merge_pictures), "book_kinds": _book_kinds(), **_names()}
+    return {**await joined(request, None, merged, _remote_books(book), relay_merge.merge_pictures, found.late()), "book_kinds": _book_kinds(), **_names()}
 
 
 @router.get("/deck/operator/items/{book}/{item}/record")

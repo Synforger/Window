@@ -3,6 +3,7 @@ read only, and the screen's doors put the other machine's rows next to their own
 is this app reached from the peer's address through the replaced network call, so what it gives is what the real doors give."""
 from __future__ import annotations
 
+import time
 import urllib.error
 from types import SimpleNamespace
 
@@ -42,8 +43,8 @@ def _company_task(env) -> int:
 def machines(deck_env, monkeypatch):
     """This machine (`home`) knows the other (`company`). The other machine's backend is this app, called from the peer's address
     (`calls` is every path asked; `state["down"]` makes a call fail as a machine that does not answer; `state["status"]` makes it
-    answer with that status), and the tailnet says what `tailnet` says of it."""
-    state = {"calls": [], "down": None, "status": None, "tailnet": {"online": None, "last_seen": None}}
+    answer with that status; `state["slow"]` makes a call wait out its limit with no answer), and the tailnet says what `tailnet` says of it."""
+    state = {"calls": [], "down": None, "slow": False, "status": None, "tailnet": {"online": None, "last_seen": None}}
     deck_env.guard.configure(machine_name="home", agent_message_peers={"company": {"url": PEER_URL, "address": PEER_ADDRESS}})
     other = TestClient(deck_env.client.app, client=(PEER_ADDRESS, 50000))
 
@@ -51,6 +52,9 @@ def machines(deck_env, monkeypatch):
         state["calls"].append(url.removeprefix(PEER_URL))
         if state["down"] is not None:
             raise state["down"]
+        if state["slow"]:
+            time.sleep(timeout)
+            raise TimeoutError("timed out")
         if state["status"] is not None:
             return state["status"], {}
         answer = other.get(url.removeprefix(PEER_URL))
@@ -277,3 +281,15 @@ def test_what_the_other_machine_says_of_its_entries_is_read_only_when_well_forme
     marked, older = merged["proposals"]
     assert marked["blocked"] == 1 and [entry.get("problems") for entry in marked["entries"]] == [["parent_must_be:project"], None, None, None]
     assert "blocked" not in older and "problems" not in older["entries"][0]
+
+
+def test_a_machine_that_is_slow_or_answers_with_an_error_is_named_as_that_and_not_as_stopped(machines, monkeypatch):
+    make_tree(machines)
+    monkeypatch.setattr(peer_books, "PEER_LIST_TIMEOUT_SEC", 0.1)
+    machines.state["slow"] = True
+    turn = machines.screen.get("/deck/operator/your-turn").json()
+    assert turn["peer_down"] == {"company": {"reason": "slow", "last_seen": None}}
+    assert (peer_health_store.get("company") or {}).get("ok") is not False
+    machines.state["slow"], machines.state["status"] = False, 500
+    turn = machines.screen.get("/deck/operator/your-turn").json()
+    assert turn["peer_down"] == {"company": {"reason": "error", "status": 500, "last_seen": None}}

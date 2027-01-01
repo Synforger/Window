@@ -11,7 +11,8 @@ export function clockText(stamp) {
 
 /**
  * @param {string} machine
- * @param {{ reason: string, last_seen: string | null }} why `asleep` (off the tailnet), `backend_stopped` (on it, no answer) or `not_given`
+ * @param {{ reason: string, last_seen: string | null, status?: number }} why `asleep` (off the tailnet), `backend_stopped` (on it, no connection),
+ *   `slow` (no answer within the wait), `error` (it answered with an error, `status` when the answer says it) or `not_given`
  * @param {(key: string, values?: object) => string} t
  */
 export function peerDownText(machine, why, t) {
@@ -20,5 +21,7 @@ export function peerDownText(machine, why, t) {
     return time ? t('deck.peer_asleep', { machine, time }) : t('deck.peer_asleep_unknown', { machine })
   }
   if (why.reason === 'not_given') return t('deck.peer_not_given', { machine })
+  if (why.reason === 'slow') return t('deck.peer_slow', { machine })
+  if (why.reason === 'error') return why.status ? t('deck.peer_error_status', { machine, status: why.status }) : t('deck.peer_error', { machine })
   return t('deck.peer_backend_stopped', { machine })
 }

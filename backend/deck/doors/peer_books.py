@@ -5,12 +5,13 @@ of it is kept: the other machine is asked each time the screen asks, so a row th
 A machine whose settings say `deck_show_other_machines: false` asks none: its screen is told of no other machine at all (no rows, no name, no
 line about one that is down). The settings of the machines stay what they are for everything else (notes between tabs, the books kept there).
 
-A machine is not asked while the record of the watch (`peers/peer_health_store.py`) says it does not answer, and one that does not
-answer a call is written there (`peers/peer_health.py`), so a machine that is down holds the screen for one wait at most. Each machine
-that did not give its picture is named (`peer_unreachable`, as the tickets name one) with why (`peer_down`): `asleep` (off the tailnet,
-with the time it was last seen), `backend_stopped` (on the tailnet, and its backend does not answer) or `not_given` (it answers, but
-not with the picture: a version without these doors, or one that does not list this machine). No row of a machine that did not answer
-is shown.
+A machine is not asked while the record of the watch (`peers/peer_health_store.py`) says it cannot be reached, and one that cannot be
+reached by a call is written there (`peers/peer_health.py`), so a machine that is down holds the screen for one wait at most. A machine
+that takes a call and is late with its answer is not written down: it is there, and the next call asks it. Each machine that did not give
+its picture is named (`peer_unreachable`, as the tickets name one) with why (`peer_down`): `asleep` (off the tailnet, with the time it was
+last seen), `backend_stopped` (no connection to its backend, or one that was dropped), `slow` (no answer within the wait), `error` (it
+answered with an error of its own, whose HTTP status is `status`) or `not_given` (it answers, but not with the picture: a version without
+these doors, or one that does not list this machine). No row of a machine that did not give its picture is shown.
 
 A row of the other machine carries `machine` (the name this machine's configuration gives it; the rows of this machine have none),
 `open_url` (the page of that row in the other machine's client, which opens the row's sheet there) and `talk_url` (the page that takes the operator to the
@@ -24,6 +25,7 @@ puts such rows in "your turn". Used by `routes/deck_operator.py`.
 from __future__ import annotations
 
 import asyncio
+import time
 import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
@@ -32,13 +34,16 @@ from backend._common import config as _config
 from backend.deck.store.book_declarations import read_declarations
 from backend.peers import peer_health, peer_health_store
 from backend.deck.doors.agent_names import machine_name_of, table_of
-from backend.peers.peer_call import PEER_LIST_TIMEOUT_SEC, call_peer
+from backend.peers.peer_call import PEER_LIST_TIMEOUT_SEC, PeerReply, call_peer
+from backend.peers.peer_health_judgement import is_out_of_reach
 
 PEER_YOUR_TURN_PATH = "/agent-messages/deck/your-turn"
 PEER_ITEMS_PATH = "/agent-messages/deck/items"
 
 ASLEEP = "asleep"
 BACKEND_STOPPED = "backend_stopped"
+SLOW = "slow"
+ERROR = "error"
 NOT_GIVEN = "not_given"
 
 #: The parts of an `order_key` of a row of one book (`doors/your_turn.py:order_key`), by what each is
@@ -53,6 +58,10 @@ class PeerRead:
     answers: dict[str, dict] = field(default_factory=dict)
     down: dict[str, dict] = field(default_factory=dict)
 
+    def late(self) -> dict[str, dict]:
+        """The machines that took the call and did not answer in time, with why: a door that has another question for one leaves it unasked."""
+        return {machine: why for machine, why in self.down.items() if why["reason"] == SLOW}
+
     def meta(self) -> dict[str, Any]:
         """The fields the screen's answer carries about the other machines: who is down and why, and each machine's table of agent names and the name it gave for itself (`agent_names.py`)."""
         return {"peer_machines": list(self.names), "peer_unreachable": list(self.down), "peer_down": dict(self.down),
@@ -61,7 +70,7 @@ class PeerRead:
 
 
 def down_of(record: dict | None) -> dict:
-    """Why a machine does not answer, from the record of the watch: `{reason: asleep | backend_stopped, last_seen}` (`peer_carry.py` tells the screen the same)."""
+    """Why a machine cannot be reached, from the record of the watch: `{reason: asleep | backend_stopped, last_seen}` (`peer_carry.py` tells the screen the same)."""
     tailnet = (record or {}).get("tailnet") or {}
     if tailnet.get("online") is False:
         seen = tailnet.get("last_seen")
@@ -69,14 +78,43 @@ def down_of(record: dict | None) -> dict:
     return {"reason": BACKEND_STOPPED, "last_seen": None}
 
 
+def known_down(name: str) -> dict | None:
+    """Why the machine `name` is not asked now, by the record of the watch; None when it is to be asked. Only a machine that cannot be
+    reached is left alone: one the watch found late or answering with an error is asked, and says itself how it is now."""
+    record = peer_health_store.get(name)
+    if record is None or record.get("ok") is not False or not is_out_of_reach(record):
+        return None
+    return down_of(record)
+
+
+def error_of(status: int) -> dict:
+    """Why there is no answer from a machine that answered with the error `status` and no reason of its own."""
+    return {"reason": ERROR, "status": status, "last_seen": None}
+
+
+async def ask_peer(name: str, peer: dict, path: str, payload: dict | None = None, *, timeout: float) -> tuple[PeerReply, dict | None]:
+    """Call the machine `name` once. → what came back, and why no answer came (None when one did). A machine that took the call and gave
+    no answer within `timeout` is slow, not down: nothing is written down of it. Every other failure is written in the record of the watch."""
+    started = time.monotonic()
+    reply = await call_peer(name, peer, path, payload, timeout=timeout)
+    if reply.status is not None:
+        return reply, None
+    # a connection dropped before the wait ran out is no late answer: the backend went away with the call in its hands
+    if reply.connected and time.monotonic() - started >= timeout:
+        return reply, {"reason": SLOW, "last_seen": None}
+    return reply, down_of(await peer_health.record_reply(name, peer, reply))
+
+
 async def _ask(name: str, peer: dict, path: str) -> tuple[str, dict | None, dict | None]:
     """→ (machine, its picture or None, why it gave none or None)."""
-    record = peer_health_store.get(name)
-    if record is not None and record.get("ok") is False:
-        return name, None, down_of(record)
-    reply = await call_peer(name, peer, path, timeout=PEER_LIST_TIMEOUT_SEC)
-    if reply.status is None:
-        return name, None, down_of(await peer_health.record_reply(name, peer, reply))
+    why = known_down(name)
+    if why is not None:
+        return name, None, why
+    reply, why = await ask_peer(name, peer, path, timeout=PEER_LIST_TIMEOUT_SEC)
+    if why is not None:
+        return name, None, why
+    if reply.status >= 500:
+        return name, None, error_of(reply.status)
     if reply.status != 200 or reply.body.get("ok") is not True:
         return name, None, {"reason": NOT_GIVEN, "last_seen": None}
     return name, reply.body, None

@@ -16,6 +16,12 @@ describe('peerDownText', () => {
     expect(peerDownText('company', { reason: 'not_given', last_seen: null }, t)).toBe('deck.peer_not_given:machine=company')
   })
 
+  it('says a machine whose answer was late is running, and one that answered with an error did, with the number when it is known', () => {
+    expect(peerDownText('home', { reason: 'slow', last_seen: null }, t)).toBe('deck.peer_slow:machine=home')
+    expect(peerDownText('home', { reason: 'error', status: 500, last_seen: null }, t)).toBe('deck.peer_error_status:machine=home,status=500')
+    expect(peerDownText('home', { reason: 'error', last_seen: null }, t)).toBe('deck.peer_error:machine=home')
+  })
+
   it('writes the clock time as two digits and two digits', () => {
     expect(clockText('2026-12-20T07:05:00')).toBe('07:05')
     expect(clockText(undefined)).toBe('')
