@@ -55,6 +55,10 @@ A conversation the door refused to start again because the operator talked to it
 the answer, and nothing of its own brings it back to the close. Past its working line it is asked once more as soon as
 that turn is over and no word of the operator waits, whatever the gap and the count of asks (an ask typed while it
 answered was read in the turn that had to end). An ask typed during the turn leaves the mark of the refusal in place.
+
+A conversation the operator talked to after the ask, that did not try the door, is asked again the same way once it
+answered them in a turn that is over (`operator_waiting.is_answered`), but only once in `REASK_AFTER_SECS`: a tab told
+not to close is not asked after every word. A turn that was cut off waits for the gap as before.
 """
 from __future__ import annotations
 
@@ -79,7 +83,7 @@ from backend.routes.rollover import TAG, close_envelope
 from backend._common.state import sessions_meta
 from backend.rollover import ahead_notice, compact_first, held_notice
 from backend.rollover.foreground_calls import foreground_calls
-from backend.rollover.operator_waiting import is_waiting, operator_waiting
+from backend.rollover.operator_waiting import is_answered, is_waiting, operator_waiting, rows_from_the_end
 from backend.rollover.tool_shells import ProcessRow, ToolShell, tool_shells
 from backend.terminal.pty_discover import claude_in_pane, look_for_claude
 from backend.terminal.routes import pty_send
@@ -121,6 +125,11 @@ _held_from: dict[str, float] = {}
 # The conversations the door refused to start again while the operator talked to them, until they are asked after the
 # turn that answered. In memory only.
 _refused: set[str] = set()
+# The conversations the operator talked to after an ask to close, until they are asked with their hands free. In memory
+# only: a restart forgets the ask too, and the tab is then asked as one never asked.
+_talked: set[str] = set()
+# When each conversation was last asked because it had answered the operator (= wall-clock seconds). In memory only.
+_hurried_at: dict[str, float] = {}
 # Conversations (= record keys) already logged as queued behind a close, so the line comes once per conversation.
 _queued_logged: set[str] = set()
 # Per record: the pids of the tools' shells the last ask held back for (= the log says so when they change).
@@ -273,7 +282,8 @@ def _close_requests(record: Path) -> int:
             if kind == "close" and _pending.get(key):
                 _pending[key] -= 1        # a typed ask reached the record, which counts it from here
             elif kind == "operator":
-                _pending.pop(key, None)
+                if _pending.pop(key, None) or asks:
+                    _talked.add(key)
             asks = fold_asks(asks, kind)
         _seen[key] = (offset + cut, asks)
     return min(asks + _pending.get(key, 0), ASKS_MAX)
@@ -379,7 +389,8 @@ def _log_lapse(session_id: str, key: str, facts: SleepFacts) -> None:
                 None if facts.quiet_minutes is None else int(facts.quiet_minutes))
 
 
-async def _ask(sid: str, key: str, reason: str, pct: int | None, idle_minutes: int, now: float, again: bool) -> bool:
+async def _ask(sid: str, key: str, reason: str, pct: int | None, idle_minutes: int, now: float, again: bool,
+               after_answer: bool = False) -> bool:
     """Type the ask to close into the tab. → whether it was typed."""
     # Imported here: the sleep package reads this module.
     from backend.sleep.sleep_judgement import STALL_MINUTES  # noqa: PLC0415
@@ -392,14 +403,23 @@ async def _ask(sid: str, key: str, reason: str, pct: int | None, idle_minutes: i
         _asked_at[key] = now
         if now - _held_from.get(key, 0) >= STALL_MINUTES * 60:
             _held_from[key] = now
-    logger.info("rollover: asked session=%s reason=%s context_pct=%s idle_minutes=%d%s ok=%s",
-                sid, reason, pct, idle_minutes, " again=1" if again else "", result.get("ok"))
+    logger.info("rollover: asked session=%s reason=%s context_pct=%s idle_minutes=%d%s%s ok=%s",
+                sid, reason, pct, idle_minutes, " again=1" if again else "", " after_answer=1" if after_answer else "",
+                result.get("ok"))
     return bool(result.get("ok"))
 
 
 def _has_answered(sid: str, record: Path) -> bool:
     """Whether no word of the operator waits on the tab: none unanswered, none on its way. Blocking."""
     return not is_waiting(operator_waiting(sid, record.stem))
+
+
+def _has_ended_its_answer(sid: str, record: Path) -> bool:
+    """Whether the tab answered the operator's newest words in a turn that is over, and none is on its way. Blocking."""
+    try:
+        return is_answered(rows_from_the_end(record)) and _has_answered(sid, record)
+    except OSError:
+        return False
 
 
 async def _tell_the_held(wanted: list[tuple[float, str, str, int, str]]) -> dict[str, BackgroundShells]:
@@ -452,7 +472,9 @@ async def tick() -> str | None:
     wanted: list[tuple[float, str, str, int, str]] = []   # (−静かな分数, タブ, 理由, 割合, 記録)
     stalled: list[tuple[float, str, int, str]] = []            # (- quiet minutes, tab, context %, record)
     ahead: list[tuple[str, int, float, str]] = []              # (tab, context %, line of the close, record)
-    answered: set[str] = set()         # records the door refused, whose turn with the answer is over
+    answered: set[str] = set()         # records whose turn with the answer to the operator is over: asked without the gap
+    hurried: set[str] = set()          # those of `answered` the door did not refuse: once in the gap
+    at_work: set[str] = set()          # records of the tabs in a turn
     closing: set[str] = set()          # tabs on their way to a close: while one is, no other tab is asked
     written: dict[str, float] = {}      # each record's last write as this look read it
     for sid in list(sessions_meta):
@@ -472,6 +494,8 @@ async def tick() -> str | None:
         except OSError:
             continue
         busy = is_busy(sid) or sid in started
+        if busy:
+            at_work.add(key)
         pct = context_pct_of(sid)
         reason = due(cfg, pct)
         # Read every tab, condition or not: a stalled close is looked at whatever the condition, and after a restart
@@ -489,16 +513,21 @@ async def tick() -> str | None:
         if (reason is not None and not busy and key in _refused
                 and await asyncio.to_thread(_has_answered, sid, record)):
             answered.add(key)
+        elif (reason is not None and not busy and key in _talked and reask_allowed(_hurried_at.get(key), now)
+                and await asyncio.to_thread(_has_ended_its_answer, sid, record)):
+            answered.add(key)
+            hurried.add(key)
         if reason is not None and (not asks or key in answered):
             wanted.append((-idle_minutes, sid, reason, pct, key))
         elif asks and not busy:
             stalled.append((-idle_minutes, sid, pct, key))
-    for table in (_seen, _asked_at, _held_from, _held):
+    for table in (_seen, _asked_at, _held_from, _held, _hurried_at):
         for key in [k for k in table if k not in records]:
             del table[key]
     for key in [k for k in _pending if k not in records]:
         del _pending[key]
     _refused.intersection_update(records)
+    _talked.intersection_update(records)
     _lapse_logged.intersection_update(records)
     _queued_logged.intersection_update(records)
     held_notice.forget(records)
@@ -512,7 +541,7 @@ async def tick() -> str | None:
         _log_queued([entry for entry in wanted if entry not in kept], closing)
         wanted = kept
         stalled = []
-    # 口に断られて答え終えたタブを先に。 次に静かなタブを、 静かな時間の長い順に。 推論中のタブはその後。
+    # 操作者に答え終えたタブを先に。 次に静かなタブを、 静かな時間の長い順に。 推論中のタブはその後。
     for minus_idle, sid, reason, pct, key in sorted(wanted, key=lambda entry: (entry[4] not in answered, entry)):
         if not (key in answered or reask_allowed(_asked_at.get(key), now)):
             continue
@@ -525,8 +554,13 @@ async def tick() -> str | None:
             _log_held(sid, key, reason, held.shells)
             continue
         _held.pop(key, None)
-        if await _ask(sid, key, reason, pct, int(-minus_idle), now, again=False) and key in answered:
-            _refused.discard(key)
+        if await _ask(sid, key, reason, pct, int(-minus_idle), now, again=False, after_answer=key in answered):
+            if key in answered:
+                _refused.discard(key)
+            if key in hurried:
+                _hurried_at[key] = now
+            if key not in at_work:
+                _talked.discard(key)
         return sid
     for minus_idle, sid, pct, key in sorted(stalled):
         if not reask_allowed(_asked_at.get(key), now) or not await asyncio.to_thread(claude_in_pane, sid):

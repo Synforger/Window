@@ -14,7 +14,9 @@ The same reading as `--operator-said` (`agent_messages.last_operator_text`) and 
 operator's words with `jsonl_predicates.operator_words_in`: what a person typed at the terminal, including what was
 typed while Claude was at work, the words after the client's envelopes at a prompt's head and the answers to tickets;
 the other tabs' messages, the client's notices, the background notices and the commands run with `!` are not the
-operator's. Used by `routes/rollover.py`.
+operator's. What the operator typed into the turn that closes and Claude has not read yet is in the record only as a row
+of its queue, which ends with the claude: those words are carried too (`accounts/queued_words.py`). Used by
+`routes/rollover.py`.
 """
 from __future__ import annotations
 
@@ -57,6 +59,17 @@ def operator_words(record: Path | None) -> list[tuple[str, str]]:
     except OSError:
         logger.warning("rollover: the record to take the operator's words from could not be read: %s", record)
     return found[::-1]
+
+
+def queued_words(record: Path) -> list[tuple[str, str]]:
+    """`(time, words)` of the operator's texts still in the queue of the claude that writes `record`, oldest first."""
+    from backend.accounts.queued_words import read_waiting_words  # noqa: PLC0415  (= only a rollover reads the queue)
+    try:
+        waiting = read_waiting_words(record, skip=lambda text: not operator_words_in(text))
+    except OSError:
+        logger.warning("rollover: the queue could not be read from the record: %s", record)
+        return []
+    return [(at, operator_words_in(text)) for at, text in waiting]
 
 
 def carried(words: list[tuple[str, str]], settled: set[str], max_count: int = MAX_COUNT,
@@ -110,7 +123,7 @@ def operator_last(session_id: str, record: Path | None) -> list[str]:
     """The `<operator-last>` lines for the conversation of tab `session_id` kept in `record`."""
     from backend._common import config  # noqa: PLC0415  (= read at the call, as the config may be read again)
     from backend.terminal.tab_memo import tier_folder  # noqa: PLC0415
-    words = operator_words(record)
+    words = operator_words(record) + (queued_words(record) if record is not None else [])
     if record is None or not words:
         return []
     marks: dict[str, bool | None] = {}
