@@ -19,6 +19,8 @@ export { GANTT, KANBAN, TABLE }
 export const WEEK = 'week'
 export const MONTH = 'month'
 export const TODAY = 'today'
+/** The views of the calendar seat, in the order of its bar. */
+export const CALENDAR_VIEWS = [MONTH, WEEK, TODAY]
 /** The four groups the your-turn seat switches between: what to answer, what to do, what to pass or take back, and what to look at. */
 export const TURN_QUESTIONS = 'questions'
 export const TURN_DOS = 'dos'
@@ -40,7 +42,7 @@ function remembered() {
     pane: isOneOf(PANES.map((pane) => pane.id), saved.pane) ? saved.pane : INITIAL.pane,
     turnView: isOneOf(TURN_VIEWS, saved.turnView) ? saved.turnView : INITIAL.turnView,
     taskView: isOneOf(KINDS, saved.taskView) ? saved.taskView : INITIAL.taskView,
-    calendarView: isOneOf([WEEK, MONTH, TODAY], saved.calendarView) ? saved.calendarView : INITIAL.calendarView,
+    calendarView: isOneOf(CALENDAR_VIEWS, saved.calendarView) ? saved.calendarView : INITIAL.calendarView,
     outlookOpen: typeof saved.outlookOpen === 'boolean' ? saved.outlookOpen : INITIAL.outlookOpen,
   }
 }

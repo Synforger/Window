@@ -39,10 +39,12 @@
 .deck-run-panel.deck-run-panel-big { height: auto; min-height: 0; }
 .deck-run-grip { flex: none; display: grid; place-items: center; height: 14px; cursor: ns-resize; touch-action: none; }
 .deck-run-grip::before { content: ''; width: 44px; height: 4px; border-radius: 2px; background: #555; }
-.deck-run-panel > .deck-run-head { padding: 0 24px 10px; }
-.deck-run-panel.deck-run-narrow > .deck-run-head { padding: 0 12px 8px; }
+/* the frame of the zoom: the head as large as ever, and under it the rails that are zoomed */
+.deck-run-pick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.deck-run-pick > .deck-run-head { padding: 0 24px 10px; }
+.deck-run-narrow > .deck-run-pick > .deck-run-head { gap: 4px 12px; padding: 0 12px 8px; }
 .deck-run-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 24px 20px; }
-.deck-run-narrow > .deck-run-body { padding: 10px 10px 16px; }
+.deck-run-narrow > .deck-run-pick > .deck-run-body { padding: 10px 10px 16px; }
 
 /* on a phone: a strip with the figures and the start button in place of the panel, and the same panel over the whole view with nothing to drag */
 .deck-run-panel.deck-run-strip { flex: none; height: auto; gap: 6px; padding: 6px 12px 8px; }
@@ -52,7 +54,7 @@
 .deck-run-strip-notes { font-size: 12px; color: #e0b341; }
 .deck-run-strip-failed { color: #ff8b84; }
 .deck-run-strip > .deck-run-primary { min-height: 40px; padding: 6px 12px; font-size: 13px; font-weight: 700; text-align: center; }
-.deck-run-phone:not(.deck-run-strip) > .deck-run-head { padding-top: 8px; }
+.deck-run-phone > .deck-run-pick > .deck-run-head { padding-top: 8px; }
 .deck-run-phone .deck-run-acts .deck-choice, .deck-run-phone .deck-run-small { min-height: 40px; }
 
 /* the head of the panel and of "Running" */
@@ -71,6 +73,8 @@
 .deck-run-fact b.deck-run-amber { color: #e0b341; }
 .deck-run-fact b.deck-run-red { color: #ff8b84; }
 .deck-run-acts { display: flex; gap: 8px; margin-left: auto; }
+.deck-run-zoom { margin-left: auto; }
+.deck-run-zoom + .deck-run-acts { margin-left: 0; }
 .deck-run-acts .deck-choice { padding: 6px 12px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .deck-run-narrow .deck-run-acts { flex-basis: 100%; }
 .deck-run-narrow .deck-run-acts .deck-choice { flex: 1; min-height: 40px; text-align: center; }
@@ -103,10 +107,10 @@
 /* joined to nothing: the cards side by side, as many to a line as the frame holds */
 .deck-run-rail:has(> .deck-run-alone) { width: auto; }
 .deck-run-alone { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; min-width: 0; padding: 10px 14px; }
-.deck-run-narrow .deck-run-rail { flex-direction: column; }
-.deck-run-narrow .deck-run-rail-label { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: fit-content; padding: 7px 10px; border-right: 0; }
-.deck-run-narrow .deck-run-rail-label .deck-choice { margin-top: 0; }
-.deck-run-narrow .deck-run-alone .deck-run-card { width: 100%; }
+.deck-run-rails-narrow .deck-run-rail { flex-direction: column; }
+.deck-run-rails-narrow .deck-run-rail-label { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: fit-content; padding: 7px 10px; border-right: 0; }
+.deck-run-rails-narrow .deck-run-rail-label .deck-choice { margin-top: 0; }
+.deck-run-rails-narrow .deck-run-alone .deck-run-card { width: 100%; }
 
 /* cards */
 .deck-run-card { box-sizing: border-box; display: block; width: 182px; height: 70px; padding: 6px 9px; overflow: hidden; font: inherit; font-size: 12px; line-height: 1.35; text-align: left; color: var(--text); background: #26262c; border: 1px solid #444; border-left: 4px solid var(--deck-level-task, #3fb27f); border-radius: 7px; }
@@ -156,3 +160,13 @@ button.deck-run-card { display: flex; flex-direction: column; cursor: pointer; }
 .deck-run-finished-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .deck-run-finished-head h3 { margin: 0; font-size: 13px; }
 .deck-run-view { min-width: 0; }
+
+/* The zoom (ZoomPane.jsx; `data-zoom-detail` is what it draws): where the words are too small a card is its title and how it stands (`compact`), then its title alone (`dots`). A card keeps its size, which the
+   lines between the cards are drawn for, and its title takes the lines the others leave. The button that opens the row of a card stays. */
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="compact"] .deck-run-card-start,
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="compact"] .deck-run-card-hold,
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="compact"] .deck-run-note,
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="dots"] .deck-run-card > span,
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="dots"] .deck-run-note { display: none; }
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="compact"] .deck-run-card b { -webkit-line-clamp: 2; }
+.deck-zoom-pane[data-zoom-screen="run"][data-zoom-detail="dots"] .deck-run-card b { -webkit-line-clamp: 3; }
