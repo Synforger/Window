@@ -631,7 +631,41 @@ def test_a_page_in_a_branch_folder_also_reads_the_top_page_of_its_tab_and_only_t
     client, _ = _page_client(tmp_path, monkeypatch, tmp_path / "pages")
     csp = client.get(f"/{rel}").headers["content-security-policy"]
     connect = next(part.split()[1:] for part in csp.split("; ") if part.startswith("connect-src "))
-    assert connect[2:] == ([] if top is None else [f"http://testserver:{_PAGE_PORT}/{top}"])
+    contents = ("/pages/_toc.json", "/pages/design/index.html")
+    assert [target for target in connect[2:] if not target.endswith(contents)] == (
+        [] if top is None else [f"http://testserver:{_PAGE_PORT}/{top}"])
+
+
+@pytest.mark.parametrize("rel, pages", [
+    ("階層 A/pages/tab/model/guide.html", "%E9%9A%8E%E5%B1%A4%20A/pages"),
+    ("階層 A/pages/tab/index.html", "%E9%9A%8E%E5%B1%A4%20A/pages"),
+    ("階層 A/pages/design/index.html", "%E9%9A%8E%E5%B1%A4%20A/pages"),
+    ("階層 A/pages/index.html", "%E9%9A%8E%E5%B1%A4%20A/pages"),
+    ("階層 A/tiers/B/pages/tab/index.html", "%E9%9A%8E%E5%B1%A4%20A/tiers/B/pages"),
+    ("deck/branch/guide.html", None),
+])
+def test_a_page_reads_the_tree_and_the_design_page_of_its_own_tier_and_frames_neither(tmp_path, monkeypatch, rel, pages):
+    # 意図: タブのページの横の目次が、 同じ階層の木と設計図の行を出せる。 広げるのはその 2 file だけで、 枠には嵌められない
+    page = tmp_path / "pages" / rel
+    page.parent.mkdir(parents=True)
+    page.write_text("<!doctype html><p>guide</p>")
+    client, _ = _page_client(tmp_path, monkeypatch, tmp_path / "pages")
+    csp = client.get(f"/{rel}").headers["content-security-policy"]
+    allowed = {part.split()[0]: part.split()[1:] for part in csp.split("; ") if part}
+    origin = f"http://testserver:{_PAGE_PORT}"
+    contents = [] if pages is None else [f"{origin}/{pages}/_toc.json", f"{origin}/{pages}/design/index.html"]
+    assert [target for target in allowed["connect-src"] if target.endswith(("_toc.json", "design/index.html"))] == contents
+    assert not set(contents) & set(allowed["frame-src"])
+
+
+def test_the_tree_of_a_tier_is_answered_as_json(tmp_path, monkeypatch):
+    # 意図: CSP で許しても、 口が .json を配らなければ目次は空のまま
+    tree = tmp_path / "pages" / "a" / "pages" / "_toc.json"
+    tree.parent.mkdir(parents=True)
+    tree.write_text('{"tiers": []}')
+    client, _ = _page_client(tmp_path, monkeypatch, tmp_path / "pages")
+    answer = client.get("/a/pages/_toc.json", headers={"Sec-Fetch-Dest": "empty"})
+    assert answer.status_code == 200 and answer.json() == {"tiers": []}
 
 
 def test_page_origin_keeps_the_folder_and_deny_list_boundaries(tmp_path, monkeypatch):
