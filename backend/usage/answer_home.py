@@ -1,8 +1,7 @@
 """Which conversation record an answer is counted in when more than one holds it, and which account it is counted for. A
 tab that moves to another account, and a fork, carry a conversation on in a new record that copies the earlier lines, so
-one answer is in two records or more; a tab that moves between accounts that share their records folder goes on in the
-same record, so the record does not tell the account by itself. Pure: no file and no clock (= `answer_accounts.py` reads
-what these judge).
+one answer is in two records or more; and accounts may share one records folder, so the place of a record does not tell
+the account. Pure: no file and no clock (= `answer_accounts.py` reads what these judge).
 """
 from __future__ import annotations
 
