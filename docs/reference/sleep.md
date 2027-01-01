@@ -259,6 +259,12 @@ tabs sleep <子のタブの id>
 預かった本文は全部「届いていない」になります** (画面の発話は入力欄へ戻ります)。
 
 起動は、保存した会話の id で `--resume` します (`launcher: true` のエージェントは `<launch_alias> --resume <id>`)。
+その会話の記録の file が、どの口座の記録の folder にも無い時は `--resume` せず、新しい会話で起動します (`launcher: true` の
+エージェントは、次の最初の発話が起動します)。そのタブの古い会話 (フォークの起点など) へは戻しません。log には
+`gone conversation: … session=<タブの id> mark=<sleep|resume>` が出ます。記録の folder を読めない時や、`projects` の
+link の先が無い時は、消えたとは数えず、今までどおり `--resume` します。眠っていないタブの、フォークや口座の移しで
+持っている会話の id も同じです。Claude Code は、古くなった記録を自分で消します (設定の `cleanupPeriodDays`、既定 30 日。
+[公式の説明](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically))。
 起こされた Claude が起動を知らせた (SessionStart の hook が届いた) 時に、そのタブの保存した印は消え、画面の眠りの印
 (一覧の 💤、Deck のフォークの行の「眠り」) も同時に消えて、log に 1 行出ます。見回りの 60 秒を待ちません。見回りは、
 hook が届かなかった時の取りこぼしの保険として、Claude が動いて入力を受けられるのを見つけた時に同じ印を消します。
