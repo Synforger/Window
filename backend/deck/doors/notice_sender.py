@@ -11,7 +11,9 @@ it on this one it is finished at once, and its row says so. The message carries
 the book and the row's id only, no title or answer: the tab reads those with `tabs deck show`, which judges what it may
 read (a notice that the operator saw or put back a change, or did a thing, names the card or the thing in its detail). A
 notice of an ended wait also says, to a reader of the book alone (`closed_words_door.py`), the head of the proof or reason
-each row it waited for was closed with, read as it is sent. Used by `routes/deck.py`, `routes/deck_operator.py` and `loops.py`.
+each row it waited for was closed with, read as it is sent. A notice of a stall that is about no row (`rules/notices.py` `is_about_no_row`) names
+none, and nothing of it is written on the row it is kept on. Used by `routes/deck.py`, `routes/deck_operator.py`, `doors/slip_watch_door.py` and
+`loops.py`.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ import logging
 from dataclasses import replace
 from functools import reduce
 from pathlib import Path
-from typing import Awaitable, Callable, Mapping, Sequence
+from typing import Any, Awaitable, Callable, Mapping, Sequence
 
 from fastapi import HTTPException
 
@@ -40,7 +42,7 @@ from backend.deck.rules import closed_words, resend_rules, run_reason, run_state
 from backend.deck.rules.closed_words import ClosedWords
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.notice_rules import RESULT_KINDS, rows_of, stale_reason
-from backend.deck.rules.notices import freed_together, is_release, logged_of, release_of, together_of
+from backend.deck.rules.notices import freed_together, is_about_no_row, is_release, logged_of, release_of, slipping_words, together_of
 from backend.deck.service import pending_notice_service, read_service, row_origin_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -77,6 +79,7 @@ SENTENCES = {
     NoticeKind.RECHECK: ("あなたが操作者に出したタスク {item} (帳面 {book}) は、 期日 {detail} の翌日になっても開いたままです。 まだ要りますか。 "
                          "要らなければ閉じ (済か取りやめ)、 要るなら期日を直してください。 直るまで操作者の画面の札には「作った側が当て直し中」と出ます"),
     NoticeKind.LOGGED: "",
+    NoticeKind.SLIPPING: "",
 }
 
 # What the words of a press hold for money, things that cannot be undone and things that reach people: pressing run is not a yes to them.
@@ -143,8 +146,10 @@ FREED_SENTENCE = "。 これを待っていた行 {rows} は、 進めていた�
 
 
 def _block(notice: Notice, book: str, words: str) -> str:
-    """The message of a notice: the client's opening line, then a block that names the kind, the book and the row and holds `words`."""
-    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"kind": notice.kind.value, "book": book, "item": notice.item_id})
+    """The message of a notice: the client's opening line, then a block that names the kind, the book and the row (none for a notice about no row) and
+    holds `words`."""
+    row = {} if is_about_no_row(notice) else {"item": notice.item_id}
+    return client_envelope(CLIENT_NOTICE_OPENING, TAG, words, {"kind": notice.kind.value, "book": book, **row})
 
 
 def _off_rule_text(notice: Notice, book: str) -> str:
@@ -264,6 +269,8 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         return _digest_text(notice, book)
     if notice.kind is NoticeKind.LOGGED:
         return _logged_text(notice, book)
+    if notice.kind is NoticeKind.SLIPPING:
+        return _block(notice, book, slipping_words(notice))
     if together_of(notice) is not None:
         return _together_text(notice, book, forms, closed)
     if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
@@ -335,8 +342,8 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
     if of_the_tier and split_tier_id(to) is not None:
         return await run_route(database, to, pending.notice.item_id)
     last_writer = None
-    # a digest names its machine when it is made: who wrote its row last says nothing of where it goes
-    if pending.notice.kind is not NoticeKind.DIGEST and notice_route.remote_tab_of(to, machines) is None and split_tier_id(to) is not None:
+    # a digest names its machine when it is made, and a stall goes to the tier set for it: who wrote their row last says nothing of where they go
+    if pending.notice.kind not in (NoticeKind.DIGEST, NoticeKind.SLIPPING) and notice_route.remote_tab_of(to, machines) is None and split_tier_id(to) is not None:
         last_writer = notice_route.last_tab_writer(await asyncio.to_thread(read_service.events_of, database, pending.notice.item_id))
     return notice_route.route_of(to, last_writer, machines)
 
@@ -395,11 +402,19 @@ def _has_no_place_here(database: DeckDatabase, notice: Notice) -> bool:
     return asking is None or not _tier_is_here(asking)
 
 
+def _give_up_unreached(database: DeckDatabase, pending: PendingNotice, **why: Any) -> None:
+    """`pending_notice_service.give_up_unreached`, but for a notice about no row, which is given up with nothing written on the row it hangs on."""
+    if is_about_no_row(pending.notice):
+        pending_notice_service.give_up(database, pending.id)
+        return
+    pending_notice_service.give_up_unreached(database, pending, **why)
+
+
 def _finish_unreached(book: str, database: DeckDatabase, pending: PendingNotice) -> bool:
     """Finish, unsent, a notice with no place on this machine (`_has_no_place_here`). → whether it did."""
     if not _has_no_place_here(database, pending.notice):
         return False
-    pending_notice_service.give_up_unreached(database, pending)
+    _give_up_unreached(database, pending)
     logger.info("deck notice finished with no place on this machine book=%s notice=%s kind=%s", book, pending.id, pending.notice.kind.value)
     return True
 
@@ -575,7 +590,7 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
     except BackendStopping:
         return False
     if carried.outcome is Carried.NEVER:
-        pending_notice_service.give_up_unreached(database, pending, words=carried.words, refused=True)
+        _give_up_unreached(database, pending, words=carried.words, refused=True)
         logger.warning("deck notice finished, %s will never take it book=%s notice=%s kind=%s: %s", machine, book, pending.id,
                        pending.notice.kind.value, carried.why)
         deck_wake.changed(book)

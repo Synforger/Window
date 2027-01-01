@@ -128,7 +128,8 @@ class NoticeKind(StrEnum):
     or put them back, or the machine closed a task it made for the operator because its `done_check` held (`checked`), or one it made is still open the day after its due (`recheck`: is it still needed), or the operator pressed "did it" on a thing it made for them (`did`), or a row it holds waits and the day it was to be looked at has passed (`next_check`), or what a due day of a row it holds was fitted to has moved (`due_follow`),
     or rows it holds were put into the run by the operator's press or another tier's tab (`run_start`), a run row it was told to start is still untaken (`run_nudge`), or the operator stopped the run of rows it holds (`run_stop`),
     or rows of the run are held back by a row that nobody moves (`run_blocked`: told to the tiers of both and to the owner of the project), or a press of the operator's on a proposal of its was refused (`refused`),
-    or a tab of another tier wrote an entry of work on a row it holds (`logged`)."""
+    or a tab of another tier wrote an entry of work on a row it holds (`logged`),
+    or the watch for a stall has something to tell the tier set for it (`slipping`)."""
 
     UNBLOCKED = "unblocked"
     ANSWERED = "answered"
@@ -150,6 +151,7 @@ class NoticeKind(StrEnum):
     RUN_BLOCKED = "run_blocked"
     REFUSED = "refused"
     LOGGED = "logged"
+    SLIPPING = "slipping"
 
 
 # The states a row leaves its work behind in.

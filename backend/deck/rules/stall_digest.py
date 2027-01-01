@@ -33,8 +33,10 @@ DONE_KEY = "digest_done"
 READY_KEY = "digest_done_ready"
 GIVEN_UP_KEY = "digest_gave_up"
 
-# What Deck says on its own (a digest, the rows off the rules, the orders of a run) was asked for by nobody, and is said again by a later look.
-OWN_WORDS = frozenset({NoticeKind.DIGEST, NoticeKind.OFF_RULE, NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED})
+# What Deck says on its own (a digest, the rows off the rules, the orders of a run, a stall) was asked for by nobody: it is no news to the holder or the
+# asker of the row it is kept on.
+OWN_WORDS = frozenset({NoticeKind.DIGEST, NoticeKind.OFF_RULE, NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED,
+                       NoticeKind.SLIPPING})
 
 _ROW_LEVELS = frozenset({Level.TASK})
 _STALLED_STATES = frozenset({State.TODO, State.DOING})
