@@ -183,3 +183,17 @@ def test_more_work_is_told_to_the_holder_and_a_proof_written_after_it_asks_again
     asked = last_question(database, tied["milestone"])
     assert asked.answer is None
     assert answer_door.answer(database, declaration, HUMAN, tied["milestone"], DONE_CANDIDATE).change.notices == ()
+
+
+@pytest.mark.parametrize(("first", "asks_again"), [("answer", True), ("proof", False)])
+def test_of_an_answer_and_a_proof_of_one_second_the_one_written_last_decides(database: DeckDatabase, tied, first: str, asks_again: bool) -> None:
+    close_project(database, tied["project"])
+    declaration = BookDeclaration(name="personal", database_file=Path("x"), place=Path("."), boundary=None)
+    at = "2099-01-01T00:00:00+00:00"
+    writes = {"answer": lambda: answer_door.answer(database, declaration, HUMAN, tied["milestone"], MORE_WORK_CANDIDATE, at=at),
+              "proof": lambda: item_service.update_item(database, ALPHA, tied["milestone"], {"done_evidence": "https://example.test/again"}, at=at)}
+    writes.pop(first)()
+    for write in writes.values():
+        write()
+    milestone_question_service.refresh(database, at=at)
+    assert (last_question(database, tied["milestone"]).answer is None) is asks_again

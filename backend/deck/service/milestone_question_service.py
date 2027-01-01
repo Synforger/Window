@@ -30,7 +30,7 @@ def refresh_within(connection: sqlite3.Connection, now: str) -> list[int]:
             question_rows.remove(connection, last.id or 0)
             event_log.append(connection, milestone.id, now, CHECK_WRITER, EventKind.FIELDS_CHANGED, {"question": {"from": last.title, "to": None}})
             changed.append(milestone.id)
-        elif should_ask(milestone, last, items, links, state_times, _evidence_written_at(connection, milestone.id)):
+        elif should_ask(milestone, last, items, links, state_times, is_proof_newer=_is_proof_newer(connection, milestone.id)):
             title = question_title(milestone)
             question_rows.add(connection, Question(item_id=milestone.id, title=title, candidates=CANDIDATES, asked_by=ASKED_BY, asked_at=now))
             event_log.append(connection, milestone.id, now, CHECK_WRITER, EventKind.FIELDS_CHANGED, {"question": {"from": None, "to": title}})
@@ -38,9 +38,10 @@ def refresh_within(connection: sqlite3.Connection, now: str) -> list[int]:
     return changed
 
 
-def _evidence_written_at(connection: sqlite3.Connection, milestone_id: int) -> str | None:
-    """When the record says the proof of the milestone was last written; None when it was written with the row or never."""
-    return next((event.at for event in reversed(event_log.read(connection, milestone_id)) if event.kind is EventKind.EVIDENCE_CHANGED), None)
+def _is_proof_newer(connection: sqlite3.Connection, milestone_id: int) -> bool:
+    """Whether the record of the milestone has its proof written after its last answer. The order of the lines says it: two writes of one second have the same time."""
+    last = next((event.kind for event in reversed(event_log.read(connection, milestone_id)) if event.kind in (EventKind.EVIDENCE_CHANGED, EventKind.ANSWERED)), None)
+    return last is EventKind.EVIDENCE_CHANGED
 
 
 def refresh(database: DeckDatabase, *, at: str | None = None) -> list[int]:

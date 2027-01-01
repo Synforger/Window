@@ -66,9 +66,9 @@ def evidence_writer_problems(before: Item, after: Item, writer: Writer) -> list[
     return [NOT_THE_HOLDER]
 
 
-def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link], state_times: Mapping[int, str], evidence_written_at: str | None) -> bool:
+def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link], state_times: Mapping[int, str], *, is_proof_newer: bool) -> bool:
     """Whether Deck puts the question on the open milestone now: its projects and tasks are all closed, it holds the proof of having been reached, no question waits, and the last one
-    (if any) was answered before a project or a task last moved or the proof was last written (so that "there is more work" is not asked again until something has happened since)."""
+    (if any) was answered before a project or a task last moved or the proof was last written (`is_proof_newer`; so that "there is more work" is not asked again until something has happened since)."""
     if milestone.state in CLOSED_STATES or milestone.state is State.PROVISIONAL or is_blank(milestone.done_evidence) or not all_members_closed(milestone, items, links):
         return False
     if last is None:
@@ -76,8 +76,8 @@ def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], li
     if is_blank(last.answer):
         return False
     answered = parse_time(last.answered_at)
-    happened = (_latest_move(members_of(milestone, items, links), state_times), parse_time(evidence_written_at))
-    return answered is None or any(moment is not None and moment > answered for moment in happened)
+    moved = _latest_move(members_of(milestone, items, links), state_times)
+    return is_proof_newer or answered is None or (moved is not None and moved > answered)
 
 
 def should_take_back(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link]) -> bool:
