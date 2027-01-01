@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from backend._common import config
-from backend.usage.login_marks import config_file_of
 from backend.tab_stop.login_status import login_of
+from backend.usage.login_marks import config_file_of
 
 #: What stands in the way, or is not known
 TRUST = "trust"
