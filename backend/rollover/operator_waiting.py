@@ -26,12 +26,16 @@ the record holds text it wrote after the operator's newest words.
   does not read. The rows of an API error, a sub-agent and `<synthetic>` are not the conversation's own. It counts only
   when the caller says it answered: what the text says is not judged.
 
+- Answered in a turn that is over (`is_answered`): what the watch asks by, once more, after the operator talked to a tab
+  it had asked to close. A turn cut off (an interrupt, an error of the API, words taken back into the input before
+  anything was written) or ended without text answered nothing, and the operator may be about to type.
+
 The prompts are read only from the record of the conversation that asks (the id `tabs rollover` sends): right after a
 launch or `/clear` the tab's record may still be an older one, whose prompts this conversation never saw.
 
-The judgement on rows (`turn_prompts`, `unanswered_in`, `answer_in`, `is_send_on_its_way`) and the reading of the
+The judgement on rows (`turn_prompts`, `unanswered_in`, `answer_in`, `is_answered`, `is_send_on_its_way`) and the reading of the
 record and the holds (`operator_waiting`) share this file: the reading is a short pass over them, and the judgement is
-tested by itself. Used by `routes/rollover.py`.
+tested by itself. Used by `routes/rollover.py` and the watch (`rollover.py`).
 """
 from __future__ import annotations
 
@@ -58,8 +62,12 @@ SYNTHETIC_MODEL = "<synthetic>"
 REFUSED = "rollover_operator_waiting"
 _ANSWER_FIRST = ("締めを止めて、この会話で先に答えを地の文で書いてから、同じ turn で `--answered` を付けて打ち直してください "
                  "(`tabs rollover <continue|wait> --answered`。口を直に叩くなら form に `answered=true`)。"
-                 "印の無い打ち直しでは直りません。頼まれた事が残っている時、締めるなと言われた時、地の文を書いても断りが続く時は、"
-                 "turn を返してください。")
+                 "印の無い打ち直しでは直りません。")
+#: When to end the turn instead. Past the line of the close, work the operator asked for is the next conversation's
+_WORK_GOES_ON_NEXT = ("頼まれた仕事は、この会話で始めずに、会話がこれから入れ替わって次の会話がすぐ始めると答えに書き、頼みを操作者の言葉の"
+                      "まま引き継ぎの一番上に置いて、`continue` で打ってください。締めるなとはっきり言われた時は、締めずに続けて"
+                      "ください。地の文を書いても断りが続く時は、turn を返してください。")
+_WORK_COMES_FIRST = "頼まれた事が残っている時、締めるなと言われた時、地の文を書いても断りが続く時は、turn を返してください。"
 #: What comes after the answer: past the line of the close the watch asks once more (`rollover.py`), below it nothing comes
 _ASKED_AGAIN = ("turn を返した時は、client が締めの頼みをもう一度送ります。届いたら、操作者がはっきり締めるなと言っていない限り、"
                 "操作者の次の言葉を待たずに締めの続きへ戻ってください。")
@@ -145,6 +153,27 @@ def answer_in(rows: Iterable[dict]) -> list[str]:
     return []
 
 
+def is_answered(rows: Iterable[dict]) -> bool:
+    """Whether the operator's newest words were answered and the turn that did is over: after them stand text of this
+    conversation and the end of a turn of its model, no interrupt, and no error of the API newer than that end.
+    `rows`: the record's rows from its end (read only back to those words)."""
+    has_text = has_end = False
+    for row in rows:
+        if classify_jsonl_line(row) is LineKind.INTERRUPT:
+            return False
+        if row.get("type") == "assistant":
+            if row.get("isApiErrorMessage") is True and not has_end:
+                return False
+            if _is_the_conversation_s_own(row):
+                has_end = has_end or is_turn_end(row)
+                has_text = has_text or bool(_texts(row))
+            continue
+        text = entered_text(row)
+        if text and not is_terminal_command(text) and operator_words_in(text):
+            return has_text and has_end
+    return False
+
+
 def _texts(row: dict) -> list[str]:
     """The text blocks of an assistant row that hold something."""
     content = (row.get("message") or {}).get("content")
@@ -205,7 +234,8 @@ def is_waiting(waiting: OperatorWaiting, answered: bool = False) -> bool:
 def refusal(waiting: OperatorWaiting, is_asked_again: bool, answered: bool = False) -> str:
     """The words of the refusal, for the tab that asked (the time in this machine's time zone). `is_asked_again`: the
     conversation is past its line of the close, so the watch asks it once more after the answer."""
-    after = f"{_ANSWER_FIRST}{_ASKED_AGAIN if is_asked_again else _NOT_ASKED_AGAIN}{_BEFORE_THE_NEXT_TRY}"
+    then = f"{_WORK_GOES_ON_NEXT}{_ASKED_AGAIN}" if is_asked_again else f"{_WORK_COMES_FIRST}{_NOT_ASKED_AGAIN}"
+    after = f"{_ANSWER_FIRST}{then}{_BEFORE_THE_NEXT_TRY}"
     if not waiting.unanswered or (answered and waiting.answer):
         return f"操作者の発話が届く途中です。{after}"
     last = _clock(waiting.unanswered[-1][0])

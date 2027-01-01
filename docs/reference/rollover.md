@@ -128,6 +128,14 @@ build が途中で止まります。
 (= `rollover: lapsed session=… asks=… limit_stop=…`、 会話ごとに 1 回)。 見張りはもう頼まず、 眠り・
 止める線・逃げ先は、 そのタブを締めの途中と数えません ([静かなタブの眠り](sleep.md))。 頼み直しの数は、 人がそのタブで発話すると 0 に戻り、 期限切れの後に
 別のタブの連絡が届いた時も 0 に戻ります (= 新しい仕事が届いたので、 条件が立てばまた頼みます)。
+
+### 頼んだ後に人が話しかけた時
+
+見張りは、 同じ会話に頼み直すまで 5 分空けます。 ただし、 頼んだ後に人が話しかけ、 Claude がそれに地の文で答えて作業を終えた
+会話には、 5 分を待たずに次の見回りで頼みます (= log の `rollover: asked … after_answer=1`)。 これは同じ会話に 5 分に 1 回までで、
+締めるなと言われた会話に、 人が話すたびに頼むことはありません。 停止ボタン・中断・API の誤りで切れた作業と、 地の文の無い終わりは
+「答えた」と数えず、 5 分空けます (= 人が次を打とうとしている所へ割り込まない)。 起動し直す口に断られた会話は、 この 1 回の数えに
+入りません。
 - 設定は画面の「設定」から変えられ、変えた値は次の見回りから効きます ([設定の画面](settings-screen.md))。`config.json` を手で書き換えた時は、backend を再起動してください
 
 見張りは 60 秒ごとなので、 頼むのが最大 60 秒遅れます。
@@ -176,14 +184,16 @@ build が途中で止まります。
 ```
 Automatic session rollover, sent by the client (the operator did not type this):
 <session-rollover phase="close" reason="context" context_pct="62" idle_minutes="0">
-Context is at 62%. Wrap up at the next stopping point and hand over: write down what the next session needs, then ask the client to start it (POST /sessions/<タブの id>/rollover, form field `text` = what the next session opens with). If the operator talks to you while you are closing, stop closing and answer them in this conversation, written as text. When that is all they asked for and they did not tell you not to close, bring the handover up to date and start the next session in the same turn with `tabs rollover <continue|wait> --answered` (form field `answered=true` on the POST). Otherwise, or if the client still refuses after you wrote the answer, end your turn. After you end that turn, the client sends this request again: when it arrives, put what you answered or read for the operator into the handover and go on with the close without waiting for their next word, unless they clearly told you not to close.
+Context is at 62%. Wrap up at the next stopping point and hand over: write down what the next session needs, then ask the client to start it (POST /sessions/<タブの id>/rollover, form field `text` = what the next session opens with). If the operator talks to you while you are closing, stop closing and answer them in this conversation, written as text. If they clearly tell you not to close, do not close: carry on here. If they ask for work, do not begin it here: say in that text that this conversation is about to be swapped and that the next one starts on it right away, and put their request, in their own words, first in the handover. Words such as "go on" or "continue" ask for work and are not a word against closing. Whether they asked for an answer or for work, bring the handover up to date and start the next session in the same turn with `tabs rollover <continue|wait> --answered` (`continue` when there is work; form field `answered=true` on the POST). Only if the client still refuses after you wrote the answer, end your turn. When this request comes again after you answered, put what you answered or read for the operator into the handover and go on with the close without waiting for their next word, unless they clearly told you not to close.
 </session-rollover>
 ```
 
 [子のタブ](child-sessions.md) への発話は、 真ん中の 2 文が替わり、 journal と口の代わりに、 子のメモの `## 引き継ぎ` を
 今の仕事に書き直して `tabs rollover continue` (続ける物が無ければ `tabs rollover wait`) を実行するよう頼みます。
-最後の 4 文 (= 締めの途中に人が話しかけたら、 締めを止めて地の文で答える。 それだけなら同じ turn で `--answered` を付けて締め直す。
-turn を返した後に頼みがもう一度届いたら、 人がはっきり止めていない限り締めへ戻る) は親と子で同じです。
+締めの途中に人が話しかけた時の文は親と子で同じです。 締めを止めて地の文で答え、 同じ turn で `--answered` を付けて締め直します。
+仕事を頼まれた時も、 その会話では始めません。 会話がこれから入れ替わり、 次の会話がすぐ始める事を答えに書き、 頼みを人の言葉の
+まま引き継ぎの一番上に置きます。 人がはっきり締めるなと言った時だけ、 締めずに続けます。 線の手前の知らせは別で、 仕事を頼まれたら
+その会話で続けます。
 
 Claude が作業している最中に届いた発話は、 作業の合間に読まれます。
 

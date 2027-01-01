@@ -30,6 +30,7 @@ from backend.tests.ticket_answer_sample import ticket_answer_envelope
 from backend.permission_window import window_hold
 from backend.rollover.ahead_envelope import ahead_envelope
 from backend.routes import rollover as ro
+from backend.routes.operator_last import operator_last
 
 CONVERSATION = "7a7a7a7a-0000-4000-8000-00000000000c"
 CLOSE = ro.close_envelope("ses_a", "context", 62, 0)
@@ -440,3 +441,36 @@ def test_the_notice_says_to_stop_closing_when_the_operator_talks_and_no_longer_e
     words = ahead_envelope(42, 50)
     assert "then, unless the operator is talking to you, stop without waiting for a stopping point" in words
     assert OPERATOR_FIRST in words and SAME_TURN in words and "either way" not in words
+
+
+WORK_GOES_ON_NEXT = "the next one starts on it right away"
+
+
+@pytest.mark.parametrize("child", [False, True], ids=["parent", "child"])
+def test_past_the_line_work_goes_to_the_next_conversation_and_the_notice_does_not_say_so(child):
+    words = ro.close_envelope("ses_a", "context", 62, 0, child=child)
+    assert WORK_GOES_ON_NEXT in words and "If they clearly tell you not to close, do not close" in words
+    assert WORK_GOES_ON_NEXT not in ahead_envelope(42, 50)
+
+
+@pytest.mark.parametrize("pct, goes_on_next", [(55, True), (45, False)])
+def test_the_refusal_sends_work_to_the_next_conversation_only_past_the_line(tab, monkeypatch, pct, goes_on_next):
+    monkeypatch.setattr(watch, "settings_for", lambda sid: {"working": {"context_pct": 50}})
+    monkeypatch.setattr(watch, "context_pct_of", lambda sid: pct)
+    _write(tab.record, CLOSING)
+    message = _ask().json()["detail"]["message"]
+    assert ("次の会話がすぐ始める" in message) is goes_on_next
+    assert ("頼まれた事が残っている時" in message) is not goes_on_next
+
+
+def _enqueued(text: str, at: str) -> dict:
+    return {"type": "queue-operation", "operation": "enqueue", "timestamp": f"2026-12-08T{at}.000Z", "content": text}
+
+
+def test_the_operator_s_words_still_in_the_queue_are_carried_once(tab):
+    """Words typed between the 202 and the end of the claude are in the record only as rows of its queue."""
+    _write(tab.record, [_prompt(CLOSE, "14:30:00"), _enqueued("これも見て", "14:40:00"), _queued("これも見て", "14:41:00"),
+                        _wrote("入れ替わります", "14:42:00"), _enqueued("あと配備も", "14:42:01"),
+                        _enqueued(RELAYED, "14:42:02"), _enqueued("<task-notification>done</task-notification>", "14:42:03")])
+    lines = operator_last("ses_a", tab.record)
+    assert [line.splitlines()[1] for line in lines if line.startswith("<said ")] == ["あと配備も", "これも見て"]
