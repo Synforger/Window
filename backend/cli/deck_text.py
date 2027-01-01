@@ -14,6 +14,11 @@ MARK_WORDS = {
     "wait_has_condition": "待ちの条件が書いてある", "waits_on_operator": "待っている相手が操作者の答え待ち", "next_check_passed": "次に当てる日を過ぎた", "wait_stale": "待ちが 5 日動いていない", "someday_stale": "「いつか」が 14 日動いていない",
     "depends_unwritten": "依存 未記入",
 }
+# What is done about a code of a row off the rules whose name does not say it, said under its line of `mine`.
+OFF_RULE_HANDS = {
+    "reach_evidence_unwritten": ("下の PJ とタスクは全部閉じ、 届いた根拠がありません。 届いたなら根拠を書く (`tabs deck set <番号> --done-evidence <届いた根拠>`)。 "
+                                 "足りないなら要る仕事を PJ かタスクにして結ぶ"),
+}
 HOLDING_WORDS = {"assignee": "担当", "owner": "持ち主"}
 STATE_WORDS = {"provisional": "仮", "todo": "未着手", "doing": "進行中", "waiting": "待ち", "someday": "いつか", "done": "済", "cancelled": "取りやめ"}
 # What `tabs deck answer` says it did (`cli/deck.py` `WROTE`): the one write whose `log.md` entry is the question and its answer.
@@ -95,7 +100,8 @@ def _note_heading(note: dict[str, Any]) -> str:
 def _off_rule_line(found: dict[str, Any]) -> str:
     """One row of `mine` that the rules would refuse now: its book and number, where it stands when it is an entry of a proposal, and the codes."""
     where = f" ({found['where']})" if found.get("where") else ""
-    return f"  {found['book']}#{found['id']}{where}: {', '.join(found['codes'])}"
+    hands = "".join(f"\n    {OFF_RULE_HANDS[code]}" for code in found["codes"] if code in OFF_RULE_HANDS)
+    return f"  {found['book']}#{found['id']}{where}: {', '.join(found['codes'])}{hands}"
 
 
 def _field_text(row: dict[str, Any], name: str, value: Any) -> str:

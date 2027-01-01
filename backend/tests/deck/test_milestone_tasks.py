@@ -28,7 +28,8 @@ def codes(call) -> list[str]:
 
 
 def made_milestone(database: DeckDatabase, **changes) -> int:
-    return item_service.create_item(database, HUMAN, milestone(**changes)).id or 0
+    """A milestone that holds its proof, so that Deck asks about it once everything under it is closed."""
+    return item_service.create_item(database, HUMAN, milestone(**{"done_evidence": PROOF, **changes})).id or 0
 
 
 def made_task(database: DeckDatabase, parent_id: int, **changes) -> int:

@@ -21,6 +21,7 @@ from backend.deck.rules.dates import format_time, parse_time
 from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_problems
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
 from backend.deck.rules.look_at import look_at_problems
+from backend.deck.rules.milestone_question import evidence_writer_problems
 from backend.deck.rules.notices import assigned_notice, dependents_of, did_notice, unblocked_notices, with_marks
 from backend.deck.rules.operator_refusals import removed_dates, stops
 from backend.deck.rules.confirm_rules import CLOSED_WITH_ROWS_BELOW, confirm_problems, open_below_problems
@@ -468,7 +469,8 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     problems = [*run_wait_problems(before, after, writer),
                 *edit_problems(before, after, above, writer, requester, item_rows.list_children(connection, item_id), from_outside_list=from_outside_list),
                 *([] if from_outside_list or writer.is_human else write_problems(before, after, company_book=company_of(connection))),
-                *follow_target_problems(connection, before, after)]
+                *follow_target_problems(connection, before, after),
+                *([] if from_outside_list else evidence_writer_problems(before, after, writer))]
     # a decision of a proposal writes what the tab put forward: only an edit of the operator's own takes no date off
     _refuse([*stops(writer, problems), *([] if by_decision else removed_dates(writer, before, after))])
     told = frozenset() if from_outside_list else reviewed_fields(before, after, requester, writer)
@@ -489,6 +491,8 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
         event_log.append(connection, item_id, now, writer, kind, {**details, REVIEW_KEY: True} if told & details.keys() else details)
     if any(getattr(before, name) != getattr(after, name) for name in ESTIMATE_FIELDS):
         roll_up_from(connection, now, writer, after.parent_id)
+    if after.level is Level.MILESTONE and before.done_evidence != after.done_evidence:
+        refresh_within(connection, now)
     assigned = assigned_notice(before, after, writer)
     notices = [assigned] if assigned else []
     if not (left := leaves_the_run(before, after, writer)):
@@ -553,6 +557,7 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
             # that the operator ran a command says nothing about how it ended: the tab writes what it saw
             or (["missing_field:done_evidence"] if writer.operator_ran_at is not None and is_blank(evidence) else [])
             or (wait_problems(before, after) if to_state is State.WAITING and not writer.is_human else [])
+            or evidence_writer_problems(before, after, writer)
             or stops(writer, parent_date_problems(None if brought_back else judged, after, above))
             or stops(writer, _theme_due_problems(after, above) if confirming else [])
             or _cancel_problems(connection, judged, writer, to_state, from_outside_list)

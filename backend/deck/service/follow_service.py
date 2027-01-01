@@ -1,13 +1,14 @@
 """Setting the rows of a book against the rules as they are now: the open rows, the provisional rows and the live entries of the proposals that the rules
 would refuse today, each with the codes it would be refused for and the one to tell (`rows_off_the_rules`), and the lines that are not told yet
 (`untold_lines`). The question is the one every other place asks, `confirm_problems` (a row) and `entry_problems` (an entry of a proposal): a row made
-before a rule, or put forward under a parent that has closed since, is found here. Called by `doors/follow_notice.py` (when Deck is deployed) and
+before a rule, or put forward under a parent that has closed since, is found here, and so is a milestone whose work is all closed with no proof of having been reached (listed only:
+`rows_to_tell` leaves it out of what is sent). Called by `doors/follow_notice.py` (when Deck is deployed) and
 `routes/deck.py` (`mine` says how many rows of the tier are off the rules until they are mended). Reads only.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Mapping
+from dataclasses import dataclass, replace
+from typing import Mapping, Sequence
 
 from backend._common import config as _config
 
@@ -15,6 +16,7 @@ from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, Proposal
 from backend.deck.rules.confirm_rules import confirm_problems
 from backend.deck.rules.labels_wanted import labels_wanted
+from backend.deck.rules.milestone_question import REACH_EVIDENCE_UNWRITTEN, is_reach_unwritten
 from backend.deck.rules.operator_do import do_story_problems
 from backend.deck.rules.prerequisites import depends_unwritten, rows_with_lines
 from backend.deck.rules.proposal_rules import entry_is_live
@@ -33,6 +35,8 @@ from backend.deck.writer import CLIENT_WRITER_ID
 QUESTION_WHERE = "問い"
 # An open standing row (one with a `permanent_key`): Deck no longer makes them, and one left open is closed by its holder once nothing open is left below it.
 STANDING_OPEN = "standing_row_open"
+# The codes `mine` lists and no notice carries: the holder reads them at its next look, and no tab is woken for them.
+LISTED_ONLY_CODES = frozenset({REACH_EVIDENCE_UNWRITTEN})
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +131,7 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
             codes = list(dict.fromkeys([*confirm_problems(item, items.get(item.parent_id)), *standing_problems(item, company_book=database.is_company), *labels_wanted(item, every_item, labelled),
                                         *(entry_value_problems(item) if item.state is State.DOING else []),
                                         *(["missing_field:depends"] if depends_unwritten(item, item.id in with_lines) else []),
+                                        *([REACH_EVIDENCE_UNWRITTEN] if is_reach_unwritten(item, every_item, links) else []),
                                         *([NOT_ON_THIS_ROW] if stands_with_nothing_asked(
                                             item, needed=needed.get(item.id or 0, []),
                                             asked_together=not set(label_names.get(item.id or 0, ())).isdisjoint(_config.DECK_SHARED_QUESTION_LABELS)) else [])]))
@@ -144,6 +149,11 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
             if codes := proposal_service.entry_problems(connection, entry, item):
                 found.append(OffRule(item, tuple(codes), bundle.tab, bundle.tier or holder_of(item), f"提案 {bundle.name} の項目 {entry.id}"))
     return found
+
+
+def rows_to_tell(off: Sequence[OffRule]) -> list[OffRule]:
+    """The rows of `off` with the codes a notice carries (`LISTED_ONLY_CODES` left out); a row with none of those is not told."""
+    return [replace(found, codes=codes) for found in off if (codes := tuple(code for code in found.codes if code not in LISTED_ONLY_CODES))]
 
 
 def _made_by_a_tab(connection, item: Item) -> bool:
