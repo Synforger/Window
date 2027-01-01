@@ -6,8 +6,7 @@ conversation it sleeps in and the one it was to resume (a fork's or a move's), a
 Gone is what no folder of records holds: a record that exists anywhere, and one that cannot be told (a folder that cannot
 be read, an account's `projects` link that leads nowhere), is kept.
 
-Used where a tab is about to be opened: `session_resolver.py`, `terminal/routes.py`, `first_message.py` and
-`routes/agent_messages.py`.
+Used by `session_resolver.settle_conversation`, which every door that is about to open a tab goes through.
 """
 from __future__ import annotations
 

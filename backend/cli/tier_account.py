@@ -131,7 +131,9 @@ def _switch(agent_id: str, account: str, call: Callable[..., tuple[int, object]]
         print(f"tabs: the account was not switched {_refusal(status, body)}", file=sys.stderr)
         return 1
     applied = body.get("applied") or {}
-    print(f"switched: {agent_id} to {account}  {applied.get('moving', 0)} moving now, "
+    asleep = applied.get("asleep", 0)
+    print(f"switched: {agent_id} to {account}  {applied.get('moving', 0) - asleep} moving now, "
+          f"{asleep} asleep (moved when they wake), "
           f"{applied.get('staying', 0)} already on it, {applied.get('pinned', 0)} left pinned, "
           f"{applied.get('by_row', 0)} left on their tier's row")
     if unchecked := body.get("unchecked"):

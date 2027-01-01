@@ -21,7 +21,6 @@ from backend.account_hold.hold_tabs import account_of
 from backend.account_hold.new_conversation_account import shell_runs_command
 from backend.child_watch.child_memo import DONE, STUCK, memo_state
 from backend.child_watch.child_work import memo_of
-from backend.jsonl.resolver import resolve_jsonl
 from backend.lost_resume.lost_judgement import ABSENT, MAX_AGE_SEC, PRESENT, STARTING, UNKNOWN, Delivery, Sighting
 from backend.permission_window import window_state
 from backend.sleep import sleep_judgement
@@ -31,6 +30,7 @@ from backend.sleep.sleeper import is_falling_asleep
 from backend.terminal import input_ready, pane_order, tab_waking
 from backend.terminal.new_conversation import owed_first_message
 from backend.terminal.pty_discover import PaneState, look_for_claude, scan_panes
+from backend.terminal.record_folder import find_record
 from backend.terminal.session_resolver import reopen_claude_sid, takes_asks
 
 logger = logging.getLogger(__name__)
@@ -71,9 +71,8 @@ def _record_of(session_id: str, claude: str) -> Path | None:
         return None
     if bound is not None and bound.stem == claude_sid:
         return bound
-    folder = resolve_jsonl(session_id, prefer="project_dir")
-    record = folder / f"{claude_sid}.jsonl" if folder is not None else None
-    return record if record is not None and record.is_file() else None
+    meta = sessions_meta.get(session_id)
+    return find_record(meta, claude_sid) if meta is not None else None
 
 
 def _facts(record: Path) -> RecordFacts | None:
