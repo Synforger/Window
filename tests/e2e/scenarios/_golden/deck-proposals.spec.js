@@ -78,7 +78,7 @@ test.describe('golden: the proposals of your turn', () => {
       expect((await card(page, OPEN).locator('[data-testid=deck-proposal-sign]').allInnerTexts()).sort()).toEqual(['+', '+', '→', '✕'])
       await expect(card(page, OPEN).locator('[data-testid=deck-list-condition]').first()).toBeVisible()
       await look(page, testInfo, 'proposal-open', width)
-      await card(page, OPEN).locator('[data-testid=deck-proposal-row]', { hasText: '週の画面' }).click()
+      await card(page, OPEN).locator('[data-testid=deck-proposal-row]', { hasText: /^週の画面$/ }).click()
       await expect(card(page, OPEN).locator('[data-testid=deck-row-drawer]')).toHaveCount(1)
       await look(page, testInfo, 'proposal-row-drawer', width)
 

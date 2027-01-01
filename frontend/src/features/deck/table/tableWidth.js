@@ -11,7 +11,8 @@ const COLUMN_WIDTH = {
   project: { least: 110, share: 1.2 },
   task: { least: 96, share: 0.8 },
   assignee: { least: 104, share: 0 },
-  due: { least: 96, share: 0 },
+  // the longest due day on one line: a day of another year with its two-figure month and day, and the word that it is an estimate
+  due: { least: 104, share: 0 },
   deadline: { least: 88, share: 0 },
   state: { least: 140, share: 0 },
   progress: { least: 140, share: 0 },

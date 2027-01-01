@@ -101,6 +101,7 @@ button.deck-box-label:hover { text-decoration: underline; }
 .deck-table-group-count { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--dim, #8a8f98); }
 .deck-table-group-late { display: block; min-width: 0; font-size: 11px; font-weight: 400; color: var(--dim, #8a8f98); overflow-wrap: anywhere; }
 .deck-table-left { display: block; font-size: 11px; color: var(--dim, #8a8f98); }
+.deck-table-due { white-space: nowrap; }
 .deck-table-due-estimate { opacity: 0.6; }
 .deck-table-deadline { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
 button.deck-table-deadline { cursor: pointer; border-bottom: 1px dotted var(--dim, #8a8f98); }

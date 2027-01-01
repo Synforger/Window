@@ -104,6 +104,8 @@ test.describe('the sheet', () => {
     await expectFitted(page)
     await page.screenshot({ path: testInfo.outputPath('sheet-task.png') })
     await page.locator('[data-testid=deck-sheet-edit-open]').click()
+    // the description stands among the other fields, which are folded until they are asked for
+    await page.locator('[data-testid=deck-sheet-edit-others] > summary').click()
     await page.locator('[data-testid=deck-sheet-edit-description]').fill(WRITTEN)
     await expectFitted(page)
     await page.locator('[data-testid=deck-sheet-edit-save]').click()

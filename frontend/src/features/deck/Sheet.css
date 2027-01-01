@@ -36,7 +36,8 @@ body:has(.deck-sheet-overlay) .modal-overlay-preview { z-index: 130; bottom: 0; 
 .deck-sheet-none { color: var(--dim, #8a8f98); }
 
 .deck-sheet-edit { display: flex; flex-direction: column; gap: 10px; }
-.deck-sheet-edit-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--dim, #8a8f98); }
+/* A list of choices whose words are longer than its box counts as that wide in WebKit, and the sheet would go sideways: a field ends at its own edge. */
+.deck-sheet-edit-field { display: flex; flex-direction: column; gap: 4px; overflow-x: clip; font-size: 11px; color: var(--dim, #8a8f98); }
 .deck-sheet-edit-field input, .deck-sheet-edit-field textarea, .deck-sheet-edit-field select {
   width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg, #17181b); border: 1px solid var(--border, #333); border-radius: 6px;
 }

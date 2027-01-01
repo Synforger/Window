@@ -252,7 +252,8 @@ describe('the stylesheets', () => {
     expect(css('Gantt.css')).toContain('.deck-gantt[data-zoom-detail="dots"] .deck-gantt-tag')
     // the small facts are not drawn at all, and the title is cut to one line: two rules, or the facts stay and only get cut
     expect(css('Kanban.css')).toMatch(/\.deck-kanban\[data-zoom-detail="compact"\] \.deck-kanban-marks,[^{}]*\{ display: none; \}/)
-    expect(css('Kanban.css')).toMatch(/\.deck-kanban\[data-zoom-detail="dots"\] \.deck-kanban-facts,[^{}]*\{ display: none; \}/)
+    // at the smallest nothing of a card but its title is drawn, whatever lines a card is given later
+    expect(css('Kanban.css')).toMatch(/\.deck-kanban\[data-zoom-detail="dots"\] \.deck-kanban-card > :not\(\.deck-kanban-title\),[^{}]*\{ display: none; \}/)
     expect(css('Week.css')).toContain('.deck-week-calendar[data-zoom-detail="dots"] .fc-event-title')
     expect(css('Week.css')).toContain('.deck-week-calendar[data-zoom-detail="dots"] .fc-event { min-height: 5px; }')
     expect(css('Week.css')).toContain('.deck-week-calendar[data-zoom-detail="dots"] .fc-timegrid-slot { font-size: 0; line-height: 0; }')
