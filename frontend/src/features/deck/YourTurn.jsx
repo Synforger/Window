@@ -103,7 +103,7 @@ function TurnPane() {
     // a do is a request made for the operator (`is_open_do` in the backend), so who holds every row of the table of the dos is the same one: the column of the holder is not drawn there
     return [shownTurnColumns({ columns: display.turnColumns, groups: display.turnGroup }), line, line.filter((column) => column !== 'assignee')]
   }, [display.turnColumns, display.turnGroup])
-  // the table is laid in columns when the pane is 640 px wide (and a row of it still is when drawn larger), else each row is a card, at any smaller zoom too; the columns that do not fit go sideways
+  // the table is laid in columns when a row of the pane has 640 px after the zoom (drawn smaller the same pane holds a wider row), else each row is a card; the columns that do not fit go sideways
   const byWidth = useIsWide(paneRef, columnsSwitchPx(zoom))
   const tableWide = isWideLayout(display.tableLayout, byWidth)
   const turnWidths = widthsFor(display.tableLayout, byWidth, TURN_COLUMN_WIDTH)
