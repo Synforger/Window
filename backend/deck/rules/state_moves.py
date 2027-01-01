@@ -156,10 +156,10 @@ def _may_close(item: Item, writer: Writer) -> bool:
     """Whether a tab may mark `item` done: the owner for a project, the assignee for a task, and for a task of the operator's the tab that made it
     (`counterpart_tab`). A theme and a milestone are the operator's."""
     if item.level is Level.PROJECT:
-        return writer.tier is not None and writer.tier == item.owner
+        return writer.holds(item.owner)
     if item.level is not Level.TASK:
         return False
-    if writer.tier is not None and writer.tier == item.assignee:
+    if writer.holds(item.assignee):
         return True
     return item.is_operators_task and item.counterpart_tab is not None and writer.id == item.counterpart_tab
 
@@ -182,6 +182,6 @@ def back_holder(item: Item, writer: Writer) -> str:
     """The tier whose bundle a row put back goes into: the writer's own tier when it holds the row (or the row is held by no tier: a goal, the
     operator's row), else the tier that does (a project's owner, a task's assignee, else its owner)."""
     held = [value for value in ((item.owner, item.assignee) if item.level in (Level.PROJECT, Level.MILESTONE) else (item.assignee, item.owner)) if value and value != OPERATOR]
-    if item.level is Level.GOAL or not held or (writer.tier is not None and writer.tier in held):
+    if item.level is Level.GOAL or not held or any(writer.holds(party) for party in held):
         return writer.tier or ""
     return held[0]

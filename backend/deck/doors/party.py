@@ -1,6 +1,7 @@
 """The names a tab writes for who holds a row, turned into what Deck keeps. `me` is the asking tab's tier (for an owner or an
 assignee) or the asking tab (for a counterpart_tab); `operator` stays; the id of a tab, or a tab's name that only one tab has, is the
-tier that tab works in (or, for a counterpart_tab, that tab; a counterpart_tab may also be `<machine>:<tab id>` of a configured other machine); a tier id stays; a tier written without its agent (`normal`,
+tier that tab works in (or, for a counterpart_tab, that tab; a counterpart_tab may also be `<machine>:<tab id>` of a configured other machine); a tier id stays, and so does `<machine>:<tab id>` of a configured other machine, whose tier only
+that machine can say (`Writer.holds` knows that tab as the holder); a tier written without its agent (`normal`,
 `tiers/...`) gets the agent of the asking tab. A write that names anyone else is refused (`unknown_assignee:<field>`): a row held by
 a name no tab answers to is one nobody can close. A read leaves such a name as it was written (it matches no row).
 Used by `routes/deck.py` on the fields of a write and on the filter of a read.
@@ -65,6 +66,9 @@ def _resolved(fields: Mapping[str, Any], caller: Caller) -> tuple[dict[str, Any]
 def _tier_of(text: str, caller: Caller) -> str | None:
     if text == ME:
         return caller.tier_id
+    machine, _, tab_id = text.partition(SEPARATOR)
+    if machine == _config.MACHINE_NAME and TAB_ID.fullmatch(tab_id):
+        return tier_id_of_tab(tab_id) if tab_id in sessions_meta else None
     if text == OPERATOR or split_tier_id(text) is not None:
         return text
     tab = _tab_named(text)

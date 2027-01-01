@@ -259,6 +259,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
 - **Name a holder a tab answers to.** An `--assignee`, `--owner` or counterpart that is none of `me`, `operator`, a tier id, or a tab's id or
   name is refused (`unknown_assignee:<field>`); a tier written without its agent (`tiers/...`) gets your agent's name put in front of it.
   The counterpart (`--counterpart-tab`) may also be a tab of the other machine, written `<machine>:<tab id>` as `tabs list` prints it: "to the conversation" then opens that machine's page at that tab.
+  An `--assignee` or `--owner` may be written that way too, for a tab whose tier is not to be named in the book: that tab alone then holds the row (it is in its `mine`, and it closes it), not the other tabs of its tier.
 - **A row under a theme holds a due day.** Only a theme holds none, so a project or task with a theme above it (its parent, up to the top) needs `--due` (`missing_field:due`); a start is asked only when a row above holds a date, as the next line says (a milestone a project sits under is no span above it).
 - **A row under a dated row holds a start and a due day that fit.** When any row above it (its parent, up to the theme) has a start, a due day or a deadline, a
   project or task you make (or whose start, due day or deadline you write) needs `--start-planned` and `--due` (`missing_field:start_planned`, `missing_field:due`; a task held by the operator needs no start),

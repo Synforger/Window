@@ -66,10 +66,11 @@ def list_assigned(database: DeckDatabase, assignee: str, *, today: date | None =
     return _in_the_one_order(mine, priority_order(everything, links, today or database.today()))
 
 
-def list_mine(database: DeckDatabase, tier_id: str, *, today: date | None = None) -> list[tuple[Item, tuple[Holding, ...]]]:
+def list_mine(database: DeckDatabase, tier_id: str, *, tab_id: str | None = None, today: date | None = None) -> list[tuple[Item, tuple[Holding, ...]]]:
     """The rows a tier holds that are neither done nor cancelled nor provisional (those wait for the operator: `count_provisional_mine`; a row put
-    back to provisional is not one of them: it carries a mark and is held as the row it was, `list_back_marked_mine`), each with how it holds it: the rows assigned to it (`list_assigned`), the tasks under a project it owns, a row that is both having each word. In the one order of what to do."""
-    held, everything, links = _held_by(database, tier_id)
+    back to provisional is not one of them: it carries a mark and is held as the row it was, `list_back_marked_mine`), each with how it holds it: the rows assigned to it (`list_assigned`), the tasks under a project it owns, a row that is both having each word. With `tab_id` also the rows that name that
+    tab itself as their holder (`Writer.holds`). In the one order of what to do."""
+    held, everything, links = _held_by(database, tier_id, tab_id)
     marked = _back_marks(database)
     ordered = _in_the_one_order([item for item, _ in held if item.state is not State.PROVISIONAL or item.id in marked],
                                 priority_order(everything, links, today or database.today()))
@@ -103,11 +104,12 @@ def count_provisional_open(database: DeckDatabase) -> int:
     return sum(1 for item in list_items(database) if item.state is State.PROVISIONAL and item.level in RANKED_LEVELS)
 
 
-def _held_by(database: DeckDatabase, tier_id: str) -> tuple[list[tuple[Item, tuple[Holding, ...]]], list[Item], list[Link]]:
-    """The rows `tier_id` holds, each with how (assigned, owner, or both), then every row and every line of the file."""
+def _held_by(database: DeckDatabase, tier_id: str, tab_id: str | None = None) -> tuple[list[tuple[Item, tuple[Holding, ...]]], list[Item], list[Link]]:
+    """The rows `tier_id` (or the tab `tab_id`) holds, each with how (assigned, owner, or both), then every row and every line of the file."""
     with database.reading() as connection:
-        assigned = item_rows.list_assigned_open(connection, tier_id)
-        owned = item_rows.list_open_tasks_under_owner(connection, tier_id)
+        parties = [party for party in (tier_id, tab_id) if party]
+        assigned = [item for party in parties for item in item_rows.list_assigned_open(connection, party)]
+        owned = [item for party in parties for item in item_rows.list_open_tasks_under_owner(connection, party)]
         everything = item_rows.list_for_waits(connection)
         links = link_rows.list_all(connection)
     holding: dict[int, set[Holding]] = {}

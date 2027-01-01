@@ -253,7 +253,7 @@ async def get_mine(request: Request, tab: str, book: str | None = None) -> dict:
                         for found, state in await asyncio.to_thread(read_service.list_back_marked_mine, database, caller.tier_id)]
         missing_summary += await asyncio.to_thread(_bundles_without_summary, caller, declaration.name, database)
         rows = {row["id"]: row for row in await asyncio.to_thread(_rows, declaration, database)}
-        mine = await asyncio.to_thread(read_service.list_mine, database, caller.tier_id)
+        mine = await asyncio.to_thread(lambda kept: read_service.list_mine(kept, caller.tier_id, tab_id=caller.tab_id), database)
         items.extend({**rows[found.id], "held_by": [kind.value for kind in held_by]} for found, held_by in mine)
         provisional_count += await asyncio.to_thread(read_service.count_provisional_mine, database, caller.tier_id)
     changes = [note.as_json() for note in await asyncio.to_thread(change_notice.unread_for, caller.tab_id)] if caller.tab_id else []

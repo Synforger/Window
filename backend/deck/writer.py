@@ -39,6 +39,11 @@ class Writer:
     def is_human(self) -> bool:
         return self.kind is WriterKind.HUMAN
 
+    def holds(self, party: str | None) -> bool:
+        """Whether this is a tab of `party`, the name in the `owner` or `assignee` of a row: of that tier, or the very tab the row names (a tab of
+        another machine is named `<machine>:<tab id>` when its tier is not to be written in the book)."""
+        return self.kind is WriterKind.TAB and party is not None and party in (self.tier, self.id)
+
     @property
     def is_check(self) -> bool:
         """Whether this is Deck's own look at the machine (`CHECK_WRITER`), which closes only a request whose `done_check` holds."""

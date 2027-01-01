@@ -144,3 +144,32 @@ def test_a_machine_of_an_older_version_refuses_a_close_on_a_command_and_does_not
 def test_a_carried_time_of_a_command_is_a_time_and_nothing_else(text):
     assert words_of({"kind": "ran", "text": text}) is None
     assert words_of({"kind": "ran", "text": LATER}).text == LATER
+
+
+def test_a_tab_named_as_the_holder_of_a_row_by_its_machine_and_id_holds_it_and_no_other_tab_does(machines):
+    """A tier that is not to be written in the book is named by its tab (`company:ses_deck`)."""
+    ids = make_tree(machines)
+    given = _at_home(machines, lambda: machines.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"assignee": "company:ses_deck"}}))
+    assert given.status_code == 200 and given.json()["item"]["assignee"] == "company:ses_deck"
+    row = f"/deck/items/personal/{ids['task']}"
+    done = {"tab": "ses_deck", "to": "done", "evidence": "a commit https://example.test/proof"}
+
+    refused = _at_home(machines, lambda: machines.client.post(f"{row}/state", json=done))
+    assert refused.json()["detail"]["params"]["codes"] == ["not_the_closer:task"]
+    mine = machines.client.get("/deck/mine", params={"tab": "ses_deck", "book": "personal"}).json()["items"]
+    assert ids["task"] in [found["id"] for found in mine]
+    logged = machines.client.post(f"{row}/log", json={"tab": "ses_deck", "what": "half of it", "next": "the other half"})
+    assert logged.status_code == 200 and "guest" not in logged.json(), logged.text
+    closed = machines.client.post(f"{row}/state", json=done)
+    assert closed.status_code == 200 and closed.json()["item"]["state"] == "done", closed.text
+
+
+def test_a_tab_of_the_machine_that_keeps_the_book_is_read_as_its_tier_and_one_that_is_not_there_is_refused(machines):
+    ids = make_tree(machines)
+
+    def give(name: str):
+        return _at_home(machines, lambda: machines.client.patch(f"/deck/items/personal/{ids['task']}", json={"tab": "ses_deck", "changes": {"assignee": name}}))
+
+    tier = give("me").json()["item"]["assignee"]
+    assert give("home:ses_deck").json()["item"]["assignee"] == tier != "home:ses_deck"
+    assert give("home:ses_gone").json()["detail"]["params"]["codes"] == ["unknown_assignee:assignee"]
