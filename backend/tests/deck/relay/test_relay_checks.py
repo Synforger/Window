@@ -35,13 +35,13 @@ def listed(machines, platform: Platform, monkeypatch):  # noqa: F811
         (root / "config" / "platform").mkdir(parents=True)
     shutil.copytree(platform.clone, roots["home"] / CLONE_PATH)  # a clone under its own root: one that leaves the root is not listed
     (roots["company"] / "config" / "platform" / "repos.toml").write_text(own_list(OWN_NAME), encoding="utf-8")
-    use = machines.machines.use
+    become = machines.machines.become
 
-    def use_with_its_root(name: str) -> None:
-        use(name)
+    def become_with_its_root(name: str) -> None:
+        become(name)
         monkeypatch.setattr(paths, "PLATFORM_ROOT", roots[name])
 
-    monkeypatch.setattr(machines.machines, "use", use_with_its_root)
+    monkeypatch.setattr(machines.machines, "become", become_with_its_root)
     machines.machines.use("company")
     bodies: list[tuple[str, dict]] = []
     call = machines.machines.call
