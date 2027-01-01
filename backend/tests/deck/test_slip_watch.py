@@ -185,6 +185,38 @@ def test_a_new_stall_after_a_done_row_brought_the_end_back_is_told() -> None:
     assert watch.look(24.2).leading == "personal:2"
 
 
+def _until(watch: _Watch, number: int, hours: float) -> None:
+    watch.items[number].update(state="waiting", wait_until=_time(hours))
+
+
+def test_a_counted_row_put_off_for_two_days_is_no_slip() -> None:
+    watch = _Watch(_row(1, 2), _row(2, 1), _row(3, 1), lines=((2, 1),))
+    assert watch.look(1) is None
+    _until(watch, 1, 49)
+    assert watch.look(1.1) is None
+    assert watch.look(1.3) is None
+
+
+def test_a_time_moved_a_day_further_is_no_slip() -> None:
+    watch = _Watch(_row(1, 2), _row(2, 1), _row(3, 1), lines=((2, 1),))
+    _until(watch, 1, 24)
+    assert watch.look(1) is None
+    _until(watch, 1, 48)
+    assert watch.look(1.1) is None
+    assert watch.look(1.3) is None
+
+
+def test_a_row_that_does_not_move_for_twelve_hours_after_its_time_has_come_is_told() -> None:
+    watch = _Watch(_row(1, 2), _row(2, 1), lines=((2, 1),))
+    _until(watch, 1, 24)
+    assert watch.look(1) is None
+    assert watch.look(23) is None
+    # counted again from the first look after its time
+    assert watch.look(24.1) is None
+    assert watch.look(36) is None
+    assert watch.look(36.2).leading == "personal:1"
+
+
 def test_a_slip_by_pace_is_named_by_the_pace() -> None:
     watch = _Watch(_row(1, 1), _row(2, 1))
     watch.items[9] = _row(9, 1, state="done", done_at=_time(19.9))

@@ -62,7 +62,8 @@ def look_at_finish(books: Sequence[Mapping[str, Any]], now_ms: float, memory: Fi
     tell of, None for nothing.
 
     The end of the last look and the end now are both worked out over the same rows: the ones counted then that are still counted or are finished.
-    So the work added since is no slip, and a row that left to wait for the operator is no return to the line, while a row done or cancelled is one."""
+    So the work added since is no slip, and a row that left to wait for the operator or for its time is no return to the line, while a row done or
+    cancelled is one."""
     held = {} if memory is None else memory.spent
     now = read_running(books, now_ms, held=held)
     if now.finish is None:

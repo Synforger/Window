@@ -32,7 +32,7 @@ def _row(number: int, hours: float, *, state: str = "todo", **extra) -> dict:
 
 def _leading(items: list[dict], lines: list[tuple[int, int]]) -> str | None:
     links = [{"kind": "depends", "item_id": item, "other_id": other} for item, other in lines]
-    return read_running([{"name": "personal", "items": items, "links": links}], NOW).finish.leading
+    return read_running([{"name": "personal", "items": items, "links": links}], NOW, held={}).finish.leading
 
 
 def test_the_time_hangs_on_the_first_row_of_the_longest_chain_that_nobody_works_on() -> None:
@@ -43,11 +43,6 @@ def test_the_time_hangs_on_the_first_row_of_the_longest_chain_that_nobody_works_
 def test_a_chain_that_is_all_being_worked_on_hangs_on_its_first_row() -> None:
     items = [_row(1, 2, state="doing", state_at=TABLE["now"]), _row(2, 2, state="doing", state_at=TABLE["now"])]
     assert _leading(items, [(2, 1)]) == "personal:1"
-
-
-def test_a_row_held_by_its_own_time_for_longer_than_what_it_needs_begins_the_chain() -> None:
-    items = [_row(1, 1), _row(2, 1, state="waiting", wait_until="2026-12-12T18:00:00+09:00")]
-    assert _leading(items, [(2, 1)]) == "personal:2"
 
 
 def test_the_pace_is_named_when_it_is_the_later_reading() -> None:

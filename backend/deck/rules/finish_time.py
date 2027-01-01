@@ -4,8 +4,9 @@
 chain of time left along the dependencies, and the open rows at the pace rows were done in the last three hours. A row that waits for the operator or
 is stuck, and every row behind one, is in neither.
 
-The watch for a stall reads it otherwise in one thing, since a row that stopped is what it looks for: a stuck row stays in, the time it had been worked
-on held at what it was while it was not stuck, and a time is given whenever a row is counted, `now` when nothing is left of their estimates.
+The watch for a stall reads it otherwise, since a row that stopped is what it looks for. A stuck row stays in, the time it had been worked on held at
+what it was while it was not stuck, and a time is given whenever a row is counted, `now` when nothing is left of their estimates. A row whose time
+(`wait_until`) has not come, and every row behind it, is left out until it has: that wait was chosen, and choosing or moving it is no stall.
 
 Pure: it takes the books in the shape of `GET /deck/operator/items` and the time now. Used by `rules/slip_watch.py`.
 """
@@ -38,7 +39,7 @@ class _Row:
 class Finish:
     """`at_ms` is None when neither reading gives a time. `left_out` counts the open rows that are in neither, `unestimated` the counted ones the chain
     takes as no time. `leading` is what the time hangs on: the key (`<book>:<id>`) of the first row of the longest chain that nobody is working on,
-    `PACE` when the pace reading is the later one, None when there is no time."""
+    `PACE` when the pace reading is the later one, None when there is no time. Only the watch for a stall reads it."""
 
     at_ms: float | None
     left_out: int
@@ -206,7 +207,8 @@ def _finish(rows: Mapping[str, _Row], open_keys: Sequence[str], read: Sequence[s
     for key in _in_order_of_needs(read, waited_by):
         item = rows[key].item
         needs = waited_by(key)
-        if _asks_operator(item) or (not watching and _is_stuck(item)) or any(need in left_out for need in needs):
+        not_counted = _ms_held(item, now_ms) > 0 if watching else _is_stuck(item)
+        if _asks_operator(item) or not_counted or any(need in left_out for need in needs):
             left_out.add(key)
             continue
         ends[key] = max([_ms_held(item, now_ms), *(ends.get(need, 0) for need in needs)]) + _ms_left(item, spent.get(key, 0))
@@ -217,7 +219,7 @@ def _finish(rows: Mapping[str, _Row], open_keys: Sequence[str], read: Sequence[s
     timed = left > 0 or (watching and bool(counted))
     leading = None
     if timed:
-        leading = PACE if pace > chain else _first_not_moving(rows, counted, ends, waited_by, now_ms)
+        leading = PACE if pace > chain else _first_not_moving(rows, counted, ends, waited_by)
     unestimated = sum(1 for key in counted if rows[key].item.get("estimate_hours") is None)
     return Finish(now_ms + left if timed else None, len(open_keys) - len(counted), unestimated, leading), left_out
 
@@ -233,17 +235,12 @@ def _ms_by_pace(rows: Mapping[str, _Row], open_keys: Sequence[str], counted: int
     return counted * max(0, now_ms - since) / recent if recent else 0
 
 
-def _first_not_moving(rows: Mapping[str, _Row], counted: Sequence[str], ends: Mapping[str, float], waited_by: Callable[[str], list[str]],
-                      now_ms: float) -> str:
+def _first_not_moving(rows: Mapping[str, _Row], counted: Sequence[str], ends: Mapping[str, float], waited_by: Callable[[str], list[str]]) -> str:
     """The row of the longest chain, nearest its start, that is not moving (not being worked on, or stuck); its start when every row of it is."""
     chain = [max(counted, key=lambda key: (ends[key], _is_not_moving(rows[key].item)))]
     while True:
         needs = [need for need in waited_by(chain[-1]) if need in ends and need not in chain]
         if not needs:
             break
-        longest = max(needs, key=ends.__getitem__)
-        # a row held by its own time for longer than anything before it takes begins the chain
-        if ends[longest] < _ms_held(rows[chain[-1]].item, now_ms):
-            break
-        chain.append(longest)
+        chain.append(max(needs, key=ends.__getitem__))
     return next((key for key in reversed(chain) if _is_not_moving(rows[key].item)), chain[-1])
