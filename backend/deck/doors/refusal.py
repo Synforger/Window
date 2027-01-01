@@ -9,6 +9,7 @@ from typing import NoReturn
 
 from backend._common.errors import raise_error
 from backend.deck.doors.kind_words import kind_words
+from backend.deck.doors.tier_id import split_tier_id
 from backend.deck.refused import Refused
 from backend.deck.vocabulary import REMOVED_FORM_WORDS
 
@@ -299,7 +300,8 @@ def _guest_words(codes: list[str]) -> str:
     said = [_GUEST_WORDS[code] for code in codes if code in _GUEST_WORDS]
     for head, _, party in (code.partition(":") for code in codes):
         if head == "closed_to_guests":
-            to = (f"値は行を持つ {party} へ `tabs send {party} <本文の file>` で返してください" if party
+            to = (f"値は行を持つ段 {party} のタブへ返してください (`tabs list` でその段のタブの id を引き、 `tabs send <id> <本文の file>`)" if split_tier_id(party) is not None
+                  else f"値は行を作ったタブへ `tabs send {party} <本文の file>` で返してください" if party
                   else "この行には返し先の段もタブもありません。 `tabs deck record <番号>` で作った相手を確かめてください")
             said.append(f"この行は済か取りやめなので、 行を持たない段は書けません。 {to}")
     return f" ({'。 '.join(said)})" if said else ""

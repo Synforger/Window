@@ -87,7 +87,8 @@ def test_a_closed_row_takes_no_entry_of_another_tier_and_says_where_to_return_th
     refused = _guest_log(deck_env, task, what="too late")
 
     assert (refused.status_code, _codes(refused)) == (409, [f"closed_to_guests:{DECK_TIER_ID}"])
-    assert f"`tabs send {DECK_TIER_ID} <本文の file>`" in refused.json()["detail"]["message"]
+    said = refused.json()["detail"]["message"]
+    assert DECK_TIER_ID in said and "`tabs send <id> <本文の file>`" in said, "a tier is no receiver of `tabs send`: the id of its tab is"
     assert _logged(deck_env, task) == [] and _entry_notices(deck_env) == []
 
 
