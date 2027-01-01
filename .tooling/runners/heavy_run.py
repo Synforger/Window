@@ -2,7 +2,7 @@
 """Run a heavy command (a test run, a build, a browser run) when the machine has the memory for it, and wait when not.
 
   python3 .tooling/runners/heavy_run.py --label <name> [--where auto|local|<machine>] [--poll-seconds N] \
-      [--report-seconds N] [--settle-seconds N] -- <command...>
+      [--report-seconds N] [--settle-seconds N] [--limit-minutes N] -- <command...>
   heavy-run --label <name> ... -- <command...>
 
 The platform links `~/.local/bin/heavy-run` to this file (the manifest's layout), so a folder that does not carry these
@@ -26,6 +26,15 @@ memory that stops the bundle that started last.
 The command starts at the lowest CPU priority (nice 19), and what it starts inherits it: a run goes on beside the
 screens and the commands of the person at the machine without making them wait.
 
+A command may run for 60 minutes unless `--limit-minutes` or the machine's settings say otherwise (time_limit.py has the
+rules), counted from its start, not from the start of the wait. Past that, it and every process it started are sent a
+terminate, and a kill 10 seconds later, the claim is given back, and the exit code is 124 with the line
+
+  heavy_run: <label> passed its time limit of <N> min and is stopped; give a run known to take longer --limit-minutes N
+
+The limit holds only for a command this gate started on this machine: not for one that runs as it is (below), and not
+for a run that goes to the other machine, whose time `--remote-timeout-minutes` keeps.
+
 `--where` says which machine runs it. `local` is this one, as above. A machine's name runs the committed HEAD there
 through the client's `tabs remote-run` (remote_run.py) and returns its exit code. It runs here, with one line saying
 why, when `tabs` has no `remote-run`, the repository is on no row of the platform's repository list, HEAD is not on
@@ -37,7 +46,8 @@ and the run goes on waiting here. `--remote-timeout-minutes` is passed on to `ta
 machine is not sent the standard input.
 
 The command's exit code is this command's exit code (128 + n when a signal n ended it; 127 when it is not found, 126
-when it cannot be run); an interrupt or a terminate to this run goes on to the command. Without `$AGENT_PLATFORM_ROOT`,
+when it cannot be run), unless its time limit stopped it; an interrupt or a terminate to this run goes on to the
+command. Without `$AGENT_PLATFORM_ROOT`,
 off macOS, in CI (`CI` set and not 0 or false), where the memory cannot be read, and for a command started by another
 heavy_run (the outer one already holds the place), the command runs as it is, with no wait.
 """
@@ -46,12 +56,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import math
 import os
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from types import FrameType
@@ -65,6 +76,7 @@ import held_parallel  # noqa: E402
 import load_line  # noqa: E402
 import memory_reading  # noqa: E402
 import remote_run  # noqa: E402
+import time_limit  # noqa: E402
 import wait_record  # noqa: E402
 
 ACTIVE_VARIABLE = "HEAVY_RUN_ACTIVE"
@@ -99,11 +111,18 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
                         help="seconds between two `waiting` lines [%(default)s]")
     parser.add_argument("--settle-seconds", type=float, default=heavy_admission.SETTLE_SECONDS,
                         help="seconds after another heavy run was let in before this one may be [%(default)s]")
+    parser.add_argument("--limit-minutes", type=float, default=None,
+                        help="minutes the command may run on this machine before it is stopped [the machine's, or 60]")
+    parser.add_argument("--stop-grace-seconds", type=float, default=time_limit.STOP_GRACE_SECONDS,
+                        help="seconds between the terminate and the kill at the limit [%(default)s]")
     separator = argv.index("--") if "--" in argv else len(argv)
     arguments = parser.parse_args(argv[:separator])
     arguments.command = argv[separator + 1:]
     if not arguments.command or not arguments.label.strip():
         parser.error("a non-empty --label and a command after `--` are required")
+    limit = arguments.limit_minutes
+    if limit is not None and not (math.isfinite(limit) and limit > 0):
+        parser.error("--limit-minutes takes a number over 0")
     return arguments
 
 
@@ -163,12 +182,15 @@ def run_through_gate(arguments: argparse.Namespace, platform_root: Path) -> int:
             end = run_planned(remote, arguments) if remote is not None else RemoteEnd(None)
             if end.exit_code is not None:
                 return end.exit_code
+        # From here on the limit this run has, not only the one asked for.
+        arguments.limit_minutes = time_limit.load_limit_minutes(
+            arguments.limit_minutes, platform_root, Path.cwd(), say)
         entry = wait_and_start(arguments, claim, platform_root)
         if entry.exit_code is not None:
             return entry.exit_code
         if entry.process is None:
             return run_as_it_is(arguments.command)
-        return wait_for(entry.process)
+        return wait_within_limit(entry.process, arguments)
     except FileNotFoundError:
         say(f"command not found: {arguments.command[0]}")
         return EXIT_NOT_FOUND
@@ -262,7 +284,10 @@ def try_to_start(arguments: argparse.Namespace, claim: heavy_claim.HeavyClaim,
         process = subprocess.Popen(arguments.command, env={**os.environ, ACTIVE_VARIABLE: arguments.label},
                                    preexec_fn=take_lowest_priority)
         started.append(process)
-        return {"label": arguments.label, "sid": os.environ.get(SESSION_VARIABLE, ""), "command_pid": process.pid}
+        fields = {"label": arguments.label, "sid": os.environ.get(SESSION_VARIABLE, ""), "command_pid": process.pid}
+        if arguments.limit_minutes is not None:
+            fields["limit_minutes"] = arguments.limit_minutes
+        return fields
 
     claim.try_open(admit, start)
     return Attempt(reason, holders, started[0] if started else None)
@@ -288,17 +313,39 @@ def waiting_line(label: str, reading: memory_reading.MemoryReading, attempt: Att
 def named_run(run: heavy_admission.LiveRun) -> str:
     """A run as the waiting line names it: its label and the minutes since it was let in (`?` when not readable)."""
     minutes = "?" if run.age_seconds is None else f"{run.age_seconds // 60:.0f}"
-    return f"{run.label} ({minutes} min)"
+    left = "" if run.left_seconds is None else f", {math.ceil(run.left_seconds / 60)} min left"
+    return f"{run.label} ({minutes} min{left})"
 
 
-def wait_for(process: subprocess.Popen[bytes] | subprocess.Popen[str]) -> int:
-    """Let an interrupt, a terminate or a hangup go on to the command while waiting for it, and return its exit code."""
+def wait_within_limit(process: subprocess.Popen[bytes], arguments: argparse.Namespace) -> int:
+    """Wait for a command started here, and stop it and what it started once it passes its limit."""
+    limit = arguments.limit_minutes
+
+    def stop() -> None:
+        say(f"{arguments.label} passed its time limit of {limit:g} min and is stopped; "
+            "give a run known to take longer --limit-minutes N")
+        left = time_limit.stop_started(process, arguments.stop_grace_seconds)
+        if left:
+            say(f"could not stop the processes {', '.join(map(str, left))}")
+
+    return wait_for(process, None if limit is None else limit * 60, stop)
+
+
+def wait_for(process: subprocess.Popen[bytes] | subprocess.Popen[str], limit_seconds: float | None = None,
+             stop: Callable[[], None] | None = None) -> int:
+    """Let an interrupt, a terminate or a hangup go on to the command while waiting for it, and return its exit code.
+    A command still running after `limit_seconds` is ended by `stop`, and the code is that of the time limit."""
     def forward(signal_number: int, frame: FrameType | None) -> None:
         process.send_signal(signal_number)
 
     before = {signal_number: signal.signal(signal_number, forward) for signal_number in FORWARDED_SIGNALS}
     try:
-        code = process.wait()
+        try:
+            code = process.wait(timeout=limit_seconds)
+        except subprocess.TimeoutExpired:
+            if stop is not None:
+                stop()
+            return time_limit.EXIT_TIME_LIMIT
     finally:
         for signal_number, handler in before.items():
             signal.signal(signal_number, handler)
