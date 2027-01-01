@@ -67,7 +67,7 @@ RESUME_COMMAND = "/resume"
 BRANCH_COMMAND = "/branch"
 
 #: `params.reason` of an ask that the backend's stop ended
-STOP_REASON = "backend_stopping"
+STOP_REASON = turn_waiters.BACKEND_STOPPING
 
 #: How long an Escape pressed for a caller that left gets to be taken by Claude Code (= the time of a voice's interrupt)
 ASK_ESCAPE_WAIT_SEC = VOICE_INTERRUPT_WAIT_SEC
@@ -185,7 +185,7 @@ async def _start(to: str, text: str, *, fresh: bool, resume: str | None, fork: b
     if sender is not None and sender not in sessions_meta:
         raise_error(400, "ask_unknown_sender", f"送り主のタブが見つかりません: {sender}", sender=sender)
     if turn_waiters.is_stopping():
-        _not_asked_by_stop(session_id)
+        _refuse_not_asked(session_id, STOP_REASON)
     waiter = turn_waiters.start_waiting(session_id)
     if waiter is None:
         _refuse_in_progress(session_id)
@@ -204,11 +204,11 @@ async def _type_text(session_id: str, text: str, waiter: turn_waiters.TurnWaiter
         ready = await waiter.until_stop(waiter.until_left(_prepare(
             session_id, text, waiter, fresh=fresh, resume=resume, fork=fork, read_screen=read_screen, sender=sender)))
     except turn_waiters.BackendStopping:
-        _not_asked_by_stop(session_id)
+        _not_asked_by_stop(session_id, waiter)
     except turn_waiters.CallerLeft:
         await _left_before_typing(session_id, waiter)
     if waiter.stopped.is_set():
-        _not_asked_by_stop(session_id)
+        _not_asked_by_stop(session_id, waiter)
     if waiter.left.is_set():
         await _left_before_typing(session_id, waiter)
     answer = turn_waiters.expect_answer(waiter)
@@ -219,7 +219,7 @@ async def _type_text(session_id: str, text: str, waiter: turn_waiters.TurnWaiter
             # record is not checked for it: the answer of the turn tells that it arrived, or the wait runs out.
             await waiter.until_stop(deliver_message(session_id, text, ready.woke and not ready.cleared, confirm=False))
     except turn_waiters.BackendStopping:
-        _unconfirmed_by_stop(session_id)
+        _unconfirmed_by_stop(session_id, waiter)
     logger.info("ask: typed %d chars into session=%s fresh=%s resume=%s fork=%s", len(text), session_id, ready.cleared,
                 resume, fork)
     return _Turn(session_id, text, waiter, answer, ready.since, ready.pasted_before)
@@ -295,7 +295,7 @@ async def _wait(turn: _Turn, timeout_sec: float, gone: CallerGone | None = None)
         end = await asyncio.to_thread(limit_watch.read_turn, session_id, since)
         if end.limit_message is not None:
             await _held_by_limit(turn, end.limit_message)
-        _unconfirmed_by_stop(session_id)
+        _unconfirmed_by_stop(session_id, turn.waiter)
     if leaving in done:
         return await _stop_for_caller(turn)
     stopped = await _stop_the_turn(session_id)
@@ -396,27 +396,46 @@ async def _held_by_limit(turn: _Turn, limit_message: str) -> None:
                 id=session_id, reason="limit_stop", limit_message=limit_message, continuation_cancelled=cancelled)
 
 
-def _not_asked_by_stop(session_id: str) -> NoReturn:
-    _log_refusal(session_id, "ask_not_ready", STOP_REASON)
-    raise_error(409, "ask_not_ready",
-                "backend が止まる所です。 何も聞いていません。 backend の起動を待ってから聞き直してください",
-                id=session_id, reason=STOP_REASON)
-    raise AssertionError("unreachable")
+def _not_asked_by_stop(session_id: str, waiter: turn_waiters.TurnWaiter) -> NoReturn:
+    """The wait was ended from outside before the question was typed."""
+    if waiter.stop_reason == turn_waiters.ACCOUNT_MOVE:
+        _refuse_cut_by_move(session_id)
+    _refuse_not_asked(session_id, waiter.stop_reason)
 
 
-def _unconfirmed_by_stop(session_id: str) -> NoReturn:
+def _unconfirmed_by_stop(session_id: str, waiter: turn_waiters.TurnWaiter) -> NoReturn:
+    """The wait was ended from outside while or after the question was typed. At a stop of the backend the turn may go
+    on; a move to another account has ended it."""
+    if waiter.stop_reason == turn_waiters.ACCOUNT_MOVE:
+        _refuse_cut_by_move(session_id)
     logger.info("ask: the backend is stopping; the question may go on in session=%s", session_id)
     raise_error(500, "ask_unconfirmed",
                 "backend が止まる所なので、 答えを待てません。 文はタブに届いているかもしれず、 ターンは続きます。 "
                 "聞き直す前に、 タブの会話を確かめてください",
-                id=session_id, reason=STOP_REASON)
+                id=session_id, reason=waiter.stop_reason)
     raise AssertionError("unreachable")
 
 
-def _refuse(status: int, code: str, message: str, session_id: str, *, reason: str, **params) -> NoReturn:
+def _refuse_not_asked(session_id: str, reason: str) -> NoReturn:
+    _refuse(409, "ask_not_ready",
+            "backend が止まる所です。 何も聞いていません。 backend の起動を待ってから聞き直してください",
+            session_id, reason=reason, params_reason=reason)
+
+
+def _refuse_cut_by_move(session_id: str) -> NoReturn:
+    _refuse(409, "ask_not_ready",
+            "タブを別の口座へ移したので、 この問いの答えは来ません。 聞き直してください",
+            session_id, reason=turn_waiters.ACCOUNT_MOVE, params_reason=turn_waiters.ACCOUNT_MOVE)
+
+
+def _refuse(status: int, code: str, message: str, session_id: str, *, reason: str, params_reason: str | None = None,
+            **params) -> NoReturn:
     """Refuse the ask with `code` (= `ask_in_progress`, `ask_tab_busy` or `ask_not_ready`), and leave the reason in the
-    log: the answer to the program says what to do next, the log says what the backend saw."""
+    log: the answer to the program says what to do next, the log says what the backend saw. `params_reason` is a reason
+    the program is told too (`params.reason`)."""
     _log_refusal(session_id, code, reason)
+    if params_reason is not None:
+        params["reason"] = params_reason
     raise_error(status, code, message, id=session_id, **params)
     raise AssertionError("unreachable")
 
@@ -462,7 +481,7 @@ async def _left_before_typing(session_id: str, waiter: turn_waiters.TurnWaiter) 
     """The caller left before the text was typed (= the preparation is cancelled): nothing is asked. A `/resume` or
     `/branch` that was typed left its search on the screen, so that one Escape closes it."""
     if waiter.stopped.is_set():
-        _not_asked_by_stop(session_id)
+        _not_asked_by_stop(session_id, waiter)
     escape = "not_needed"
     if waiter.selection_open:
         escape = "pressed" if await _press_escape(session_id) else "failed"

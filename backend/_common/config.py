@@ -675,6 +675,9 @@ def validate_runtime_paths() -> None:
     値が落ちていても落ちないが、 観測点を残して「何でうまく動かないか」 を
     log に固定する。 main.lifespan からのみ呼ぶ。
     """
+    # read here: what only reads places (`paths.py` and this module) does not need the module
+    from backend._common.agent_roles import account_bindings  # noqa: PLC0415
+
     cfg = get_config()
     if not cfg:
         logger.warning(
@@ -698,6 +701,7 @@ def validate_runtime_paths() -> None:
         )
     for problem in (_scan_extensions()[1] + _scan_calendar()[1] + _scan_page_origin()[1] + _scan_documents()[1]
                     + tier_setting_problems(cfg.get("agents"))
+                    + account_bindings(cfg.get("agents"))[1]
                     + _show_tabs_problems(cfg.get("agent_message_peers"))
                     + _usage_accounts_problems(cfg.get("agent_message_peers"))
                     + _scan_message_receivers(cfg.get("agent_message_receivers"))[1]

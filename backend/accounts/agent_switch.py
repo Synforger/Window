@@ -7,7 +7,7 @@ moves too. What stays: the pins of the operator, and the tabs of a tier that has
 A tab to move is marked (`moves_now`). A sleeping tab is not: it moves when it is woken. A tab another feature is working
 on is marked and written by the mover once it is free.
 
-Used by `routes/settings.py`.
+Used by `routes/settings.py` and `settings/settings_view.py`.
 """
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ import logging
 from collections.abc import Collection
 from dataclasses import dataclass, field
 
-import backend._common.config as config
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
 from backend.accounts.tier_account_settings import TierTable, read_table, row_of_tier
-from backend.accounts.tier_accounts import account_agent, home_for, runs_elsewhere, write_home
+from backend.accounts.tier_accounts import (
+    account_agent, home_account, home_for, is_asked_tab, is_bound_tab, runs_elsewhere, write_home)
 from backend.terminal.tab_tier import tab_tier
 
 logger = logging.getLogger(__name__)
@@ -43,8 +43,17 @@ class Switched:
 
 def _has_a_row(meta: SessionDef, table: TierTable) -> bool:
     """Whether a row of the table speaks for the tab, which the account of its agent then does not reach."""
-    asked = (config.AGENTS.get(account_agent(meta)) or {}).get("ask") is True
-    return not asked and row_of_tier(table.rows, tab_tier(meta.id)) is not None
+    return not is_asked_tab(meta) and row_of_tier(table.rows, tab_tier(meta.id)) is not None
+
+
+def count_bound_left(agent_id: str, account: str) -> int:
+    """How many tabs bound to the agent (`account_with`) a switch of it to `account` would give that account: the ones
+    that belong to another, but the pinned ones, those of a tier with a row of its own, and a child that `tabs new
+    --account` named."""
+    table = read_table()
+    return sum(1 for meta in list(sessions_meta.values())
+               if is_bound_tab(meta) and account_agent(meta) == agent_id and home_account(meta) != account
+               and not meta.account_pinned and not meta.account_named and not _has_a_row(meta, table))
 
 
 def switch_tabs(agent_ids: Collection[str], account: str) -> Switched:

@@ -1,5 +1,6 @@
-"""The working mark of a tab (= the state's `busy`), moved by the turn's own hooks and by an Escape that ended the turn.
-Called by `routes/hooks.py` and `terminal/routes.py`.
+"""The working mark of a tab (= the state's `busy`), moved by the turn's own hooks, by an Escape that ended the turn and
+by a move to another account that cut it off. Called by `routes/hooks.py`, `terminal/routes.py` and
+`accounts/account_move.py`.
 
 The record's watcher and the screen's spinner both lower the mark a fraction of a second after a turn ended; an ask whose
 answer was just handed over and that asks the next question at once would be refused for it. The turn's own hooks say it
@@ -65,3 +66,10 @@ def lower_busy_at_interrupt(session_id: str, *, restored: bool = False) -> bool:
     if changed:
         sessions_overview.notify()
     return changed
+
+
+def lower_busy_at_cut(session_id: str) -> None:
+    """The tab's claude was stopped in a turn that nothing carries on (= a tab set up for asks moved to another account):
+    no row ends that turn, and the rows of it, read again in the conversation the move wrote, must not raise the mark.
+    As a turn an Escape took back (`restored`)."""
+    lower_busy_at_interrupt(session_id, restored=True)

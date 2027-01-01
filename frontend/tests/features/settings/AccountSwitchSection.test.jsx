@@ -78,6 +78,26 @@ describe('the switch of whole agents', () => {
     expect(button('*', 'work').disabled).toBe(false)
   })
 
+  it('names the agents whose folder refused the switch, when the backend names them', async () => {
+    const detail = { code: 'account_switch_untrusted', params: { agents: 'ROLE' } }
+    backend([ALPHA, BETA], () => json({ detail }, 409))
+    await open()
+    fireEvent.click(button('alpha', 'work'))
+    await waitFor(() => expect(within(row('alpha')).getByRole('alert').textContent)
+      .toBe('移す先の口座で ROLE の folder が信頼されていないので、切り替えませんでした'))
+  })
+
+  it('keeps the current account pressable while tabs bound to the row are left on another one', async () => {
+    backend([{ ...ALPHA, bound_left: 2 }, { ...BETA, account: 'personal' }])
+    await open()
+    expect(button('alpha', 'personal').disabled).toBe(false)
+    expect(button('alpha', 'personal').getAttribute('aria-pressed')).toBe('true')
+    expect(button('*', 'personal').disabled).toBe(false)
+    expect(button('beta', 'personal').disabled).toBe(true)
+    fireEvent.click(button('alpha', 'personal'))
+    await waitFor(() => expect(posts).toEqual([{ agents: ['alpha'], account: 'personal' }]))
+  })
+
   it('switches at one press, every agent of the row at once, and shows what it did on that row', async () => {
     backend([ALPHA, BETA])
     await open()

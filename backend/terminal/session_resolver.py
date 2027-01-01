@@ -14,6 +14,8 @@
 launcher (= agent cfg `launcher: true`) の agent は、 新しい会話を最初の発話が来るまで起動しない
 (= launcher が発話を見て起動の仕方を決める。 例: どの階層で起動するか)。 再開 (= autoresume /
 フォーク / アカウント移し) も `claude --resume` を直接打たず `<alias> --resume <id>` で launcher を通す。
+
+開き直す会話の記録が消えたタブは、 端末を立てる前に新しい会話へ倒す (`gone_conversation.py`)。
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from backend._common import config as _config
+from backend.terminal.gone_conversation import drop_gone_conversation
 from backend.terminal.pty_discover import look_until_known
 from backend.terminal.runner import has_tmux_session, pty_sessions, spawn_pty_session
 from backend.terminal.tab_tier import tab_tier
@@ -326,6 +329,8 @@ async def ensure_pty_session_for(session_id: str, *, prefer_fresh: bool = False)
             # チャット画面側からは attach の必要なし。 JSONL は claude プロセスが書き続けてるので
             # 解決経路 (= jsonl_path_for_session) が拾える。 spawn 重複も避ける
             return
+        # a conversation whose record is gone is not resumed (`gone_conversation.py`)
+        await drop_gone_conversation(session_id)
         if session_id not in sessions_meta:
             return  # closed while tmux was asked
         if _spawn_hook is not None:

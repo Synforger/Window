@@ -182,7 +182,8 @@ async def post_agent_accounts(body: dict = Body(...)) -> dict:
     agent_ids = list(dict.fromkeys(agent_ids))
     readiness = await read_readiness(account, agent_folders(agent_ids))
     if readiness.refused == TRUST:
-        raise_error(409, "account_switch_untrusted", "移す先の口座で、エージェントの folder が信頼されていません")
+        names = ", ".join(config.AGENTS[name].get("display_name", name.upper()) for name in readiness.untrusted)
+        raise_error(409, "account_switch_untrusted", f"移す先の口座で、{names} の folder が信頼されていません", agents=names)
     if readiness.refused == LOGIN:
         raise_error(409, "account_switch_signed_out", "移す先の口座のログインが切れています")
     switched = await asyncio.to_thread(_switch, agent_ids, account)

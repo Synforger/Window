@@ -406,7 +406,7 @@ async def _initialize_sid_tail(sid: str, tstate: SessionTailState, path: Path) -
         # してから新 path の末尾で busy を再計算する (= 古い queue を新 session に持ち込まない)。
         st.queued_sends = 0
         # 末尾の読みは thread で行う (= memory が足りない時の page-in で event loop を止めない)。
-        new_busy = await asyncio.to_thread(_compute_busy_from_tail, path)
+        new_busy = await asyncio.to_thread(_compute_busy_from_tail, path, st.restored_at)
         if st.user_stopped:
             new_busy = False
         if new_busy != st.busy:

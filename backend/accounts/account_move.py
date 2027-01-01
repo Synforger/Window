@@ -8,6 +8,9 @@ opens it. A session the client writes names no login, and takes that of the acco
 A tab that names a conversation whose record is gone has nothing to carry over: its terminal is ended and only its
 account is written (`write_account_of_empty_tab`).
 
+A move that stops the claude of a tab set up for asks cuts the turn an ask waits for, and nothing carries it on: the
+wait is ended at once, so that the program can ask again, and the tab's working mark goes down (`_stop_for_move`).
+
 Used by `routes/sessions.py` (= the operator moving a tab by hand, which pins the tab to the account it chose), by the
 switch of whole agents (`switch_mover.py`) and by the account fallback (`account_fallback/fallback_patrol.py`), which also records where the tab belongs and removes the
 record the client wrote into the account the tab leaves (never one of a folder the accounts share: it is the tab's
@@ -24,16 +27,18 @@ from pathlib import Path
 from fastapi import HTTPException
 
 import backend._common.config as config
+from backend._common.busy_mark import lower_busy_at_cut
 from backend._common.config import default_account_id
 from backend._common.errors import raise_error
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
 from backend.accounts.queued_words import read_unread_words
 from backend.accounts.tab_restart import reset_tab_status, stop_tab_claude
+from backend.ask import turn_waiters
 from backend.fork.lineage import LineageCut, source_record, write_lineage
 from backend.jsonl import resolver as jsonl_resolver
 from backend.sleep.sleep_sensors import note_woken
 from backend.terminal.pty_discover import look_for_claude
-from backend.terminal.session_resolver import last_resumable_claude_sid
+from backend.terminal.session_resolver import last_resumable_claude_sid, takes_asks
 from backend.terminal.stop_result import StopResult
 
 logger = logging.getLogger(__name__)
@@ -87,7 +92,7 @@ async def write_account_of_empty_tab(session_id: str, account_id: str, *, fallba
     """Put a tab with nothing to carry over on `account_id`: end its terminal, which was made for the account it had,
     and write the account. The next message starts a new conversation there. Raises `tab_not_stopped` when the terminal
     could not be ended; nothing is written then."""
-    stopped = await stop_tab_claude(session_id)
+    stopped = await _stop_for_move(session_id)
     if not stopped:
         raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません",
                     **({_PANE_UNREAD: True} if stopped is StopResult.PANE_UNKNOWN else {}))
@@ -142,7 +147,7 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     from backend.account_hold import kept_queue  # noqa: PLC0415 (= the account hold imports this package)
     earlier = kept_queue.carried_count(meta)       # of a move before this one, not yet typed: these go after them
     queued = await _keep_queued(meta, record, written.path, earlier, 0) if record is not None else 0
-    stopped = await stop_tab_claude(session_id)
+    stopped = await _stop_for_move(session_id)
     if not stopped:
         if queued and (stopped is StopResult.PANE_UNKNOWN or await _claude_runs(session_id)):
             kept_queue.remove_carried(meta, earlier, queued)    # the claude has them in its queue still
@@ -195,6 +200,19 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     if previous_copy is not None:
         remove_written_copy(previous_copy)
     return meta
+
+
+async def _stop_for_move(session_id: str) -> StopResult:
+    """Stop the claude of the tab for a move. In a tab set up for asks a claude that was there is stopped in the middle of
+    whatever an ask waits for: once it has ended, the wait ends too and the tab counts as not working."""
+    meta = sessions_meta.get(session_id)
+    # A tab that sleeps has no claude to cut off: a move of it may be the wake an ask itself waits for.
+    cuts = meta is not None and meta.sleep is None and takes_asks(session_id) and await _claude_runs(session_id)
+    stopped = await stop_tab_claude(session_id)
+    if stopped and cuts:
+        lower_busy_at_cut(session_id)
+        turn_waiters.end_for_account_move(session_id)
+    return stopped
 
 
 async def _keep_queued(meta: SessionDef, record: Path, written: Path, at: int, kept: int) -> int:

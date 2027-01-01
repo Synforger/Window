@@ -30,8 +30,10 @@ alone (the row stays); `problems` says why.
 
 `agents` names an account for all the tiers of one agent that no row covers: the tab of such a tier and the children it
 opens belong to it, ahead of `default`. It carries no `only`. Its keys are the agents that can own an account
-(`account_owners`): an agent of child tabs takes the account of the agent that names it. The rows and `default` do not
-speak for an agent a program asks; only its own entry here does.
+(`account_owners`): an agent of child tabs takes the account of the agent that names it, and an agent bound to another
+(`agents.<id>.account_with`) that of the other. The usable table holds the account of a bound agent as its own
+(`TierTable.bound` says which those are). The rows and `default` do not speak for an agent a program asks; only the
+account of the agent, or of the one it is bound to, does.
 
 Reads the configuration in `read_table`; everything else is pure. Used by `tier_accounts.py`, by the settings screen's
 backend (`settings/`) and by `routes/settings.py`.
@@ -46,7 +48,7 @@ from dataclasses import dataclass, field
 from typing import TypeVar
 
 import backend._common.config as config
-from backend._common.agent_roles import child_agent_ids
+from backend._common.agent_roles import account_bindings, child_agent_ids
 
 #: How much of the sha256 of a tier's path names its row
 MARK_LENGTH = 12
@@ -112,11 +114,13 @@ class ResolvedAccounts:
 @dataclass(frozen=True)
 class TierTable:
     """The usable table: `default`, the rows by mark, as written (see `ResolvedAccounts` for what they give), and the
-    account of each agent that has one."""
+    account of each agent that has one. `bound` is the agents of `agents` whose account is the one of the agent they
+    are bound to (bound agent → that agent): the settings write none for them."""
 
     default: TierAccounts
     rows: dict[str, TierAccounts] = field(default_factory=dict)
     agents: dict[str, str] = field(default_factory=dict)
+    bound: dict[str, str] = field(default_factory=dict)
 
     def for_tier(self, tier: str | None, agent_id: str | None = None) -> ResolvedAccounts:
         """The accounts of `tier` for a tab of the agent `agent_id`, `only` applied: the row of the longest folder that
@@ -140,12 +144,13 @@ def _of_agent(account: str) -> ResolvedAccounts:
 
 def account_owners(agents: object) -> list[str]:
     """The agents of the configuration's `agents` that can have an account of their own, in its order: every one but
-    those of child tabs (they take the account of the agent that names them)."""
+    those of child tabs (they take the account of the agent that names them) and those bound to another
+    (`account_with`)."""
     if not isinstance(agents, dict):
         return []
     usable = {name: entry for name, entry in agents.items() if isinstance(entry, dict)}
-    children = child_agent_ids(usable)
-    return [name for name in usable if name not in children]
+    taken = child_agent_ids(usable) | account_bindings(usable)[0].keys()
+    return [name for name in usable if name not in taken]
 
 
 def switchable_agents(agents: object) -> list[str]:
@@ -157,7 +162,8 @@ def switchable_agents(agents: object) -> list[str]:
 def _agent_problem(agent_id: str, entry: object, owners: Collection[str], accounts: Collection[str]) -> str | None:
     """Why an entry of `agents` cannot be used, None when it can."""
     if agent_id not in owners:
-        return "there is no agent of that id that can have an account (one of child tabs takes its parent's)"
+        return ("there is no agent of that id that can have an account (one of child tabs takes its parent's, one with "
+                "`account_with` that agent's)")
     if not isinstance(entry, dict) or set(entry) != {"account"}:
         return "it must be an object of `account` only"
     if entry["account"] not in accounts:
@@ -253,14 +259,15 @@ def _accounts_of(settings: dict) -> Collection[str]:
 
 
 def problems(settings: dict) -> list[str]:
-    """One line for each part of the `tier_accounts` of `settings` that cannot be used."""
+    """One line for each part of the `tier_accounts` of `settings`, and of the bindings of its agents (`account_with`),
+    that cannot be used."""
+    found = account_bindings(settings.get("agents"))[1]
     table = settings.get("tier_accounts")
     if table is None:
-        return []
+        return found
     if not isinstance(table, dict):
-        return ["tier_accounts: it is not an object"]
+        return [*found, "tier_accounts: it is not an object"]
     accounts = _accounts_of(settings)
-    found: list[str] = []
     default = table.get("default")
     if default is not None and (why := _entry_problem(default, accounts, labelled=False)):
         found.append(f"tier_accounts.default: {why}")
@@ -304,7 +311,10 @@ def parse_table(settings: dict, default_account: str | None) -> TierTable:
                                 only=_only_of(row, accounts))
               for key, row in (rows.items() if isinstance(rows, dict) else ())
               if MARK.match(str(key)) and _entry_problem(row, accounts, labelled=True) is None}
-    return TierTable(default=default, rows=usable, agents=_agents_of(raw, settings, accounts))
+    owned = _agents_of(raw, settings, accounts)
+    bound = {name: owner for name, owner in account_bindings(settings.get("agents"))[0].items() if owner in owned}
+    return TierTable(default=default, rows=usable, agents={**owned, **{name: owned[owner] for name, owner in bound.items()}},
+                     bound=bound)
 
 
 def above_marks(tier: str) -> tuple[str, ...]:

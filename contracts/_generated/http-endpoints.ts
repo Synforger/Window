@@ -360,7 +360,7 @@ export interface GetSettingsResponse {
   }
   /** the agents whose tabs can be switched to an account at once (agents.<id>.account_switch) */
   account_switch: {
-    /** { id, display_name, account, tabs }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs too) run on it. Empty when the settings name no agent */
+    /** { id, display_name, account, tabs, bound_left? }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs and the tabs of agents bound to it with agents.<id>.account_with too) run on it; `bound_left` = how many bound tabs a press of `account` would still give it to, present only when above 0. Empty when the settings name no agent */
     agents: unknown[]
     /** how the moves of the last switch stand, as GET /settings/tier-accounts/agents gives it */
     progress?: Record<string, unknown> | null
