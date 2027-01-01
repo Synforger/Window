@@ -6,7 +6,7 @@ the next one. Words count as read only when they are in the conversation that is
 no later than the last row of the record written for the move. A row says a text when its words are that text: one that
 merely holds it (a skill's instructions that contain a short answer) does not.
 
-Used by `accounts/account_move.py`.
+Used by `accounts/account_move.py` and `routes/operator_last.py`.
 """
 from __future__ import annotations
 
@@ -51,9 +51,12 @@ def unread_words(rows: Sequence[dict], carried: frozenset[str], *, skip: Callabl
     they came, as they were given (without the wrapping of a paste). Notices of background work and the texts `skip`
     says are left out. Nothing when no row of `rows` is carried over: what was read cannot be told then."""
     ends = [place for place, row in enumerate(rows) if row.get("uuid") in carried]
-    if not ends:
-        return []
-    waiting: list[tuple[str, str]] = []                # (folded, text)
+    return [text for _at, text in _waiting(rows, ends[-1], skip)] if ends else []
+
+
+def _waiting(rows: Sequence[dict], end: int, skip: Callable[[str], bool]) -> list[tuple[str, str]]:
+    """`(time, text)` of the queued texts no row up to the place `end` reads, in the order they came."""
+    waiting: list[tuple[str, str, str]] = []           # (folded, text, time)
     for place, row in enumerate(rows):
         if is_sidechain(row):
             continue
@@ -64,17 +67,17 @@ def unread_words(rows: Sequence[dict], carried: frozenset[str], *, skip: Callabl
             text = unwrap_pasted(content)
             if row.get("operation") == "enqueue":
                 if not text.lstrip().startswith(_NOTICE) and not skip(text):
-                    waiting.append((_flat(text), text))
+                    waiting.append((_flat(text), text, str(row.get("timestamp") or "")))
             elif row.get("operation") == "remove" and row.get("reason") != _READ_MIDWAY:
                 taken = next((entry for entry in waiting if entry[0] == _flat(text)), None)
                 if taken is not None:
                     waiting.remove(taken)              # taken back: it is not to be read
-        elif place <= ends[-1] and (held := _held_text(row)) is not None:
+        elif place <= end and (held := _held_text(row)) is not None:
             flat = _flat(held)                         # one row reads one of two texts that say the same
             read = next((entry for entry in waiting if _says(flat, entry[0])), None)
             if read is not None:
                 waiting.remove(read)
-    return [text for _folded, text in waiting]
+    return [(at, text) for _folded, text, at in waiting]
 
 
 def _rows(record: Path) -> list[dict]:
@@ -93,3 +96,10 @@ def read_unread_words(record: Path, written: Path, *, skip: Callable[[str], bool
     """`unread_words` of the record `record` against the record `written` for the move. Blocking (files)."""
     carried = frozenset(uuid for row in _rows(written) if isinstance(uuid := row.get("uuid"), str))
     return unread_words(_rows(record), carried, skip=skip)
+
+
+def read_waiting_words(record: Path, *, skip: Callable[[str], bool]) -> list[tuple[str, str]]:
+    """`(time, text)` of the texts in the queue of the claude that writes `record`, which no row of it reads yet. Blocking
+    (files)."""
+    rows = _rows(record)
+    return _waiting(rows, len(rows) - 1, skip)

@@ -29,8 +29,11 @@ report that asks the operator nothing: close in the turn of the report. The back
 when to close, and the tab decides.
 
 When the operator talks to the tab while it closes, `tabs rollover` refuses (`rollover_operator_waiting`): answer them in
-this conversation, written as text. When that is all they asked for and they did not tell you not to close, bring the
-handover up to date and close in the same turn:
+this conversation, written as text. When they did not clearly tell you not to close, bring the handover up to date and
+close in the same turn. Past the line of the close (the request to close came), work they asked for is not begun here,
+"go on" included: say in that answer that the conversation is about to be swapped and that the next one starts on the work
+right away, put the request in their own words first in the handover, and close with `continue`. Before that line, do the
+work here and close later:
 
 ```
 tabs rollover <continue|wait> --answered

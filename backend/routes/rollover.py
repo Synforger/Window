@@ -29,14 +29,14 @@
 
 操作者がそのタブに話しかけている間は起動し直さない: 答えていない操作者の発話か、 届く途中の発話が在れば、 口は 409
 (= `rollover_operator_waiting`) で断る (= `backend/rollover/operator_waiting.py`)。 締めの途中に話しかけられたタブは、 この
-会話で答えを地の文で書き、 同じ turn で `answered` を付けて頼み直すか、 turn を返す。 `answered` は印だけでは通さず、
+会話で答えを地の文で書き、 同じ turn で `answered` を付けて頼み直すか、 turn を返す (= 線を越えた後に頼まれた仕事は次の会話へ渡す)。 `answered` は印だけでは通さず、
 記録に操作者の最後の発話より後の地の文が在る時だけ通し、 その文を次の会話の封筒に `<last-answer>` で入れる。 Claude Code は
 記録を道具の呼びより遅れて書くことがあるので、 地の文が無い間は少しだけ読み直す。 判定は届ける前の検査の後、
 起動し直す task を作る直前に置く (= 遅いほど取りこぼしが減る)。
 数えるのは、 form の `conversation` がこのタブの今の記録の会話の時だけ (= 違う・無い時は数えずに log へ 1 行)。
 
 口は 202 を返してから終了に入る。 叩いた道具は終了されるタブの中で動いていて、 終了と一緒に落ちる。 封筒の
-`<operator-last>` は、 終了の直前に記録から読む (= 202 の後に打たれた発話も載る)。
+`<operator-last>` は、 終了の直前に記録から読む (= 202 の後に打たれた発話も、 まだ読まれずに Claude の列に在る発話も載る)。
 """
 from __future__ import annotations
 
@@ -83,16 +83,25 @@ ANSWER_POLL_SEC = 0.1
 ROLL_DELAY_SEC = 1.0
 # 走っている入れ替えの task (= 参照を持たないと、 終わる前に回収されることがある)。
 _rolling: set[asyncio.Task] = set()
-# 締めの途中に操作者が話しかけた時の決まり (= 親と子の締めの頼みに足す。 口の断りと同じ向き)。
+# 知らせ (= 締めの線の手前。 `ahead_envelope.py`) で締めている途中に操作者が話しかけた時の決まり。
 OPERATOR_FIRST = ("If the operator talks to you while you are closing, stop closing and answer them in this "
                   "conversation, written as text. When that is all they asked for and they did not tell you not to "
                   "close, bring the handover up to date and start the next session in the same turn with "
                   "`tabs rollover <continue|wait> --answered` (form field `answered=true` on the POST). Otherwise, or "
                   "if the client still refuses after you wrote the answer, end your turn.")
-# 締めの頼みだけが言う続き (= 事前の知らせは言わない。 `ahead_envelope.py`)
-ASKED_AGAIN = ("After you end that turn, the client sends this request again: when it arrives, put what you answered "
-               "or read for the operator into the handover and go on with the close without waiting for their next "
-               "word, unless they clearly told you not to close.")
+# 締めの線を越えた後に操作者が話しかけた時の決まり (= 親と子の締めの頼みに足す。 口の断りと同じ向き)。 知らせと違い、 仕事を
+# 頼まれてもここでは始めず、 次の会話へ渡す (= 線を越えたまま仕事が続くのを止める)。
+OPERATOR_PAST_THE_LINE = (
+    "If the operator talks to you while you are closing, stop closing and answer them in this conversation, written as "
+    "text. If they clearly tell you not to close, do not close: carry on here. If they ask for work, do not begin it "
+    "here: say in that text that this conversation is about to be swapped and that the next one starts on it right "
+    "away, and put their request, in their own words, first in the handover. Words such as \"go on\" or \"continue\" ask "
+    "for work and are not a word against closing. Whether they asked for an answer or for work, bring the handover up "
+    "to date and start the next session in the same turn with `tabs rollover <continue|wait> --answered` (`continue` "
+    "when there is work; form field `answered=true` on the POST). Only if the client still refuses after you wrote the "
+    "answer, end your turn. When this request comes again after you answered, put what you answered or read for the "
+    "operator into the handover and go on with the close without waiting for their next word, unless they clearly told "
+    "you not to close.")
 
 
 def _plain(text: str) -> str:
@@ -109,7 +118,7 @@ def close_envelope(session_id: str, reason: str, context_pct: int, idle_minutes:
            "Wrap up at the next stopping point and hand over: write down what the next session needs, "
            f"then ask the client to start it (POST /sessions/{session_id}/rollover, form field `text` = what "
            "the next session opens with).")
-    return client_envelope(OPENING, TAG, f"{why} {how} {OPERATOR_FIRST} {ASKED_AGAIN}",
+    return client_envelope(OPENING, TAG, f"{why} {how} {OPERATOR_PAST_THE_LINE}",
                            {"phase": "close", "reason": reason, "context_pct": context_pct, "idle_minutes": idle_minutes})
 
 
