@@ -18,8 +18,11 @@ from fastapi.responses import StreamingResponse
 from backend._internal import compression
 from backend.observability import server_timing
 from backend.observability.head_time_formatter import HeadTimeFormatter
+from backend.observability.timed_threads import TimedThreads
 
 AFTER_HEAD_SEC = 0.5
+HELD_SEC = 0.2
+PHASE = re.compile(r" (\w+)=(\d+\.\d)ms")
 ENDS_WITH_HEAD = re.compile(r'" (\d{3}) head=(\d+\.\d)ms$')
 
 
@@ -46,6 +49,13 @@ def _app() -> FastAPI:
     @app.get("/broken")
     def broken() -> None:
         raise RuntimeError("nobody handles this")
+
+    @app.get("/threads")
+    async def threads() -> dict:
+        with TimedThreads(max_workers=1) as one_thread:
+            loop = asyncio.get_running_loop()
+            await asyncio.gather(*(loop.run_in_executor(one_thread, time.sleep, HELD_SEC) for _ in range(2)))
+        return {"ok": True}
 
     server_timing.install(app)
     compression.install(app)  # outside the timing, as in backend.main: it holds the head of a JSON reply back
@@ -104,6 +114,17 @@ def test_a_stream_counts_only_up_to_the_head_of_its_reply(served):
     (line,) = lines.getvalue().splitlines()
     head_ms = float(ENDS_WITH_HEAD.search(line).group(2))
     assert head_ms < whole_ms - AFTER_HEAD_SEC * 1000.0 * 0.8
+
+
+def test_work_that_waited_for_a_thread_says_so_before_the_head(served):
+    base, lines = served
+    _get(base + "/threads")
+    (line,) = lines.getvalue().splitlines()
+    phases = {name: float(spent) for name, spent in PHASE.findall(line)}
+    assert list(phases)[-1] == "head"
+    assert phases["thread_wait"] >= HELD_SEC * 1000.0 * 0.9  # the second call waited while the first had the one thread
+    assert phases["thread_run"] >= HELD_SEC * 2 * 1000.0 * 0.9
+    assert phases.get("thread_cpu", 0.0) < phases["thread_run"] / 2  # asleep, not at work
 
 
 def test_a_reply_that_did_not_pass_the_timing_keeps_its_line(served):

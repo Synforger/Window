@@ -18,6 +18,7 @@ from typing import NamedTuple
 from backend._common import config as _config
 from backend._internal.check_process import run_check_process
 from backend._internal.stop_signal import until_stop
+from backend.observability.server_timing import timing_phase
 from backend.routes.agent_messages import CHECK_TIMEOUT_SEC, hits_of
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,8 @@ async def run_command(command: list[str], names: dict[str, str], text: str | Non
     scratch = _write_private(data) if data is not None else None
     try:
         argv = argv_for(command, {**names, **({"text_file": str(scratch)} if scratch else {})})
-        done = await until_stop(run_check_process(argv, CHECK_TIMEOUT_SEC))
+        with timing_phase("guard"):
+            done = await until_stop(run_check_process(argv, CHECK_TIMEOUT_SEC))
     except subprocess.TimeoutExpired:
         return CommandResult(None, "", "the check did not finish in time")
     except OSError as error:

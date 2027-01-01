@@ -35,6 +35,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend._common.paths import DATA_DIR  # noqa: E402
 from backend._common.paths import LOGS_DIR as LOG_DIR  # noqa: E402
 from backend.observability.head_time_formatter import HeadTimeFormatter  # noqa: E402
+from backend.observability.timed_threads import TimedThreads  # noqa: E402
 ERROR_LOG_PATH = LOG_DIR / "backend.error.log"
 ACCESS_LOG_PATH = LOG_DIR / "backend.access.log"
 LOG_MAX_BYTES = 5 * 1024 * 1024   # 5MB / file
@@ -262,6 +263,8 @@ async def lifespan(app: FastAPI):
 
     # First of all, since everything below opens files.
     open_files.raise_open_file_limit()
+    # Before anything runs in a thread: asyncio makes threads of its own at the first `to_thread`.
+    asyncio.get_running_loop().set_default_executor(TimedThreads(thread_name_prefix="asyncio"))
 
     # 起動時 sanity check (= backend-F-67): 重要な設定 / path の欠落を log に固定。
     # 失敗しても起動は続ける (= 個人運用、 ログを見て直す前提)。
