@@ -316,7 +316,7 @@ def test_a_parent_reads_what_holds_each_of_its_children_now(family, isolated_sta
                                                        sleep=SleepMark(claude_sid="d", record="/x", slept_at=0))
     read = []
 
-    def fake_break(session_id):
+    def fake_break(session_id, *, pane_look=None):
         read.append(session_id)
         return TabBreak(None, ("processes_running",))
     monkeypatch.setattr(cs, "read_tab_break", fake_break)

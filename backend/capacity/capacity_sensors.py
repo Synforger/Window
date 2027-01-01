@@ -21,7 +21,8 @@ import psutil
 from backend._common import config, state
 from backend.account_hold.hold_tabs import account_of
 from backend.machine_load.memory_level import read_level
-from backend.terminal.pty_discover import claude_pid_in_pane
+from backend.terminal.pane_look import PaneLook
+from backend.terminal.pty_discover import look_for_claude
 from backend.usage.usage import latest_from_tail, read_all_rate_limits_tail
 
 logger = logging.getLogger(__name__)
@@ -77,8 +78,10 @@ class MemoryNow:
 def read_tabs() -> list[TabFacts]:
     """Every Claude tab of this machine, with the claude in its pane and its footprint."""
     facts = []
-    for meta in list(state.sessions_meta.values()):
-        pid = claude_pid_in_pane(meta.id)
+    tabs = list(state.sessions_meta.values())
+    pane_look = PaneLook.take()
+    for meta in tabs:
+        pid = look_for_claude(meta.id, pane_look=pane_look).pid
         facts.append(TabFacts(id=meta.id, child=meta.child, parent_id=meta.parent_id, asleep=meta.sleep is not None,
                               account=account_of(meta), has_claude=pid is not None,
                               claude_mb=None if pid is None else footprint_mb(pid)))
