@@ -168,10 +168,15 @@ def track_turn_start(session_id: str, line: dict) -> None:
 
 
 def _was_taken_back(st: StreamState, line: dict) -> bool:
-    """Whether a starting row was written before an Escape took its turn back (= `restored_at`): that turn never ran, and
-    no row ends it, so raising `busy` for it would hold the tab until the idle watchdog."""
+    """Whether a row that would raise `busy` was written before its turn was taken back or cut off (= `restored_at`: an
+    Escape, or a move of a tab set up for asks): no row ends that turn, so raising `busy` for it would hold the tab."""
+    return _is_written_before(line, st.restored_at)
+
+
+def _is_written_before(line: dict, moment: float | None) -> bool:
+    """Whether the row says it was written before `moment` (epoch seconds); False when either is not known."""
     written_at = parse_jsonl_timestamp(line.get("timestamp"))
-    return st.restored_at is not None and written_at is not None and written_at < st.restored_at
+    return moment is not None and written_at is not None and written_at < moment
 
 
 def update_busy(session_id: str, line: dict) -> None:
@@ -190,7 +195,7 @@ def update_busy(session_id: str, line: dict) -> None:
     if st is None:
         return
     kind = classify_jsonl_line(line)
-    if kind == LineKind.START and _was_taken_back(st, line):
+    if kind in (LineKind.START, LineKind.IN_PROGRESS) and _was_taken_back(st, line):
         return
     new = st.busy
     if kind == LineKind.START:
@@ -240,20 +245,19 @@ def _read_tail_lines(path: Path, tail_bytes: int) -> list[dict] | None:
     return out
 
 
-def compute_busy_from_tail(path: Path, tail_bytes: int = 32768) -> bool:
+def compute_busy_from_tail(path: Path, restored_at: float | None = None, tail_bytes: int = 32768) -> bool:
     """JSONL 末尾を読んで現在の busy を算出する (= monitor 初回 / path 切替時の初期化用)。
-    後ろから最初に当たった分類シグナル (= classify_jsonl_line 経由) で決める。"""
+    後ろから最初に当たった分類シグナル (= classify_jsonl_line 経由) で決める。 進行中を示す行が `restored_at` (= turn を
+    取り下げた・切った時刻) より前に書かれた物なら、 その turn は続かないので busy ではない。"""
     lines = _read_tail_lines(path, tail_bytes)
     if not lines:
         return False
     for d in reversed(lines):
         kind = classify_jsonl_line(d)
-        if kind == LineKind.IN_PROGRESS:
-            return True
         if kind == LineKind.END or kind == LineKind.INTERRUPT:
             return False
-        if kind == LineKind.START:
-            return True
+        if kind in (LineKind.IN_PROGRESS, LineKind.START):
+            return not _is_written_before(d, restored_at)
     return False
 
 

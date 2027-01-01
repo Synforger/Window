@@ -5,7 +5,8 @@
 in here). A hook of a tab with no ask in flight changes nothing.
 
 A stop of the backend ends every wait (`end_waits`, called from the lifespan's stop signal): no hook reaches a backend
-that stops, and the server cancels what still waits at its timeout.
+that stops, and the server cancels what still waits at its timeout. A move of the tab to another account that stops its
+claude ends the tab's wait (`end_for_account_move`, called by `accounts/account_move.py`): that turn gets no `Stop`.
 
 A caller that closes its connection (= it stopped waiting for the answer) ends its ask's wait too: `TurnWaiter.leave`
 says so, and the ask stops the turn it typed (`ask_turn.py`).
@@ -22,6 +23,11 @@ from backend._internal.stop_signal import BackendStopping
 _T = TypeVar("_T")
 
 
+#: Why a wait was ended from outside (`TurnWaiter.stop_reason`)
+BACKEND_STOPPING = "backend_stopping"
+ACCOUNT_MOVE = "account_move"
+
+
 class CallerLeft(Exception):
     """The program that asked closed its connection, before its question was typed."""
 
@@ -36,7 +42,9 @@ class TurnWaiter:
         #: The size of the model's context window in tokens, as the turn's `Stop` hook says it (None: it did not)
         self.context_window: int | None = None
         self.openings: list[str | None] = []
+        #: Set when the wait is ended from outside, and why (`stop_reason`)
         self.stopped = asyncio.Event()
+        self.stop_reason = BACKEND_STOPPING
         #: Set when the caller closed its connection (= `leave`)
         self.left = asyncio.Event()
         #: Whether a `/resume` or `/branch` was typed and its conversation is awaited: its search stays on the screen
@@ -49,8 +57,8 @@ class TurnWaiter:
             self.stopped.set()
 
     async def until_stop(self, work: Coroutine[Any, Any, _T]) -> _T:
-        """Run `work` until it is over or the backend stops. → its result; at a stop it is cancelled, waited for to
-        wind up (= a text being typed still gets its Enter) and `BackendStopping` is raised."""
+        """Run `work` until it is over or the wait is ended from outside (`stopped`). → its result; at such an end it is
+        cancelled, waited for to wind up (= a text being typed still gets its Enter) and `BackendStopping` is raised."""
         working = asyncio.ensure_future(work)
         stopping = asyncio.ensure_future(self.stopped.wait())
         try:
@@ -123,6 +131,15 @@ def end_waits() -> None:
     global _stopping
     _stopping = True
     for waiter in list(_waiters.values()):
+        waiter.stopped.set()
+
+
+def end_for_account_move(session_id: str) -> None:
+    """The tab's claude was stopped for a move to another account: the wait on the tab ends now. A wait the backend's stop
+    has ended keeps that reason."""
+    waiter = _waiters.get(session_id)
+    if waiter is not None and not waiter.stopped.is_set():
+        waiter.stop_reason = ACCOUNT_MOVE
         waiter.stopped.set()
 
 
