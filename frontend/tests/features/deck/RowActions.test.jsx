@@ -2,7 +2,7 @@
 //
 // The buttons of a row are the same wherever the row is opened: one table of the places (the row of "your turn", the sheet of a row) by what the row asks (a question, a thing to do)
 // says which buttons stand there, and each one that stands is pressed. Which of the two a row is comes from the backend (`turn_kind` on a row of a book); a row that says nothing has
-// "Talk ›" and the line to the tab alone. The sheet is opened from the drawer of the row, stays open after a press that writes, and the row leaves "your turn" with it.
+// "Talk ›" and the line to the tab alone. The question on a milestone has a button for each candidate with what it asks about above them, and no line to the tab. The sheet is opened from the drawer of the row, stays open after a press that writes, and the row leaves "your turn" with it.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen, act, waitFor } from '@testing-library/react'
 
@@ -40,6 +40,9 @@ const QUESTION = row(3, 'task', 2, 1, 'Where do the books live?', {
 })
 const DO = row(4, 'task', 2, 2, 'Make the key again', {
   state: 'todo', assignee: 'operator', counterpart_tab: 'tab-deck', done_condition: 'The new key works', next_step: 'Open the key page', turn_kind: 'do', why: { origin: '', purpose: 'So the phone can sign in', for_whom: 'The team', from_above: [] },
+})
+const MILESTONE = row(5, 'milestone', 1, 3, 'The release', {
+  state: 'todo', done_condition: 'It is out', done_evidence: 'It went out on Friday', candidates: ['Close it', 'More work'], turn_kind: 'question',
 })
 const ABOVE = [row(1, 'goal', null, 1, 'Ship Deck'), row(2, 'project', 1, 1, 'Deck core', { owner: TIER_DECK })]
 
@@ -194,6 +197,24 @@ describe('the sheet opened from the drawer of a row of your turn', () => {
     await press(inside(inside(sheet, 'deck-sheet-actions'), 'deck-do-did'))
     await waitFor(() => expect(inside(inside(sheet, 'deck-sheet-talk'), 'deck-row-error').textContent).toBe('The row cannot be closed'))
     expect(inside(inside(sheet, 'deck-sheet-actions'), 'deck-do-did').disabled).toBe(false)
+  })
+})
+
+describe.each(Object.entries(PLACES))('the question on a milestone, on %s', (_name, place) => {
+  beforeEach(() => { held = [...ABOVE, MILESTONE, DO] })
+
+  it.each(MILESTONE.candidates)('says what it asks about above a button for each candidate, has no line to the tab, and answers with "%s"', async (candidate) => {
+    const where = await place.open(MILESTONE)
+    const ids = place.ids(MILESTONE)
+    const proof = inside(where, 'deck-milestone-proof')
+    expect(proof.textContent).toMatch(/Is there work that is not raised yet/)
+    expect(proof.textContent).toContain('It is out')
+    expect(proof.textContent).toContain('It went out on Friday')
+    expect([...where.querySelectorAll('[data-testid="deck-milestone-answer"]')].map((button) => button.textContent)).toEqual(MILESTONE.candidates)
+    expect([!!inside(where, ids.go), !!inside(where, 'deck-decide'), !!inside(where, `${ids.send}-input`), !!inside(where, 'deck-sheet-talk-note')]).toEqual([true, false, false, false])
+
+    await press([...where.querySelectorAll('[data-testid="deck-milestone-answer"]')].find((button) => button.textContent === candidate))
+    expect(api.postAnswer).toHaveBeenCalledWith({ book: 'personal', id: MILESTONE.id, text: candidate })
   })
 })
 

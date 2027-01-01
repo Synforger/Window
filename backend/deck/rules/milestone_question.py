@@ -1,7 +1,8 @@
 """The one question Deck puts to the operator on a milestone: the projects tied to it and the tasks put directly under it (and those of the milestones under it, `rules/milestone_members.py`) are all done or cancelled, so does the operator
-close it? Only the operator closes a milestone, and what is still to be raised for it lives in their head, so Deck asks and does not recommend. The question is kept in the
-questions table of the milestone's row (`asked_by` Deck), is open until the operator answers, and is taken back if a project or a task opens again. Pure. Used by
-`service/milestone_question_service.py`, `rules/question_rules.py` and `service/question_service.py`.
+close it? Only the operator closes a milestone, and what is still to be raised for it lives in their head, so Deck asks and does not recommend. Closed work alone does not say the
+milestone was reached, so Deck asks only while the milestone holds the proof of it (`done_evidence`), which the tier that holds the milestone writes. The question is kept in the
+questions table of the milestone's row (`asked_by` Deck), is open until the operator answers, and is taken back if a project or a task opens again or the proof is emptied. Pure.
+Used by `service/milestone_question_service.py`, `service/item_service.py`, `service/follow_service.py`, `rules/question_rules.py` and `service/question_service.py`.
 """
 from __future__ import annotations
 
@@ -11,10 +12,12 @@ from typing import Mapping, Sequence
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.question import Question
+from backend.deck.rules.approval_line import has_grounds
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.milestone_members import direct_tasks_of, projects_of
 from backend.deck.rules.required_fields import is_blank
 from backend.deck.vocabulary import CLOSED_STATES, Level, State
+from backend.deck.writer import Writer
 
 # Who asks: no tab, Deck itself.
 ASKED_BY = "deck"
@@ -22,6 +25,10 @@ ASKED_BY = "deck"
 DONE_CANDIDATE = "済にする"
 MORE_WORK_CANDIDATE = "まだ仕事がある"
 CANDIDATES = (DONE_CANDIDATE, MORE_WORK_CANDIDATE)
+# How `mine` names a milestone whose work is all closed and that holds no proof of having been reached.
+REACH_EVIDENCE_UNWRITTEN = "reach_evidence_unwritten"
+# The refusal of a tab that writes the proof of a milestone its tier does not hold.
+NOT_THE_HOLDER = "not_your_row:milestone"
 
 
 def question_title(milestone: Item) -> str:
@@ -46,10 +53,23 @@ def all_members_closed(milestone: Item, items: Sequence[Item], links: Sequence[L
     return bool(members) and all(member.state in CLOSED_STATES for member in members)
 
 
-def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link], state_times: Mapping[int, str]) -> bool:
-    """Whether Deck puts the question on the open milestone now: its projects and tasks are all closed, no question waits, and the last one (if any) was answered before a project or a task
-    last moved (so that "there is more work" is not asked again until one has been closed since)."""
-    if milestone.state in CLOSED_STATES or milestone.state is State.PROVISIONAL or not all_members_closed(milestone, items, links):
+def is_reach_unwritten(milestone: Item, items: Sequence[Item], links: Sequence[Link]) -> bool:
+    """Whether the open milestone has everything under it closed and holds no proof of having been reached, so that its holder is to write the proof or add the work it still needs."""
+    return (milestone.level is Level.MILESTONE and milestone.state not in CLOSED_STATES and milestone.state is not State.PROVISIONAL
+            and is_blank(milestone.done_evidence) and all_members_closed(milestone, items, links))
+
+
+def evidence_writer_problems(before: Item, after: Item, writer: Writer) -> list[str]:
+    """`NOT_THE_HOLDER` for a tab of another tier that writes or empties the proof of a milestone; the operator, and a tab on the operator's words, are not asked."""
+    if before.level is not Level.MILESTONE or (before.done_evidence or "") == (after.done_evidence or "") or has_grounds(writer) or writer.tier == before.owner:
+        return []
+    return [NOT_THE_HOLDER]
+
+
+def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link], state_times: Mapping[int, str], *, is_proof_newer: bool) -> bool:
+    """Whether Deck puts the question on the open milestone now: its projects and tasks are all closed, it holds the proof of having been reached, no question waits, and the last one
+    (if any) was answered before a project or a task last moved or the proof was last written (`is_proof_newer`; so that "there is more work" is not asked again until something has happened since)."""
+    if milestone.state in CLOSED_STATES or milestone.state is State.PROVISIONAL or is_blank(milestone.done_evidence) or not all_members_closed(milestone, items, links):
         return False
     if last is None:
         return True
@@ -57,12 +77,13 @@ def should_ask(milestone: Item, last: Question | None, items: Sequence[Item], li
         return False
     answered = parse_time(last.answered_at)
     moved = _latest_move(members_of(milestone, items, links), state_times)
-    return answered is None or (moved is not None and moved > answered)
+    return is_proof_newer or answered is None or (moved is not None and moved > answered)
 
 
 def should_take_back(milestone: Item, last: Question | None, items: Sequence[Item], links: Sequence[Link]) -> bool:
-    """Whether the question that waits on the milestone no longer holds: a project or a task it counts is open again, or none is left."""
-    return last is not None and is_blank(last.answer) and last.asked_by == ASKED_BY and not all_members_closed(milestone, items, links)
+    """Whether the question that waits on the milestone no longer holds: a project or a task it counts is open again, none is left, or the milestone holds no proof of having been reached."""
+    return (last is not None and is_blank(last.answer) and last.asked_by == ASKED_BY
+            and (is_blank(milestone.done_evidence) or not all_members_closed(milestone, items, links)))
 
 
 def _latest_move(members: Sequence[Item], state_times: Mapping[int, str]) -> datetime | None:

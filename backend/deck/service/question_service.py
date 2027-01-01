@@ -25,7 +25,7 @@ from backend.deck.service import link_service
 from backend.deck.service.item_insert import checked_insert
 from backend.deck.store import event_log, item_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import OPERATOR, EventKind, LinkKind, NoticeKind, State
+from backend.deck.vocabulary import OPERATOR, EventKind, Level, LinkKind, NoticeKind, State
 from backend.deck.writer import Writer
 
 
@@ -87,7 +87,8 @@ def answer_question(database: DeckDatabase, writer: Writer, task_id: int, answer
 
 def answer_milestone_question(database: DeckDatabase, writer: Writer, milestone_id: int, answer: str, *, at: str | None = None) -> ChangeResult:
     """Write the answer to the question Deck put on a milestone; the answer `DONE_CANDIDATE` also closes the milestone as done, in the same write. Only the operator answers it
-    (`operator_only:milestone`). Raises `Refused` (`not_found`, `not_asking`, `operator_only:milestone`, and what the close is refused for)."""
+    (`operator_only:milestone`). Any other answer is told to the tier that holds the milestone. Raises `Refused` (`not_found`, `not_asking`, `operator_only:milestone`, and what
+    the close is refused for)."""
     now = database.stamp(at)
     with database.transaction() as connection:
         before, parent = _load(connection, milestone_id)
@@ -99,7 +100,7 @@ def answer_milestone_question(database: DeckDatabase, writer: Writer, milestone_
         _write(connection, now, writer, before, after, parent)
         if answer.strip() == DONE_CANDIDATE:
             return item_service.move_within(connection, now, writer, milestone_id, State.DONE)
-        return ChangeResult(after)
+        return ChangeResult(after, _told(before, after))
 
 
 def _asker_problems(task: Item, writer: Writer) -> list[str]:
@@ -110,8 +111,9 @@ def _asker_problems(task: Item, writer: Writer) -> list[str]:
 
 
 def _told(before: Item, after: Item) -> tuple[Notice, ...]:
-    """The tab to tell of the answer: the one that asked, else the tier that holds the task."""
-    to = before.counterpart_tab if not is_blank(before.counterpart_tab) else before.assignee
+    """The tab to tell of the answer: the one that asked, else the tier that holds the row (the assignee of a task, the owner of a milestone)."""
+    holder = before.owner if before.level is Level.MILESTONE else before.assignee
+    to = before.counterpart_tab if not is_blank(before.counterpart_tab) else holder
     if is_blank(to) or to == OPERATOR:
         return ()
     return (Notice(NoticeKind.ANSWERED, to or "", after.id or 0, after.answer or ""),)

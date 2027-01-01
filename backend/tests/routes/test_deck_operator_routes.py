@@ -3,7 +3,7 @@ goes in), a question answered tells the tab that holds it, and nothing the opera
 from __future__ import annotations
 
 from backend.tests.deck.builders import ESTIMATES
-from backend.tests.deck.deck_env import ask_decision, deck_env, holding_project, made_before_the_rule, make_tree, wait_for  # noqa: F401
+from backend.tests.deck.deck_env import DECK_TIER_ID, ask_decision, deck_env, holding_project, made_before_the_rule, make_tree, wait_for  # noqa: F401
 
 
 def _ask(env, ids, *, needs_human=False, title="Where?") -> int:
@@ -219,7 +219,7 @@ def test_a_tab_ties_a_project_under_a_second_theme_and_the_operator_closes_the_m
     refused = deck_env.client.post("/deck/links", json={"tab": "ses_deck", "book": "personal", "item_id": ids["task"], "kind": "theme", "other_id": other})
     assert refused.status_code == 400 and refused.json()["detail"]["params"]["codes"] == ["theme_link_not_for_task"]
     milestone = deck_env.screen.post("/deck/operator/items", json={"book": "personal", "fields": {
-        "level": "milestone", "title": "Release day", "due": "2099-12-24", "done_condition": "the release is out", "owner": "tiers/Deck"}}).json()["item"]["id"]
+        "level": "milestone", "title": "Release day", "due": "2099-12-24", "done_condition": "the release is out", "owner": DECK_TIER_ID}}).json()["item"]["id"]
     deck_env.screen.post("/deck/operator/links", json={"book": "personal", "item_id": ids["project"], "kind": "milestone", "other_id": milestone})
     rows = {row["id"]: row for row in deck_env.screen.get("/deck/operator/items", params={"book": "personal"}).json()["books"][0]["items"]}
     assert rows[ids["project"]]["theme_ids"] == [ids["goal"], other] and rows[ids["project"]]["milestone_ids"] == [milestone]
@@ -228,9 +228,15 @@ def test_a_tab_ties_a_project_under_a_second_theme_and_the_operator_closes_the_m
     assert closed_by_tab.status_code == 403 and closed_by_tab.json()["detail"]["params"]["codes"] == ["operator_only:milestone"]
     deck_env.screen.post(f"/deck/operator/items/personal/{ids['task']}/state", json={"to": "done", "evidence": "https://example.test/t"})
     deck_env.screen.post(f"/deck/operator/items/personal/{ids['project']}/state", json={"to": "done", "evidence": "https://example.test/p"})
+    assert all(entry["item"]["id"] != milestone for entry in deck_env.screen.get("/deck/operator/your-turn").json()["open"]), "nothing says it was reached yet"
+    proved = deck_env.client.patch(f"/deck/items/personal/{milestone}", json={"tab": "ses_deck", "changes": {"done_evidence": "https://example.test/out"}})
+    assert proved.status_code == 200, proved.json()
     turn = deck_env.screen.get("/deck/operator/your-turn").json()
     asked = [entry for entry in turn["open"] if entry["item"]["id"] == milestone]
     assert len(asked) == 1 and asked[0]["item"]["candidates"] == ["済にする", "まだ仕事がある"] and asked[0]["item"]["recommendation"] is None
+    more = deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": milestone, "text": "まだ仕事がある"})
+    assert more.status_code == 200 and more.json()["item"]["state"] == "todo" and more.json()["told"], more.json()
+    deck_env.client.patch(f"/deck/items/personal/{milestone}", json={"tab": "ses_deck", "changes": {"done_evidence": "https://example.test/out-again"}})
     by_tab = deck_env.client.post(f"/deck/items/personal/{milestone}/answer", json={"tab": "ses_deck", "answer": "済にする"})
     assert by_tab.status_code == 403
     answered = deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": milestone, "text": "済にする"})

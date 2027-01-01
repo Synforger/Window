@@ -1,5 +1,5 @@
-"""Deck's own question on a milestone: put it when the projects tied to the milestone are all closed, take it back when one opens again (`rules/milestone_question.py`).
-Written in the caller's transaction, by Deck's own writer, with a line of the record each time. Called by `service/item_service.py` (a project moved), by
+"""Deck's own question on a milestone: put it when the projects tied to the milestone are all closed and the milestone holds its proof, take it back when one opens again or the proof is emptied (`rules/milestone_question.py`).
+Written in the caller's transaction, by Deck's own writer, with a line of the record each time. Called by `service/item_service.py` (a project moved, a proof was written), by
 `service/link_service.py` (a milestone line made or cut) and by `service/check_service.py` (the look every ten minutes, which also reaches a book that was already in this shape).
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from backend.deck.writer import CHECK_WRITER
 
 
 def refresh_within(connection: sqlite3.Connection, now: str) -> list[int]:
-    """Put the question on each open milestone whose projects are all closed and take it back from each whose are not, inside a transaction the caller holds.
+    """Put the question on each open milestone that is to be asked about and take it back from each whose question no longer holds, inside a transaction the caller holds.
     → the numbers of the milestones that changed."""
     items = item_rows.list_all(connection)
     links = link_rows.list_all(connection)
@@ -30,12 +30,18 @@ def refresh_within(connection: sqlite3.Connection, now: str) -> list[int]:
             question_rows.remove(connection, last.id or 0)
             event_log.append(connection, milestone.id, now, CHECK_WRITER, EventKind.FIELDS_CHANGED, {"question": {"from": last.title, "to": None}})
             changed.append(milestone.id)
-        elif should_ask(milestone, last, items, links, state_times):
+        elif should_ask(milestone, last, items, links, state_times, is_proof_newer=_is_proof_newer(connection, milestone.id)):
             title = question_title(milestone)
             question_rows.add(connection, Question(item_id=milestone.id, title=title, candidates=CANDIDATES, asked_by=ASKED_BY, asked_at=now))
             event_log.append(connection, milestone.id, now, CHECK_WRITER, EventKind.FIELDS_CHANGED, {"question": {"from": None, "to": title}})
             changed.append(milestone.id)
     return changed
+
+
+def _is_proof_newer(connection: sqlite3.Connection, milestone_id: int) -> bool:
+    """Whether the record of the milestone has its proof written after its last answer. The order of the lines says it: two writes of one second have the same time."""
+    last = next((event.kind for event in reversed(event_log.read(connection, milestone_id)) if event.kind in (EventKind.EVIDENCE_CHANGED, EventKind.ANSWERED)), None)
+    return last is EventKind.EVIDENCE_CHANGED
 
 
 def refresh(database: DeckDatabase, *, at: str | None = None) -> list[int]:

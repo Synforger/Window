@@ -41,7 +41,7 @@ export default function YourTurnRow({ turn, places, columns, today, t }) {
       </RowHead>
       <RowCells row={row} columns={columns} places={turn.places} counterpart={counterpart} t={t} />
       {here ? (
-        <RowActions item={row} kind={row.kind} recommendation={row.recommendation} go={go} opening={opening} openError={openError} testIds={{ actions: 'deck-turn-actions', go: 'deck-row-go' }} sendTestId="deck-row-send" t={t} />
+        <RowActions item={turn.entry.item} kind={row.kind} recommendation={row.recommendation} go={go} opening={opening} openError={openError} testIds={{ actions: 'deck-turn-actions', go: 'deck-row-go' }} sendTestId="deck-row-send" t={t} />
       ) : (row.talkUrl || row.openUrl) && (
         <div className="deck-do-actions deck-turn-actions" data-testid="deck-turn-actions"><TalkThere row={row} t={t} /></div>
       )}

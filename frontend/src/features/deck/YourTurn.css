@@ -100,6 +100,13 @@ a.deck-turn-link { text-decoration: none; }
 .deck-do-actions:empty { display: none; }
 .deck-do-actions .deck-proposal-note-input { flex: 1 1 160px; width: auto; max-width: 320px; }
 
+/* What the question on a milestone asks about, on a line of its own above its buttons. */
+.deck-milestone-proof { flex: 1 1 100%; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.deck-milestone-proof p { margin: 0; }
+.deck-milestone-proof .deck-milestone-asks { font-weight: 600; }
+/* The foot of the sheet does not scroll, so a long proof scrolls in its own frame and leaves the row in sight. */
+.deck-sheet-talk .deck-milestone-proof { max-height: 28vh; overflow-y: auto; }
+
 /* A question: the same line of actions under the cells ("Talk ›", the button that decides by the recommendation, the one line that writes the tab), and the recommendation in one line under the title. */
 .deck-turn-actions .deck-row-send-form { flex: 1 1 200px; min-width: 0; max-width: 420px; }
 .deck-turn-actions .deck-row-send-form input { flex: 1 1 auto; min-width: 0; }
