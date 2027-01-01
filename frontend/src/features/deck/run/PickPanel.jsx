@@ -57,30 +57,34 @@ function railLabel(rail, isLongest, t) {
   )
 }
 
-/** What stands under the head, drawn at the zoom of the frame round it. `widthRef` is the panel (what is zoomed does not say the panel's width). */
-function PickedRails({ plan, failure, widthRef, t }) {
+/** What stands under the head, drawn at the zoom of the frame round it. The empty line over it says the width there is (what is zoomed does not); the panel itself is not on the page yet when this asks. */
+function PickedRails({ plan, failure, t }) {
+  const widthRef = useRef(null)
   const { zoom } = useZoomPane().zoom
   const narrow = !useIsWide(widthRef, SIDE_LABEL_PX * zoom)
   const card = (key, style) => <PickCard key={key} card={plan.cards.get(key)} t={t} style={style} />
   const aloneStartAtOnce = plan.alone.every((key) => plan.cards.get(key).atOnce)
   return (
-    <ZoomBody className={narrow ? 'deck-run-rails-narrow' : ''} data-testid="deck-run-picked">
-      {failure && <p className="deck-run-failure" role="alert" data-testid="deck-run-failed">{t('deck.run_failed', { code: failure })}</p>}
-      <RunRefused t={t} />
-      {plan.picked.length === 0 && <p className="deck-run-empty">{t('deck.run_empty_pick')}</p>}
-      {plan.rails.map((rail, at) => (
-        <RunRail key={rail.keys.join('|')} rail={rail} keys={rail.keys} narrow={narrow} renderCard={card} isLongest={at === 0 && rail.hours > 0} label={railLabel(rail, at === 0 && rail.hours > 0, t)} />
-      ))}
-      {plan.alone.length > 0 && (
-        <RunRail
-          rail={null}
-          keys={plan.alone}
-          narrow={narrow}
-          renderCard={card}
-          label={<><b>{t('deck.run_count', { count: plan.alone.length })}</b><span>{t('deck.run_alone')}</span>{aloneStartAtOnce && <span>{t('deck.run_alone_at_once')}</span>}</>}
-        />
-      )}
-    </ZoomBody>
+    <>
+      <div ref={widthRef} />
+      <ZoomBody className={narrow ? 'deck-run-rails-narrow' : ''} data-testid="deck-run-picked">
+        {failure && <p className="deck-run-failure" role="alert" data-testid="deck-run-failed">{t('deck.run_failed', { code: failure })}</p>}
+        <RunRefused t={t} />
+        {plan.picked.length === 0 && <p className="deck-run-empty">{t('deck.run_empty_pick')}</p>}
+        {plan.rails.map((rail, at) => (
+          <RunRail key={rail.keys.join('|')} rail={rail} keys={rail.keys} narrow={narrow} renderCard={card} isLongest={at === 0 && rail.hours > 0} label={railLabel(rail, at === 0 && rail.hours > 0, t)} />
+        ))}
+        {plan.alone.length > 0 && (
+          <RunRail
+            rail={null}
+            keys={plan.alone}
+            narrow={narrow}
+            renderCard={card}
+            label={<><b>{t('deck.run_count', { count: plan.alone.length })}</b><span>{t('deck.run_alone')}</span>{aloneStartAtOnce && <span>{t('deck.run_alone_at_once')}</span>}</>}
+          />
+        )}
+      </ZoomBody>
+    </>
   )
 }
 
@@ -144,7 +148,7 @@ export default function PickPanel() {
           <ZoomPane screen="run" className="deck-run-pick">
             <PickHead summary={plan.summary} outlook={outlook} big={big} busy={busy} t={t} onBig={() => setBig(!big)} onRun={run} />
             <div className="deck-run-body">
-              <PickedRails plan={plan} failure={failure} widthRef={panelRef} t={t} />
+              <PickedRails plan={plan} failure={failure} t={t} />
             </div>
           </ZoomPane>
         </>

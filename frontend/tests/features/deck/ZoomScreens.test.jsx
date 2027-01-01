@@ -12,7 +12,7 @@ vi.mock('../../../src/features/deck/yourTurnReader.js', () => ({ readYourTurn: (
 // FullCalendar's drawing is tried in a browser; the buttons stand over the grids.
 vi.mock('../../../src/features/deck/WeekGrid.jsx', () => ({ default: () => <div /> }))
 vi.mock('../../../src/features/deck/MonthGrid.jsx', () => ({ default: () => <div /> }))
-vi.mock('../../../src/_common/useIsWide.js', () => ({ useIsWide: () => true }))
+// The widths are measured for real (0 under jsdom): a screen that measures an element that is not on the page yet is red here.
 
 import DeckScreen from '../../../src/features/deck/DeckScreen.jsx'
 import { applyBoardRead, resetBoard } from '../../../src/features/deck/boardState.js'
