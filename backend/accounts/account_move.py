@@ -16,6 +16,8 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+from fastapi import HTTPException
+
 import backend._common.config as config
 from backend._common.config import default_account_id
 from backend._common.errors import raise_error
@@ -26,8 +28,18 @@ from backend.fork.lineage import LineageCut, WrittenLineage, write_lineage
 from backend.jsonl import resolver as jsonl_resolver
 from backend.sleep.sleep_sensors import note_woken
 from backend.terminal.session_resolver import last_resumable_claude_sid
+from backend.terminal.stop_result import StopResult
 
 logger = logging.getLogger(__name__)
+
+# The field of a `tab_not_stopped` error that says the pane could not be read, so that nothing was touched.
+_PANE_UNREAD = "pane_unread"
+
+
+def is_pane_unread(error: HTTPException) -> bool:
+    """Whether a move was refused because the tab's pane could not be read: it may go through moments later."""
+    detail = error.detail
+    return isinstance(detail, dict) and detail.get("params", {}).get(_PANE_UNREAD) is True
 
 
 def holds_no_conversation(session_id: str, meta: SessionDef) -> bool:
@@ -68,8 +80,8 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     (`fallback_from` is cleared) and is pinned too: the pin brings a pinned tab back to the account it belongs to, so
     a stale `fallback_from` would send it back off the account that was chosen. Raises the HTTP error of
     `write_lineage` when there is no point to carry the conversation from (then the tab is not pinned), and
-    `tab_not_stopped` when its claude could not be stopped (nothing of the tab is then changed but the mark
-    `launch_owed`), and
+    `tab_not_stopped` when its claude could not be stopped (nothing of the tab is then changed, but the mark
+    `launch_owed` unless the pane could not be read, which `is_pane_unread` tells of the error), and
     `spawn_failed` when the tab cannot be opened under the new account (it is pinned: it runs there). `at_break` says
     the caller has found the tab at a break (a running tab is then reopened as it is when the accounts share their
     records; the operator's own move leaves it false, and writes the conversation out). `carries_on` is a move made to
@@ -95,15 +107,19 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     if reopened is None:
         written = await asyncio.to_thread(write_lineage, session_id, None, account_id, cut=cut)
     claude_id = reopened.claude_id if reopened is not None else written.claude_id
-    if not await stop_tab_claude(session_id):
+    stopped = await stop_tab_claude(session_id)
+    if not stopped:
         if written is not None:
             # the new record is the client's own and no claude opened it: it goes by its own path, whichever folder it is in
             written.path.unlink(missing_ok=True)
-        # The claude may have ended all the same (its terminal was not seen to be gone), and nothing else would open
-        # such a tab: the hold's patrol does, and takes the mark off a tab whose claude still runs.
-        meta.launch_owed = True
-        save_sessions_meta()
-        raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません")
+        unread = stopped is StopResult.PANE_UNKNOWN
+        if not unread:                  # nothing was touched for an unread pane, so no claude is owed there
+            # The claude may have ended all the same (its terminal was not seen to be gone), and nothing else would
+            # open such a tab: the hold's patrol does, and takes the mark off a tab whose claude still runs.
+            meta.launch_owed = True
+            save_sessions_meta()
+        raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません",
+                    **({_PANE_UNREAD: True} if unread else {}))
     previous_copy = meta.fallback_copy
     meta.account_id = account_id
     meta.resume_session_id = claude_id

@@ -12,15 +12,16 @@ from backend.jsonl import history as session_history
 from backend.permission_window import window_state
 import backend.jsonl.jsonl_watcher as jsonl_watcher
 from backend.terminal.runner import pty_sessions
+from backend.terminal.stop_result import StopResult
 from backend.terminal.tab_stop import stop_tab
 
 logger = logging.getLogger(__name__)
 
 
-async def stop_tab_claude(session_id: str) -> bool:
-    """Stop the claude of a tab and its pane, keeping the tab itself (= the first half of a restart). True once that
-    claude has ended, so the next one never runs beside it. False when it could not be stopped: its terminal, its
-    binding and the history of ended conversations are then left as they were, so that the next try finds them."""
+async def stop_tab_claude(session_id: str) -> StopResult:
+    """Stop the claude of a tab and its pane, keeping the tab itself (= the first half of a restart). `STOPPED` once
+    that claude has ended, so the next one never runs beside it. Any other answer is false: its terminal, its binding
+    and the history of ended conversations are then left as they were, so that the next try finds them."""
     try:
         # read before the stop: the claude's end may take the binding away
         current = jsonl_watcher.get_jsonl_for(session_id)
@@ -28,11 +29,12 @@ async def stop_tab_claude(session_id: str) -> bool:
         logger.warning("the record of session=%s could not be read before its stop", session_id, exc_info=True)
         current = None
     try:
-        if not await stop_tab(session_id):
-            return False
+        stopped = await stop_tab(session_id)
+        if not stopped:
+            return stopped
     except Exception:
         logger.warning("stopping the claude failed for %s", session_id, exc_info=True)
-        return False
+        return StopResult.NOT_STOPPED
     try:
         if current is not None:
             session_history.record_end(session_id, current.stem, jsonl_path=str(current))
@@ -41,7 +43,7 @@ async def stop_tab_claude(session_id: str) -> bool:
         logger.warning("session_history record failed for %s", session_id, exc_info=True)
     pty_sessions.pop(session_id, None)
     jsonl_watcher.unregister(session_id)
-    return True
+    return StopResult.STOPPED
 
 
 async def reset_tab_status(session_id: str) -> None:

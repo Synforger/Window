@@ -20,7 +20,12 @@ break, the same look moves it and tells it to carry on; when it ends its answer 
 running, it is told to carry on where it is and not asked again for that move.
 
 A tab whose claude could not be read (`claude_unknown`: tmux gave no answer, say) is neither moved nor asked. While
-it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs.
+it has a reason to be elsewhere, a look is asked for `UNKNOWN_LOOK_AGAIN_SEC` later, one for all such tabs. So is one
+after a move that was refused because the pane could not be read when its claude was to be stopped. That later look
+goes over those tabs only.
+
+Moves have places of their own (`MOVES_AT_ONCE`, `tab_looks.py`). A tab that is to move while all are taken waits
+holding neither its claim nor a place to read, and is looked at from the start once a place is free.
 
 No line moves a tab onto an account at its hold line, and with both accounts at their lines the tab is not asked to
 pause either, and the account hold stops it where it is (`account_hold/`). The setting may send a tab to an account at
@@ -48,7 +53,7 @@ from backend.account_fallback.fallback_judgement import (
 from backend.account_fallback.fallback_sensors import TabBreak, read_tab_break, sleeping_stop
 from backend.account_fallback.fallback_settings import FallbackRule, display_name_of, read_rules
 from backend.account_fallback.tab_looks import TabLooks
-from backend.accounts.account_move import move_tab_account
+from backend.accounts.account_move import is_pane_unread, move_tab_account
 from backend.accounts.account_kept import keeps_home
 from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
@@ -60,8 +65,9 @@ from backend.usage.usage import read_all_rate_limits_tail
 
 logger = logging.getLogger(__name__)
 
-# How many tabs are looked at side by side.
+# How many tabs are looked at side by side, and how many are moved (= have their claude started again) side by side.
 LOOKS_AT_ONCE = 3
+MOVES_AT_ONCE = 3
 # How long after a look that could not read a tab's claude the next one is asked for.
 UNKNOWN_LOOK_AGAIN_SEC = 5.0
 
@@ -79,11 +85,16 @@ _seen_held: set[str] = set()
 # The account each tab was asked to move to when that request was taken back, so that it is not asked for that move again.
 _asked_in_vain: dict[str, str] = {}
 # The looks under way.
-_looks = TabLooks(LOOKS_AT_ONCE)
+_looks = TabLooks(LOOKS_AT_ONCE, MOVES_AT_ONCE)
 # The loop of the running patrol and the mark that a look is asked for, None while no patrol runs.
 _asked: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None
+# Whether a look over every tab has been asked for, not only over those of `_unread`.
+_whole_asked = False
 # The look that is to be asked for later, with the loop its timer waits on. None while none waits.
 _later: tuple[asyncio.AbstractEventLoop, asyncio.TimerHandle] | None = None
+# The tabs the later look goes over: a look of theirs could not read their claude, or their pane when they were to be
+# stopped, and none has read them since.
+_unread: set[str] = set()
 
 
 def _accounts_of(session_id: str) -> tuple[str, str] | None:
@@ -234,6 +245,8 @@ async def _move(session_id: str, current: str, home: str, rule: FallbackRule | N
     except HTTPException as error:
         logger.warning("account fallback: could not move session=%s from=%s to=%s: %s", session_id, current, target,
                        error.detail)
+        if is_pane_unread(error):
+            _look_later(session_id)             # the pane answers again in moments, and the tab is still at its break
         return False
     _log_move(session_id, current, target, action, lines, tab_break, cold,
               returns_over_line=returns_over_target_line(current=current, home=home, rule=rule, limited=lines.limited,
@@ -294,9 +307,23 @@ def _standing_of(session_id: str) -> tuple[tuple[str, str] | None, bool, bool]:
     return _accounts_of(session_id), keeps_home(meta), meta.moves_at_break
 
 
+def _keep_what_the_last_look_saw(session_id: str, answered_before: bool, held_before: bool) -> None:
+    """For a look that ends with nothing learned about the tab: put back what it took from the last look on the
+    interval."""
+    if answered_before:
+        _seen_answering.add(session_id)
+    if held_before:
+        _seen_held.add(session_id)
+
+
 async def _look(session_id: str, rows: list[dict], now: float, counts: bool = True) -> bool:
     """Look at one tab and move it if it must. True when it moved. Only a look on the interval (`counts`) counts for
-    what takes two looks running; one that was asked for moves the tab or leaves everything as it is."""
+    what takes two looks running; one that was asked for moves the tab or leaves everything as it is. A look that has
+    to wait for a place to move changes nothing and is run again (`tab_looks.py`)."""
+    if _looks.is_run_again(session_id):         # waited for a place: the usage and the time it was given are old by now
+        rows, now = await asyncio.to_thread(read_all_rate_limits_tail), time.time()
+    was_unread = session_id in _unread
+    _unread.discard(session_id)
     answered_before = held_before = False
     if counts:
         answered_before, held_before = session_id in _seen_answering, session_id in _seen_held
@@ -342,6 +369,8 @@ async def _look(session_id: str, rows: list[dict], now: float, counts: bool = Tr
     with claimed(session_id) as mine:
         # a write of the table since the look above leaves the tab to the next look, which reads it from the start
         if not mine or _standing_of(session_id) != standing:
+            if was_unread:
+                _look_later(session_id)
             return False
         tab_break = await asyncio.to_thread(read_tab_break, session_id)
         cold = cold_reasons(quiet_minutes=tab_break.quiet_minutes)
@@ -355,17 +384,20 @@ async def _look(session_id: str, rows: list[dict], now: float, counts: bool = Tr
                             ",".join(tab_break.blocked_by))
         if CLAUDE_UNKNOWN in tab_break.blocked_by:
             # nothing was learned about the tab, so what the last look on the interval saw stands
-            if answered_before:
-                _seen_answering.add(session_id)
-            if held_before:
-                _seen_held.add(session_id)
+            _keep_what_the_last_look_saw(session_id, answered_before, held_before)
             if reason is not None:
-                _look_later()
+                _look_later(session_id)
             return False
         if action is not Move.STAY:
+            if not await _looks.take_move_place(session_id):
+                _keep_what_the_last_look_saw(session_id, answered_before, held_before)
+                return False
             return await _move(session_id, current, home, rule, action, tab_break, lines, cold, rows, now,
                                by_setting=keep or meta.moves_at_break)
         if not counts:
+            return False
+        if _looks.leave_move_place(session_id):     # a tab is asked to pause, or told to carry on, from a place to read
+            _keep_what_the_last_look_saw(session_id, answered_before, held_before)
             return False
         if is_held_after_its_answer(blocked_by=tab_break.blocked_by, stopped_by_limit=tab_break.stop is not None,
                                     asked_at=meta.pause_asked_at):
@@ -384,18 +416,26 @@ async def _look(session_id: str, rows: list[dict], now: float, counts: bool = Tr
     return False
 
 
-async def tick(counts: bool = True, *, wait: bool = True) -> list[str]:
-    """Look over every tab once, `LOOKS_AT_ONCE` side by side (see `_look` for `counts`). A tab whose look of an earlier
-    round is still under way is left to that one, which reads this round's usage rows and time when it has not begun.
+async def tick(counts: bool = True, *, wait: bool = True, unread_only: bool = False) -> list[str]:
+    """Look over every tab once, `LOOKS_AT_ONCE` side by side (see `_look` for `counts`), or with `unread_only` over
+    the tabs of `_unread` (= the later look). A tab whose look of an earlier round is still under way is left to that
+    one, which reads this round's usage rows and time when it has not begun; the later look comes back to it.
     → the tabs that were moved or brought back; with `wait` False the looks are only started, and the answer is
     empty."""
-    apply_again_if_a_tab_was_busy()
+    _unread.intersection_update(sessions_meta)
+    if unread_only and not _unread:
+        return []
+    if not unread_only:                         # a tab the table is put onto here is one this round has to look at
+        apply_again_if_a_tab_was_busy()
     if not read_rules() and not any(meta.fallback_from or meta.pause_asked_at is not None
                                     for meta in sessions_meta.values()):
         return []
     rows = await asyncio.to_thread(read_all_rate_limits_tail)
     now = time.time()
-    started = {session_id: look for session_id in list(sessions_meta)
+    chosen = [session_id for session_id in list(sessions_meta) if not unread_only or session_id in _unread]
+    if unread_only and any(_looks.is_running(session_id) for session_id in chosen):
+        _arm_later_look()                       # left in `_unread`: the next one looks at it
+    started = {session_id: look for session_id in chosen
                if (look := _looks.start(session_id, partial(_look, session_id, rows, now), counts=counts)) is not None}
     if not wait:
         return []
@@ -518,19 +558,39 @@ async def move_before_wake(session_id: str, *, carries_on: bool = False) -> bool
 def request_look() -> None:
     """Have the running patrol look over the tabs now, not at the end of its interval. May be called from any thread;
     nothing happens while no patrol runs."""
+    _wake_patrol(whole=True)
+
+
+def _request_unread_look() -> None:
+    """`request_look` for the tabs of `_unread` only."""
+    _wake_patrol(whole=False)
+
+
+def _wake_patrol(*, whole: bool) -> None:
     asked = _asked                       # read once: the patrol may end while another thread is here
     if asked is None:
         return
     loop, mark = asked
     try:
-        loop.call_soon_threadsafe(mark.set)
+        loop.call_soon_threadsafe(partial(_mark_asked, mark, whole))
     except RuntimeError:
         pass                             # benign: the patrol's loop has closed, there is nothing left to wake
 
 
-def _look_later() -> None:
-    """Ask for a look in `UNKNOWN_LOOK_AGAIN_SEC`. One that waits already stands for every tab. Call it on the event
-    loop."""
+def _mark_asked(mark: asyncio.Event, whole: bool) -> None:
+    global _whole_asked
+    _whole_asked = _whole_asked or whole
+    mark.set()
+
+
+def _look_later(session_id: str) -> None:
+    """Look at the tab again in `UNKNOWN_LOOK_AGAIN_SEC`. Call it on the event loop."""
+    _unread.add(session_id)
+    _arm_later_look()
+
+
+def _arm_later_look() -> None:
+    """Ask for the later look. One that waits already stands for every tab of `_unread`."""
     global _later
     loop = asyncio.get_running_loop()
     if _later is None or _later[0] is not loop:
@@ -540,7 +600,7 @@ def _look_later() -> None:
 def _ask_for_the_later_look() -> None:
     global _later
     _later = None
-    request_look()
+    _request_unread_look()
 
 
 def _drop_the_later_look() -> None:
@@ -553,7 +613,7 @@ def _drop_the_later_look() -> None:
 async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
     """Look over the tabs every `interval_sec` (= the rollover's interval), and at once when `request_look` asks. A look
     asked for does not put off the next one on the interval. No round waits for the looks at the tabs to end."""
-    global _asked
+    global _asked, _whole_asked
     logger.info("fallback_loop started (interval=%ds)", interval_sec)
     loop, asked = asyncio.get_running_loop(), asyncio.Event()
     _asked = (loop, asked)
@@ -565,9 +625,11 @@ async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
             except TimeoutError:
                 pass                                        # benign: the interval passed with no look asked for
             counts = loop.time() >= due or not asked.is_set()
+            whole = counts or _whole_asked
+            _whole_asked = False
             asked.clear()                                   # before the look: what is written during it asks again
             try:
-                await tick(counts, wait=False)
+                await tick(counts, wait=False, unread_only=not whole)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -579,5 +641,6 @@ async def fallback_loop(interval_sec: float = TICK_SEC) -> None:
         await _looks.cancel()
         raise
     finally:
-        _asked = None
+        _asked, _whole_asked = None, False
+        _unread.clear()
         _drop_the_later_look()

@@ -9,10 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 import backend.account_fallback.fallback_patrol as patrol
+import backend.accounts.account_move as account_move
 from backend.account_fallback.tab_looks import TabLooks
 from backend._common.state import register_session
+from backend.account_fallback.fallback_sensors import TabBreak
+from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_accounts import Applied
 from backend.sleep.sleep_judgement import CLAUDE_UNKNOWN
+from backend.terminal.stop_result import StopResult
 from backend.terminal.receipt import Stage
 from backend.tests.account_fallback.conftest import usage_row
 from backend.tests.account_fallback.test_fallback_setting_move import (  # noqa: F401  (= the `tiered` fixture)
@@ -38,6 +42,7 @@ def records(monkeypatch):
     monkeypatch.setattr(patrol, "_seen_answering", set())
     monkeypatch.setattr(patrol, "_seen_held", set())
     monkeypatch.setattr(patrol, "_asked_in_vain", {})
+    monkeypatch.setattr(patrol, "_unread", set())
 
 
 # --- the look that is asked for ---
@@ -59,7 +64,7 @@ def test_a_look_asked_for_from_another_thread_moves_the_tab_without_waiting_for_
 def test_asking_over_and_over_does_not_put_off_the_look_on_the_interval(monkeypatch):
     rounds = []
 
-    async def tick(counts=True, *, wait=True):
+    async def tick(counts=True, *, wait=True, unread_only=False):
         rounds.append(counts)
         return []
     monkeypatch.setattr(patrol, "tick", tick)
@@ -246,7 +251,7 @@ def test_a_tab_that_could_not_be_read_is_looked_at_again_soon_and_moved(tiered, 
 def test_one_look_waits_however_many_tabs_could_not_be_read_and_again_until_they_are(tiered, monkeypatch):
     monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
     requests = []
-    monkeypatch.setattr(patrol, "request_look", lambda: requests.append(1))
+    monkeypatch.setattr(patrol, "_request_unread_look", lambda: requests.append(1))
     for index in range(3):
         register_session("agent_a", f"unread {index}", account_id="personal")
     for meta in patrol.sessions_meta.values():
@@ -271,7 +276,7 @@ def test_no_look_is_asked_for_an_unread_tab_with_no_reason_to_be_elsewhere(tiere
     """A tab moved away for a line goes back once its cache is cold: no reason to hurry, until the setting gives one."""
     monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC, raising=False)
     requests = []
-    monkeypatch.setattr(patrol, "request_look", lambda: requests.append(1))
+    monkeypatch.setattr(patrol, "_request_unread_look", lambda: requests.append(1))
     tiered.tab.account_id, tiered.tab.fallback_from = "personal", "work"
     tiered.blocked_by = (CLAUDE_UNKNOWN,)
     reads = _reads(tiered, monkeypatch)
@@ -321,6 +326,54 @@ def test_an_unread_look_on_the_interval_keeps_what_the_one_before_saw(tiered):
     assert len(_asks(tiered)) == 1
 
 
+# --- a move refused at its stop ---
+
+def _stop_answers(monkeypatch, answer) -> None:
+    async def stop(_session_id):
+        return answer
+    monkeypatch.setattr(account_move, "stop_tab_claude", stop)
+
+
+def _requests(monkeypatch) -> list[int]:
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC)
+    requests = []
+    monkeypatch.setattr(patrol, "_request_unread_look", lambda: requests.append(1))
+    return requests
+
+
+def test_a_move_refused_for_a_pane_it_could_not_read_is_tried_again_soon(tiered, monkeypatch):
+    requests = _requests(monkeypatch)
+    tiered.on("personal")
+    tiered.save("work")
+    _stop_answers(monkeypatch, StopResult.PANE_UNKNOWN)
+
+    async def scenario():
+        await patrol.tick(False)
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+
+    run(scenario())
+    assert requests == [1] and _pair(tiered) == ("personal", "work")
+
+
+def test_a_move_whose_claude_would_not_stop_is_left_to_the_interval(tiered, monkeypatch):
+    requests = _requests(monkeypatch)
+    tiered.on("personal")
+    tiered.save("work")
+
+    async def scenario():
+        _stop_answers(monkeypatch, StopResult.NOT_STOPPED)
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert requests == []
+        _stop_answers(monkeypatch, StopResult.PANE_UNKNOWN)        # the same tab, refused for the other reason
+        await patrol.tick(False)
+        await asyncio.sleep(LATER_SEC * 4)
+        assert requests == [1]
+
+    run(scenario())
+
+
 def test_stopping_the_patrol_cancels_the_looks_under_way(tiered, monkeypatch):
     seen = []
 
@@ -342,6 +395,144 @@ def test_stopping_the_patrol_cancels_the_looks_under_way(tiered, monkeypatch):
 
     run(scenario())
     assert seen == ["started", "cancelled"]
+
+
+# --- places to move ---
+
+def _reads_by_tab(monkeypatch) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """(what holds each tab, for the test to set: nothing holds a tab it does not name; the tabs whose break was read,
+    in order)."""
+    held, seen = {}, []
+
+    def read(session_id):
+        seen.append(session_id)
+        return TabBreak(None, held.get(session_id, ()), quiet_minutes=0)
+    monkeypatch.setattr(patrol, "read_tab_break", read)
+    return held, seen
+
+
+def _tabs_to_move(env, count: int) -> list[str]:
+    """`count` tabs that are to move from the personal account to work, the tab of `env` first."""
+    env.on("personal")
+    env.save("work")
+    for index in range(count - 1):
+        meta = register_session("agent_a", f"to move {index}", account_id="personal")
+        meta.fallback_from, meta.moves_at_break = "work", True
+    return list(patrol.sessions_meta)
+
+
+def _moves_that_wait(monkeypatch) -> tuple[asyncio.Event, list[str]]:
+    """(what lets the moves end; the tabs whose move began, in order)."""
+    released, moving = asyncio.Event(), []
+
+    async def move(session_id, account, **_kwargs):
+        moving.append(session_id)
+        await released.wait()
+        meta = patrol.sessions_meta[session_id]
+        meta.account_id, meta.fallback_from = account, None
+    monkeypatch.setattr(patrol, "move_tab_account", move)
+    return released, moving
+
+
+def test_moves_under_way_hold_up_no_reading_and_three_run_at_once(tiered, monkeypatch):
+    ids = _tabs_to_move(tiered, 6)
+    held, seen = _reads_by_tab(monkeypatch)
+    held[ids[5]] = ANSWERING
+    released, moving = _moves_that_wait(monkeypatch)
+
+    async def scenario():
+        await patrol.tick(wait=False)
+        await _until(lambda: set(seen) == set(ids) and len(moving) == 3)
+        await asyncio.sleep(0.05)
+        assert len(moving) == 3                                   # the other two wait for a place to move
+        waiting = [tab for tab in ids[:5] if tab not in moving]
+        for tab in waiting:
+            with claimed(tab) as mine:
+                assert mine                                       # and hold no claim while they do
+        released.set()
+        await _until(lambda: [patrol.sessions_meta[tab].account_id for tab in ids[:5]] == ["work"] * 5)
+        assert sorted(moving) == sorted(ids[:5]) and all(seen.count(tab) == 2 for tab in waiting)
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("seen_answering, asks", [(True, 1), (False, 0)],
+                         ids=["found answering before", "not found answering before"])
+def test_a_tab_that_answers_by_the_time_a_place_to_move_is_free_is_not_moved(tiered, monkeypatch, seen_answering,
+                                                                             asks):
+    """The look on the interval that waited counts once: it asks a tab the look before found answering, and only marks
+    one that it did not."""
+    ids = _tabs_to_move(tiered, 4)
+    last = ids[3]
+    held, seen = _reads_by_tab(monkeypatch)
+    held[last] = ANSWERING if seen_answering else ("starting",)
+    released, moving = _moves_that_wait(monkeypatch)
+
+    async def scenario():
+        await patrol.tick(wait=False)
+        await _until(lambda: len(moving) == 3 and last in seen and not patrol._looks.is_running(last))
+        held[last] = ()
+        await patrol.tick(wait=False)                             # at a break now, and no place to move is free
+        await _until(lambda: seen.count(last) == 2)
+        held[last] = ANSWERING
+        released.set()
+        await _until(lambda: not patrol._looks.is_running(last))
+        assert last not in moving and patrol.sessions_meta[last].account_id == "personal"
+        assert sum(tab == last and 'phase="pause"' in text for tab, text in tiered.sent) == asks
+        assert last in patrol._seen_answering
+
+    run(scenario())
+
+
+# --- what the later look goes over ---
+
+@pytest.mark.parametrize("held_by, stop", [((CLAUDE_UNKNOWN,), None), ((), StopResult.PANE_UNKNOWN)],
+                         ids=["a tab that was not read", "a move refused for its pane"])
+def test_the_later_look_goes_over_those_tabs_only_and_one_asked_for_over_all(tiered, monkeypatch, held_by, stop):
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC)
+    ids = _tabs_to_move(tiered, 2)
+    held, seen = _reads_by_tab(monkeypatch)
+    held[ids[0]], held[ids[1]] = held_by, ANSWERING
+    if stop is not None:
+        _stop_answers(monkeypatch, stop)
+
+    async def scenario():
+        loop = asyncio.create_task(patrol.fallback_loop(interval_sec=600))
+        await asyncio.sleep(0.01)
+        patrol.request_look()
+        await _until(lambda: seen.count(ids[0]) >= 3)
+        assert seen.count(ids[1]) == 1
+        patrol.request_look()
+        await _until(lambda: seen.count(ids[1]) == 2)
+        await _end(loop)
+
+    run(scenario())
+
+
+def test_a_tab_the_later_look_leaves_out_as_its_look_runs_is_looked_at_by_the_next(tiered, monkeypatch):
+    monkeypatch.setattr(patrol, "UNKNOWN_LOOK_AGAIN_SEC", LATER_SEC)
+    seen = []
+
+    async def scenario():
+        released = asyncio.Event()
+
+        async def look(session_id, rows, now, counts=True):
+            seen.append(session_id)
+            await released.wait()
+            return False
+        monkeypatch.setattr(patrol, "_look", look)
+        loop = asyncio.create_task(patrol.fallback_loop(interval_sec=600))
+        await asyncio.sleep(0.01)
+        patrol.request_look()
+        await _until(lambda: seen)
+        patrol._look_later(tiered.tab.id)
+        await asyncio.sleep(LATER_SEC * 4)                        # the later look comes while the first one runs
+        assert seen == [tiered.tab.id]
+        released.set()
+        await _until(lambda: len(seen) >= 2)
+        await _end(loop)
+
+    run(scenario())
 
 
 # --- the doors that ask ---

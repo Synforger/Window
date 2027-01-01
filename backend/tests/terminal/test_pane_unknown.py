@@ -31,6 +31,7 @@ from backend.error_resume import error_judgement
 from backend.routes import agent_messages as am
 from backend.routes import window_hold_wiring
 from backend.tests.async_run import run
+from backend.terminal.stop_result import StopResult
 
 SID = "ses_unknown"
 COMMAND = "main --resume OLD"
@@ -183,13 +184,13 @@ def test_a_claude_whose_cwd_cannot_be_read_is_not_read_as_none(tmux, claude, mon
     monkeypatch.setattr(psutil.Process, "cwd", denied)
     assert pty_discover.claude_in_pane(SID) is None
     assert pty_discover.scan_panes([SID])[SID] == (True, None)
-    assert tab_stop.stop_claude(SID) is False
+    assert tab_stop.stop_claude(SID) is StopResult.PANE_UNKNOWN
     assert tmux.killed == [] and claude.poll() is None
 
 
 def test_a_stop_leaves_the_claude_and_its_terminal(tmux, claude):
     tmux.silent.add("list-panes")
-    assert tab_stop.stop_claude(SID) is False
+    assert tab_stop.stop_claude(SID) is StopResult.PANE_UNKNOWN
     assert tmux.killed == [] and claude.poll() is None
 
 

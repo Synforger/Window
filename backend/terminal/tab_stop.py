@@ -3,7 +3,8 @@
 The claude is ended first and the tab's tmux session is removed after it is gone. A claude that stays is still seen
 in its pane, so nothing starts a second one beside it and the next try finds the same process. The session is seen to
 be gone before the stop is called done: one that stayed would take the next launch in the environment it was made
-with. Called by the session routes (restart, account move, delete).
+with. A pane that cannot be read is read again a few times before the stop gives up, and the answer says which of the
+two kept it from stopping (`stop_result.py`). Called by the session routes (restart, account move, delete).
 """
 
 from __future__ import annotations
@@ -14,8 +15,9 @@ import time
 
 import psutil
 
-from backend.terminal.pty_discover import look_for_claude
+from backend.terminal.pty_discover import LOOK_AGAIN_SEC, PANE_LOOKS, ClaudeLook, look_for_claude
 from backend.terminal.runner import is_tmux_session_gone, kill_tmux_session
+from backend.terminal.stop_result import StopResult
 
 logger = logging.getLogger(__name__)
 
@@ -35,18 +37,29 @@ def _wait_gone(process: psutil.Process, timeout_sec: float) -> bool:
     return bool(gone)
 
 
-def stop_claude(session_id: str) -> bool:
+def stop_claude(session_id: str) -> StopResult:
     """End the claude in a tab's pane (SIGTERM, then a kill when it outlives `STOP_WAIT_SEC`) and then remove the
-    tab's tmux session. False when that claude is still running (the tmux session is then left as it was), and when
-    the session could not be seen to be gone, or what the pane runs is not known (nothing is touched then).
-    Blocks; callers on the event loop use `stop_tab`."""
-    look = look_for_claude(session_id)
+    tab's tmux session. `NOT_STOPPED` when that claude is still running (the tmux session is then left as it was) and
+    when the session could not be seen to be gone; `PANE_UNKNOWN` when what the pane runs stayed unknown (nothing is
+    touched then). Blocks; callers on the event loop use `stop_tab`."""
+    look = _look_until_known(session_id)
     if not look.is_known:
         logger.warning("what the pane of session=%s runs is not known; nothing is stopped", session_id)
-        return False
+        return StopResult.PANE_UNKNOWN
     if look.pid is not None and not _end_claude(session_id, look.pid):
-        return False
-    return _remove_session(session_id)
+        return StopResult.NOT_STOPPED
+    return StopResult.STOPPED if _remove_session(session_id) else StopResult.NOT_STOPPED
+
+
+def _look_until_known(session_id: str) -> ClaudeLook:
+    """`look_for_claude`, asked up to `PANE_LOOKS` times while it is not known, as a send does: a stop given up costs
+    a minute to whoever has no look of its own to make."""
+    for looks_left in range(PANE_LOOKS - 1, -1, -1):
+        look = look_for_claude(session_id)
+        if look.is_known or not looks_left:
+            break
+        time.sleep(LOOK_AGAIN_SEC)
+    return look
 
 
 def _remove_session(session_id: str) -> bool:
@@ -82,6 +95,6 @@ def _end_claude(session_id: str, pid: int) -> bool:
     return False
 
 
-async def stop_tab(session_id: str) -> bool:
+async def stop_tab(session_id: str) -> StopResult:
     """`stop_claude` off the event loop."""
     return await asyncio.to_thread(stop_claude, session_id)

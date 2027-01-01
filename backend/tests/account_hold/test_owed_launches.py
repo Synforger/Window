@@ -19,6 +19,7 @@ from backend._common.state import SleepMark, sessions_meta
 from backend.account_hold.hold_envelope import continue_envelope
 from backend.account_hold.hold_settings import read_rules
 from backend.terminal.receipt import Stage
+from backend.terminal.stop_result import StopResult
 from backend.tests.account_hold.conftest import usage_row
 from backend.tests.async_run import run, run_and_settle
 from backend.tests.fork.test_fork import _setup_account_move, _setup_fork_env
@@ -168,17 +169,24 @@ def test_a_move_marks_the_tab_until_its_claude_announces_itself(tmp_path, monkey
     assert tab.launch_owed is False
 
 
-def test_a_move_whose_stop_failed_marks_the_tab_and_leaves_its_account(tmp_path, monkeypatch, isolated_state):
+@pytest.mark.parametrize("answer, marked", [(StopResult.PANE_UNKNOWN, False), (StopResult.NOT_STOPPED, True)],
+                         ids=["the pane could not be read", "the claude would not stop"])
+def test_a_move_by_hand_whose_stop_failed_is_refused_in_the_same_words(tmp_path, monkeypatch, isolated_state, answer,
+                                                                       marked):
+    """Only a stop that may have ended the claude marks the tab to be opened again."""
     import backend.accounts.account_move as account_move  # noqa: PLC0415
     sessions_mod, tab, _src, _work_dir, _events = _setup_account_move(tmp_path, monkeypatch, isolated_state)
     before = tab.account_id
 
-    async def not_stopped(_sid):
-        return False
-    monkeypatch.setattr(account_move, "stop_tab_claude", not_stopped)
-    with pytest.raises(HTTPException):
+    async def stop(_sid):
+        return answer
+    monkeypatch.setattr(account_move, "stop_tab_claude", stop)
+    with pytest.raises(HTTPException) as refused:
         run(sessions_mod.move_session_account(tab.id, {"account_id": "work"}))
-    assert tab.launch_owed is True and tab.account_id == before
+    detail = refused.value.detail
+    assert (refused.value.status_code, detail["code"]) == (409, "tab_not_stopped")
+    assert detail["message"] == "このタブの Claude を止められなかったので、 口座は移していません"
+    assert tab.launch_owed is marked and tab.account_id == before
 
 
 def test_a_restart_owes_no_launch_of_a_move(tmp_path, monkeypatch, isolated_state):

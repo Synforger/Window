@@ -17,6 +17,7 @@ from backend._common.state import SessionDef, save_sessions_meta, sessions_meta
 from backend.terminal import input_ready, pane_refusal
 from backend.terminal.pty_discover import claude_in_pane
 from backend.terminal.session_resolver import ensure_pty_session_for, uses_launcher
+from backend.terminal.stop_result import StopResult
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ _ending: set[str] = set()
 
 
 async def end_for_new_conversation(session_id: str, first_message: str | None,
-                                   stop: Callable[[str], Awaitable[bool]]) -> bool:
+                                   stop: Callable[[str], Awaitable[StopResult]]) -> StopResult:
     """Mark the tab for a new conversation (opening with `first_message`, when there is one), then end its claude with
     `stop`. The mark is saved first, so that a backend that stops in between keeps it; a claude that could not be ended
     puts back what was there. → what `stop` answered."""
