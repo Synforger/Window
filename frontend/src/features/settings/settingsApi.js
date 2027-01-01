@@ -89,7 +89,14 @@ export async function switchAgentAccounts(agents, account) {
   })
   const body = await bodyOf(response)
   if (response.ok) return { ok: true, answer: body }
-  return { ok: false, status: response.status, reasons: [translateHttpErrorDetail(body?.detail, `HTTP ${response.status}`)] }
+  return { ok: false, status: response.status, reasons: [translateHttpErrorDetail(withNames(body?.detail), `HTTP ${response.status}`)] }
+}
+
+/** A refusal for an untrusted folder that names its agents (`params.agents`) is worded with their names. */
+function withNames(detail) {
+  return detail?.code === 'account_switch_untrusted' && detail.params?.agents
+    ? { ...detail, code: 'account_switch_untrusted_named' }
+    : detail
 }
 
 /** 最後の切り替えの移しの進み。 → { total, moved, failed: [{id, title}], stuck: [{id, title}], done }。 切り替えが無ければ

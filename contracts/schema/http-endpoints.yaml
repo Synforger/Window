@@ -602,7 +602,7 @@ endpoints:
           type: object
           description: "the agents whose tabs can be switched to an account at once (agents.<id>.account_switch)"
           properties:
-            agents: { type: array, description: "{ id, display_name, account, tabs }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs too) run on it. Empty when the settings name no agent" }
+            agents: { type: array, description: "{ id, display_name, account, tabs, bound_left? }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs and the tabs of agents bound to it with agents.<id>.account_with too) run on it; `bound_left` = how many bound tabs a press of `account` would still give it to, present only when above 0. Empty when the settings name no agent" }
             progress: { type: object, nullable: true, description: "how the moves of the last switch stand, as GET /settings/tier-accounts/agents gives it" }
           required: [agents, progress]
         notification_title:   { type: string }
@@ -728,8 +728,8 @@ endpoints:
     auth: tailnet
     caller: agent
     invariants:
-      - "an agent the settings do not name, an unknown account or a body of another shape is 400 (account_switch_unknown_agent / unknown_account / account_switch_bad_request); a folder of the agents (or of their child agents) not trusted on the account is 409 account_switch_untrusted, an account known to be signed out 409 account_switch_signed_out; nothing is written. No trust is ever written"
-      - "tier_accounts.agents gets the account for each agent, and the table is put onto those agents' tabs only"
+      - "an agent the settings do not name, an unknown account or a body of another shape is 400 (account_switch_unknown_agent / unknown_account / account_switch_bad_request); a folder of the agents, of the agents bound to them (agents.<id>.account_with) or of the child agents of either, not trusted on the account, is 409 account_switch_untrusted with params.agents (their display names), an account known to be signed out 409 account_switch_signed_out; nothing is written. No trust is ever written"
+      - "tier_accounts.agents gets the account for each agent, and the table is put onto those agents' tabs (and the tabs of the agents bound to them) only"
       - "pinned tabs and the tabs of a tier with a row are left; every other tab of the agents belongs to the account: also a child named by --account, a child whose parent is gone, a tab of unknown tier, and the children of a tab that had chosen their account (child_account is dropped)"
       - "the answer comes first; the tabs are then moved without waiting for a break, a few at a time: one that is answering is stopped, its conversation is carried up to the results of its tools, and it is sent one message to carry on; an idle one is sent nothing; no tab gets pinned; a sleeping tab, and one with no claude that has a conversation to reopen, move when they are opened; a tab with nothing to carry over only has its account written"
       - "a backend that starts again goes on with the moves left"
@@ -1904,7 +1904,7 @@ endpoints:
       - "a turn that has not ended within timeout_sec of the typing is stopped with Escape and answered 504 ask_timeout"
       - "409 ask_held carries detail.params.reason: account_hold (= the account line holds the sleeping tab; nothing was typed) or limit_stop (= the turn ended in a usage limit, answered as soon as the record shows it, with limit_message and continuation_cancelled; the question stays in the conversation)"
       - "at a usage limit the continuation Claude Code booked is cancelled with Escape before the answer, so that the tab does not carry on by itself at the reset"
-      - "a failure carries an ask_* code in detail.code (= ask_not_ready: nothing was asked; ask_unconfirmed: the text may have been typed)"
+      - "a failure carries an ask_* code in detail.code (= ask_not_ready: nothing was asked, or, with detail.params.reason account_move, the tab was moved to another account and no answer comes, also after the typing: ask again; ask_unconfirmed: the text may have been typed)"
       - "a caller that closes its connection before the answer is over has its question stopped: nothing is typed when it left before the typing (a /resume or /branch search is closed with one Escape), one Escape after it unless the turn ended, and the tab's wait is held until Claude Code has taken the Escape (= 499 ask_caller_left, to nobody)"
       - "a refusal with ask_in_progress, ask_tab_busy or ask_not_ready leaves one log line with its reason"
     implementation: backend/routes/ask.py

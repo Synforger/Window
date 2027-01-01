@@ -695,8 +695,9 @@ screen shows nothing and the command is refused. Both use `POST /settings/tier-a
 "tier_accounts": { "agents": { "agent_a": { "account": "work" } } }
 ```
 
-- The keys are agents that no other agent names as `child_agent`. The tabs of such a child agent take the account of the
-  agent that names it
+- The keys are agents that no other agent names as `child_agent` and that have no `account_with`. The tabs of a child
+  agent take the account of the agent that names it; the tabs of a bound agent take that of the agent it names
+  ([below](#agents-bound-to-another))
 - The account is that of the tab of a tier and of the children it opens, for every tier of the agent that has no row. It
   has no `only`: the [fallback](#移す条件) and the [hold line](account-hold.md) of the account work as before. It is ahead of
   `default`, so a write of `default` (`only` too) does not reach an agent that has an account
@@ -748,6 +749,31 @@ failing.
 
 Which account a tab belongs to also decides which machines it may talk to (below). A child keeps the account its parent
 had when it was opened, so a child opened while its parent was on another account stays bound by it after a switch back.
+
+#### Agents bound to another
+
+An agent whose tabs should always be on another agent's account (the agents a program asks for one project, say) names
+that agent, and needs no row or button of its own:
+
+```json
+"agents": {
+  "agent_a": { "cwd": "/path/a", "account_switch": true },
+  "agent_role": { "cwd": "/path/role", "ask": true, "account_with": "agent_a" }
+}
+```
+
+- The tabs of `agent_role` (and of its child agent) take the account the table gives `agent_a`. While the table gives it
+  none, nothing differs from an unbound agent
+- Whether the rows and `default` speak for the tab is still decided by its own agent: they do not for an agent with
+  `"ask": true`, and they do for any other
+- The switch of `agent_a` moves these tabs too, counts them in its row, and asks for the folders of the bound agents to be
+  trusted on the account. One folder that is not refuses the whole switch, and the refusal names its agent
+- A new conversation of a bound agent starts on that account
+- Adding `account_with` moves no tab by itself. While bound tabs are still on another account than the one `agent_a` is
+  on, the button of that account stays pressable, and a press switches to it again (as any switch, it drops the choices
+  made since the last one)
+- A binding is one step. One that names an agent that does not exist, itself, an agent of child tabs or an agent that is
+  bound itself, and one written on an agent of child tabs, is left out alone and logged at the start of the backend
 
 ### Talking to another machine
 

@@ -2,7 +2,8 @@
 // each agent the settings name, and one for all of them when there are two or more; on it how many tabs run on each
 // account, and a button for each account with its 7-day usage. There is no save button and no confirmation; the button
 // of the account the row is on cannot be pressed, except while the last switch has tabs that failed or stopped at their
-// start, so that the rest can be moved by another press. The tabs move after the answer: the pressed row shows how many
+// start, or while tabs bound to the row's agent are still on another account, so that the rest can be moved by another
+// press. The tabs move after the answer: the pressed row shows how many
 // have moved, what was left, and the tabs that failed or stopped at their start, each of which a press opens. Moves still
 // under way when the screen is opened again show above the rows. Shows nothing while the settings name no agent.
 import { useEffect, useRef, useState } from 'react'
@@ -55,7 +56,8 @@ function rowOfAll(agents, name) {
     for (const [account, count] of Object.entries(agent.tabs)) tabs[account] = (tabs[account] ?? 0) + count
   }
   const account = agents.every(agent => agent.account === agents[0].account) ? agents[0].account : null
-  return { key: ALL_KEY, name, ids: agents.map(agent => agent.id), account, tabs }
+  const boundLeft = agents.reduce((sum, agent) => sum + (agent.bound_left ?? 0), 0)
+  return { key: ALL_KEY, name, ids: agents.map(agent => agent.id), account, tabs, boundLeft }
 }
 
 /** `view` = the answer of GET /settings, `nowSeconds` when it was read. onSwitch(agentIds, account) →
@@ -73,6 +75,7 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch, onSet
 
   const rows = agents.map(agent => ({
     key: agent.id, name: agent.display_name, ids: [agent.id], account: agent.account, tabs: agent.tabs,
+    boundLeft: agent.bound_left ?? 0,
   }))
   if (agents.length > 1) {
     rows.push(rowOfAll(agents, t(agents.length === 2 ? 'settings.switch.both' : 'settings.switch.all')))
@@ -112,7 +115,7 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch, onSet
               const current = row.account === account.id
               return (
                 <button key={account.id} type="button" className={`modal-edit-btn settings-switch-button${current ? ' current' : ''}`}
-                  disabled={(current && !unfinished) || press?.saving === true} aria-pressed={current} onClick={() => switchRow(row, account.id)}
+                  disabled={(current && !unfinished && row.boundLeft === 0) || press?.saving === true} aria-pressed={current} onClick={() => switchRow(row, account.id)}
                   data-testid={`settings-switch-${row.key}-${account.id}`}>
                   <span>{nameOf(account)}</span>
                   <span className="settings-switch-usage">{sevenDayOf(account)}</span>

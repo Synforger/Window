@@ -22,6 +22,7 @@ from backend.account_hold import hold_settings
 from backend.account_hold.hold_judgement import hold_line_pct, is_over_line
 from backend.account_hold.hold_tabs import account_of, held_tabs
 from backend.accounts import switch_mover
+from backend.accounts.agent_switch import count_bound_left
 from backend.accounts.tier_account_settings import TierAccounts, TierTable, read_table, switchable_agents, tier_mark
 from backend.accounts.tier_accounts import (
     account_agent, accounts_for, home_account, home_for, speaks_for, takes_tier_accounts)
@@ -144,7 +145,9 @@ def _tier_accounts_view() -> dict:
         "default": _entry_view(table.default),
         "tiers": {mark: {"label": row.label, "hierarchy": row.hierarchy, **_entry_view(row)}
                   for mark, row in table.rows.items()},
-        **({"agents": {agent_id: {"account": account} for agent_id, account in table.agents.items()}}
+        # only what the settings write: a bound agent (`account_with`) has no entry of its own
+        **({"agents": {agent_id: {"account": account} for agent_id, account in table.agents.items()
+                       if agent_id not in table.bound}}
            if table.agents else {}),
         "tab_marks": {meta.id: tier_mark(tab_tier(meta.id)) for meta in tabs
                       if takes_tier_accounts(meta) and not meta.child},
@@ -165,8 +168,10 @@ def _current_account(agent_id: str, table: TierTable, counts: dict[str, int]) ->
 
 def _account_switch_view() -> dict:
     """The agents the operator can switch at once, each with its account as a whole (`_current_account`) and how many of
-    its tabs (its child tabs too) run on each account (empty when the settings name none), and how the moves of the last
-    switch stand. A sleeping tab runs on none: it is counted on the account it belongs to, which it wakes on."""
+    its tabs (its child tabs and the tabs bound to it too) run on each account (empty when the settings name none), and
+    how the moves of the last switch stand. A sleeping tab runs on none: it is counted on the account it belongs to,
+    which it wakes on. `bound_left` is there only when a press of the account the row is on would still give it to tabs
+    bound to the agent (`count_bound_left`)."""
     table = read_table()
     agents = []
     for agent_id in switchable_agents(config.AGENTS):
@@ -175,9 +180,11 @@ def _account_switch_view() -> dict:
             name = home_account(meta) if meta.sleep is not None else account_of(meta)
             if account_agent(meta) == agent_id and name is not None:
                 counts[name] = counts.get(name, 0) + 1
+        account = _current_account(agent_id, table, counts)
+        left = 0 if account is None else count_bound_left(agent_id, account)
         agents.append({"id": agent_id,
                        "display_name": config.AGENTS[agent_id].get("display_name", agent_id.upper()),
-                       "account": _current_account(agent_id, table, counts), "tabs": counts})
+                       "account": account, "tabs": counts, **({"bound_left": left} if left else {})})
     return {"agents": agents, "progress": switch_mover.progress()}
 
 

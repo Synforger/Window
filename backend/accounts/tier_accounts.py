@@ -7,7 +7,8 @@ not run on is marked (`moves_at_break`): the fallback's patrol moves it at its n
 runs `apply_again_if_a_tab_was_busy`, for a tab another feature was working on when the table was written.
 
 An agent with an account of its own in the table is spoken for in every tab of it, also one whose tier is not known, a
-child whose parent is gone and a child opened before the parent's account was kept: they belong to that account.
+child whose parent is gone and a child opened before the parent's account was kept: they belong to that account. A tab
+of an agent bound to another (`account_with`) is a tab of that one here (`account_agent`).
 `write_home` is the same write for one tab, for the switch of whole agents (`agent_switch.py`, `switch_mover.py`).
 A tab a write of the table changes moves at a break, also one a switch marked to move at once (`moves_now`).
 
@@ -31,7 +32,7 @@ import logging
 from dataclasses import asdict, dataclass
 
 import backend._common.config as config
-from backend._common.agent_roles import child_agent_ids, parent_agent_ids
+from backend._common.agent_roles import account_bindings, child_agent_ids, parent_agent_ids
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
 from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_account_settings import ResolvedAccounts, TierTable, known_above, read_table
@@ -74,8 +75,26 @@ def takes_tier_accounts(meta: SessionDef) -> bool:
 
 
 def account_agent(meta: SessionDef) -> str | None:
-    """The agent whose account the tab takes: its own, or for a tab of an agent of child tabs the agent that names it
-    (`child_agent`), else the agent of the tab that opened it. None when that cannot be told."""
+    """The agent whose account the tab takes: that of the tab (`_agent_of`), or the one it is bound to
+    (`account_with`). None when that cannot be told."""
+    own = _agent_of(meta)
+    return None if own is None else account_bindings(config.AGENTS)[0].get(own, own)
+
+
+def is_asked_tab(meta: SessionDef) -> bool:
+    """Whether the rows and `default` leave the tab alone because its own agent is set up for a program to ask, whatever
+    the agent it is bound to is."""
+    return (config.AGENTS.get(_agent_of(meta)) or {}).get("ask") is True
+
+
+def is_bound_tab(meta: SessionDef) -> bool:
+    """Whether the tab takes the account of another agent than its own through `account_with`."""
+    return _agent_of(meta) in account_bindings(config.AGENTS)[0]
+
+
+def _agent_of(meta: SessionDef) -> str | None:
+    """The agent the tab is one of for its account, before any binding: its own, or for a tab of an agent of child tabs
+    the agent that names it (`child_agent`), else the agent of the tab that opened it."""
     if meta.agent_id not in child_agent_ids(config.AGENTS):
         return meta.agent_id
     named = parent_agent_ids(config.AGENTS).get(meta.agent_id)
@@ -92,10 +111,8 @@ def speaks_for(meta: SessionDef, table: TierTable) -> bool:
 
 def accounts_for(meta: SessionDef, table: TierTable) -> ResolvedAccounts:
     """What the table gives the tier and the agent of the tab. The rows and `default` do not speak for an agent a
-    program asks, so only the account of such an agent reaches its tabs."""
-    agent_id = account_agent(meta)
-    asked = (config.AGENTS.get(agent_id) or {}).get("ask") is True
-    return table.for_tier(None if asked else tab_tier(meta.id), agent_id)
+    program asks, so only the account of such an agent, or of the one it is bound to, reaches its tabs."""
+    return table.for_tier(None if is_asked_tab(meta) else tab_tier(meta.id), account_agent(meta))
 
 
 def tabs_known_above() -> dict[str, tuple[str, ...]]:

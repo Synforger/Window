@@ -304,6 +304,7 @@
   "backend.account_switch_bad_request": "Name the agents to switch and the account",
   "backend.account_switch_unknown_agent": "These agents cannot be switched at once: {agents}",
   "backend.account_switch_untrusted": "Not switched: a folder is not trusted on that account",
+  "backend.account_switch_untrusted_named": "Not switched: the folder of {agents} is not trusted on that account",
   "backend.account_switch_signed_out": "Not switched: that account is signed out",
   "backend.unknown_account": "That account is not in the settings",
   "backend.account_busy": "The client is moving this tab between accounts right now. Try again in a moment",

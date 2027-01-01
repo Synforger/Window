@@ -304,6 +304,7 @@
   "backend.account_switch_bad_request": "切り替えるエージェントと口座を指定してください",
   "backend.account_switch_unknown_agent": "まとめて切り替えられないエージェントです: {agents}",
   "backend.account_switch_untrusted": "移す先の口座で folder が信頼されていないので、切り替えませんでした",
+  "backend.account_switch_untrusted_named": "移す先の口座で {agents} の folder が信頼されていないので、切り替えませんでした",
   "backend.account_switch_signed_out": "移す先の口座のログインが切れているので、切り替えませんでした",
   "backend.unknown_account": "そのアカウントは設定にありません",
   "backend.account_busy": "このタブは今、口座の見回りが手を掛けています。少し待ってからもう一度",
