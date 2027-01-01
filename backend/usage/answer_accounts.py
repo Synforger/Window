@@ -7,7 +7,9 @@ this order:
    near (a log that was rotated away, a conversation without a status line);
 3. the records folder, where only one login writes into it (`answer_home.told_by_folder`).
 
-An answer none of these tells is counted for no account. Reads the configuration, the records, the log and the logins.
+An answer none of these tells is counted for no account. For a caller that asks about the same answers again and again,
+what was told for an answer old enough to stay is kept (`settled_accounts.py`) and told again only when what it was told
+from is another. Reads the configuration, the clock, the records, the log and the logins.
 Used by `account_cost.py` (the sums of one account), `deck/doors/spent_count.py` (what a row used),
 `child_watch/usage_sensors.py` and `tickets/ticket_tally_line.py`.
 """
@@ -15,18 +17,23 @@ from __future__ import annotations
 
 import glob
 import os
+import time
 from collections import defaultdict
 from collections.abc import Hashable, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
 from backend._common import config as _config
-from backend.usage.answer_home import LogRows, Record, logged_account, original_of, told_by_folder
+from backend.usage.answer_home import ROW_REACH_SEC, LogRows, Record, logged_account, original_of, told_by_folder
 from backend.usage.login_marks import read_login_marks
 from backend.usage.record_logins import RecordLogins
+from backend.usage.settled_accounts import SettledAccounts, Told
 from backend.usage.usage_log_sessions import UsageLogSessions
 
 RECORD_SUFFIX = ".jsonl"
+#: An answer older than this is told from rows of the log that are all written: a row says the account of an answer no
+#: further than `ROW_REACH_SEC` from it (x 2)
+SETTLED_AFTER_SEC = 2 * ROW_REACH_SEC
 
 #: What was read of each record for its logins, and of each usage-window log, kept so that a file is read once
 _record_logins: dict[str, RecordLogins] = {}
@@ -72,37 +79,69 @@ def records_since(since: float) -> list[Record]:
     records: list[Record] = []
     seen: set[str] = set()
     for path, folder in paths:
-        real = os.path.realpath(path)
-        if real in seen:
-            continue
         status = _status(path)
         if status is None or status.st_mtime < since:
+            continue
+        # Resolved only for a record written in time: it costs more than all the rest of the listing
+        real = os.path.realpath(path)
+        if real in seen:
             continue
         seen.add(real)
         records.append(_record(path, folder, status))
     return records
 
 
-def counted_answers(held: Mapping[Record, Sequence[Copy]]) -> dict[Hashable, Counted]:
-    """Every answer `held` holds, once however many records hold a copy of it, by `answer_key`."""
-    holders: dict[Hashable, list[Record]] = defaultdict(list)
+def counted_answers(held: Mapping[Record, Sequence[Copy]],
+                    settled: SettledAccounts | None = None) -> dict[Hashable, Counted]:
+    """Every answer `held` holds, once however many records hold a copy of it, by `answer_key`. `settled` keeps what was
+    told for a caller that asks about the same answers again and again; without it every answer is told anew."""
+    # Nothing is made per answer that one record holds: a caller asks about tens of thousands at once
+    first_holder: dict[Hashable, Record] = {}
+    holders: dict[Hashable, list[Record]] = {}
     copies: dict[Hashable, Copy] = {}
     for record, answers in held.items():
+        path = record.path
         for answer in answers:
-            key = answer_key(record.path, answer)
-            holders[key].append(record)
-            copies.setdefault(key, answer)
-    sessions = {record.session for record in held} | {copy.producer for copy in copies.values()}
-    rows = _usage_log_rows(sessions - {""})
+            key = answer.message_id or answer_key(path, answer)
+            if key in copies:
+                holders.setdefault(key, [first_holder[key]]).append(record)
+            else:
+                first_holder[key], copies[key] = record, answer
     marks = read_login_marks(_config.ACCOUNTS)
     writers = _writers_by_folder()
-    logins: dict[str, Mapping[str, str | None]] = {}
-    counted: dict[Hashable, Counted] = {}
-    for key, records in holders.items():
-        copy = copies[key]
-        original = original_of(records, copy.producer)
-        accounts = _accounts_of_one(copy, original, records, rows, marks, writers, logins)
-        counted[key] = Counted(original, copy, accounts)
+    log = _usage_log()
+    notes: dict[str, tuple[int, Mapping[str, str | None]]] = {}
+    if settled is not None:
+        settled.rebase((tuple(marks.items()), tuple((folder, tuple(names)) for folder, names in writers.items()),
+                        (_config.RATE_LIMITS_LOG_PATH, log.reading()) if log else None))
+    counted: dict[Hashable, Counted | None] = {}
+    untold: list[tuple[Hashable, Copy, Record, list[Record], tuple[str, ...] | None]] = []
+    for key, copy in copies.items():
+        records = holders.get(key)
+        if records is None:
+            original, paths = first_holder[key], None
+        else:
+            original = original_of(records, copy.producer)
+            paths = tuple(record.path for record in records) if settled is not None else None
+        told = settled.get(key) if settled is not None else None
+        if (told is not None and told.counted.copy is copy and told.holders == paths
+                and told.counted.record.path == original.path
+                and (told.noted is None or _notes(told.noted[0], notes)[0] == told.noted[1])):
+            found = told.counted
+            # The path is the same, so only when it was made can differ (on a system that does not keep that)
+            counted[key] = found if found.record.born == original.born else found._replace(record=original)
+        else:
+            counted[key] = None
+            untold.append((key, copy, original, records or [original], paths))
+    sessions = {session for _key, copy, _original, records, _paths in untold
+                for session in (copy.producer, *(record.session for record in records))}
+    rows = log.load(sessions - {""}) if log and untold else {}
+    now = time.time()
+    for key, copy, original, records, paths in untold:
+        accounts, noted, stays = _accounts_of_one(copy, original, records, rows, marks, writers, notes)
+        counted[key] = found = Counted(original, copy, accounts)
+        if settled is not None and stays and now - copy.at > SETTLED_AFTER_SEC:
+            settled.add(key, Told(found, paths, noted))
     return counted
 
 
@@ -133,26 +172,37 @@ def accounts_of(answers: Sequence[Held]) -> list[tuple[str, ...]]:
 
 def _accounts_of_one(copy: Copy, original: Record, holders: Sequence[Record], rows: LogRows,
                      marks: Mapping[str, str | None], writers: Mapping[str, list[str]],
-                     logins: dict[str, Mapping[str, str | None]]) -> tuple[str, ...]:
-    """The accounts of one answer, by the order the module tells. `logins` keeps what the records read so far note."""
+                     notes: dict[str, tuple[int, Mapping[str, str | None]]],
+                     ) -> tuple[tuple[str, ...], tuple[str, int] | None, bool]:
+    """The accounts of one answer, by the order the module tells → them, the record whose login notes were asked with
+    their revision (None when the log told), and whether they may be kept: not when those notes do not hold the answer
+    yet. `notes` keeps what the records read so far note."""
     sessions = {copy.producer, *(record.session for record in holders)}
     logged = logged_account(rows, sessions, copy.at)
     if logged in marks:
-        return (logged,)
+        return (logged,), None, True
+    noted, stays = None, True
     if copy.message_id:
-        if original.path not in logins:
-            logins[original.path] = _record_logins.setdefault(original.path, RecordLogins(original.path)).load()
-        mark = logins[original.path].get(copy.message_id)
-        if mark is not None and (noted := tuple(account for account, theirs in marks.items() if theirs == mark)):
-            return noted
-    return told_by_folder(writers.get(original.folder, []), marks)
+        revision, logins = _notes(original.path, notes)
+        noted, stays = (original.path, revision), copy.message_id in logins
+        mark = logins.get(copy.message_id)
+        if mark is not None and (matching := tuple(account for account, theirs in marks.items() if theirs == mark)):
+            return matching, noted, stays
+    return told_by_folder(writers.get(original.folder, []), marks), noted, stays
 
 
-def _usage_log_rows(sessions: set[str]) -> LogRows:
+def _notes(path: str, notes: dict[str, tuple[int, Mapping[str, str | None]]]) -> tuple[int, Mapping[str, str | None]]:
+    """`RecordLogins.load_revised` of the record at `path`, read once for `notes`."""
+    if path not in notes:
+        notes[path] = _record_logins.setdefault(path, RecordLogins(path)).load_revised()
+    return notes[path]
+
+
+def _usage_log() -> UsageLogSessions | None:
     path = _config.RATE_LIMITS_LOG_PATH
     if not path:
-        return {}
-    return _usage_logs.setdefault(path, UsageLogSessions(path)).load(sessions)
+        return None
+    return _usage_logs.setdefault(path, UsageLogSessions(path))
 
 
 def _writers_by_folder() -> dict[str, list[str]]:

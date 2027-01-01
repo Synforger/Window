@@ -27,21 +27,28 @@ class RecordLogins:
         self._lines = AppendedLines(path)
         self._path = path
         self._lock = threading.Lock()
+        self._revision = 0
         self._reset()
 
     def load(self) -> Mapping[str, str | None]:
         """The message id of every answer the record holds now → the mark of its login (`login_marks.login_mark`),
         None where the record does not tell. Empty for a record that cannot be read."""
+        return self.load_revised()[1]
+
+    def load_revised(self) -> tuple[int, Mapping[str, str | None]]:
+        """The revision of what is told, and `load`. The revision is another than before once a mark told earlier has
+        been taken back or the record has been read from the start again; answers added do not change it."""
         with self._lock:
             try:
                 restarted, lines = self._lines.load_new()
                 if restarted:
                     self._reset()
+                    self._revision += 1
                 for line in lines:
                     self._take(line)
             except OSError:
                 logger.info("record not read for its logins: %s", self._path, exc_info=True)
-            return dict(self._logins)
+            return self._revision, dict(self._logins)
 
     def _reset(self) -> None:
         self._logins: dict[str, str | None] = {}
@@ -74,6 +81,8 @@ class RecordLogins:
         noted = login_mark(account, organization)
         if noted != self._noted:
             for key in self._since_note:
-                self._logins[key] = None
+                if self._logins[key] is not None:
+                    self._logins[key] = None
+                    self._revision += 1
         self._noted = noted
         self._since_note = []

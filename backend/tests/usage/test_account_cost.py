@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import datetime, timezone
 
 import pytest
 
 import backend._common.config as config_mod
+import backend.usage.account_cost as cost_mod
+import backend.usage.answer_accounts as accounts_mod
 from backend.tests.limit_samples import use_accounts
 from backend.usage.account_cost import account_cost
+from backend.usage.settled_accounts import SettledAccounts
 
 SINCE = 1_796_000_000
 UNTIL = SINCE + 1000
@@ -239,3 +243,145 @@ def test_two_accounts_of_one_login_cannot_be_told_apart_and_are_named(shared, tm
     _record(shared, "one", [_answer("a")])
     assert (_cost()["usd"], _cost()["shared_with"]) == (1.0, ["personal"])
     assert (_cost("personal")["usd"], _cost("personal")["shared_with"]) == (1.0, ["work"])
+
+
+def _read_nothing_yet(patch) -> None:
+    """Drop everything the process keeps of records and logs, for the length of `patch`."""
+    patch.setattr(cost_mod, "_record_answers", {})
+    patch.setattr(cost_mod, "_settled", SettledAccounts())
+    patch.setattr(accounts_mod, "_record_logins", {})
+    patch.setattr(accounts_mod, "_usage_logs", {})
+
+
+@pytest.fixture(autouse=True)
+def nothing_kept(monkeypatch):
+    _read_nothing_yet(monkeypatch)
+
+
+def _both(monkeypatch, since: int = SINCE, until: int = UNTIL, prices: dict = PRICES) -> dict:
+    """The answers of both accounts as the process that has looked before gives them, checked to be what one that has
+    read nothing yet gives."""
+    kept = {name: account_cost(name, since, until, prices) for name in ("work", "personal")}
+    with monkeypatch.context() as patch:
+        _read_nothing_yet(patch)
+        assert kept == {name: account_cost(name, since, until, prices) for name in ("work", "personal")}
+    return kept
+
+
+def _counts(monkeypatch, **span) -> tuple[int, int, int]:
+    """(answers of `work`, of `personal`, of neither), kept and read anew alike."""
+    found = _both(monkeypatch, **span)
+    return found["work"]["answers"], found["personal"]["answers"], found["work"]["unattributed_answers"]
+
+
+def _append(path, text: str, written_at: float = SINCE + 20) -> None:
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(text)
+    os.utime(path, (written_at, written_at))
+
+
+def test_lines_added_after_a_look_are_taken_up(records, monkeypatch):
+    path = _record(records, "one", [_answer("a")])
+    assert _counts(monkeypatch) == (1, 0, 0)
+    line = json.dumps(_answer("b", model="model-b"))
+    _append(path, line[:20])
+    assert _counts(monkeypatch) == (1, 0, 0)
+    _append(path, line[20:] + "\n" + json.dumps(_answer("a", SINCE + 5)) + "\n")
+    assert _counts(monkeypatch) == (2, 0, 0)
+    assert _cost()["usd"] == 3.0
+
+
+def test_a_record_made_shorter_or_replaced_is_read_again(records, monkeypatch):
+    path = _record(records, "one", [_answer("a"), _answer("b")])
+    assert _counts(monkeypatch) == (2, 0, 0)
+    _record(records, "one", [_answer("c", model="model-b")])
+    assert (_counts(monkeypatch), _cost()["usd"]) == ((1, 0, 0), 2.0)
+    other = _record(records, "one.new", [_answer("d"), _answer("e"), _answer("f")])
+    os.replace(other, path)
+    assert (_counts(monkeypatch), _cost()["usd"]) == ((3, 0, 0), 3.0)
+
+
+def test_a_copy_that_appears_later_takes_its_answers_with_it(records, personal, tmp_path, monkeypatch):
+    """The copy comes after the original in the order of paths: only the records that hold the answer are others."""
+    _record(personal, "first", [_answer("a", SINCE + 100, by="first")])
+    _limit_rows(tmp_path, ("stranger", "work", SINCE + 100))
+    assert _counts(monkeypatch) == (0, 1, 0)
+    with (tmp_path / "rate-limits.jsonl").open("a", encoding="utf-8") as log:
+        log.write(json.dumps({"session_id": "moved", "account_id": "work", "timestamp": SINCE + 101}) + "\n")
+    assert _counts(monkeypatch) == (0, 1, 0)
+    _record(records, "moved", [_answer("a", SINCE + 100, by="first")])
+    assert _counts(monkeypatch) == (1, 0, 0)
+
+
+def test_an_account_that_logs_in_as_another_is_told_anew(shared, tmp_path, monkeypatch):
+    _record(shared, "one", [_owner("work"), _answer("a")])
+    assert _counts(monkeypatch) == (1, 0, 0)
+    _log_in(tmp_path / "work", "someone-else")
+    assert _counts(monkeypatch) == (0, 0, 1)
+
+
+def test_other_accounts_in_the_settings_are_told_anew(records, monkeypatch, tmp_path):
+    _record(records, "one", [_answer("a")])
+    assert _counts(monkeypatch) == (1, 0, 0)
+    use_accounts(monkeypatch, {"work": {"env": {"CLAUDE_CONFIG_DIR": str(tmp_path / "elsewhere")}},
+                               "personal": {"env": {"CLAUDE_CONFIG_DIR": str(tmp_path / "work")}}})
+    config_mod.get_config()["rate_limits_log"] = str(tmp_path / "rate-limits.jsonl")
+    assert _counts(monkeypatch) == (0, 1, 0)
+
+
+def test_a_note_that_takes_a_login_back_is_followed(shared, monkeypatch):
+    path = _record(shared, "one", [_owner("work"), _answer("a")])
+    assert _counts(monkeypatch) == (1, 0, 0)
+    _append(path, json.dumps(_owner("personal")) + "\n")
+    assert _counts(monkeypatch) == (0, 0, 1)
+
+
+def test_a_usage_log_written_anew_is_followed(shared, tmp_path, monkeypatch):
+    _record(shared, "one", [_answer("a", SINCE + 100, by="one")])
+    _limit_rows(tmp_path, ("one", "personal", SINCE + 100), ("one", "personal", SINCE + 400))
+    assert _counts(monkeypatch) == (0, 1, 0)
+    _limit_rows(tmp_path, ("one", "work", SINCE + 100))
+    assert _counts(monkeypatch) == (1, 0, 0)
+
+
+def test_a_row_written_after_a_look_tells_an_answer_still_new(shared, tmp_path, monkeypatch):
+    now = int(time.time())
+    _record(shared, "one", [_answer("a", now - 5, by="one")], written_at=now)
+    span = {"since": now - 100, "until": now + 100}
+    _limit_rows(tmp_path, ("stranger", "work", now - 5))
+    assert _counts(monkeypatch, **span) == (0, 0, 1)
+    with (tmp_path / "rate-limits.jsonl").open("a", encoding="utf-8") as log:
+        log.write(json.dumps({"session_id": "one", "account_id": "personal", "timestamp": now - 4}) + "\n")
+    assert _counts(monkeypatch, **span) == (0, 1, 0)
+
+
+def test_an_answer_is_timed_by_its_first_line_within_the_span(shared, tmp_path, monkeypatch):
+    """The row is within reach of the second line alone."""
+    _record(shared, "one", [_answer("a", SINCE - 1, by="one"), _answer("a", SINCE + 100, by="one")])
+    _limit_rows(tmp_path, ("one", "personal", SINCE + 130))
+    assert _counts(monkeypatch) == (0, 1, 0)
+    assert _counts(monkeypatch, since=SINCE - 10) == (0, 0, 1)
+    assert _counts(monkeypatch) == (0, 1, 0)
+
+
+def test_another_table_of_prices_is_figured_anew(records, monkeypatch):
+    _record(records, "one", [_answer("a")])
+    assert _cost()["usd"] == 1.0
+    dearer = {**PRICES, "models": {"model-a": PRICES["models"]["model-b"]}}
+    assert _both(monkeypatch, prices=dearer)["work"]["usd"] == 2.0
+    assert _both(monkeypatch)["work"]["usd"] == 1.0
+
+
+def test_a_record_no_request_has_asked_for_in_a_day_is_forgotten(records, monkeypatch):
+    old = _record(records, "old", [_answer("a")], written_at=SINCE + 10)
+    recent = _record(records, "recent", [_answer("b")], written_at=SINCE + 500)
+    clock = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    assert _cost()["answers"] == 2
+    clock[0] += cost_mod.FORGET_AFTER_SEC - 1
+    account_cost("work", SINCE + 100, UNTIL, PRICES)
+    assert set(cost_mod._record_answers) == {str(old), str(recent)}
+    clock[0] += 2
+    account_cost("work", SINCE + 100, UNTIL, PRICES)
+    assert set(cost_mod._record_answers) == {str(recent)}
+    assert _cost()["answers"] == 2
