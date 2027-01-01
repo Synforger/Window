@@ -5,8 +5,11 @@ accounts keep their records in one folder (it is then written next to its source
 started a session into its record (`session-owner`), and stops at a window that asks what to do when another login
 opens it. A session the client writes names no login, and takes that of the account that opens it.
 
-Used by `routes/sessions.py` (= the operator moving a tab by hand, which pins the tab to the account it chose) and by
-the account fallback (`account_fallback/fallback_patrol.py`), which also records where the tab belongs and removes the
+A tab that names a conversation whose record is gone has nothing to carry over: its terminal is ended and only its
+account is written (`write_account_of_empty_tab`).
+
+Used by `routes/sessions.py` (= the operator moving a tab by hand, which pins the tab to the account it chose), by the
+switch of whole agents (`switch_mover.py`) and by the account fallback (`account_fallback/fallback_patrol.py`), which also records where the tab belongs and removes the
 record the client wrote into the account the tab leaves (never one of a folder the accounts share: it is the tab's
 conversation).
 """
@@ -24,7 +27,7 @@ from backend._common.config import default_account_id
 from backend._common.errors import raise_error
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
 from backend.accounts.tab_restart import reset_tab_status, stop_tab_claude
-from backend.fork.lineage import LineageCut, write_lineage
+from backend.fork.lineage import LineageCut, source_record, write_lineage
 from backend.jsonl import resolver as jsonl_resolver
 from backend.sleep.sleep_sensors import note_woken
 from backend.terminal.session_resolver import last_resumable_claude_sid
@@ -63,9 +66,32 @@ def write_account_only(meta: SessionDef, account_id: str, *, fallback_from: str 
     meta.account_id = account_id
     meta.fallback_from = fallback_from
     meta.moves_at_break = False
+    meta.moves_now = False
     meta.account_pinned = meta.account_pinned or pin
     save_sessions_meta()
     sessions_overview.notify()
+
+
+def has_record_to_open(session_id: str) -> bool:
+    """Whether a record of a conversation of the tab is on disk (`source_record`). A name whose file is gone is no
+    record. Blocking (files)."""
+    record = source_record(session_id)
+    return record is not None and record.is_file()
+
+
+async def write_account_of_empty_tab(session_id: str, account_id: str, *, fallback_from: str | None,
+                                     pin: bool = False) -> None:
+    """Put a tab with nothing to carry over on `account_id`: end its terminal, which was made for the account it had,
+    and write the account. The next message starts a new conversation there. Raises `tab_not_stopped` when the terminal
+    could not be ended; nothing is written then."""
+    stopped = await stop_tab_claude(session_id)
+    if not stopped:
+        raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません",
+                    **({_PANE_UNREAD: True} if stopped is StopResult.PANE_UNKNOWN else {}))
+    meta = sessions_meta[session_id]
+    meta.resume_session_id = None
+    write_account_only(meta, account_id, fallback_from=fallback_from, pin=pin)
+    await reset_tab_status(session_id)
 
 
 async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut = LineageCut.CLEAN_TURN,
@@ -100,6 +126,9 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
         # nothing to carry over, and its first message starts it under the new account.
         write_account_only(meta, account_id, fallback_from=fallback_from, pin=pin)
         return meta
+    if not await asyncio.to_thread(has_record_to_open, session_id):
+        await write_account_of_empty_tab(session_id, account_id, fallback_from=fallback_from, pin=pin)
+        return meta
     written = await asyncio.to_thread(write_lineage, session_id, None, account_id, cut=cut)
     stopped = await stop_tab_claude(session_id)
     if not stopped:
@@ -121,6 +150,7 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
         meta.lost = replace(meta.lost, claude_sid=written.claude_id)
     meta.fallback_from = fallback_from
     meta.moves_at_break = False
+    meta.moves_now = False
     meta.fallback_copy = str(written.path) if fallback_from is not None and written.moved else None
     meta.account_pinned = meta.account_pinned or pin
     if carries_on:

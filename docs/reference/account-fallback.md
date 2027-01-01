@@ -696,7 +696,7 @@ screen shows nothing and the command is refused. Both use `POST /settings/tier-a
 ```
 
 - The keys are agents that no other agent names as `child_agent`. The tabs of such a child agent take the account of the
-  agent that names it. An agent with `"ask": true` has no account here and is not switched
+  agent that names it
 - The account is that of the tab of a tier and of the children it opens, for every tier of the agent that has no row. It
   has no `only`: the [fallback](#移す条件) and the [hold line](account-hold.md) of the account work as before. It is ahead of
   `default`, so a write of `default` (`only` too) does not reach an agent that has an account
@@ -706,16 +706,35 @@ screen shows nothing and the command is refused. Both use `POST /settings/tier-a
 tier that has a row of its own. So it also moves the children opened with `--account` (the name is forgotten), the
 children whose parent is gone, the tabs whose tier is not known yet, and the children of a tab that had chosen an account
 for them (that choice is dropped). A choice made after the switch (`tabs new --account`, the ⋯ menu) wins as usual. Only
-the tabs of the agents named are written. Each tab then moves as after any write of the table: at once when it is idle, at
-its next break when it is answering, when it wakes up when it sleeps.
+the tabs of the agents named are written. An agent with `"ask": true` is switched the same way when it is named; the rows
+and `default` still do not speak for it.
+
+**The tabs move at once**, without waiting for a break. The request answers first, and the client then moves them a few
+at a time:
+
+| The tab | What happens |
+|---|---|
+| idle | moves at once, and is sent nothing |
+| answering, waiting for a command in the background, a wake-up, a cron job or a permission window | moves at once and is sent one message to carry on. The answer under way and the background commands are cut off; the conversation is carried up to the results of the tools |
+| sleeping, or with no Claude and a conversation to reopen | only its account is written; it moves when it is opened |
+| nothing to carry over (no record of a conversation, or a name whose file is gone) | its terminal is ended and its account written |
+| the tab that ran the command | moved last, after the command's answer |
+
+No tab gets pinned by the move, and a pin of yours stays. A tab another part of the client is working on, or whose
+terminal cannot be read, is tried again every few seconds; after 10 minutes it is left to move at its next break and is
+counted as failed. A Claude that has not announced itself 2 minutes after its start is listed on the settings screen as
+stopped at its start, and a press on its name opens it: a window of Claude Code's own waits there, and the client types
+nothing into it. A backend that restarts goes on with the moves left.
 
 **When it is refused.** Nothing is written when the folder of an agent (or of its child agent) is not trusted on the
 target account, since every tab would stop at the window that asks for trust, or when that account is known to be signed
 out. The client only reads: it writes no trust. When either cannot be told, the switch goes through and says so.
 
-The answer counts the tabs that will move (`moving`), those on the account already (`staying`), the pinned ones
-(`pinned`), those left on their tier's row (`by_row`) and those another part of the client was working on (`busy`; the
-fallback's patrol writes them at its next look).
+The answer counts the tabs that move (`moving`), those on the account already (`staying`), the pinned ones (`pinned`)
+and those left on their tier's row (`by_row`). `GET /settings/tier-accounts/agents` tells how far the moves are.
+
+A move by hand (`POST /sessions/{id}/account`) of a tab whose record is gone writes the account the same way, instead of
+failing.
 
 Which account a tab belongs to also decides which machines it may talk to (below). A child keeps the account its parent
 had when it was opened, so a child opened while its parent was on another account stays bound by it after a switch back.

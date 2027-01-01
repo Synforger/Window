@@ -27,6 +27,7 @@ from backend.fork.fork import (
 from backend.fork.lineage_hook import LineageHookFailed, carry_over
 from backend.jsonl import resolver as jsonl_resolver
 from backend.jsonl.jsonl_tail import split_jsonl_text
+from backend.terminal.session_resolver import last_resumable_claude_sid
 
 logger = logging.getLogger(__name__)
 
@@ -47,19 +48,21 @@ class WrittenLineage(NamedTuple):
     path: Path
 
 
-def _source_record(session_id: str) -> Path | None:
+def source_record(session_id: str) -> Path | None:
     """The record of the tab's own conversation: the one it was put to sleep in, else the one its claude writes, else the
-    one it was to reopen. A tab whose claude stopped at a window before it announced itself is bound to no record, and
-    only that last one is known of it."""
+    one it was to reopen, else the last one the bindings hold for a reopening. A tab whose claude stopped at a window
+    before it announced itself is bound to no record, and only the last two are known of it."""
     meta = sessions_meta[session_id]
     if meta.sleep is not None and (asleep := Path(meta.sleep.record)).is_file():
         return asleep
     live = jsonl_resolver.resolve_jsonl(session_id, prefer="live")
-    if live is not None or meta.resume_session_id is None:
+    if live is not None:
         return live
     folder = jsonl_resolver.resolve_jsonl(session_id, prefer="project_dir")
-    owed = folder / f"{meta.resume_session_id}.jsonl" if folder is not None else None
-    return owed if owed is not None and owed.is_file() else None
+    if folder is None:
+        return None
+    names = (meta.resume_session_id, last_resumable_claude_sid(session_id))
+    return next((owed for name in names if name and (owed := folder / f"{name}.jsonl").is_file()), None)
 
 
 def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str | None, *,
@@ -74,7 +77,7 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
     # は今 open 中の新ファイルを返す。 そのため「今のファイルだけ」 でなく同じ cwd の
     # project dir 内の全 jsonl を新しい順に走査して、 uuid を実際に含むファイルを source
     # にする (= uuid は一意なので確実に当たる)。
-    live = _source_record(session_id)
+    live = source_record(session_id)
     project_dir = jsonl_resolver.resolve_jsonl(session_id, prefer="project_dir")
     # fork 専用フォールバック: cwd 解決不能でも live があれば「live と同じ dir」 を使う
     # (= 過去 behavior 互換、 resolver 一般 API はこの fallback を持たない)。

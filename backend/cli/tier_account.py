@@ -10,7 +10,8 @@
     tabs tier-account --agent <agent id> --account <account>
 
 `--agent` switches every tab of the agent (its child tabs too) to the account and has the tiers without a row take it
-from then on; pinned tabs and the tabs of a tier with a row of its own stay. Only an agent the settings name with
+from then on; pinned tabs and the tabs of a tier with a row of its own stay. The tabs are moved at once, also the ones
+that are answering (they are told to carry on); the tab that runs the command is moved last, after the answer. Only an agent the settings name with
 `account_switch` can be switched, and the switch is refused when a claude could not start in the agent's folder on that
 account (the folder not trusted there, or signed out). Its door is `POST /settings/tier-accounts/agents`, the one the
 settings screen presses.
@@ -122,17 +123,17 @@ def run(argv: list[str], call: Callable[..., tuple[int, object]]) -> int:
 
 def _switch(agent_id: str, account: str, call: Callable[..., tuple[int, object]]) -> int:
     """Switch every tab of the agent to the account, and print what that did."""
-    status, body = call("/settings/tier-accounts/agents", body={"agents": [agent_id], "account": account})
+    request = {"agents": [agent_id], "account": account}
+    if tab := os.environ.get("PWA_SID"):
+        request["requester"] = tab                          # moved last, so that this answer reaches its conversation
+    status, body = call("/settings/tier-accounts/agents", body=request)
     if status != 200 or not isinstance(body, dict):
         print(f"tabs: the account was not switched {_refusal(status, body)}", file=sys.stderr)
         return 1
     applied = body.get("applied") or {}
-    line = (f"switched: {agent_id} to {account}  {applied.get('moving', 0)} move, "
-            f"{applied.get('staying', 0)} already on it, {applied.get('pinned', 0)} left pinned, "
-            f"{applied.get('by_row', 0)} left on their tier's row")
-    if applied.get("busy"):
-        line += f", {applied['busy']} busy (written at the next look)"
-    print(line)
+    print(f"switched: {agent_id} to {account}  {applied.get('moving', 0)} moving now, "
+          f"{applied.get('staying', 0)} already on it, {applied.get('pinned', 0)} left pinned, "
+          f"{applied.get('by_row', 0)} left on their tier's row")
     if unchecked := body.get("unchecked"):
         print(f"not checked on that account: {', '.join(unchecked)}")
     return 0

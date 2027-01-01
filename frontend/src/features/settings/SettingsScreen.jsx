@@ -3,7 +3,7 @@ import { setOverlay } from '../../state/ui.js'
 import { useEscape } from '../../_common/useEscape.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
 import { useT } from '../../i18n/t.js'
-import { setAccountPinned } from '../session-drawer/useSessions.js'
+import { setAccountPinned, setActiveId } from '../session-drawer/useSessions.js'
 import AccountSwitchSection from './AccountSwitchSection.jsx'
 import AccountsSection from './AccountsSection.jsx'
 import AgentsSection from './AgentsSection.jsx'
@@ -34,6 +34,11 @@ export default function SettingsScreen() {
   const onClose = useCallback(() => (dirty.current.size > 0 ? setAskDiscard(true) : close()), [close])
   useEscape(onClose)
 
+  const openTab = useCallback((tabId) => {
+    setActiveId(tabId)
+    close()
+  }, [close])
+
   const unpin = useCallback(async (tabId) => {
     await setAccountPinned(tabId, false)
     await reload()
@@ -54,7 +59,8 @@ export default function SettingsScreen() {
             {!view && !error && <span className="settings-dim">{t('settings.loading')}</span>}
             {view && (
               <>
-                <AccountSwitchSection view={view} nowSeconds={loadedAt} onSwitch={switchAccounts} />
+                <AccountSwitchSection view={view} nowSeconds={loadedAt} onSwitch={switchAccounts} onSettled={reload}
+                  onOpenTab={openTab} />
                 <AccountsSection
                   view={view} sameLogins={sameLogins} nowSeconds={loadedAt} onSave={save} onSaveApiSource={saveApiSource}
                   onContinue={continueTabs} onUnpin={unpin}

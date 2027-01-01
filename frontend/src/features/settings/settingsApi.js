@@ -80,7 +80,7 @@ export async function continueAccount(account) {
 }
 
 /** エージェントたちのタブを全部その口座へ切り替える。 → { ok: true, answer } か { ok: false, status, reasons }。
- *  answer = { agents, account, applied: { moving, staying, pinned, by_row, busy }, unchecked: ['trust' | 'login'] }。 */
+ *  answer = { agents, account, applied: { moving, staying, pinned, by_row }, unchecked: ['trust' | 'login'], progress }。 */
 export async function switchAgentAccounts(agents, account) {
   const response = await apiFetch('/settings/tier-accounts/agents', {
     method: 'POST',
@@ -90,4 +90,12 @@ export async function switchAgentAccounts(agents, account) {
   const body = await bodyOf(response)
   if (response.ok) return { ok: true, answer: body }
   return { ok: false, status: response.status, reasons: [translateHttpErrorDetail(body?.detail, `HTTP ${response.status}`)] }
+}
+
+/** 最後の切り替えの移しの進み。 → { total, moved, failed: [{id, title}], stuck: [{id, title}], done }。 切り替えが無ければ
+ *  null。 読めなければ例外。 */
+export async function fetchSwitchProgress(signal) {
+  const response = await apiFetch('/settings/tier-accounts/agents', signal ? { signal } : undefined)
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return (await response.json()).progress
 }

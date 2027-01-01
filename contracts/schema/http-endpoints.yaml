@@ -603,7 +603,8 @@ endpoints:
           description: "the agents whose tabs can be switched to an account at once (agents.<id>.account_switch)"
           properties:
             agents: { type: array, description: "{ id, display_name, account, tabs }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs too) run on it. Empty when the settings name no agent" }
-          required: [agents]
+            progress: { type: object, nullable: true, description: "how the moves of the last switch stand, as GET /settings/tier-accounts/agents gives it" }
+          required: [agents, progress]
         notification_title:   { type: string }
         machine:              { type: object, description: "version / backend_started_at / loop_stall ({ stood_still_sec, back_at } か null)" }
         limits:               { type: object, description: "weekdays / line_pct_min / line_pct_max / ahead_pct_min / ahead_pct_max / context_pct_min / context_pct_max / minutes_min / warm_minutes_max" }
@@ -712,15 +713,17 @@ endpoints:
       properties:
         agents:  { type: array, description: "agent ids the settings name with account_switch" }
         account: { type: string, description: "account id" }
+        requester: { type: string, description: "the tab whose command asks; it is moved last" }
       required: [agents, account]
     response:
       type: object
       properties:
         agents:    { type: array }
         account:   { type: string }
-        applied:   { type: object, description: "moving / staying / pinned / by_row / busy: tabs that will move, run on the account already, were left pinned, were left on their tier's row, or were being worked on (written at the patrol's next look)" }
+        applied:   { type: object, description: "moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row" }
         unchecked: { type: array, description: "`trust` / `login`: what could not be told about the account, so nothing was refused for it" }
-      required: [agents, account, applied, unchecked]
+        progress:  { type: object, description: "as GET /settings/tier-accounts/agents" }
+      required: [agents, account, applied, unchecked, progress]
     response_kind: json
     auth: tailnet
     caller: agent
@@ -728,7 +731,23 @@ endpoints:
       - "an agent the settings do not name, an unknown account or a body of another shape is 400 (account_switch_unknown_agent / unknown_account / account_switch_bad_request); a folder of the agents (or of their child agents) not trusted on the account is 409 account_switch_untrusted, an account known to be signed out 409 account_switch_signed_out; nothing is written. No trust is ever written"
       - "tier_accounts.agents gets the account for each agent, and the table is put onto those agents' tabs only"
       - "pinned tabs and the tabs of a tier with a row are left; every other tab of the agents belongs to the account: also a child named by --account, a child whose parent is gone, a tab of unknown tier, and the children of a tab that had chosen their account (child_account is dropped)"
-      - "no tab is moved by the request: the account fallback moves each at its next break or wake-up"
+      - "the answer comes first; the tabs are then moved without waiting for a break, a few at a time: one that is answering is stopped, its conversation is carried up to the results of its tools, and it is sent one message to carry on; an idle one is sent nothing; no tab gets pinned; a sleeping tab, and one with no claude that has a conversation to reopen, move when they are opened; a tab with nothing to carry over only has its account written"
+      - "a backend that starts again goes on with the moves left"
+    implementation: backend/routes/settings.py
+
+  - method: GET
+    path: /settings/tier-accounts/agents
+    description: "how the moves of the last switch stand"
+    response:
+      type: object
+      properties:
+        progress: { type: object, nullable: true, description: "{ total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). null when there was no switch since the backend started" }
+      required: [progress]
+    response_kind: json
+    auth: tailnet
+    caller: operator
+    invariants:
+      - "reads only"
     implementation: backend/routes/settings.py
 
   - method: POST

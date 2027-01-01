@@ -22,7 +22,8 @@ tabs tier-account <tab> --label <name> --parent <account> --child <account> | <t
                                   inside it. Change it only when the operator asks. A child cannot run it
 tabs tier-account --agent <agent id> --account <account>
                                   switch every tab of an agent (its child tabs too) to an account, but the pinned ones and
-                                  those of a tier with a row of its own. Only when the operator asks. A child cannot run it
+                                  those of a tier with a row of its own. The tabs move at once, answering ones too. Only
+                                  when the operator asks. A child cannot run it
 tabs children [--summary]         list the children this tab opened (id, memo state, what its Claude is doing, title)
 tabs close <child id> [--force]   close a child and clear its memo and untouched top page; a child still working needs --force
 tabs rename <child id> <title>    give a child the title of the work it holds now

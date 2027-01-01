@@ -1,13 +1,51 @@
 // The top of the settings screen: one press switches every tab of an agent (or of all of them) to an account. A row for
 // each agent the settings name, and one for all of them when there are two or more; on it how many tabs run on each
 // account, and a button for each account with its 7-day usage. There is no save button and no confirmation; the button
-// of the account the row is on cannot be pressed. What the press did shows on the pressed row. Shows nothing while the
-// settings name no agent.
-import { useState } from 'react'
+// of the account the row is on cannot be pressed. The tabs move after the answer: the pressed row shows how many have
+// moved, what was left, and the tabs that failed or stopped at their start, each of which a press opens. Moves still
+// under way when the screen is opened again show above the rows. Shows nothing while the settings name no agent.
+import { useEffect, useRef, useState } from 'react'
 import { isWindowCurrent } from '../../_common/usageWindow.js'
 import { useT } from '../../i18n/t.js'
+import { fetchSwitchProgress } from './settingsApi.js'
 
 const ALL_KEY = '*'
+// How often the progress of the moves is asked for while they are under way
+const PROGRESS_EVERY_MS = 1500
+
+/** → [the progress of the moves, follow(progress)]: `first` as it was read, or the one a switch answered with
+ *  (`follow`), then asked for until they are done. `onSettled()` is called when they get done, so that the counts of
+ *  the tabs are read again. */
+function useProgress(first, onSettled) {
+  const [progress, setProgress] = useState(first)
+  const [read, setRead] = useState(first)
+  if (read !== first) {
+    setRead(first)
+    setProgress(first)
+  }
+  const settled = useRef(onSettled)
+  useEffect(() => {
+    settled.current = onSettled
+  }, [onSettled])
+  const waiting = progress !== null && !progress.done
+  useEffect(() => {
+    if (!waiting) return undefined
+    const controller = new AbortController()
+    const timer = setInterval(async () => {
+      try {
+        const next = await fetchSwitchProgress(controller.signal)
+        if (controller.signal.aborted) return
+        setProgress(next)
+        if (next === null || next.done) settled.current?.()
+      } catch { /* the next look asks again */ }
+    }, PROGRESS_EVERY_MS)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [waiting])
+  return [progress, setProgress]
+}
 
 /** The row that stands for all the agents: their tabs added up, on an account only when each of them is on it. */
 function rowOfAll(agents, name) {
@@ -20,12 +58,15 @@ function rowOfAll(agents, name) {
 }
 
 /** `view` = the answer of GET /settings, `nowSeconds` when it was read. onSwitch(agentIds, account) →
- *  { ok, answer } or { ok: false, reasons }. */
-export default function AccountSwitchSection({ view, nowSeconds, onSwitch }) {
+ *  { ok, answer } or { ok: false, reasons }; onSettled() reads the settings again; onOpenTab(id) shows a tab. */
+export default function AccountSwitchSection({ view, nowSeconds, onSwitch, onSettled, onOpenTab }) {
   const t = useT()
   const [press, setPress] = useState(null)   // { key, saving, result } of the row pressed last
+  const [progress, follow] = useProgress(view.account_switch?.progress ?? null, onSettled)
   const agents = view.account_switch?.agents ?? []
   if (agents.length === 0 || view.accounts.length < 2) return null
+  const leftOver = press === null && progress !== null
+    && (!progress.done || progress.failed.length > 0 || progress.stuck.length > 0)
 
   const rows = agents.map(agent => ({
     key: agent.id, name: agent.display_name, ids: [agent.id], account: agent.account, tabs: agent.tabs,
@@ -46,12 +87,14 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch }) {
     } catch (e) {
       result = { ok: false, reasons: [String(e?.message || e)] }
     }
+    if (result.ok) follow(result.answer.progress)
     setPress({ key: row.key, saving: false, result })
   }
 
   return (
     <section className="settings-section" data-testid="settings-switch">
       <h3>{t('settings.switch.title')}</h3>
+      {leftOver && <div className="settings-card"><Moves progress={progress} onOpenTab={onOpenTab} /></div>}
       {rows.map(row => (
         <div key={row.key} className="settings-card" data-testid={`settings-switch-${row.key}`}>
           <header className="settings-card-head">
@@ -74,23 +117,47 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch }) {
               )
             })}
           </div>
-          {press?.key === row.key && <Outcome press={press} />}
+          {press?.key === row.key && <Outcome press={press} progress={progress} onOpenTab={onOpenTab} />}
         </div>
       ))}
     </section>
   )
 }
 
-function Outcome({ press }) {
+function Outcome({ press, progress, onOpenTab }) {
   const t = useT()
   if (press.saving) return <div className="settings-note" role="status">{t('settings.switch.working')}</div>
   const { result } = press
   if (!result.ok) return <div className="settings-error" role="alert">{result.reasons.join('\n')}</div>
   return (
     <div role="status" data-testid="settings-switch-result">
-      <div className="settings-note ok">{t('settings.switch.result', result.answer.applied)}</div>
+      {progress && <Moves progress={progress} onOpenTab={onOpenTab} />}
+      <div className="settings-note">{t('settings.switch.result', result.answer.applied)}</div>
       {result.answer.unchecked.map(name => (
         <div key={name} className="settings-note warn">{t(`settings.switch.unchecked_${name}`)}</div>
+      ))}
+    </div>
+  )
+}
+
+function Moves({ progress, onOpenTab }) {
+  const t = useT()
+  const counts = { moved: progress.moved, total: progress.total, failed: progress.failed.length }
+  return (
+    <div className="settings-block" data-testid="settings-switch-moves">
+      <div className={`settings-note${progress.done && counts.failed === 0 && progress.stuck.length === 0 ? ' ok' : ''}`}>
+        {t('settings.switch.progress', counts)}
+      </div>
+      {!progress.done && <div className="settings-note">{t('settings.switch.moving')}</div>}
+      {['stuck', 'failed'].map(kind => progress[kind].length > 0 && (
+        <div key={kind} className="settings-block" data-testid={`settings-switch-${kind}`}>
+          <div className="settings-note warn">{t(`settings.switch.${kind}`)}</div>
+          {progress[kind].map(tab => (
+            <button key={tab.id} type="button" className="modal-edit-btn settings-switch-tab" onClick={() => onOpenTab(tab.id)}>
+              {tab.title}
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   )

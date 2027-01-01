@@ -8,7 +8,8 @@ runs `apply_again_if_a_tab_was_busy`, for a tab another feature was working on w
 
 An agent with an account of its own in the table is spoken for in every tab of it, also one whose tier is not known, a
 child whose parent is gone and a child opened before the parent's account was kept: they belong to that account.
-`write_home` is the same write for one tab, for the switch of whole agents (`agent_switch.py`).
+`write_home` is the same write for one tab, for the switch of whole agents (`agent_switch.py`, `switch_mover.py`).
+A tab a write of the table changes moves at a break, also one a switch marked to move at once (`moves_now`).
 
 `return_to_tier` is the same for one tab whose pin the operator takes off. The account each tab belongs to is
 `home_for`, one formula for both. They write only `fallback_from` and the mark: the account a tab runs on (`account_id`)
@@ -40,8 +41,6 @@ logger = logging.getLogger(__name__)
 
 # Whether the last write of the table left a tab alone because another feature was working on it.
 _left_a_busy_tab = False
-# The tabs `write_home` could not write because another feature was working on them.
-_owed: set[str] = set()
 
 
 @dataclass
@@ -92,8 +91,11 @@ def speaks_for(meta: SessionDef, table: TierTable) -> bool:
 
 
 def accounts_for(meta: SessionDef, table: TierTable) -> ResolvedAccounts:
-    """What the table gives the tier and the agent of the tab."""
-    return table.for_tier(tab_tier(meta.id), account_agent(meta))
+    """What the table gives the tier and the agent of the tab. The rows and `default` do not speak for an agent a
+    program asks, so only the account of such an agent reaches its tabs."""
+    agent_id = account_agent(meta)
+    asked = (config.AGENTS.get(agent_id) or {}).get("ask") is True
+    return table.for_tier(None if asked else tab_tier(meta.id), agent_id)
 
 
 def tabs_known_above() -> dict[str, tuple[str, ...]]:
@@ -170,7 +172,6 @@ def apply_to_tabs() -> Applied:
     """Write on every tab the table speaks for, but the pinned ones and the ones it leaves, the account `home_for` gives."""
     global _left_a_busy_tab
     table, applied = read_table(), Applied()
-    _owed.clear()                          # every tab is looked at here: a busy one is counted again below
     for meta in list(sessions_meta.values()):
         if not speaks_for(meta, table):
             continue
@@ -193,43 +194,23 @@ def apply_to_tabs() -> Applied:
 
 
 def apply_again_if_a_tab_was_busy() -> None:
-    """Put the table onto the tabs again when its last write left a tab that was being worked on, else write the tabs a
-    switch of agents could not."""
+    """Put the table onto the tabs again when its last write left a tab that was being worked on."""
     if _left_a_busy_tab:
         apply_to_tabs()
-    elif _owed:
-        _write_owed()
 
 
 def write_home(meta: SessionDef, table: TierTable) -> bool:
     """Write that the tab belongs to the account `home_for` gives, and mark it to move there when it runs elsewhere. A
-    pinned tab is left. → False when another feature is working on the tab: then nothing is written, and the fallback's
-    patrol writes it at its next look. The caller saves."""
+    pinned tab is left. → False when another feature is working on the tab: then nothing is written. The caller saves."""
     with claimed(meta.id) as mine:
         if not mine:
-            _owed.add(meta.id)
             return False
-        _owed.discard(meta.id)
         account = home_for(meta, table)
         if account is not None and not meta.account_pinned:
             _belong_to(meta, account)
             meta.moves_at_break = runs_elsewhere(meta, account)     # also when the account it belongs to stayed
             logger.info("tier accounts: tab session=%s now belongs to account=%s", meta.id, account)
     return True
-
-
-def _write_owed() -> None:
-    table = read_table()
-    written = 0
-    for session_id in sorted(_owed):
-        meta = sessions_meta.get(session_id)
-        if meta is None:
-            _owed.discard(session_id)
-        elif write_home(meta, table):
-            written += 1
-    if written:
-        save_sessions_meta()
-        sessions_overview.notify()
 
 
 def _write_home(meta: SessionDef, table: TierTable, account: str, applied: Applied) -> None:
@@ -242,6 +223,7 @@ def _write_home(meta: SessionDef, table: TierTable, account: str, applied: Appli
             applied.pinned += 1
         elif _belong_to(meta, account):
             meta.account_named = False         # a child the tier forced onto another account is no longer the named one
+            meta.moves_now = False             # what a write of the table changes waits for a break
             applied.rewritten += 1
             accounts = accounts_for(meta, table)
             logger.info("tier accounts: tab session=%s label=%s now belongs to account=%s", meta.id,

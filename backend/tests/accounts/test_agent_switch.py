@@ -16,8 +16,7 @@ from starlette.testclient import TestClient
 
 import backend._common.config as config_mod
 from backend._common.state import SessionDef, SleepMark
-from backend.accounts import agent_switch, switch_readiness, tier_accounts
-from backend.accounts.tab_claim import claimed
+from backend.accounts import agent_switch, switch_mover, switch_readiness, tier_accounts
 from backend.accounts.tier_account_settings import read_table
 from backend.error_resume.login_judgement import FolderLogin
 from backend.routes import accounts as accounts_route
@@ -36,7 +35,8 @@ def _agent(folder, **fields) -> dict:
 
 class Env:
     """Two agents that can be switched (each with an agent of its own for child tabs), one a program asks, and the two
-    accounts, each with the folders of the agents trusted."""
+    accounts, each with the folders of the agents trusted. The moves the door starts are only recorded (`env.queued`;
+    the mover has its own tests)."""
 
     def __init__(self, monkeypatch, tmp_path, state):
         self.state, self.tmp = state, tmp_path
@@ -55,20 +55,22 @@ class Env:
         async def login_of(_account, _now, *, max_age_sec):
             return self.login
         monkeypatch.setattr(switch_readiness, "login_of", login_of)
-        self.looks: list[bool] = []
-        monkeypatch.setattr(settings_route, "request_look", lambda: self.looks.append(True))
+        self.queued: list[tuple[list[str], str | None, int]] = []
+        monkeypatch.setattr(settings_route, "start_moves", lambda ids, *, requester=None, already_moved=0:
+                            self.queued.append((ids, requester, already_moved)))
+        monkeypatch.setattr(switch_mover, "_progress", None)
         self.configure({})
         monkeypatch.setattr(config_mod, "CONFIG_PATH", self.path)
         config_mod.get_config.cache_clear()
 
-    def configure(self, tier_accounts_table: dict, *, named: bool = True) -> None:
+    def configure(self, tier_accounts_table: dict, *, named: bool = True, asked_named: bool = False) -> None:
         alpha, beta, asked = self.folders.values()
         switch = {"account_switch": True} if named else {}
         self.path.write_text(json.dumps({
             "uploads_tmp": str(self.tmp / "uploads"),
             "agents": {"alpha": _agent(alpha, child_agent="alpha_child", **switch), "alpha_child": _agent(alpha),
                        "beta": _agent(beta, child_agent="beta_child", **switch), "beta_child": _agent(beta),
-                       "asked": _agent(asked, ask=True, **switch)},
+                       "asked": _agent(asked, ask=True, **(switch if asked_named else {}))},
             "accounts": {"personal": {"display_name": "Personal", "env": {}},
                          "work": {"display_name": "Work", "env": {"CLAUDE_CONFIG_DIR": str(self.tmp / "work")}}},
             **({"tier_accounts": tier_accounts_table} if tier_accounts_table else {}),
@@ -90,9 +92,9 @@ class Env:
         app.include_router(settings_route.router)
         return TestClient(app)
 
-    def switch(self, account: str, *agents: str):
+    def switch(self, account: str, *agents: str, **more):
         with self.client() as client:
-            return client.post(DOOR, json={"agents": list(agents or ("alpha",)), "account": account})
+            return client.post(DOOR, json={"agents": list(agents or ("alpha",)), "account": account, **more})
 
     def applied(self, account: str, *agents: str) -> dict:
         answer = self.switch(account, *agents)
@@ -108,8 +110,8 @@ def env(monkeypatch, tmp_path, isolated_state) -> Env:
     return Env(monkeypatch, tmp_path, isolated_state)
 
 
-def counts(moving=0, staying=0, pinned=0, by_row=0, busy=0) -> dict:
-    return {"moving": moving, "staying": staying, "pinned": pinned, "by_row": by_row, "busy": busy}
+def counts(moving=0, staying=0, pinned=0, by_row=0) -> dict:
+    return {"moving": moving, "staying": staying, "pinned": pinned, "by_row": by_row}
 
 
 def pair(meta: SessionDef) -> tuple[str | None, str | None]:
@@ -137,6 +139,7 @@ def test_a_sleeping_tab_gets_the_account_it_belongs_to_and_keeps_the_conversatio
     asleep = env.tab("ses_asleep", sleep=SleepMark(claude_sid="c", record="/r/c.jsonl", slept_at=1, account_id="personal"))
     assert env.applied("work") == counts(moving=1)
     assert pair(asleep) == ("personal", "work") and asleep.sleeping_claude_sid() == "c"
+    assert env.queued == [([], None, 1)] and asleep.moves_now is False        # it moves when it is woken
     assert env.state._load_sessions_meta()["ses_asleep"].fallback_from == "work"
 
 
@@ -146,17 +149,11 @@ def test_a_tab_of_unknown_tier_moves_too(env):
     assert pair(unknown) == (None, "work")
 
 
-def test_a_tab_another_feature_works_on_is_written_by_the_next_look_and_is_still_taken_whole(env):
-    parent = env.tab("ses_parent", child_account="personal")
-    child = env.tab("ses_child", "alpha_child", child=True, parent_id="ses_parent", parent_home="personal",
-                    account_named=True)
-    with claimed(child.id) as mine:
-        assert mine
-        assert env.applied("work") == counts(moving=1, busy=1)
-    assert pair(child) == ("personal", None) and env.looks == [True]
-    tier_accounts.apply_again_if_a_tab_was_busy()
-    assert pair(child) == ("personal", "work") and child.moves_at_break is True and child.account_named is False
-    assert parent.child_account is None
+def test_the_tabs_to_move_are_marked_and_handed_to_the_mover_with_the_one_that_asked(env):
+    env.tab("ses_a"), env.tab("ses_b", account_id="work")
+    assert env.switch("work", requester="ses_a").json()["applied"] == counts(moving=1, staying=1)
+    assert env.queued == [(["ses_a"], "ses_a", 0)]
+    assert env.state._load_sessions_meta()["ses_a"].moves_now is True
 
 
 def test_a_tab_already_on_the_account_is_not_changed_and_loses_the_mark_to_move(env):
@@ -188,10 +185,16 @@ def test_every_child_tab_moves_whoever_named_its_account(env):
     assert env.state.sessions_meta["ses_parent"].child_account is None
 
 
-def test_the_agent_a_program_asks_is_not_switched_and_not_counted(env):
-    asked = env.tab("ses_asked", "asked")
+def test_the_agent_a_program_asks_moves_when_named_and_the_rows_do_not_speak_for_it(env):
+    env.configure({"tiers": {mark(TOP): {"label": "C", "parent": "personal", "child": "personal"}}}, asked_named=True)
+    asked = env.tab("ses_asked", "asked", tier=TOP)
     assert env.applied("work") == counts()
     assert pair(asked) == ("personal", None)
+    assert env.applied("work", "asked") == counts(moving=1)
+    assert pair(asked) == ("personal", "work")
+
+
+def test_the_agent_a_program_asks_is_not_offered_until_it_is_named(env):
     assert env.switch("work", "asked").json()["detail"]["code"] == "account_switch_unknown_agent"
 
 
@@ -285,7 +288,7 @@ def test_an_agent_the_settings_do_not_name_cannot_be_switched_and_the_screen_off
     env.configure({}, named=False)
     assert env.switch("work").json()["detail"]["code"] == "account_switch_unknown_agent"
     with env.client() as client:
-        assert client.get("/settings").json()["account_switch"] == {"agents": []}
+        assert client.get("/settings").json()["account_switch"] == {"agents": [], "progress": None}
 
 
 # --- the settings door and what the screen reads ---
@@ -303,7 +306,7 @@ def test_the_accounts_of_agents_survive_the_settings_door(env):
 
 
 @pytest.mark.parametrize("agents", [
-    {"gamma": {"account": "work"}}, {"alpha_child": {"account": "work"}}, {"asked": {"account": "work"}},
+    {"gamma": {"account": "work"}}, {"alpha_child": {"account": "work"}},
     {"alpha": {"account": "nowhere"}}, {f"tiers/{SECRET}": {"account": "work"}},
 ])
 def test_the_settings_door_refuses_an_unknown_agent_or_account_with_the_reason(env, agents):

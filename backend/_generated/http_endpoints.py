@@ -281,6 +281,7 @@ class PostSettingsTierAccountsAgentsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     agents: list[Any]  # agent ids the settings name with account_switch
     account: str  # account id
+    requester: Optional[str] = None  # the tab whose command asks; it is moved last
 
 
 class PostSettingsTierAccountsAgentsResponse(BaseModel):
@@ -288,8 +289,15 @@ class PostSettingsTierAccountsAgentsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     agents: list[Any]
     account: str
-    applied: dict[str, Any]  # moving / staying / pinned / by_row / busy: tabs that will move, run on the account already, were left pinned, were left on their tier's row, or were being worked on (written at the patrol's next look)
+    applied: dict[str, Any]  # moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row
     unchecked: list[Any]  # `trust` / `login`: what could not be told about the account, so nothing was refused for it
+    progress: dict[str, Any]  # as GET /settings/tier-accounts/agents
+
+
+class GetSettingsTierAccountsAgentsResponse(BaseModel):
+    """GET /settings/tier-accounts/agents response"""
+    model_config = ConfigDict(extra="forbid")
+    progress: Optional[dict[str, Any]] = None  # { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). null when there was no switch since the backend started
 
 
 class PostSettingsTierAccountsHierarchyRequest(BaseModel):
@@ -2832,6 +2840,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "PUT", "/settings"): "operator",
     ("main", "POST", "/tier-accounts"): "agent",
     ("main", "POST", "/settings/tier-accounts/agents"): "agent",
+    ("main", "GET", "/settings/tier-accounts/agents"): "operator",
     ("main", "POST", "/settings/tier-accounts/hierarchy"): "operator",
     ("main", "PUT", "/settings/api-sources/{source}"): "operator",
     ("main", "GET", "/extensions"): "operator",

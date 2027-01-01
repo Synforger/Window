@@ -241,6 +241,10 @@ class SessionDef:
     # at its next break whether its cache is warm or cold (`backend/account_fallback/`). Cleared when the tab's account
     # is written, and when there is nothing left to move it for.
     moves_at_break: bool = False
+    # A switch of whole agents wrote that this tab belongs to another account and it moves there without waiting for a
+    # break (`accounts/switch_mover.py`, which a backend that starts again picks up from this mark). Cleared once the tab
+    # is there, or is left to move when it is woken. Stored only while set.
+    moves_now: bool = False
     # When (epoch seconds) the account hold put this tab to sleep because the usage of the account it runs on was at the
     # line the operator set (`backend/account_hold/`). It stays until the operator continues the tab from the
     # settings screen, or a message from another tab wakes it; nothing continues it by itself.
@@ -357,6 +361,7 @@ class SessionDef:
             "account_named": self.account_named,
             "pause_asked_at": self.pause_asked_at,
             "moves_at_break": self.moves_at_break,
+            **({"moves_now": True} if self.moves_now else {}),
             "held_at": self.held_at,
             "hold_asked_at": self.hold_asked_at,
             "kept_messages": list(self.kept_messages),
@@ -483,6 +488,7 @@ def _session_from_entry(entry: object) -> SessionDef | None:
         account_named=entry.get("account_named") is True,
         pause_asked_at=_optional_number(entry.get("pause_asked_at")),
         moves_at_break=entry.get("moves_at_break") is True,
+        moves_now=entry.get("moves_now") is True,
         held_at=_optional_number(entry.get("held_at")),
         hold_asked_at=_optional_number(entry.get("hold_asked_at")),
         kept_messages=_texts(entry.get("kept_messages")),

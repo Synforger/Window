@@ -269,6 +269,11 @@
   background: rgba(124, 111, 255, 0.14);
 }
 .settings-switch-button:disabled:not(.current) { opacity: 0.5; }
+.settings-switch-tab {
+  min-height: 44px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .settings-switch-usage {
   font-size: 11px;
   color: var(--text-dim);

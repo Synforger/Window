@@ -362,6 +362,8 @@ export interface GetSettingsResponse {
   account_switch: {
     /** { id, display_name, account, tabs }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs too) run on it. Empty when the settings name no agent */
     agents: unknown[]
+    /** how the moves of the last switch stand, as GET /settings/tier-accounts/agents gives it */
+    progress?: Record<string, unknown> | null
   }
   notification_title: string
   /** version / backend_started_at / loop_stall ({ stood_still_sec, back_at } か null) */
@@ -444,16 +446,26 @@ export interface PostSettingsTierAccountsAgentsRequest {
   agents: unknown[]
   /** account id */
   account: string
+  /** the tab whose command asks; it is moved last */
+  requester?: string
 }
 
 /** POST /settings/tier-accounts/agents response */
 export interface PostSettingsTierAccountsAgentsResponse {
   agents: unknown[]
   account: string
-  /** moving / staying / pinned / by_row / busy: tabs that will move, run on the account already, were left pinned, were left on their tier's row, or were being worked on (written at the patrol's next look) */
+  /** moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row */
   applied: Record<string, unknown>
   /** `trust` / `login`: what could not be told about the account, so nothing was refused for it */
   unchecked: unknown[]
+  /** as GET /settings/tier-accounts/agents */
+  progress: Record<string, unknown>
+}
+
+/** GET /settings/tier-accounts/agents response */
+export interface GetSettingsTierAccountsAgentsResponse {
+  /** { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). null when there was no switch since the backend started */
+  progress?: Record<string, unknown> | null
 }
 
 /** POST /settings/tier-accounts/hierarchy request body */

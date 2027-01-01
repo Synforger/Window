@@ -21,6 +21,7 @@ from backend.account_fallback.fallback_settings import AHEAD_PCT_MAX, AHEAD_PCT_
 from backend.account_hold import hold_settings
 from backend.account_hold.hold_judgement import hold_line_pct, is_over_line
 from backend.account_hold.hold_tabs import account_of, held_tabs
+from backend.accounts import switch_mover
 from backend.accounts.tier_account_settings import TierAccounts, TierTable, read_table, switchable_agents, tier_mark
 from backend.accounts.tier_accounts import (
     account_agent, accounts_for, home_account, home_for, speaks_for, takes_tier_accounts)
@@ -164,7 +165,8 @@ def _current_account(agent_id: str, table: TierTable, counts: dict[str, int]) ->
 
 def _account_switch_view() -> dict:
     """The agents the operator can switch at once, each with its account as a whole (`_current_account`) and how many of
-    its tabs (its child tabs too) run on each account. Empty when the settings name none."""
+    its tabs (its child tabs too) run on each account (empty when the settings name none), and how the moves of the last
+    switch stand."""
     table = read_table()
     agents = []
     for agent_id in switchable_agents(config.AGENTS):
@@ -175,7 +177,7 @@ def _account_switch_view() -> dict:
         agents.append({"id": agent_id,
                        "display_name": config.AGENTS[agent_id].get("display_name", agent_id.upper()),
                        "account": _current_account(agent_id, table, counts), "tabs": counts})
-    return {"agents": agents}
+    return {"agents": agents, "progress": switch_mover.progress()}
 
 
 def build_view(now: float | None = None) -> dict:

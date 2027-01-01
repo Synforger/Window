@@ -30,8 +30,8 @@ alone (the row stays); `problems` says why.
 
 `agents` names an account for all the tiers of one agent that no row covers: the tab of such a tier and the children it
 opens belong to it, ahead of `default`. It carries no `only`. Its keys are the agents that can own an account
-(`account_owners`): an agent of child tabs takes the account of the agent that names it, and an agent a program asks
-takes none.
+(`account_owners`): an agent of child tabs takes the account of the agent that names it. The rows and `default` do not
+speak for an agent a program asks; only its own entry here does.
 
 Reads the configuration in `read_table`; everything else is pure. Used by `tier_accounts.py`, by the settings screen's
 backend (`settings/`) and by `routes/settings.py`.
@@ -139,13 +139,13 @@ def _of_agent(account: str) -> ResolvedAccounts:
 
 
 def account_owners(agents: object) -> list[str]:
-    """The agents of the configuration's `agents` that can have an account of their own, in its order: not one of child
-    tabs (it takes the account of the agent that names it) and not one a program asks."""
+    """The agents of the configuration's `agents` that can have an account of their own, in its order: every one but
+    those of child tabs (they take the account of the agent that names them)."""
     if not isinstance(agents, dict):
         return []
     usable = {name: entry for name, entry in agents.items() if isinstance(entry, dict)}
     children = child_agent_ids(usable)
-    return [name for name, entry in usable.items() if name not in children and entry.get("ask") is not True]
+    return [name for name in usable if name not in children]
 
 
 def switchable_agents(agents: object) -> list[str]:
