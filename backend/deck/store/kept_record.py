@@ -5,11 +5,14 @@ and decides what may be kept.
 """
 from __future__ import annotations
 
-from typing import Collection
+from typing import Callable, Collection
 
 from backend.deck.event import Event
 from backend.deck.rules.party_form import PartyForm
 from backend.deck.vocabulary import EventKind, State, WriterKind
+
+#: What stands between the machine and the tab in the id of a writer of another machine (`<machine>:<tab id>`).
+_MACHINE_MARK = ":"
 
 
 class KeptRecord:
@@ -18,12 +21,15 @@ class KeptRecord:
     def __init__(self, parties: PartyForm) -> None:
         self.parties = parties
         self.last_id = 0
+        self.events: list[Event] = []
         self.last_times: dict[int, str] = {}
         self.state_times: dict[int, str] = {}
         self.done_times: dict[int, str] = {}
         self.due_changes: list[Event] = []
         self.review_lines: list[Event] = []
         # tuples, so that a copy of the record shares them
+        self._tab_lines: dict[int, tuple[Event, ...]] = {}
+        self._carried: set[int] = set()
         self._origin_lines: dict[int, tuple[Event, ...]] = {}
         self._moves: dict[int, tuple[Event, ...]] = {}
 
@@ -31,13 +37,18 @@ class KeptRecord:
         """The same record, to take lines that may yet be rolled back."""
         copied = KeptRecord(self.parties)
         copied.last_id = self.last_id
-        for name in ("last_times", "state_times", "done_times", "due_changes", "review_lines", "_origin_lines", "_moves"):
+        for name in ("events", "_tab_lines", "_carried", "last_times", "state_times", "done_times", "due_changes", "review_lines", "_origin_lines", "_moves"):
             setattr(copied, name, getattr(self, name).copy())
         return copied
 
     def take(self, event: Event) -> None:
         """Carry the record on by its next line."""
         payload = event.payload
+        self.events.append(event)
+        if event.writer_kind is WriterKind.TAB:
+            _add_line(self._tab_lines, event)
+            if _MACHINE_MARK in event.writer_id:
+                self._carried.add(event.item_id)
         if event.kind is not EventKind.PATROLLED:
             _keep_later(self.last_times, event)
         if event.kind in (EventKind.CREATED, EventKind.STATE_CHANGED):
@@ -53,6 +64,12 @@ class KeptRecord:
         if _says_origin(event):
             _add_line(self._origin_lines, event)
         self.last_id = event.id
+
+    def last_of_rows_carried(self, decides: Callable[[Event], bool]) -> list[Event]:
+        """Of each row that a tab of another machine ever wrote (no other row's last tab can be one), the last line a tab wrote that `decides`
+        takes, newest first; a row with none is left out."""
+        found = (next((line for line in reversed(self._tab_lines[item_id]) if decides(line)), None) for item_id in self._carried)
+        return sorted((line for line in found if line is not None), key=lambda line: line.id, reverse=True)
 
     def origin_lines_of(self, item_ids: Collection[int]) -> list[Event]:
         """The lines of the rows `item_ids` that say who asked for a row or put it into the run, oldest first."""

@@ -33,8 +33,9 @@ def append(connection: sqlite3.Connection, item_id: int, at: str, writer: Writer
 
 def read(connection: sqlite3.Connection, item_id: int | None = None) -> list[Event]:
     """The lines of the row `item_id` (of every row for `None`), oldest first."""
-    rows = connection.execute(f"{_SELECT} WHERE item_id = ? ORDER BY id", (item_id,)) if item_id is not None \
-        else connection.execute(f"{_SELECT} ORDER BY id")
+    if item_id is None:
+        return list(_kept(connection).events)
+    rows = connection.execute(f"{_SELECT} WHERE item_id = ? ORDER BY id", (item_id,))
     return [_event(row, parties_of(connection)) for row in rows]
 
 
@@ -57,24 +58,13 @@ def read_moves(connection: sqlite3.Connection, item_ids: Collection[int], to: St
 
 def read_of_kind(connection: sqlite3.Connection, kind: EventKind) -> list[Event]:
     """The lines of one kind, of every row, oldest first."""
-    rows = connection.execute(f"{_SELECT} WHERE kind = ? ORDER BY id", (kind.value,))
-    return [_event(row, parties_of(connection)) for row in rows]
+    return [event for event in _kept(connection).events if event.kind is kind]
 
 
 def read_last_of_rows_carried(connection: sqlite3.Connection, decides: Callable[[Event], bool]) -> list[Event]:
     """Of each row that a tab of another machine (`<machine>:<tab id>`) ever wrote (no other row's last tab can be one), the last line a
-    tab wrote that `decides` takes; a row with none is left out. Only the numbers of the lines are gone through, newest first, and a line
-    is read while its row has none yet: a book holds many times more lines than rows."""
-    numbers = connection.execute("SELECT id, item_id FROM events WHERE writer_kind = ? AND item_id IN (SELECT item_id FROM events "
-                                 "WHERE writer_kind = ? AND instr(writer_id, ':') > 0) ORDER BY id DESC",
-                                 (WriterKind.TAB.value, WriterKind.TAB.value)).fetchall()
-    found: dict[int, Event] = {}
-    for line, item_id in numbers:
-        if item_id not in found:
-            event = _event(connection.execute(f"{_SELECT} WHERE id = ?", (line,)).fetchone(), parties_of(connection))
-            if decides(event):
-                found[item_id] = event
-    return list(found.values())
+    tab wrote that `decides` takes; a row with none is left out."""
+    return _kept(connection).last_of_rows_carried(decides)
 
 
 def _event(row: sqlite3.Row, parties: PartyForm) -> Event:

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
+from backend.deck.doors import open_books
 from backend.deck.doors import actual_fill
 from backend.deck.store.scale import RowScales, Scale
 from backend.routes import deck_peer
@@ -232,6 +233,7 @@ def test_a_tab_written_with_this_machines_own_name_is_counted_here(counting):
     with sqlite3.connect(counting.root / "home" / "personal.sqlite") as connection:
         connection.execute("DROP TRIGGER events_never_changed")
         connection.execute("UPDATE events SET writer_id = 'home:ses_deck' WHERE kind = 'started' AND item_id = ?", (row,))
+    open_books.close_all()  # a line is never changed while a book is open, so the backend reads the file anew
     done = counting.screen.post(f"/deck/operator/items/personal/{row}/state", json={"to": "done", "evidence": EVIDENCE, "at": iso(50)})
     assert done.status_code == 200, done.text
     assert done.json()["item"]["actual_head_pct"] == 1.0
