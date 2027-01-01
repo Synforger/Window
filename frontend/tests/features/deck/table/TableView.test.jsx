@@ -563,7 +563,7 @@ describe('the zoom', () => {
     await waitFor(() => expect(kept()).toEqual({ gantt: 0.5, table: 0.8 }))
   })
 
-  it('asks for the width a row has after the zoom (640 px): a table drawn smaller has the room in a narrower screen, so a card turns into a table', async () => {
+  it('asks for a frame of 640 px: cards drawn smaller stay cards, and columns drawn larger need a wider frame', async () => {
     const lastAsk = () => asked.widths[asked.widths.length - 1]
     await mount()
     expect(screen.getByTestId('deck-table-pane').className).toContain('deck-zoom-body')
@@ -571,7 +571,7 @@ describe('the zoom', () => {
     cleanup()
     keep({ table: 0.5 })
     await mount()
-    expect(lastAsk()).toBe(COLUMNS_FROM_PX * 0.5)
+    expect(lastAsk()).toBe(COLUMNS_FROM_PX)
     cleanup()
     keep({ table: 1.25 })
     await mount()

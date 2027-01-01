@@ -111,7 +111,7 @@ export default function TableView({ scope: page = EVERY_BOOK, view }) {
 function TablePane({ page, view, widthRef }) {
   const t = useT()
   const { zoom } = useZoomPane().zoom
-  // The cells stand in columns from the width a row has after the zoom (`columnsSwitchPx`): drawn smaller the same frame holds a wider row, so a card turns into a table at a zoom. What the columns need beyond the
+  // The cells stand in columns from the width of the frame (`columnsSwitchPx`): cards drawn smaller stay cards, and columns drawn larger turn into cards when a row has too little room. What the columns need beyond the
   // frame goes sideways inside it, the title staying at the left.
   const { tableLayout } = useDisplay()
   const byWidth = useIsWide(widthRef, columnsSwitchPx(zoom))

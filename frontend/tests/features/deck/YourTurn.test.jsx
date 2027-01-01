@@ -881,12 +881,12 @@ describe('a notebook in the shape of the operator\'s: the questions stand under 
 describe('the zoom', () => {
   useDeviceStorage()
 
-  it('asks for the width a row has after the zoom (640 px): drawn smaller, the same pane holds a wider row, so the cards turn into a table', async () => {
+  it('asks for a pane of 640 px when drawn smaller too, so the cards stay cards', async () => {
     widthAsks.widths.length = 0
     keep({ turn: 0.5 })
     await show()
-    expect(widthAsks.widths).toContain(COLUMNS_FROM_PX * 0.5)
-    expect(widthAsks.widths).not.toContain(COLUMNS_FROM_PX)
+    expect(widthAsks.widths).toContain(COLUMNS_FROM_PX)
+    expect(widthAsks.widths).not.toContain(COLUMNS_FROM_PX * 0.5)
   })
 
   it('has its buttons at the right of the heading, a zoom of its own for the questions and another for the proposals, each kept for its own screen', async () => {
