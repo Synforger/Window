@@ -18,7 +18,7 @@ from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend.deck import calendar_door
 from backend.deck.book_declaration import BookDeclaration, RemoteBook
-from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_heir, notice_sender, request_check, run_door,
+from backend.deck.doors import (actual_fill, answer_door, book_reader, change_notice, change_notice_post, deck_wake, notice_heir, notice_sender, request_check, run_door, screen_answers,
                                 until_door, work_door)
 from backend.deck.doors.assignee_book import refuse_assignee_who_cannot_read
 from backend.deck.doors.book_access import chosen_books, default_book_name, readable_books
@@ -361,6 +361,15 @@ async def _writer_on_words(caller: Caller, last_said: bool | None, quote: str | 
     return caller.writer.with_operator_said(words.text, quoted=words.quoted, at=said_then), words.text
 
 
+async def _writer_on_an_answer(caller: Caller, database: DeckDatabase, body: PostDeckItemsBookItemStateRequest) -> Writer | None:
+    """The writer of a cancel whose quote is an answer the operator gave on their screen (`doors/screen_answers.py`), which no conversation holds; None for every
+    other write, and for a call carried from the other machine, whose words that machine read."""
+    if State(body.to) is not State.CANCELLED or body.operator_ran or not body.operator_quote or isinstance(caller, RelayedCaller):
+        return None
+    at = await asyncio.to_thread(screen_answers.answered_at, database, caller.tab_id, caller.writer.tier, body.operator_quote)
+    return None if at is None else caller.writer.with_operator_said(body.operator_quote.strip(), quoted=True, at=at)
+
+
 async def _writer_after_a_command(caller: Caller, body: PostDeckItemsBookItemStateRequest) -> Writer:
     """The writer of a done the tab makes on a command the operator ran (`operator_ran`), which carries the time of it and none of their words. The backend
     reads the time from the record of the conversation (`no_operator_command` when it holds none); a call carried from the other machine brings the time that
@@ -459,8 +468,11 @@ async def post_state(request: Request, book: str, item: int, body: PostDeckItems
     """Move a row to a state, with the reason of a cancel and the proof of a done."""
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
+    on_screen = await _writer_on_an_answer(caller, database, body)
     if body.operator_ran:
         writer, said = await _writer_after_a_command(caller, body), None
+    elif on_screen is not None:
+        writer, said = on_screen, on_screen.operator_said
     else:
         writer, said = await _writer_on_words(caller, body.operator_said, body.operator_quote)
 

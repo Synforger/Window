@@ -1,7 +1,7 @@
 """Rows of `questions` as `Question` values: the questions put to the operator on the rows, each kept with its answer. A row is asked again and again, so
 a row has a history of them, and the last is the one the row shows in its own question fields (`item.py`). `store/item_rows.py` reads the last question
 into each row it gives and calls `save_item_question` when it writes a row, so a question written through a row lands here and the row's own table keeps
-those columns empty. Reads and writes the table only. Used by `store/item_rows.py`, `doors/question_history.py` and the step that made the table
+those columns empty. Reads and writes the table only. Used by `store/item_rows.py`, `doors/question_history.py`, `doors/screen_answers.py` and the step that made the table
 (`store/migration_steps/step_021_questions.py`).
 """
 from __future__ import annotations
@@ -71,6 +71,12 @@ def history_of(connection: sqlite3.Connection, item_id: int) -> list[Question]:
 def unanswered(connection: sqlite3.Connection) -> list[Question]:
     """The questions that wait for an answer in every row, by the row's number: the last question of a row that has none yet."""
     return [question for _, question in sorted(last_by_item(connection).items()) if is_blank(question.answer)]
+
+
+def answered(connection: sqlite3.Connection) -> list[Question]:
+    """Every question that holds an answer, on any row, the last answered first."""
+    rows = connection.execute(f"SELECT {_SELECT} FROM questions AS q WHERE q.answer IS NOT NULL AND q.answer <> '' ORDER BY q.answered_at DESC, q.id DESC")
+    return [to_question(row) for row in rows]
 
 
 def add(connection: sqlite3.Connection, question: Question) -> int:
