@@ -11,7 +11,7 @@ running backend as production.
 
 ## Where things are
 
-In an agent platform, the client's checkout is `$AGENT_PLATFORM_ROOT/tools/claude-pwa-client`. Its configuration
+In an agent platform, the client's checkout is `$AGENT_PLATFORM_ROOT/tools/Window`. Its configuration
 is `$AGENT_PLATFORM_ROOT/config/claude-pwa-client/config.json`; its records and state are under
 `$AGENT_PLATFORM_ROOT/state/claude-pwa-client/` (`data/`, `logs/`, `backups/`, `page-store/`, `uploads/`) and its
 keys under `$AGENT_PLATFORM_ROOT/secrets/claude-pwa-client/`. The authority for all of these paths is
