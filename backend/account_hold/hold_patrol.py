@@ -14,7 +14,8 @@ What is configured is in `hold_settings.py`, the judgement in `hold_judgement.py
 account fallback reads it. A tab that keeps answering is asked once to come to a break (the mark is `hold_asked_at`);
 when it does, the next look stops it. A message from another tab to a stopped tab waits while no account is clear for
 the tab (`hold_mail.py`) and is handed over once one is; a tab woken all the same (by the operator, or a message while
-an account is clear) loses the mark here.
+an account is clear) loses the mark here. A tab a continue of the client's woke without typing to it stays owed its
+message (`hold_continue.py`).
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ from backend.account_fallback import fallback_settings
 from backend.account_fallback.fallback_judgement import home_is_limited, pause_overdue, returns_over_target_line
 from backend.account_fallback.fallback_sensors import TabBreak, read_tab_break
 from backend.account_fallback.fallback_settings import display_name_of
+from backend.account_hold.hold_continue import forget_unsent, is_unsent
 from backend.account_hold.hold_envelope import stop_envelope
 from backend.account_hold.hold_judgement import both_at_lines, is_over_line, should_ask_to_hold
 from backend.account_hold.hold_resume import carry_on_owed, hand_over_kept, resume_on_home
@@ -59,13 +61,18 @@ def _clear_ask(session_id: str, meta: SessionDef) -> None:
 
 def _release_if_woken(session_id: str, meta: SessionDef) -> None:
     """Take the marks off a stopped tab that is awake again (= the operator opened it, or a message woke it): it is
-    not stopped any more, and what it does next is up to whoever woke it, so nothing is owed to it either."""
-    if meta.held_at is None or meta.sleep is not None:
+    not stopped any more, and what it does next is up to whoever woke it, so nothing is owed to it either. A tab a move
+    opened is not awake until its claude announced itself (`launch_owed`). One a continue of the client's woke too late
+    to be typed to keeps what it is owed: no person took it over."""
+    if meta.held_at is None or meta.sleep is not None or meta.launch_owed:
         return
     meta.held_at = None
-    meta.owes_carry_on = False
+    if not is_unsent(session_id):
+        meta.owes_carry_on = False
     save_sessions_meta()
-    logger.info("account hold: released session=%s account=%s woken=1", session_id, account_of(meta))
+    logger.info("account hold: released session=%s account=%s woken=1 owed=%d", session_id, account_of(meta),
+                meta.owes_carry_on)
+    forget_unsent(session_id)
 
 
 async def _ask(session_id: str, meta: SessionDef, account: str, tab_break: TabBreak, now: float, *, both: bool) -> None:
@@ -102,6 +109,7 @@ async def _hold(session_id: str, account: str, tab_break: TabBreak, now: float) 
     if meta is None:
         return False
     meta.held_at = now
+    forget_unsent(session_id)                                            # a new stop: nothing of an earlier one is left
     if tab_break.stop is not None or tab_break.owed is not None:
         meta.owes_carry_on = True                                        # a usage limit cut its work short
     _clear_ask(session_id, meta)

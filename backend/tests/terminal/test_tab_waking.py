@@ -33,7 +33,7 @@ WAIT_SEC = 3.0
 def seen(monkeypatch, isolated_state, agent_folder) -> SimpleNamespace:
     """A sleeping tab (no terminal, no claude) whose wake work is registered as at the backend's start."""
     seen = SimpleNamespace(claude=False, screen=False, launches=0, typed=[], lost=[], told=[], move_attempts=0, moves=0,
-                           move_answers=[], move_takes=0.0, moving=False, announce_after=0.03, announces=True,
+                           move_answers=[], move_takes=0.0, move_gate=None, moving=False, announce_after=0.03, announces=True,
                            meta=None, tasks=[])
     seen.meta = SessionDef(id=SID, agent_id="agent_a", title="asleep", created_at=0,
                            sleep=SleepMark(claude_sid="c1", record="/record.jsonl", slept_at=1))
@@ -65,6 +65,8 @@ def seen(monkeypatch, isolated_state, agent_folder) -> SimpleNamespace:
         if seen.moves == 0:
             seen.moving = True
             await asyncio.sleep(seen.move_takes)
+            if seen.move_gate is not None:
+                await seen.move_gate.wait()
             seen.moves, seen.moving = 1, False
         return True
 
@@ -148,13 +150,13 @@ def test_a_message_to_a_sleeping_tab_wakes_it_and_is_typed_once_with_no_screen_t
 
 
 def test_messages_sent_right_after_the_wake_door_before_any_launch_are_held_and_typed_in_order(seen):
-    seen.move_takes = 0.05
-
     async def scenario():
+        seen.move_gate = asyncio.Event()               # the move is not over until both messages are held
         await sessions.post_wake(SID)
         first = await _send("first")
         second = await _send("second")
         assert seen.launches == 0                      # nothing is typed into a pane yet
+        seen.move_gate.set()
         await _settle()
         return first, second
 
@@ -350,7 +352,8 @@ def test_a_stop_of_the_backend_ends_every_wait_for_the_wake(seen):
 
     async def scenario():
         waiting = [asyncio.create_task(am.wake_tab(SID)) for _ in range(2)]
-        await asyncio.sleep(0.05)
+        while not seen.launches:                       # `_run` caps the wait
+            await asyncio.sleep(0.005)
         stop_signal.end_work()
         return await asyncio.gather(*waiting, return_exceptions=True)
 

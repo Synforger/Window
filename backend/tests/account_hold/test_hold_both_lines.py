@@ -28,16 +28,19 @@ def both(env, monkeypatch):
     use_accounts(monkeypatch, accounts(work_fallback=WORK_LINE_PCT))
     monkeypatch.setattr(hold_mail, "read_all_rate_limits_tail", lambda: env.rows)
 
-    async def _move(session_id):
+    async def _move(session_id, *, carries_on=False):
         with claimed(session_id) as mine:
             if not mine:
-                return
+                return False
             env.moved.append(session_id)
             meta = sessions_meta[session_id]
             if meta.fallback_from is not None:
                 meta.account_id, meta.fallback_from = meta.fallback_from, None
             else:
                 meta.account_id, meta.fallback_from = "personal", meta.account_id
+            if carries_on:
+                meta.owes_carry_on, meta.held_at = True, None
+        return True
 
     monkeypatch.setattr(hold_resume, "move_before_wake", _move)
     return env

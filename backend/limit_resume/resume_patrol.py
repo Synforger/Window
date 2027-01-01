@@ -1,6 +1,7 @@
 """The limit resume patrol: looks over the tabs on the rollover's interval and, for a tab still owed the continuation
 of a usage-limit stop, sends one message to carry on once the limit of its account is over. A tab asleep is woken by
-that message, in the same conversation. See `docs/reference/limit-resume.md`.
+that message, in the same conversation; one that is to be woken on another account is moved there first
+(`error_resume/carry_on_move.py`). See `docs/reference/limit-resume.md`.
 
 Claude Code books that continuation itself and sends it when the limit resets, but only the claude that booked it
 does; one that was started again since (put to sleep, moved, the backend restarted it) has lost it. A running tab is
@@ -11,7 +12,9 @@ is not told: it has nothing to carry on. A tab that a lapsed login stopped is no
 error. After that it is told once, as any other.
 
 The judgement is `resume_judgement.py`. One stop is answered once: the uuid of the stop is kept in the tab's
-definition before the message is sent, so neither a second look nor a restart of the backend sends it again.
+definition before the message is sent, so neither a second look nor a restart of the backend sends it again. A running
+tab the client owes a message to carry on is the account hold's (`account_hold/`): the same stop may still stand in its
+record, and it would be told twice.
 """
 from __future__ import annotations
 
@@ -28,6 +31,7 @@ from backend.accounts.client_message import send_to_tab
 from backend.accounts.tab_claim import claimed
 from backend.child_watch.child_memo import DONE, memo_state
 from backend.child_watch.child_work import memo_of
+from backend.error_resume.carry_on_move import CarryOnMove, is_left_to_type, move_to_carry_on
 from backend.error_resume.error_sensors import facts_of_tab
 from backend.error_resume.login_judgement import waits_for_login
 from backend.limit_resume.resume_envelope import resume_envelope
@@ -80,6 +84,14 @@ def _has_reported(meta: SessionDef) -> bool:
     return memo_state(memo_of(meta)) == DONE
 
 
+async def _still_stands(meta: SessionDef, stop: LimitStop) -> bool:
+    """Whether a tab that was not moved still stands at `stop` and nothing else has taken it up, read inside the
+    claim."""
+    if meta.held_at is not None or meta.lost is not None or meta.limit_resumed == stop.uuid:
+        return False
+    return await asyncio.to_thread(_stop_of, meta) == stop
+
+
 async def _look(session_id: str, rows: list[dict], now: float) -> bool:
     """Look at one tab and tell it to carry on if its stop is over. True when the message was sent."""
     meta = sessions_meta.get(session_id)
@@ -107,20 +119,38 @@ async def _look(session_id: str, rows: list[dict], now: float) -> bool:
         return False            # a child that reported its work done has nothing to carry on
     if await asyncio.to_thread(_is_the_login_resume_s, meta, now):
         return False            # the login resume's: what is owed stays, and its message settles it
+    moved = CarryOnMove.NOT_NEEDED
     if meta.sleep is None:
+        if meta.owes_carry_on:
+            return False        # the account hold's to carry on
         if await asyncio.to_thread(claude_pid_in_pane, session_id) is None:
             return False        # nothing runs in the tab: it is not started for this
         if _found_due.get(session_id) != stop.uuid:
             _found_due[session_id] = stop.uuid
             return False        # its own claude may still send the continuation it booked
+    else:
+        moved = await move_to_carry_on(meta)
+        if moved is CarryOnMove.NOT_MADE:
+            return False
     with claimed(session_id) as mine:
         if not mine:
             return False
+        if moved is CarryOnMove.MOVED:
+            if not await is_left_to_type(meta):
+                return False
+        elif not await _still_stands(meta, stop):
+            return False
+        account = meta.account_id or default_account_id() or ""      # where the tab runs now
+        owed = meta.owes_carry_on
         meta.limit_resumed = stop.uuid           # before sending: a restart in between must not send it twice
+        meta.owes_carry_on = False               # this message is the one the tab is owed
         save_sessions_meta()
         sent = (await send_to_tab(session_id, resume_envelope(account))).counts_as_sent   # one that may be in the tab is not sent again
         if not sent:
-            meta.limit_resumed = None            # nothing arrived; the next look tries again
+            # nothing arrived: a debt comes back, and the account hold sends a tab that was moved its message
+            meta.owes_carry_on = meta.owes_carry_on or owed
+            if moved is not CarryOnMove.MOVED:
+                meta.limit_resumed = None        # the next look tries again
             save_sessions_meta()
         if sent:
             _found_due.pop(session_id, None)

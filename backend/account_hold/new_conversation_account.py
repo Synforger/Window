@@ -191,19 +191,19 @@ def is_shell_with_conversation(session_id: str) -> bool:
             and _runs_no_claude_and_no_command(session_id))
 
 
-async def move_before_reopen(session_id: str) -> bool:
+async def move_before_reopen(session_id: str, *, carries_on: bool = False) -> bool:
     """Called before a tab that is to be reopened is: a sleeping tab, and a tab with no claude and a conversation to
     reopen (`is_shell_with_conversation`) are moved to the account they may run on (`move_before_wake`, the same
     judgement for both); any other tab is left. Called outside the locks of the openers (`spawn_lock`,
-    `deciding_launch`), since the move opens the tab again itself. → False when the tab was to be moved and was not
-    (it is claimed by another move, or the move failed): an opener that must not open it on the account it has
-    refuses; True otherwise. Blocking calls run in a thread."""
+    `deciding_launch`), since the move opens the tab again itself. `carries_on` is passed on to the move. → False when
+    the tab was to be moved and was not (it is claimed by another move, or the move failed): an opener that must not
+    open it on the account it has refuses; True otherwise. Blocking calls run in a thread."""
     meta = sessions_meta.get(session_id)
     if meta is None:
         return True
     if meta.sleeping_claude_sid() is None and not await asyncio.to_thread(is_shell_with_conversation, session_id):
         return True
-    return await move_before_wake(session_id)
+    return await move_before_wake(session_id, carries_on=carries_on)
 
 
 def account_to_settle_on(meta: SessionDef, rows: list[dict] | None = None) -> str | None:
