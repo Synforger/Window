@@ -2569,7 +2569,7 @@ endpoints:
     response:
       type: object
       properties:
-        unreachable_books: &unreachable_books { type: array, description: "the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `not_given`) and when it was last seen; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)", items: { type: object, properties: { book: { type: string }, machine: { type: string }, why: { type: string, nullable: true }, last_seen: { type: string, nullable: true } }, required: [book, machine, why, last_seen] } }
+        unreachable_books: &unreachable_books { type: array, description: "the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, too slow, answering with an error, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `slow`, `error`, `not_given`), when it was last seen and, for `error`, the HTTP `status`; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)", items: { type: object, properties: { book: { type: string }, machine: { type: string }, why: { type: string, nullable: true }, last_seen: { type: string, nullable: true }, status: { type: integer } }, required: [book, machine, why, last_seen] } }
         ok:    { type: boolean }
         books: { type: array, items: { type: string } }
         items:
@@ -4367,8 +4367,9 @@ endpoints:
           additionalProperties:
             type: object
             properties:
-              reason:    { type: string, enum: [asleep, backend_stopped, not_given], description: "asleep = off the tailnet (asleep, no power or no network); backend_stopped = on the tailnet and its backend does not answer; not_given = it answers but not with this picture (a version without the doors, or one that does not list this machine)" }
+              reason:    { type: string, enum: [asleep, backend_stopped, slow, error, not_given], description: "asleep = off the tailnet (asleep, no power or no network); backend_stopped = on the tailnet, and no connection to its backend opened or it was dropped; slow = it took the call and gave no answer within the wait; error = it answered with an error of its own (`status`); not_given = it answers but not with this picture (a version without the doors, or one that does not list this machine)" }
               last_seen: { type: string, nullable: true, description: "an ISO time: when the tailnet last saw the machine (only for `asleep`, and only when it says)" }
+              status:    { type: integer, description: "the HTTP status the machine answered with; present only for `error`" }
             required: [reason, last_seen]
           description: "by machine in `peer_unreachable`: why it gave no picture"
         machine: { type: string, description: "this machine's own name (`machine_name` of the settings), which the screen heads the rows of this machine with when it puts every machine's rows in one list" }
@@ -4514,8 +4515,9 @@ endpoints:
           additionalProperties:
             type: object
             properties:
-              reason:    { type: string, enum: [asleep, backend_stopped, not_given], description: "asleep = off the tailnet (asleep, no power or no network); backend_stopped = on the tailnet and its backend does not answer; not_given = it answers but not with this picture (a version without the doors, or one that does not list this machine)" }
+              reason:    { type: string, enum: [asleep, backend_stopped, slow, error, not_given], description: "asleep = off the tailnet (asleep, no power or no network); backend_stopped = on the tailnet, and no connection to its backend opened or it was dropped; slow = it took the call and gave no answer within the wait; error = it answered with an error of its own (`status`); not_given = it answers but not with this picture (a version without the doors, or one that does not list this machine)" }
               last_seen: { type: string, nullable: true, description: "an ISO time: when the tailnet last saw the machine (only for `asleep`, and only when it says)" }
+              status:    { type: integer, description: "the HTTP status the machine answered with; present only for `error`" }
             required: [reason, last_seen]
           description: "by machine in `peer_unreachable`: why it gave no picture"
         machine: { type: string, description: "this machine's own name (`machine_name` of the settings), which the screen heads the rows of this machine with when it puts every machine's rows in one list" }
