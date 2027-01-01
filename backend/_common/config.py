@@ -710,7 +710,8 @@ def validate_runtime_paths() -> None:
                     + _show_tabs_problems(cfg.get("agent_message_peers"))
                     + _usage_accounts_problems(cfg.get("agent_message_peers"))
                     + _scan_message_receivers(cfg.get("agent_message_receivers"))[1]
-                    + _scan_request_origin()[1] + _scan_child_usage_line(cfg.get("child_usage_line_pct"))[1]):
+                    + _scan_request_origin()[1] + _scan_child_usage_line(cfg.get("child_usage_line_pct"))[1]
+                    + _scan_slip_watch(cfg.get("deck_slip_watch"))[1]):
         logger.warning("runtime check: %s", problem)
     for place in retired_idle_places(cfg.get("agents")):
         logger.info("rollover: ignored idle %s (a quiet tab is not closed; only the working line asks)", place)
@@ -736,6 +737,25 @@ def missing_ticket_checks() -> list[str]:
     if not _words(cfg.get("agent_message_check")):
         return []
     return [key.lower() for key in TICKET_CHECK_KEYS if not _words(cfg.get(key.lower()))]
+
+
+class SlipWatch(NamedTuple):
+    """`deck_slip_watch`: the tier id that is told, and the command whose output lists the green pull requests (empty = they are not watched)."""
+
+    tier: str
+    pulls_command: list[str]
+
+
+def _scan_slip_watch(value: object) -> tuple[SlipWatch | None, list[str]]:
+    """The `deck_slip_watch` setting, and what is said of one that is miswritten."""
+    if value is None:
+        return None, []
+    tier = value.get("tier") if isinstance(value, dict) else None
+    if not isinstance(tier, str) or not tier.strip():
+        return None, ["config.deck_slip_watch ignored: it takes a tier (a tier id) and optionally pulls_command (a list of words)"]
+    command = _words(value.get("pulls_command"))
+    problems = [] if command or "pulls_command" not in value else ["config.deck_slip_watch.pulls_command ignored: it takes a list of words"]
+    return SlipWatch(tier.strip(), command), problems
 
 
 # --- 旧 module-level 定数の遅延配信 (PEP 562) ---
@@ -774,6 +794,9 @@ def __getattr__(name: str) -> Any:  # noqa: PLR0911
     if name == "DECK_SHARED_QUESTION_LABELS":
         # The labels of rows the operator is asked about in one question (`backend/deck/rules/question_place.py`); none when the key is not set.
         return _words(cfg.get("deck_shared_question_labels"))
+    if name == "DECK_SLIP_WATCH":
+        # The tier Deck tells of a stall, and the command that lists the green pull requests (`backend/deck/doors/slip_watch_door.py`); None watches nothing.
+        return _scan_slip_watch(cfg.get("deck_slip_watch"))[0]
     if name == "AGENT_MESSAGE_PEERS":
         return _agent_message_peers(cfg.get("agent_message_peers"))
     if name == "AGENT_MESSAGE_RECEIVERS":

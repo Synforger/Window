@@ -121,6 +121,8 @@ TIER_TABS_PATH = DATA_DIR / "tier_tabs.json"
 # the messages this machine took from them. Written by backend/peers/.
 PEER_HEALTH_PATH = DATA_DIR / "peer_health.json"
 PEER_OUTBOX_DIR = DATA_DIR / "peer_outbox"
+# What Deck's watch for a stall keeps between two looks. Written by backend/deck/store/slip_watch_store.py.
+DECK_SLIP_WATCH_PATH = DATA_DIR / "deck_slip_watch.json"
 SEEN_MESSAGE_IDS_PATH = DATA_DIR / "seen_message_ids.json"
 # The rows of the tabs of other machines this screen lists, as last read, so that a restart still lists them and still
 # sends to their machine (600). Written by backend/peer_tabs/row_store.py.

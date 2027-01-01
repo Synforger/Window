@@ -2,7 +2,7 @@
 of the operator's once the operator answers, the tab of the tier a row was given to, and the holder of a row another tier wrote work on. Pure: it names the tab, the mouth sends.
 Also the marks an `unblocked` carries in its detail, and the one message that the rows freed together are said in. Used by `service/item_service.py`, `service/link_service.py`,
 `service/wait_release_service.py`, `service/run_service.py`, `service/closed_words_service.py`, `doors/closed_words_door.py`, `doors/work_door.py`,
-`doors/logged_door.py` and `doors/notice_sender.py`.
+`doors/logged_door.py`, `doors/slip_watch_door.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -144,3 +144,21 @@ def logged_of(notice: Notice) -> tuple[str, str]:
 def logged_as(notice: Notice, writer: str, words: str) -> Notice:
     """The `logged` notice saying `writer` and `words` (an empty `words` is not said)."""
     return Notice(notice.kind, notice.to, notice.item_id, f"{writer}{NOTE_BREAK}{words}" if words else writer)
+
+
+# The end of the detail of a `slipping` that is about no row. The table holds a row for every notice, so such a one hangs on a row it says nothing of:
+# neither its message nor the record of that row may name the other. It crosses to the other machine with the detail.
+_NO_ROW = "\x1eno_row"
+
+
+def slipping_notice(to: str, item_id: int, words: str, *, about_row: bool) -> Notice:
+    """The notice of the watch for a stall to the tier `to`, kept on the row `item_id`: `about_row` says whether the words are about that row."""
+    return Notice(NoticeKind.SLIPPING, to, item_id, words if about_row else f"{words}{_NO_ROW}")
+
+
+def is_about_no_row(notice: Notice) -> bool:
+    return notice.kind is NoticeKind.SLIPPING and notice.detail.endswith(_NO_ROW)
+
+
+def slipping_words(notice: Notice) -> str:
+    return notice.detail.removesuffix(_NO_ROW)

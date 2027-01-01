@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { runningPlan } from '../../../../src/features/deck/run/runningPlan.js'
 import { indexRows } from '../../../../src/features/deck/run/runRows.js'
 import { book, changed, RUN_LINKS, started } from './runBoard.js'
+import table from './finishTimeCases.json'
 
 const NOW = Date.parse('2026-12-12T12:00:00+09:00')
 const at = (clock) => `2026-12-12T${clock}:00+09:00`
@@ -60,5 +61,16 @@ describe('when the started rows will be done', () => {
 
   it('says nothing of a time when no row is open', () => {
     expect(finish({ 101: doneAt('11:00') })).toBeNull()
+  })
+})
+
+// The backend works out the same time (`backend/deck/rules/finish_time.py`) and is tried on the same table.
+describe('the table of cases the backend shares', () => {
+  const now = Date.parse(table.now)
+
+  it.each(table.cases)('$name', ({ books, expect: expected }) => {
+    const result = runningPlan(indexRows(books), now).finish
+    const read = result && { hours: result.at === null ? null : (result.at - now) / HOUR, leftOut: result.leftOut, unestimated: result.unestimated }
+    expect(read).toEqual(expected)
   })
 })

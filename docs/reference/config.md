@@ -254,6 +254,7 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
   ([2 台の機械の読み方](tickets.md#2-台の機械の読み方))
 - `deck_notice_tiers` (任意): 全部のタブへの知らせ (`tabs deck notice add`、 [Deck](deck.md) の「器の知らせ」) を出せる段の id (`<エージェント>:<段>`) の並び。 無ければ、 この機械では誰も出せません。 書いたら backend を再起動します
 - `deck_shared_question_labels` (任意): 操作者に 1 枚の問いにまとめて訊く行のラベルの名の並び。 このラベルを持つ行は、 ほかの行の問いの後ろで待てます ([Deck](deck.md) の「操作者の返事を待てるのは、 その行に自分の問いが在る時だけ」)。 無ければ、 どの行も自分の問いが要ります。 書いたら backend を再起動します
+- `deck_slip_watch` (任意): [Deck](deck.md) の「詰まりの見回り」。 `{"tier": "<段の id>", "pulls_command": ["<命令>", "<引数>"]}` の `tier` が知らせを受ける段、 `pulls_command` が検査の緑な PR の一覧を出す命令です。 無ければ何も見ません。 `pulls_command` が無ければ、 実行中の見込みだけを見ます。 書いたら backend を再起動します
 - `deck_show_other_machines` (任意): `false` と書くと、 この機械の [Deck](deck.md) の画面にもう 1 台の機械の行・名前・答えない時の知らせと、 この機械の段と口座の表が名指さない口座の名前と量を出しません (既定は出す)。 帳面の値、 タブの口の答え、 もう 1 台が読む答え、 タブの連絡、 もう 1 台の機械に置いた帳面の読み書きは変わりません。 書いたら backend を再起動します
 - `ticket_place_check` / `ticket_places_check` / `ticket_write_check` / `ticket_read_check`
   (`agent_message_check` がある時は 4 つとも必須、 無い時は任意): 票を読めるタブを絞る検査コマンド
