@@ -6,6 +6,7 @@ from __future__ import annotations
 import sqlite3
 
 from backend.deck.link import Link
+from backend.deck.store.deck_database import kept_of
 from backend.deck.vocabulary import LinkKind
 
 _COLUMNS = "id, kind, item_id, other_id, external_db, created_at"
@@ -16,7 +17,14 @@ def _to_link(row: sqlite3.Row) -> Link:
 
 
 def list_all(connection: sqlite3.Connection) -> list[Link]:
-    return [_to_link(row) for row in connection.execute(f"SELECT {_COLUMNS} FROM links ORDER BY id")]
+    """Every line, by id, read once while the book stays as it is: one picture of a screen asks for them over and over."""
+    kept = kept_of(connection)
+    if kept is not None and "links" in kept:
+        return list(kept["links"])
+    links = [_to_link(row) for row in connection.execute(f"SELECT {_COLUMNS} FROM links ORDER BY id")]
+    if kept is not None:
+        kept["links"] = tuple(links)
+    return links
 
 
 def get(connection: sqlite3.Connection, link_id: int) -> Link | None:

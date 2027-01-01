@@ -17,8 +17,10 @@ from typing import Any, Callable, Iterator, Sequence
 from backend.deck.refused import Refused
 from backend.deck.rules.party_form import IDENTITY, PartyForm
 from backend.deck.rules.dates import format_time, parse_time
+from backend.deck.rules.spent_part import SpentPart
 from backend.deck.store import migrations
 from backend.deck.store.before_step_copy import take_before_step_copy
+from backend.deck.store.kept_record import KeptRecord
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.store.scale import ScaleSourceReader
 from backend.observability.server_timing import add
@@ -47,6 +49,10 @@ class BookConnection(sqlite3.Connection):
     scales: ScaleSourceReader | None = None
     kept: tuple[tuple[int, int, PartyForm], dict[str, Any]] | None = None
     made: dict[int, tuple[Any, Any]] | None = None
+    # the record as far as it was read (`store/kept_record.py`), and the amounts with the state they were read in (`store/spent_part_rows.py`)
+    record: KeptRecord | None = None
+    spent: tuple[tuple[int, int], dict[int, list[SpentPart]]] | None = None
+    spent_writes: int = 0
 
 
 def company_of(connection: sqlite3.Connection) -> bool:

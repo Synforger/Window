@@ -30,10 +30,11 @@ REVIEW_MARKS = frozenset({Mark.OVERDUE, Mark.DUE_PASSED, Mark.DEADLINE_SOON, Mar
 
 
 def marks_of(item: Item, items_by_id: Mapping[int, Item], today: date, now: datetime, last_changed: datetime | None = None,
-             slip: DueSlip | None = None, behind_operator: bool = False, has_line: bool = False) -> list[Mark]:
+             slip: DueSlip | None = None, behind_operator: bool = False, has_line: bool = False, too_many_goals: bool | None = None) -> list[Mark]:
     """The marks on `item`. A done or cancelled row has none. `last_changed` is the time of the last line of its record
     (the time it was last written when that is not given); `slip` is how its due day was pushed (`rules/due_slips.py`); `behind_operator` says that
-    it waits behind a row that waits for the operator (`rules/operator_waits.py`); `has_line` that it has a `depends` line."""
+    it waits behind a row that waits for the operator (`rules/operator_waits.py`); `has_line` that it has a `depends` line;
+    `too_many_goals` that the book holds too many open goals (counted here when that is not given)."""
     if item.state in CLOSED_STATES:
         return []
     marks: list[Mark] = []
@@ -55,7 +56,7 @@ def marks_of(item: Item, items_by_id: Mapping[int, Item], today: date, now: date
         marks.append(Mark.DUE_AFTER_PARENT_DUE)
     if slip is not None and slip.is_slipping:
         marks.append(Mark.DUE_SLIPPING)
-    if _is_among_too_many_goals(item, items_by_id):
+    if _is_open_goal(item) and (_has_too_many_goals(items_by_id) if too_many_goals is None else too_many_goals):
         marks.append(Mark.TOO_MANY_GOALS)
     if _is_open_too_long(item, now):
         marks.append(Mark.OPEN_TOO_LONG)
@@ -85,8 +86,9 @@ def all_marks(items: Sequence[Item], today: date, now: datetime, last_changed: M
     by_id = {item.id: item for item in items if item.id is not None}
     behind = operator_waits(by_id, links)
     with_lines = rows_with_lines(links)
+    too_many_goals = _has_too_many_goals(by_id)
     found = {item.id: marks_of(item, by_id, today, now, (last_changed or {}).get(item.id), (slips or {}).get(item.id), item.id in behind,
-                               item.id in with_lines)
+                               item.id in with_lines, too_many_goals)
              for item in items if item.id is not None}
     return {item_id: marks for item_id, marks in found.items() if marks}
 
@@ -107,10 +109,9 @@ def _is_open_goal(item: Item) -> bool:
     return item.level is Level.GOAL and item.state not in CLOSED_STATES and item.permanent_key is None
 
 
-def _is_among_too_many_goals(item: Item, items_by_id: Mapping[int, Item]) -> bool:
-    """Whether `item` is an open goal of a book that holds more open goals than `OPEN_GOALS_MAX` (a standing goal is not
-    counted)."""
-    return _is_open_goal(item) and sum(1 for row in items_by_id.values() if _is_open_goal(row)) > OPEN_GOALS_MAX
+def _has_too_many_goals(items_by_id: Mapping[int, Item]) -> bool:
+    """Whether the book holds more open goals than `OPEN_GOALS_MAX` (a standing goal is not counted)."""
+    return sum(1 for row in items_by_id.values() if _is_open_goal(row)) > OPEN_GOALS_MAX
 
 
 def _is_open_too_long(item: Item, now: datetime) -> bool:

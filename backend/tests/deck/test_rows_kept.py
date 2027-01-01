@@ -2,18 +2,21 @@
 a commit of another one, a change of the form tiers are written in; a row that reads as before keeps its value, also after a write that is rolled back, which leaves no trace."""
 from __future__ import annotations
 
+import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from backend.deck.rules.party_form import PartyForm
+from backend.deck.rules.spent_part import SpentPart
 from backend.deck.sample.ticking_clock import TickingClock
 from backend.deck.doors import book_reader
 from backend.deck.service import item_service, link_service, question_service, read_service
-from backend.deck.store import item_rows, stray_standing_rows
+from backend.deck.store import event_log, item_rows, spent_part_rows, stray_standing_rows
 from backend.deck.store.deck_database import DeckDatabase
-from backend.deck.vocabulary import State
+from backend.deck.vocabulary import EventKind, State
 from backend.tests.deck import builders
 from backend.tests.deck.builders import HUMAN, build_tree, tab
 
@@ -129,3 +132,50 @@ def test_no_read_after_a_write_says_anything_old(tmp_path: Path, isolated_state:
                 expected = _everything(fresh, goal)
             assert before != expected, name
             assert _everything(kept, goal) == expected, name
+
+
+def _asked_of_the_record(connection: sqlite3.Connection, item_ids: list[int]) -> tuple[Any, ...]:
+    return (event_log.last_times(connection), event_log.state_times(connection), event_log.done_times(connection), event_log.read_due_changes(connection),
+            event_log.read_review_lines(connection), event_log.read_origin_lines(connection, item_ids), event_log.read_moves(connection, item_ids, State.DONE))
+
+
+def test_what_is_kept_of_the_record_is_what_a_first_read_of_the_file_says(tmp_path: Path) -> None:
+    """After a write, inside one, after one that is rolled back and after a commit of another connection."""
+    path = tmp_path / "book.sqlite"
+
+    def first_read(item_ids: list[int]) -> tuple[Any, ...]:
+        with DeckDatabase.open(path) as fresh, fresh.reading() as connection:
+            return _asked_of_the_record(connection, item_ids)
+
+    with DeckDatabase.open(path) as kept, DeckDatabase.open(path) as other:
+        rows = list(build_tree(kept).values())
+        task = rows[-1]
+
+        def asked() -> tuple[Any, ...]:
+            with kept.reading() as connection:
+                return _asked_of_the_record(connection, rows)
+
+        before = asked()
+        item_service.update_item(kept, HUMAN, task, {"due": "2031-05-06"})
+        assert asked() == first_read(rows) != before
+        item_service.update_item(other, HUMAN, task, {"title": "renamed elsewhere"})
+        assert asked() == first_read(rows)
+        settled = asked()
+        with pytest.raises(RuntimeError):
+            with kept.transaction() as connection:
+                event_log.append(connection, task, "2030-01-01T00:00:00+00:00", HUMAN, EventKind.STATE_CHANGED, {"to": State.DONE.value})
+                assert event_log.done_times(connection)[task] == "2030-01-01T00:00:00+00:00"
+                raise RuntimeError("give up")
+        assert asked() == settled == first_read(rows)
+
+
+def test_the_amounts_are_read_again_after_a_write_of_them(database: DeckDatabase) -> None:
+    task = build_tree(database)["task"]
+    part = SpentPart(side="head", account="work", machine="here", day="2026-12-20", pct=0.1, assumed=True, hour=1)
+    assert read_service.spent_parts_of_all(database) == {}
+    with database.transaction() as connection:
+        spent_part_rows.replace(connection, task, [part])
+    assert read_service.spent_parts_of_all(database) == {task: [part]}
+    with database.transaction() as connection:
+        spent_part_rows.date_assumed(connection, task, "2026-12-21", 2)
+    assert read_service.spent_parts_of_all(database) == {task: [replace(part, day="2026-12-21", hour=2)]}
