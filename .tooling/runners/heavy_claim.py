@@ -7,7 +7,8 @@ moment see each other. Other tools on the machine read the same folder.
 
 heavy_run.py opens its claim with `try_open`, which writes it only when the live claims let it in, and adds to the same
 document the `label` of the run, the `sid` of the tab that started it (`PWA_SID`, empty without one) and the
-`command_pid` of the command it runs, which a watcher of the machine's memory reads to tell the runs apart.
+`command_pid` of the command it runs, which a watcher of the machine's memory reads to tell the runs apart. A run with a
+time limit adds `limit_minutes`, which a waiting run reads to say how long it has left.
 """
 
 from __future__ import annotations

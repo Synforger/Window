@@ -37,7 +37,7 @@ tests/e2e/
 
 Safe to run next to a live production backend: the test backend is isolated on its own tmux socket (`CPC_TMUX_SOCKET`, default `cpc-e2e`) in addition to its own port (18765) and tmp data dir. Never bypass the socket isolation — the tmux namespace is user-global and the backend's maintenance kills `pwa-*` sessions it does not manage.
 
-`npm test` runs Playwright behind the machine's heavy-run gate (heavy_run.py of the repository template's runners) when the repository has it, so the browsers start only when the memory has room; `scripts/heavy-run.sh` falls back to a plain run without the gate and in CI. `task test:backend`, `task test:frontend` and `task build` go through the same gate.
+`npm test` runs Playwright behind the machine's heavy-run gate (heavy_run.py of the repository template's runners) when the repository has it, so the browsers start only when the memory has room; `scripts/heavy-run.sh` falls back to a plain run without the gate and in CI. The gate stops a run that is still going after 180 minutes (`limit_minutes` in that script). `task test:backend`, `task test:frontend` and `task build` go through the same gate.
 
 `npm test` also installs the packages `package-lock.json` pins when `node_modules` is missing, and the backend's `.venv` with `uv sync` when it is missing (a worktree that was just cut), so a fresh checkout needs only the browsers once per machine.
 

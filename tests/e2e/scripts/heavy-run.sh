@@ -11,7 +11,11 @@ repo="$(cd "$e2e/../.." && pwd)"
 if [ ! -x "$repo/.venv/bin/python3" ] && command -v uv > /dev/null; then
   python3 "$repo/scripts/ci/sync_env.py" --quiet || exit $?
 fi
+# The gate stops a run at 60 minutes unless told otherwise. Every scenario in both browsers, one after the other, is
+# about 43 minutes of test time on an idle runner (the nightly shards added up), and a busy machine has made a build of
+# this repository take about 4 times as long.
+limit_minutes=180
 if [ -z "${CI:-}" ] && [ -f "$gate" ]; then
-  exec python3 "$gate" --label e2e -- npx "$@"
+  exec python3 "$gate" --label e2e --limit-minutes "$limit_minutes" -- npx "$@"
 fi
 exec npx "$@"

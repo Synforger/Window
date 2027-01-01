@@ -37,10 +37,12 @@ REMOTE_AFTER_SECONDS = 60.0
 
 
 class LiveRun(NamedTuple):
-    """Another heavy run that is live: its label, and the seconds since it was let in (None when not readable)."""
+    """Another heavy run that is live: its label, the seconds since it was let in, and the seconds its time limit
+    leaves it (each None when not readable; no limit leaves none to read)."""
 
     label: str
     age_seconds: float | None
+    left_seconds: float | None = None
 
 
 def skip_reason(platform_root: str, ci: str, is_macos: bool, has_reading_override: bool) -> str | None:
@@ -130,4 +132,6 @@ def _live_run(document: dict[str, object], now: datetime) -> LiveRun:
     """A heavy run's claim as the label and age the load line's rule reads."""
     entered = _entered_at(document)
     age = None if entered is None else max(0.0, (now - entered).total_seconds())
-    return LiveRun(str(document["label"]), age)
+    limit = document.get("limit_minutes")
+    left = max(0.0, limit * 60 - age) if isinstance(limit, (int, float)) and age is not None else None
+    return LiveRun(str(document["label"]), age, left)
