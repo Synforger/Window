@@ -75,12 +75,12 @@ def test_the_owner_closes_a_project_and_a_stranger_does_not(database: DeckDataba
     assert item_service.move_state(database, ALPHA, ids["project"], State.DONE).item.state is State.DONE
 
 
-def test_a_cancel_keeps_its_reason_and_leaving_the_cancel_clears_it(database: DeckDatabase) -> None:
+def test_a_cancel_keeps_its_reason_and_the_words_it_was_made_on_and_leaving_the_cancel_clears_it(database: DeckDatabase) -> None:
     ids = build_tree(database)
     assert codes(lambda: item_service.move_state(database, ALPHA_SAID, ids["task"], State.CANCELLED)) == ["cancel_reason_required"]
     cancelled = item_service.move_state(database, ALPHA_SAID, ids["task"], State.CANCELLED, reason="dropped")
     assert cancelled.item.cancel_reason == "dropped"
-    assert lines(database, ids["task"], EventKind.STATE_CHANGED)[-1].payload == {"from": "todo", "to": "cancelled", "reason": "dropped"}
+    assert lines(database, ids["task"], EventKind.STATE_CHANGED)[-1].payload == {"from": "todo", "to": "cancelled", "reason": "dropped", "by_tier": ALPHA_SAID.tier, "operator_said": ALPHA_SAID.operator_said}
     assert item_service.move_state(database, ALPHA, ids["task"], State.TODO).item.cancel_reason is None
 
 
