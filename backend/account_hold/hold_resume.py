@@ -153,6 +153,8 @@ async def deliver_kept(session_id: str) -> int:
             meta = sessions_meta.get(session_id)
             if meta is None or not meta.kept_messages or await asyncio.to_thread(no_account_clear, session_id):
                 break
+            if meta.owes_carry_on and kept_queue.head_sender(meta) == kept_queue.CARRIED:
+                break                          # the message to carry on goes first (`carry_on_owed` sends it)
             before = len(meta.kept_messages)
             taken += await _hand_head(session_id, meta)
             if len(meta.kept_messages) >= before:
@@ -193,7 +195,8 @@ async def _hand_head(session_id: str, meta: SessionDef) -> int:
     meta.kept_head_typed = KeptHeadMark(text_sha=text_sha(head), path=str(path) if path is not None else None,
                                         pos=await asyncio.to_thread(record_end, session_id), at=now)
     save_sessions_meta()
-    stage = await send_to_tab(session_id, head, hold=True, sender=sender)
+    stage = await send_to_tab(session_id, head, hold=True,
+                              sender=None if sender == kept_queue.CARRIED else sender)
     if stage:
         kept_queue.pop_head(meta, now)
         save_sessions_meta()
@@ -233,6 +236,10 @@ async def _gives_up_on_head(session_id: str, meta: SessionDef, head: str, now: f
     _failures[session_id] = (head, count)
     if count < HEAD_FAILURES_MAX or now - kept_queue.head_kept_at(meta, now) < HEAD_KEPT_MAX_SEC:
         return
+    if kept_queue.head_sender(meta) == kept_queue.CARRIED:
+        logger.warning("account hold: a text carried over from a stopped claude cannot be typed yet, it stays kept "
+                       "session=%s tries=%d", session_id, count)
+        return
     sender = kept_queue.head_sender(meta)
     kept_queue.pop_head(meta, now)
     save_sessions_meta()
@@ -253,6 +260,10 @@ async def _gives_up_on_unconfirmed_head(session_id: str, meta: SessionDef, head:
     count = count + 1 if kept_head == head else 1
     _unconfirmed[session_id] = (head, count)
     if count < HEAD_UNCONFIRMED_MAX:
+        return
+    if kept_queue.head_sender(meta) == kept_queue.CARRIED:
+        logger.warning("account hold: a text carried over from a stopped claude has not shown in the record, it stays "
+                       "kept session=%s tries=%d", session_id, count)
         return
     sender = kept_queue.head_sender(meta)
     kept_queue.pop_head(meta, now)

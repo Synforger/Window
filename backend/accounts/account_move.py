@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,10 +27,12 @@ import backend._common.config as config
 from backend._common.config import default_account_id
 from backend._common.errors import raise_error
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
+from backend.accounts.queued_words import read_unread_words
 from backend.accounts.tab_restart import reset_tab_status, stop_tab_claude
 from backend.fork.lineage import LineageCut, source_record, write_lineage
 from backend.jsonl import resolver as jsonl_resolver
 from backend.sleep.sleep_sensors import note_woken
+from backend.terminal.pty_discover import look_for_claude
 from backend.terminal.session_resolver import last_resumable_claude_sid
 from backend.terminal.stop_result import StopResult
 
@@ -96,7 +99,7 @@ async def write_account_of_empty_tab(session_id: str, account_id: str, *, fallba
 
 async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut = LineageCut.CLEAN_TURN,
                            fallback_from: str | None = None, pin: bool = False,
-                           carries_on: bool = False) -> SessionDef:
+                           carries_on: bool = False, keeps_queued: bool = False) -> SessionDef:
     """Move the tab to `account_id` (= an account of the configuration) and return its definition. A tab already on
     that account is left alone. A tab with no conversation yet (= a tier tab before its first message) only changes
     its account. `cut` says where the conversation is carried to. `fallback_from` is the account the tab belongs to
@@ -111,7 +114,9 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     `spawn_failed` when the tab cannot be opened under the new account (it is pinned: it runs there). `carries_on` is a
     move made to send the tab a message to carry on: the save that writes the account also owes the tab that message
     (`owes_carry_on`) and takes the mark of a stop at a line off (`held_at`), so that a backend stopped after it, or a
-    message that is not typed, leaves the message to the account hold."""
+    message that is not typed, leaves the message to the account hold. `keeps_queued` is a move that may stop a claude in
+    the middle of an answer: the texts still in its queue (`queued_words.py`) are kept for the tab, ahead of the other
+    kept messages, and handed over after the message to carry on, which the tab is then owed."""
     meta = sessions_meta[session_id]
     if account_id == (meta.account_id or default_account_id()):
         if pin:
@@ -129,9 +134,19 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     if not await asyncio.to_thread(has_record_to_open, session_id):
         await write_account_of_empty_tab(session_id, account_id, fallback_from=fallback_from, pin=pin)
         return meta
+    record = await asyncio.to_thread(source_record, session_id) if keeps_queued else None
     written = await asyncio.to_thread(write_lineage, session_id, None, account_id, cut=cut)
+    owed_before = meta.owes_carry_on
+    # Looked at and saved before the claude is stopped, so that a backend stopped from here on has the texts, and looked
+    # at again once it has ended, for what came in between.
+    queued = await _keep_queued(meta, record, written.path, 0) if record is not None else 0
     stopped = await stop_tab_claude(session_id)
     if not stopped:
+        if queued and (stopped is StopResult.PANE_UNKNOWN or await _claude_runs(session_id)):
+            from backend.account_hold import kept_queue  # noqa: PLC0415 (= the account hold imports this package)
+            kept_queue.remove_carried(meta, queued)    # the claude has them in its queue still
+            meta.owes_carry_on = owed_before
+            save_sessions_meta()
         # the new record is the client's own and no claude opened it: it goes by its own path, whichever folder it is in
         written.path.unlink(missing_ok=True)
         unread = stopped is StopResult.PANE_UNKNOWN
@@ -142,6 +157,8 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
             save_sessions_meta()
         raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません",
                     **({_PANE_UNREAD: True} if unread else {}))
+    if record is not None:
+        await _keep_queued(meta, record, written.path, queued)
     previous_copy = meta.fallback_copy
     meta.account_id = account_id
     meta.resume_session_id = written.claude_id
@@ -177,6 +194,29 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     if previous_copy is not None:
         remove_written_copy(previous_copy)
     return meta
+
+
+async def _keep_queued(meta: SessionDef, record: Path, written: Path, kept: int) -> int:
+    """Keep the texts still in the queue of the tab's claude, first among its kept messages, and owe the tab the message
+    to carry on, which goes before them. `kept` of them are there from an earlier look. → how many are there now."""
+    # Imported here: the account hold imports this package.
+    from backend.account_hold import kept_queue  # noqa: PLC0415
+    from backend.account_hold.hold_envelope import is_continue_envelope  # noqa: PLC0415
+    words = await asyncio.to_thread(read_unread_words, record, written, skip=is_continue_envelope)
+    if len(words) <= kept:
+        return kept
+    kept_queue.insert_carried(meta, words[kept:], kept, time.time())
+    meta.owes_carry_on = True
+    save_sessions_meta()
+    logger.info("account move: kept the texts still in the queue of the claude session=%s count=%d", meta.id,
+                len(words))
+    return len(words)
+
+
+async def _claude_runs(session_id: str) -> bool:
+    """Whether a claude may still run in the tab: one is seen, or the pane cannot be read."""
+    look = await asyncio.to_thread(look_for_claude, session_id)
+    return not look.is_known or look.pid is not None
 
 
 def _is_projects_folder(folder: Path) -> bool:

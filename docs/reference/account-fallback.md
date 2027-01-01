@@ -720,6 +720,12 @@ at a time:
 | nothing to carry over (no record of a conversation, or a name whose file is gone) | its terminal is ended and its account written |
 | the tab that ran the command | moved last, after the command's answer |
 
+**Texts that were waiting.** What is typed or sent to a tab while its Claude answers waits in Claude Code's own queue.
+The move keeps the texts still there (yours, messages of other tabs, the client's notices) and types each once, in the
+order they came and as they were given, after the message to carry on. They are saved with the tab until its record
+shows them, and are not given up. Notices of background work are not kept, as that work ends with the move. Only the
+text is carried: an image pasted into a waiting message is not.
+
 No tab gets pinned by the move, and a pin of yours stays. A tab another part of the client is working on, or whose
 terminal cannot be read, is tried again every few seconds; after 10 minutes it is left to move at its next break and is
 counted as failed. A Claude that has not announced itself 2 minutes after its start is listed on the settings screen as

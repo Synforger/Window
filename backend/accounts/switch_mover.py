@@ -1,8 +1,9 @@
 """Moves the tabs a switch of whole agents marked (`moves_now`), without waiting for a break: a tab that is answering is
 stopped and carries on on the other account. The move is the one the other features use (`account_move.py`), with the
 conversation cut through the tool results of the turn under way, no pin, and one message to carry on for a tab that was
-in the middle of something. A tab with no claude and a conversation to reopen is left to move when it is reopened; a tab
-with nothing to carry over only has its account written.
+in the middle of something, followed by the texts that were still in the queue of the claude that was stopped. A tab
+with no claude and a conversation to reopen is left to move when it is reopened; a tab with nothing to carry over only
+has its account written.
 
 `SLOTS` tabs are opened at a time; a slot is given up `SLOT_HOLD_SEC` after its claude was started, announced or not. A
 tab another feature holds, or whose terminal cannot be read, is tried again every `RETRY_SEC`, for `GIVE_UP_SEC` at
@@ -245,10 +246,15 @@ async def _arrived(session_id: str, mid_work: bool) -> None:
     if _progress is not None:
         _progress.moved += 1
     meta = sessions_meta.get(session_id)
-    if mid_work and meta is not None:
-        # Imported here: the account hold imports this package.
-        from backend.account_hold.hold_continue import continue_tab  # noqa: PLC0415
+    if meta is None or not (mid_work or meta.owes_carry_on):
+        return
+    # Imported here: the account hold imports this package.
+    from backend.account_hold.hold_continue import continue_tab  # noqa: PLC0415
+    from backend.account_hold.hold_resume import lock_of, start_delivering  # noqa: PLC0415
+    async with lock_of(session_id):        # what is kept for the tab is typed after the message to carry on
         await continue_tab(session_id, meta.account_id, stopped=False)
+    if meta.kept_messages:
+        start_delivering(session_id)
 
 
 async def _attempt(session_id: str, *, waited_sec: float) -> tuple[_Outcome, bool]:
@@ -309,7 +315,8 @@ async def _move_claimed(session_id: str, meta: SessionDef, target: str, *,
     mid_work = meta.held_at is None and bool(
         _MID_WORK.intersection(tab_break.blocked_by) or tab_break.stop or tab_break.owed
         or meta.owes_carry_on or meta.pause_asked_at is not None)
-    await account_move.move_tab_account(session_id, target, cut=LineageCut.THROUGH_TOOL_RESULTS, carries_on=mid_work)
+    await account_move.move_tab_account(session_id, target, cut=LineageCut.THROUGH_TOOL_RESULTS, carries_on=mid_work,
+                                        keeps_queued=True)
     meta.pause_asked_at = None                                     # a request for a break is moot once it moved
     save_sessions_meta()
     return _Outcome.STARTED, mid_work

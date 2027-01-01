@@ -3,11 +3,16 @@ changed in one place so that the three lists stay in step: what is kept, who sen
 
 Judgement only on the tab's definition, nothing is saved here: the callers save after they change the queue.
 
-Used by `hold_mail.py` (keeping) and `hold_resume.py` (handing over).
+Used by `hold_mail.py` (keeping), `hold_resume.py` (handing over) and `accounts/account_move.py` (words carried over from a
+claude that was stopped).
 """
 from __future__ import annotations
 
 from backend._common.state import SessionDef
+
+#: The sender of a text taken from the queue of a claude that was stopped to move its tab. Such a text goes after the
+#: message to carry on, and is not given up: nobody else has it.
+CARRIED = "carried"
 
 
 def _match_lengths(meta: SessionDef, now: float) -> None:
@@ -25,6 +30,21 @@ def append(meta: SessionDef, text: str, sender: str | None, now: float) -> None:
     meta.kept_messages.append(text)
     meta.kept_senders.append(sender)
     meta.kept_times.append(now)
+
+
+def insert_carried(meta: SessionDef, texts: list[str], at: int, now: float) -> None:
+    """Put the carried-over `texts` at the place `at` of the queue: ahead of what was kept, since they were given
+    first."""
+    _match_lengths(meta, now)
+    meta.kept_messages[at:at] = texts
+    meta.kept_senders[at:at] = [CARRIED] * len(texts)
+    meta.kept_times[at:at] = [now] * len(texts)
+
+
+def remove_carried(meta: SessionDef, count: int) -> None:
+    """Take the first `count` texts off the queue again (`insert_carried` of a move that did not happen)."""
+    for queue in (meta.kept_messages, meta.kept_senders, meta.kept_times):
+        del queue[:count]
 
 
 def head_sender(meta: SessionDef) -> str | None:

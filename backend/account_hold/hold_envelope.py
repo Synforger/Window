@@ -32,3 +32,8 @@ def continue_envelope(account: str, *, stopped: bool = True) -> str:
     body = ("止めていたタブを続けます。止める前の作業を続けてください" if stopped else
             "途中だった作業を続けてください。区切りを頼まれていた時も、止まらずにこのまま続けます")
     return client_envelope(OPENING, TAG, body, {"phase": CONTINUE, "account": account})
+
+
+def is_continue_envelope(text: str) -> bool:
+    """Whether `text` is a message that asks a tab to carry on (`continue_envelope`)."""
+    return text.lstrip().startswith(OPENING) and f"<{TAG} " in text and f'phase="{CONTINUE}"' in text

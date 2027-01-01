@@ -9,6 +9,7 @@ claude, and the typing of a message, are the test's.
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 
@@ -16,6 +17,7 @@ import backend._common.config as config
 import backend.account_fallback.fallback_patrol as patrol
 import backend.account_fallback.fallback_sensors as sensors
 import backend.account_hold.hold_continue as hold_continue
+import backend.account_hold.hold_resume as hold_resume
 import backend.account_hold.new_conversation_account as unstarted
 import backend.accounts.account_move as account_move
 import backend.accounts.switch_mover as mover
@@ -25,6 +27,7 @@ import backend.routes.sessions as sessions_route
 import backend.terminal.routes as pty_routes
 from backend._common.state import sessions_meta
 from backend.account_fallback.fallback_sensors import TabBreak
+from backend.account_hold import kept_queue
 from backend.accounts.agent_switch import switch_tabs
 from backend.accounts.tab_claim import claimed
 from backend.tests.account_fallback.conftest import env, usage_row  # noqa: F401  (= the fixture of these tests)
@@ -32,6 +35,7 @@ from backend.tests.async_run import run
 from backend.tests.limit_samples import use_accounts
 from backend.terminal.pty_discover import ClaudeLook
 from backend.terminal.receipt import Stage
+from backend.terminal.stop_result import StopResult
 
 
 @pytest.fixture
@@ -90,6 +94,82 @@ async def _moved(session_ids: list[str], **given) -> None:
 async def _settled() -> None:
     while mover._tasks:
         await asyncio.gather(*list(mover._tasks))
+
+
+def waiting_in_the_queue(env, *texts: str) -> None:
+    """The tab's claude is answering with `texts` waiting in its queue, after one text it has read midway."""
+    rows = [json.loads(line) for line in env.src.read_text(encoding="utf-8").splitlines() if line.strip()]
+    last = next(row for row in reversed(rows) if row.get("type") in ("user", "assistant") and row.get("uuid"))
+    added = [
+        {"type": "queue-operation", "operation": "enqueue", "content": "already read"},
+        {"type": "queue-operation", "operation": "remove", "reason": "absorbed_mid_turn", "content": "already read"},
+        {"type": "attachment", "uuid": "queued-read", "parentUuid": last["uuid"],
+         "attachment": {"type": "queued_command", "prompt": "already read"}},
+        {"type": "assistant", "uuid": "answer-after", "parentUuid": "queued-read",
+         "message": {"id": "msg-after", "role": "assistant", "content": [{"type": "text", "text": "read it"}]}},
+        *({"type": "queue-operation", "operation": "enqueue", "content": text} for text in texts)]
+    with env.src.open("a", encoding="utf-8") as record:
+        record.write("".join(json.dumps(row) + "\n" for row in added))
+
+
+@pytest.fixture
+def handed(switched, monkeypatch):
+    """`switched`, with the hand-over of the kept messages typed into `switched.typed` too."""
+    async def typed(session_id, text, **_given):
+        switched.typed.append((session_id, text))
+        return Stage.DELIVERED
+    monkeypatch.setattr(hold_resume, "send_to_tab", typed)
+    monkeypatch.setattr(hold_resume, "no_account_clear", lambda _sid: False)
+    return switched
+
+
+def _texts_typed(env) -> list[str]:
+    return ["(carry on)" if 'phase="continue"' in text else text for _sid, text in env.typed]
+
+
+def test_the_texts_waiting_in_the_queue_are_typed_once_in_order_after_the_message_to_carry_on(handed):
+    handed.blocked_by = ("turn_open",)
+    waiting_in_the_queue(handed, "first waiting", "second waiting")
+
+    async def scenario():
+        await _moved(handed.write("work").to_move)
+        while hold_resume._tasks:
+            await asyncio.gather(*list(hold_resume._tasks))
+    run(scenario())
+    assert _texts_typed(handed) == ["(carry on)", "first waiting", "second waiting"]
+    assert handed.tab.kept_messages == [] and handed.tab.owes_carry_on is False
+
+
+def test_the_texts_waiting_in_the_queue_are_on_disk_until_the_message_to_carry_on_has_gone(handed):
+    handed.blocked_by = ("turn_open",)
+    handed.stuck = {handed.tab.id}                                # its claude does not come up: nothing can be typed
+    waiting_in_the_queue(handed, "first waiting", "second waiting")
+    handed.switch("work")
+    saved = handed.state_module._load_sessions_meta()[handed.tab.id]
+    assert saved.kept_messages == ["first waiting", "second waiting"] and saved.owes_carry_on is True
+    assert run(hold_resume.deliver_kept(handed.tab.id)) == 0 and handed.typed == []
+
+
+def test_a_text_carried_over_is_not_given_up_while_nothing_takes_it(handed, monkeypatch):
+    async def refused(_session_id, _text, **_given):
+        return Stage.NOT_TYPED
+    monkeypatch.setattr(hold_resume, "send_to_tab", refused)
+    monkeypatch.setattr(hold_resume, "HEAD_KEPT_MAX_SEC", 0.0)
+    kept_queue.insert_carried(handed.tab, ["still waiting"], 0, 0.0)
+    for _look in range(hold_resume.HEAD_FAILURES_MAX + 1):
+        run(hold_resume.deliver_kept(handed.tab.id))
+    assert handed.tab.kept_messages == ["still waiting"]
+
+
+def test_a_move_that_could_not_stop_the_claude_leaves_the_texts_in_its_queue(handed, monkeypatch):
+    async def unread(_session_id):
+        return StopResult.PANE_UNKNOWN
+    monkeypatch.setattr(account_move, "stop_tab_claude", unread)
+    handed.blocked_by = ("turn_open",)
+    waiting_in_the_queue(handed, "first waiting")
+    handed.switch("work")
+    assert handed.tab.kept_messages == [] and handed.tab.owes_carry_on is False
+    assert handed.tab.account_id == "personal"
 
 
 def other_tab(env, session_id: str = "ses_other"):
