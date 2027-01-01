@@ -11,12 +11,10 @@ import DisplayFace from './DisplayFace.jsx'
 import HelpButton from './HelpButton.jsx'
 import HelpPanel from './HelpPanel.jsx'
 import { helpRows } from './helpRows.js'
-import { MONTH, TODAY, WEEK, useSeats } from './seatState.js'
+import { CALENDAR_VIEWS, useSeats } from './seatState.js'
 import { openNewEventSheet } from './sheetState.js'
 import SplitBar from './SplitBar.jsx'
 import { useDisplayMenu } from './useDisplayMenu.js'
-
-const VIEWS = [MONTH, WEEK, TODAY]
 
 // From this width of the bar everything stands in one line; below it the bar is two lines.
 const ONE_LINE_PX = 640
@@ -35,7 +33,7 @@ export default function CalendarBar({ t }) {
       <div className={`deck-task-bar${oneLine ? '' : ' deck-task-bar-two'}`} ref={barRef} data-testid="deck-calendar-bar">
         <div className="deck-task-bar-line deck-task-bar-first">
           <div className="deck-task-views" role="group" aria-label={t('deck.calendar_view')} data-testid="deck-calendar-views">
-            {VIEWS.map((view) => (
+            {CALENDAR_VIEWS.map((view) => (
               <button key={view} type="button" className="deck-choice deck-task-view" aria-pressed={calendarView === view} onClick={() => choose({ calendarView: view })} data-testid={`deck-calendar-view-${view}`}>
                 {t(`deck.calendar_view_${view}`)}
               </button>

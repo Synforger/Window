@@ -1,6 +1,7 @@
-// The head of the panel where rows are picked: how many, how many start at once, how long until all are done, the tokens, the buttons, and the rows that are
+// The head of the panel where rows are picked: how many, how many start at once, how long until all are done, the tokens, the buttons (those of the zoom too), and the rows that are
 // not in those figures, each kind with its number. Used by `PickPanel.jsx`.
 
+import ZoomControl from '../ZoomControl.jsx'
 import { EstimatedTokens } from './RunTokens.jsx'
 import { spanText } from './runText.js'
 
@@ -19,6 +20,7 @@ export default function PickHead({ summary, outlook, big, busy, t, onBig, onRun 
           <EstimatedTokens tokens={summary.tokens} outlook={outlook} t={t} />
         </>
       )}
+      <span className="deck-run-zoom"><ZoomControl t={t} /></span>
       <span className="deck-run-acts">
         <button type="button" className="deck-choice" onClick={onBig} data-testid="deck-run-big">{big ? t('deck.run_shrink') : t('deck.run_widen')}</button>
         <button type="button" className="deck-choice deck-run-primary" disabled={summary.count === 0 || busy} onClick={onRun} data-testid="deck-run-enter">{t(summary.count === 0 ? 'deck.run_tick_first' : 'deck.run_enter')}</button>

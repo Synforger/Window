@@ -1,5 +1,6 @@
 // "Running", the view beside the table, the kanban and the gantt: every started row in one place, in rails. A rail can be stopped, a done card shows its
-// result, and a rail whose rows are all done goes down to "Done", where it is marked looked at and leaves. Used by `table/RowsView.jsx`.
+// result, and a rail whose rows are all done goes down to "Done", where it is marked looked at and leaves. It has a zoom (`ZoomPane.jsx`), the same one as the
+// panel of picking: the buttons stand at the right over the head, and all under them is drawn larger and smaller. Used by `table/RowsView.jsx`.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../../../i18n/t.js'
@@ -7,6 +8,10 @@ import { useIsWide } from '../../../_common/useIsWide.js'
 import { flatBooks } from '../splitScope.js'
 import { hasSeveralAgents } from '../tierId.js'
 import { useBoard } from '../useBoard.js'
+import ZoomBody from '../ZoomBody.jsx'
+import { useZoomPane } from '../ZoomContext.js'
+import ZoomControl from '../ZoomControl.jsx'
+import ZoomPane from '../ZoomPane.jsx'
 import { seeResults, stopRows } from './runActions.js'
 import RunningCard from './RunningCard.jsx'
 import { runningPlan } from './runningPlan.js'
@@ -20,7 +25,7 @@ import './Run.css'
 // The height `Run.css` gives a card of "Running", px: one line more than a card of the picking, for why the row was started.
 const RUNNING_CARD_HEIGHT = 100
 
-/** From this width of the view a rail's label stands at its left. */
+/** From this width of the view, after the zoom, a rail's label stands at its left. */
 const SIDE_LABEL_PX = 640
 /** How often the times on the screen are worked out again. */
 const CLOCK_MS = 60_000
@@ -36,6 +41,19 @@ function useClock() {
 
 export default function RunView() {
   const t = useT()
+  const barRef = useRef(null)
+  return (
+    <ZoomPane screen="run">
+      <div className="deck-zoom-bar" ref={barRef}><ZoomControl t={t} /></div>
+      <RunningRails widthRef={barRef} />
+    </ZoomPane>
+  )
+}
+
+/** The head and the rails, drawn at the zoom of the frame round them. `widthRef` is the bar over them, which is as wide as the frame (what is zoomed does not say the frame's width). */
+function RunningRails({ widthRef }) {
+  const t = useT()
+  const { zoom } = useZoomPane().zoom
   const { loaded, books, machines, readFailure, reload } = useBoard()
   const index = useMemo(() => indexRows(books), [books])
   const withAgent = useMemo(() => hasSeveralAgents(flatBooks({ books, machines })), [books, machines])
@@ -44,8 +62,7 @@ export default function RunView() {
   const [selected, setSelected] = useState(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
-  const ref = useRef(null)
-  const narrow = !useIsWide(ref, SIDE_LABEL_PX)
+  const narrow = !useIsWide(widthRef, SIDE_LABEL_PX * zoom)
 
   const act = async (words, action) => {
     setBusy(true)
@@ -87,7 +104,7 @@ export default function RunView() {
   }
 
   return (
-    <div className={`deck-run-view${narrow ? ' deck-run-narrow' : ''}`} ref={ref} data-testid="deck-run-view">
+    <ZoomBody className={`deck-run-view${narrow ? ' deck-run-narrow deck-run-rails-narrow' : ''}`} data-testid="deck-run-view">
       {readFailure && (
         <div className="deck-read-failure" role="alert" data-testid="deck-read-failure">
           <span>{t('deck.read_failed')}</span>
@@ -113,6 +130,6 @@ export default function RunView() {
           )))}
         </section>
       )}
-    </div>
+    </ZoomBody>
   )
 }

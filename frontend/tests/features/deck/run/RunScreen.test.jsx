@@ -7,7 +7,8 @@ import { render, cleanup, fireEvent, screen, act, waitFor, within } from '@testi
 
 const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), postRun: vi.fn(), postRunStop: vi.fn(), postSeenChanges: vi.fn(), fetchRecord: vi.fn(), fetchViewPresets: vi.fn() }))
 vi.mock('../../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
-vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: () => true }))
+const asked = vi.hoisted(() => ({ widths: [] }))
+vi.mock('../../../../src/_common/useIsWide.js', () => ({ useIsWide: (_ref, minWidth) => { asked.widths.push(minWidth); return true } }))
 
 import { resetBoard } from '../../../../src/features/deck/boardState.js'
 import { resetDeck } from '../../../../src/features/deck/deckState.js'
@@ -22,6 +23,7 @@ import RowsView from '../../../../src/features/deck/table/RowsView.jsx'
 import { useCurrentView } from '../../../../src/features/deck/table/useCurrentView.js'
 import { useT } from '../../../../src/i18n/t.js'
 import { OUTLOOK_RESPONSE } from '../sampleBoard.js'
+import { expectButtonsZoom, keep, kept, zoomOf } from '../zoomAssert.js'
 import { changed, response, started } from './runBoard.js'
 
 function Seat() {
@@ -378,5 +380,39 @@ describe('"Running"', () => {
     await mount()
     await act(async () => { press('deck-task-view-run') })
     expect(screen.getByTestId('deck-run-empty').textContent).toContain('Nothing is running')
+  })
+})
+
+describe('the zoom', () => {
+  it('draws the rails of "Running" larger and smaller, kept apart from the table', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({ 101: { run: started() } })))
+    keep({ table: 0.5 })
+    await mount()
+    press('deck-task-view-run')
+    expect((await screen.findByTestId('deck-run-view')).className).toContain('deck-zoom-body')
+    await expectButtonsZoom('run')
+    expect(kept()).toEqual({ table: 0.5 })
+  })
+
+  it('draws the picked rows at the zoom of "Running", the head and its buttons as large as ever', async () => {
+    keep({ run: 0.5 })
+    await mount()
+    press('deck-run-start')
+    fireEvent.click(box('Write the dependencies'))
+    expect(zoomOf('run')).toBe(0.5)
+    const zoomed = screen.getByTestId('deck-run-picked')
+    expect(zoomed.className).toContain('deck-zoom-body')
+    expect(zoomed.contains(cardOf('Write the dependencies'))).toBe(true)
+    expect(zoomed.contains(screen.getByTestId('deck-run-enter'))).toBe(false)
+  })
+
+  it('lays the rails for the width they have after the zoom', async () => {
+    api.fetchItems.mockResolvedValue(response(changed({ 101: { run: started() } })))
+    keep({ run: 0.5 })
+    await mount()
+    asked.widths.length = 0
+    press('deck-task-view-run')
+    await screen.findByTestId('deck-run-view')
+    expect(asked.widths).toContain(320)
   })
 })
