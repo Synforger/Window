@@ -13,7 +13,7 @@ import { VIEW } from './fixtures.js'
 
 const ALPHA = { id: 'alpha', display_name: 'ALPHA', account: 'personal', tabs: { personal: 3 } }
 const BETA = { id: 'beta', display_name: 'BETA', account: 'work', tabs: { personal: 1, work: 2 } }
-const APPLIED = { moving: 3, staying: 1, pinned: 2, by_row: 0 }
+const APPLIED = { moving: 3, staying: 1, pinned: 2, by_row: 0, asleep: 0 }
 const DONE = { total: 3, moved: 3, failed: [], stuck: [], done: true }
 const UNDER_WAY = { total: 3, moved: 1, failed: [], stuck: [], done: false }
 const STOPPED = { total: 3, moved: 2, failed: [], stuck: [{ id: 'ses_s', title: '止まったタブ' }], done: true }
@@ -108,6 +108,29 @@ describe('the switch of whole agents', () => {
     fireEvent.click(within(row('alpha')).getByRole('button', { name: '止まったタブ' }))
     expect(getSessions().activeId).toBe('ses_s')
     expect(getUi().overlays.settings).toBeFalsy()
+  })
+
+  it('lets the current account be pressed again while the last switch has tabs left, to move them', async () => {
+    backend([ALPHA, BETA], answered(DONE), { progress: { ...DONE, moved: 2, failed: [{ id: 'ses_f', title: 'f' }] } })
+    await open()
+    expect(button('alpha', 'personal').disabled).toBe(false)
+    fireEvent.click(button('alpha', 'personal'))
+    await waitFor(() => expect(posts).toEqual([{ agents: ['alpha'], account: 'personal' }]))
+    await waitFor(() => expect(button('alpha', 'personal').disabled).toBe(true))
+  })
+
+  it('says how many sleeping tabs move when they wake, and nothing when there are none', async () => {
+    const asleep = () => json({ applied: { ...APPLIED, asleep: 4 }, unchecked: [], progress: DONE })
+    backend([ALPHA], asleep)
+    await open()
+    fireEvent.click(button('alpha', 'work'))
+    await waitFor(() => expect(row('alpha').textContent).toContain('眠っている 4 本は起きる時に移ります'))
+    cleanup()
+    backend([ALPHA])
+    await open()
+    fireEvent.click(button('alpha', 'work'))
+    await waitFor(() => expect(within(row('alpha')).getByTestId('settings-switch-result')).toBeTruthy())
+    expect(row('alpha').textContent).not.toContain('眠っている')
   })
 
   it('shows the moves still stopped when the screen is opened again', async () => {

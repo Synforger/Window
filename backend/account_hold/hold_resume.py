@@ -100,6 +100,7 @@ async def _carry_on(session_id: str, rows: list[dict], hold_rules: dict[str, Hol
     current = account_of(meta) if meta is not None else None
     if (meta is None or current is None or not meta.owes_carry_on or meta.held_at is not None or meta.sleep is not None
             or meta.pause_asked_at is not None or meta.hold_asked_at is not None
+            or meta.moves_now                   # about to be moved: it is told where it arrives
             or meta.lost is not None):        # the message that it was cut off carries it on (`lost_resume/`)
         return False
     runs_on = await asyncio.to_thread(account_to_run_on, meta, rows, hold_rules, now)   # a tab with no claude opens there

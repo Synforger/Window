@@ -732,6 +732,10 @@ counted as failed. A Claude that has not announced itself 2 minutes after its st
 stopped at its start, and a press on its name opens it: a window of Claude Code's own waits there, and the client types
 nothing into it. A backend that restarts goes on with the moves left.
 
+A switch pressed while one is still under way adds to its progress. A tab the earlier one still holds (being moved, or
+waiting for its Claude to start) is moved again once it lets go, to where the latest switch puts it, and is told to carry
+on there, once.
+
 **When it is refused.** Nothing is written when the folder of an agent (or of its child agent) is not trusted on the
 target account, since every tab would stop at the window that asks for trust, or when that account is known to be signed
 out. The client only reads: it writes no trust. When either cannot be told, the switch goes through and says so.

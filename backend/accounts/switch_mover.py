@@ -12,8 +12,11 @@ announced itself `STARTUP_SEC` after its start is reported as stopped at its sta
 there); nothing is typed into it. Such a tab can still be switched again: it is moved from the record it names. The tab
 that asked for the switch is moved last.
 
-The marks are stored with the tabs, so a backend that starts again goes on with them (`resume_moves`). The progress of
-the last switch is kept in memory only.
+A switch that finds a tab still in the hand of the move before it waits for that move to let go, marks the tab again and
+moves it to where the table then has it. The move waited for neither counts the tab nor tells it anything.
+
+The marks are stored with the tabs, so a backend that starts again goes on with them (`resume_moves`). The progress is
+kept in memory only: a switch pressed while one is still under way adds to it.
 
 Used by `routes/settings.py` (start, progress) and `main.py` (resume, stop).
 """
@@ -21,7 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Coroutine
+from collections.abc import Collection, Coroutine
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -75,30 +78,40 @@ class _Outcome(Enum):
 
 @dataclass
 class Progress:
-    """How the last switch stands. `total` counts the tabs that were to move."""
+    """How the switches under way stand, or the last ones done. `tabs` are the ones that were to move."""
 
-    total: int = 0
-    moved: int = 0
+    tabs: set[str] = field(default_factory=set)
+    moved: set[str] = field(default_factory=set)
     failed: list[str] = field(default_factory=list)
     stuck: list[str] = field(default_factory=list)
+
+    def expect(self, session_id: str) -> None:
+        """Count the tab among the ones to move, with nothing said yet of how that went."""
+        self.tabs.add(session_id)
+        self.moved.discard(session_id)
+        for ended in (self.failed, self.stuck):
+            if session_id in ended:
+                ended.remove(session_id)
 
     def to_dict(self) -> dict:
         """The progress as the screen shows it. A tab that was stopped at its start and has announced itself since
         counts as moved."""
         stuck = [sid for sid in self.stuck if sid in sessions_meta and sessions_meta[sid].launch_owed]
-        moved = self.moved + len(self.stuck) - len(stuck)
+        moved = len(self.moved) + len(self.stuck) - len(stuck)
 
         def named(ids: list[str]) -> list[dict[str, str]]:
             return [{"id": sid, "title": sessions_meta[sid].title} for sid in ids if sid in sessions_meta]
-        return {"total": self.total, "moved": moved, "failed": named(self.failed), "stuck": named(stuck),
-                "done": moved + len(self.failed) + len(stuck) >= self.total}
+        return {"total": len(self.tabs), "moved": moved, "failed": named(self.failed), "stuck": named(stuck),
+                "done": moved + len(self.failed) + len(stuck) >= len(self.tabs)}
 
 
 _progress: Progress | None = None
 # The tabs whose claude was stopped at its start after a move, and has not been heard from since
 _stuck: set[str] = set()
-# The tabs being moved now, and the tasks under way (a task nobody holds may be dropped before it ends).
+# The tabs being moved now, the ones of them a later switch waits to move again, and the tasks under way (a task nobody
+# holds may be dropped before it ends).
 _in_hand: set[str] = set()
+_waiting: set[str] = set()
 _tasks: set[asyncio.Task] = set()
 _slots: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 
@@ -123,11 +136,15 @@ def _slot() -> asyncio.Semaphore:
     return _slots[1]
 
 
-def start_moves(session_ids: list[str], *, requester: str | None = None, already_moved: int = 0) -> None:
-    """Move the marked tabs `session_ids`, `requester` last, without waiting. `already_moved` counts the tabs of the
-    switch that needed no move now (a sleeping tab moves when woken). Call it on the event loop."""
+def start_moves(session_ids: list[str], *, requester: str | None = None, sleeping: Collection[str] = ()) -> None:
+    """Move the marked tabs `session_ids`, `requester` last, without waiting. `sleeping` are the tabs of the switch that
+    need no move now (they move when woken). Call it on the event loop."""
     global _progress
-    _progress = Progress(total=len(session_ids) + already_moved, moved=already_moved)
+    if _progress is None or _progress.to_dict()["done"]:
+        _progress = Progress()
+    for session_id in (*session_ids, *sleeping):
+        _progress.expect(session_id)
+    _progress.moved.update(sleeping)
     _spawn(_move_all(session_ids, requester))
 
 
@@ -158,41 +175,70 @@ async def _move_all(session_ids: list[str], requester: str | None) -> None:
 
 
 async def _move_tab(session_id: str) -> None:
-    """Move one marked tab, trying again while it may pass, and watch its claude start."""
-    if session_id in _in_hand:
-        return                          # a switch before this one has it: it reads where the tab belongs when it moves it
+    """Move one marked tab, once the move before this one has let go of it, and watch its claude start."""
+    waited = session_id in _in_hand
+    if waited:
+        if session_id in _waiting:
+            return                          # one waits already: it reads where the tab belongs when it moves it
+        _waiting.add(session_id)
+        try:
+            while session_id in _in_hand:
+                await asyncio.sleep(STARTUP_LOOK_SEC)
+        finally:
+            _waiting.discard(session_id)
     _in_hand.add(session_id)
-    watched = False
     try:
-        loop = asyncio.get_running_loop()
-        began = loop.time()
-        deadline = began + GIVE_UP_SEC
-        while True:
-            async with _slot():
-                outcome, mid_work = await _attempt(session_id, waited_sec=loop.time() - began)
-                if outcome is _Outcome.STARTED:
-                    started = await _wait_started(session_id, SLOT_HOLD_SEC)
-            if outcome is not _Outcome.RETRY:
-                break
-            if loop.time() >= deadline:
-                logger.warning("agent switch: gave up on a tab, it moves at its next break session=%s", session_id)
-                outcome = _Outcome.FAILED
-                break
-            await asyncio.sleep(RETRY_SEC)
+        outcome, mid_work, started = await _try_move(session_id)
         if outcome is _Outcome.STARTED:
-            watched = True
+            if session_id in _waiting:
+                _mark_again(session_id)     # the move took the mark of the later switch off
             if started:
                 await _arrived(session_id, mid_work)
             else:
                 _spawn(_watch(session_id, mid_work))
-        else:
-            _finish(session_id, outcome)
+            return
     except Exception:
         logger.exception("agent switch: the move of a tab failed session=%s", session_id)
-        _finish(session_id, _Outcome.FAILED)
-    finally:
-        if not watched:
-            _in_hand.discard(session_id)
+        outcome = _Outcome.FAILED
+    if _let_go(session_id):
+        return
+    _finish(session_id, outcome)
+    if waited and outcome is not _Outcome.FAILED:
+        await _tell(session_id, mid_work=False)     # the move waited for left what it owes the tab to this one
+
+
+async def _try_move(session_id: str) -> tuple[_Outcome, bool, bool]:
+    """Try the move until it no longer only may pass. → what came of it, whether the tab was cut off in the middle of
+    something, and whether a claude started for it announced itself while it held its slot."""
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    while True:
+        async with _slot():
+            outcome, mid_work = await _attempt(session_id, waited_sec=loop.time() - began)
+            started = outcome is _Outcome.STARTED and await _wait_started(session_id, SLOT_HOLD_SEC)
+        if outcome is not _Outcome.RETRY:
+            return outcome, mid_work, started
+        if loop.time() >= began + GIVE_UP_SEC:
+            logger.warning("agent switch: gave up on a tab, it moves at its next break session=%s", session_id)
+            return _Outcome.FAILED, mid_work, False
+        await asyncio.sleep(RETRY_SEC)
+
+
+def _mark_again(session_id: str) -> None:
+    meta = sessions_meta.get(session_id)
+    if meta is not None:
+        meta.moves_now = True
+        save_sessions_meta()
+
+
+def _let_go(session_id: str) -> bool:
+    """The move of the tab is over. → whether a later switch waits for it: the tab is then marked for that one, and what
+    came of this move is neither counted nor told."""
+    _in_hand.discard(session_id)
+    if session_id not in _waiting:
+        return False
+    _mark_again(session_id)
+    return True
 
 
 def _finish(session_id: str, outcome: _Outcome) -> None:
@@ -207,7 +253,7 @@ def _finish(session_id: str, outcome: _Outcome) -> None:
     if outcome is _Outcome.FAILED:
         _progress.failed.append(session_id)
     else:
-        _progress.moved += 1
+        _progress.moved.add(session_id)
 
 
 async def _wait_started(session_id: str, wait_sec: float) -> bool:
@@ -226,27 +272,32 @@ async def _watch(session_id: str, mid_work: bool) -> None:
     try:
         if await _wait_started(session_id, STARTUP_SEC - SLOT_HOLD_SEC):
             await _arrived(session_id, mid_work)
-        else:
-            logger.warning("agent switch: a claude has not announced itself session=%s waited_sec=%d", session_id,
-                           STARTUP_SEC)
-            if _progress is not None:
-                _progress.stuck.append(session_id)
-            _stuck.add(session_id)
-            _in_hand.discard(session_id)
+            return
+        logger.warning("agent switch: a claude has not announced itself session=%s waited_sec=%d", session_id,
+                       STARTUP_SEC)
+        _stuck.add(session_id)
+        if not _let_go(session_id) and _progress is not None:
+            _progress.stuck.append(session_id)
     except Exception:
         logger.exception("agent switch: watching a start failed session=%s", session_id)
-        _in_hand.discard(session_id)
+        _let_go(session_id)
 
 
 async def _arrived(session_id: str, mid_work: bool) -> None:
-    """A moved tab's claude is up: count it, and tell it to carry on when it was in the middle of something. A message it
-    does not take stays owed and the account hold's patrol sends it."""
-    _in_hand.discard(session_id)
+    """A moved tab's claude is up: count it, and tell it what the move owes it."""
     _stuck.discard(session_id)
+    if _let_go(session_id):
+        return
     if _progress is not None:
-        _progress.moved += 1
+        _progress.moved.add(session_id)
+    await _tell(session_id, mid_work=mid_work)
+
+
+async def _tell(session_id: str, *, mid_work: bool) -> None:
+    """Tell a tab whose claude is up to carry on, when it was in the middle of something, and then hand over what is kept
+    for it. A message it does not take stays owed and the account hold's patrol sends it."""
     meta = sessions_meta.get(session_id)
-    if meta is None or not (mid_work or meta.owes_carry_on):
+    if meta is None or meta.launch_owed or not (mid_work or meta.owes_carry_on):
         return
     # Imported here: the account hold imports this package.
     from backend.account_hold.hold_continue import continue_tab  # noqa: PLC0415

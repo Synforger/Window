@@ -658,7 +658,7 @@ endpoints:
       - "config.json を読めない・書けない時は 500 (code = settings_not_written)"
       - "tier_accounts の行は label・parent・child の 3 つが揃い、 口座は設定の accounts の id だけ。 hierarchy は true / false、 above は mark の並び。 only は parent と child だけを持ち、 値は設定の accounts の id だけ (default と行のどちらにも置けるが、 default の行が無い設定には置けない)。 行の鍵は 12 桁の mark で、 理由の文に段の path を出さない"
       - "設定に書かれた only が使えない (object でない・口座でない値) 時は only だけが捨てられ、 行はそのまま使われる。 保存は新しく増えた問題だけを断る"
-      - "tier_accounts.agents の鍵は、 ほかの agent の child_agent でなく ask でもない agent の id、 中身は account だけ (設定の accounts の id)。 違う物は 400 で理由を返す。 書いた口座は、 行の無い段のタブと子のタブの本来の口座になる (default より先)。 この口は 33 節の当て直しをするだけで、 名指した子や親の選んだ子の口座は残す (全部を移すのは POST /settings/tier-accounts/agents)"
+      - "tier_accounts.agents の鍵は、 ほかの agent の child_agent でない agent の id、 中身は account だけ (設定の accounts の id)。 違う物は 400 で理由を返す。 書いた口座は、 行の無い段のタブと子のタブの本来の口座になる (default より先)。 この口は 33 節の当て直しをするだけで、 名指した子や親の選んだ子の口座は残す (全部を移すのは POST /settings/tier-accounts/agents)"
       - "tier_accounts を含む変更で書く行と、 above を持たない古い行には、 今あるタブの段から作れる限り above (その段を含む上の段の mark) を書き足す。 作れない行は書かず、 どの階層の中にも無い扱いになる"
       - "tier_accounts を含む変更のたびに (値が変わらなくても)、 段の分かる launcher の agent のタブ (聞かれる用を除く) のうち固定していないタブ (子とそのフォークも) の本来の口座を書き直す。 子でないタブは only.parent > 表の parent。 子は only.child > 親の child_account > 表の child。 動いている口座と parent_home は変えない。 rewritten = 書き換えた / unchanged = もう同じ / pinned = 固定したタブで残した (操作者の固定と、 --account で名指した子や親の固定を継いだ子の固定) / kept = 書かずに残した (--account で名指して立てた子 (only.child が違う口座の時は書く)・親が居ない子・名指しの印を持つ前の子) / busy = 口座の見回りが手を掛けていて残した (もう一度書けば当たる)"
       - "only の下のタブは、 逃げ先の見回り・新しい会話の口座・起きる時の移しのどれでも、 本来の口座から逃げ先へ移されない (止める線は今のまま効く)。 本来の口座と違う口座で動いている時は、 本来の口座へ戻る"
@@ -720,7 +720,7 @@ endpoints:
       properties:
         agents:    { type: array }
         account:   { type: string }
-        applied:   { type: object, description: "moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row" }
+        applied:   { type: object, description: "moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row; asleep: the ones of moving that sleep" }
         unchecked: { type: array, description: "`trust` / `login`: what could not be told about the account, so nothing was refused for it" }
         progress:  { type: object, description: "as GET /settings/tier-accounts/agents" }
       required: [agents, account, applied, unchecked, progress]
@@ -741,7 +741,7 @@ endpoints:
     response:
       type: object
       properties:
-        progress: { type: object, nullable: true, description: "{ total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). null when there was no switch since the backend started" }
+        progress: { type: object, nullable: true, description: "{ total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). A switch made while one is under way adds to it. null when there was no switch since the backend started" }
       required: [progress]
     response_kind: json
     auth: tailnet

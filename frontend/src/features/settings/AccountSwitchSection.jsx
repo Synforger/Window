@@ -1,8 +1,9 @@
 // The top of the settings screen: one press switches every tab of an agent (or of all of them) to an account. A row for
 // each agent the settings name, and one for all of them when there are two or more; on it how many tabs run on each
 // account, and a button for each account with its 7-day usage. There is no save button and no confirmation; the button
-// of the account the row is on cannot be pressed. The tabs move after the answer: the pressed row shows how many have
-// moved, what was left, and the tabs that failed or stopped at their start, each of which a press opens. Moves still
+// of the account the row is on cannot be pressed, except while the last switch has tabs that failed or stopped at their
+// start, so that the rest can be moved by another press. The tabs move after the answer: the pressed row shows how many
+// have moved, what was left, and the tabs that failed or stopped at their start, each of which a press opens. Moves still
 // under way when the screen is opened again show above the rows. Shows nothing while the settings name no agent.
 import { useEffect, useRef, useState } from 'react'
 import { isWindowCurrent } from '../../_common/usageWindow.js'
@@ -68,6 +69,8 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch, onSet
   const leftOver = press === null && progress !== null
     && (!progress.done || progress.failed.length > 0 || progress.stuck.length > 0)
 
+  const unfinished = progress !== null && (progress.failed.length > 0 || progress.stuck.length > 0)
+
   const rows = agents.map(agent => ({
     key: agent.id, name: agent.display_name, ids: [agent.id], account: agent.account, tabs: agent.tabs,
   }))
@@ -109,7 +112,7 @@ export default function AccountSwitchSection({ view, nowSeconds, onSwitch, onSet
               const current = row.account === account.id
               return (
                 <button key={account.id} type="button" className={`modal-edit-btn settings-switch-button${current ? ' current' : ''}`}
-                  disabled={current || press?.saving === true} aria-pressed={current} onClick={() => switchRow(row, account.id)}
+                  disabled={(current && !unfinished) || press?.saving === true} aria-pressed={current} onClick={() => switchRow(row, account.id)}
                   data-testid={`settings-switch-${row.key}-${account.id}`}>
                   <span>{nameOf(account)}</span>
                   <span className="settings-switch-usage">{sevenDayOf(account)}</span>
@@ -133,6 +136,9 @@ function Outcome({ press, progress, onOpenTab }) {
     <div role="status" data-testid="settings-switch-result">
       {progress && <Moves progress={progress} onOpenTab={onOpenTab} />}
       <div className="settings-note">{t('settings.switch.result', result.answer.applied)}</div>
+      {result.answer.applied.asleep > 0 && (
+        <div className="settings-note">{t('settings.switch.asleep', result.answer.applied)}</div>
+      )}
       {result.answer.unchecked.map(name => (
         <div key={name} className="settings-note warn">{t(`settings.switch.unchecked_${name}`)}</div>
       ))}

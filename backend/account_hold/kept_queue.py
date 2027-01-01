@@ -41,10 +41,16 @@ def insert_carried(meta: SessionDef, texts: list[str], at: int, now: float) -> N
     meta.kept_times[at:at] = [now] * len(texts)
 
 
-def remove_carried(meta: SessionDef, count: int) -> None:
-    """Take the first `count` texts off the queue again (`insert_carried` of a move that did not happen)."""
+def carried_count(meta: SessionDef) -> int:
+    """How many carried-over texts stand first in the queue."""
+    senders = meta.kept_senders
+    return next((place for place, sender in enumerate(senders) if sender != CARRIED), len(senders))
+
+
+def remove_carried(meta: SessionDef, at: int, count: int) -> None:
+    """Take `count` texts off the queue again from the place `at` (`insert_carried` of a move that did not happen)."""
     for queue in (meta.kept_messages, meta.kept_senders, meta.kept_times):
-        del queue[:count]
+        del queue[at:at + count]
 
 
 def head_sender(meta: SessionDef) -> str | None:

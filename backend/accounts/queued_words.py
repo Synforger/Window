@@ -2,8 +2,9 @@
 
 Text that comes while Claude Code answers waits in its queue (a `queue-operation` `enqueue` row of the conversation
 record) until a break of the turn, where it is read as a `queued_command` row, or until the turn ends, where it starts
-the next one. Words count as read only when they are in the conversation that is carried over: a row that holds them,
-no later than the last row of the record written for the move.
+the next one. Words count as read only when they are in the conversation that is carried over: a row that says them,
+no later than the last row of the record written for the move. A row says a text when its words are that text: one that
+merely holds it (a skill's instructions that contain a short answer) does not.
 
 Used by `accounts/account_move.py`.
 """
@@ -22,11 +23,17 @@ _READ_MIDWAY = "absorbed_mid_turn"
 _NOTICE = "<task-notification"
 
 
-def _key(text: str) -> str:
-    """What of a queued text a row that holds it shows: the whole text, or the command's name for a slash command (its
-    row writes the name and the arguments apart). Whitespace folded."""
-    flat = " ".join(unwrap_pasted(text).split())
-    return flat.split(" ", 1)[0] if flat.startswith("/") else flat
+def _flat(text: str) -> str:
+    """The text without the wrapping of a paste, whitespace folded."""
+    return " ".join(unwrap_pasted(text).split())
+
+
+def _says(held: str, queued: str) -> bool:
+    """Whether a row with the text `held` (folded) is the reading of `queued` (folded). The row of a slash command writes
+    its name and its arguments apart."""
+    if queued.startswith("/"):
+        return f"<command-name>{queued.split(' ', 1)[0]}</command-name>" in held
+    return held == queued
 
 
 def _held_text(row: dict) -> str | None:
@@ -46,7 +53,7 @@ def unread_words(rows: Sequence[dict], carried: frozenset[str], *, skip: Callabl
     ends = [place for place, row in enumerate(rows) if row.get("uuid") in carried]
     if not ends:
         return []
-    waiting: list[tuple[str, str]] = []                # (key, text)
+    waiting: list[tuple[str, str]] = []                # (folded, text)
     for place, row in enumerate(rows):
         if is_sidechain(row):
             continue
@@ -57,19 +64,17 @@ def unread_words(rows: Sequence[dict], carried: frozenset[str], *, skip: Callabl
             text = unwrap_pasted(content)
             if row.get("operation") == "enqueue":
                 if not text.lstrip().startswith(_NOTICE) and not skip(text):
-                    waiting.append((_key(text), text))
+                    waiting.append((_flat(text), text))
             elif row.get("operation") == "remove" and row.get("reason") != _READ_MIDWAY:
-                taken = next((entry for entry in waiting if entry[0] == _key(text)), None)
+                taken = next((entry for entry in waiting if entry[0] == _flat(text)), None)
                 if taken is not None:
                     waiting.remove(taken)              # taken back: it is not to be read
         elif place <= ends[-1] and (held := _held_text(row)) is not None:
-            flat = " ".join(unwrap_pasted(held).split())
-            read: set[str] = set()
-            for entry in list(waiting):                # one row reads one of two texts that say the same
-                if entry[0] in flat and entry[0] not in read:
-                    waiting.remove(entry)
-                    read.add(entry[0])
-    return [text for _key_of, text in waiting]
+            flat = _flat(held)                         # one row reads one of two texts that say the same
+            read = next((entry for entry in waiting if _says(flat, entry[0])), None)
+            if read is not None:
+                waiting.remove(read)
+    return [text for _folded, text in waiting]
 
 
 def _rows(record: Path) -> list[dict]:

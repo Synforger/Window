@@ -444,6 +444,7 @@
   "settings.switch.working": "切り替えています…",
   "settings.switch.result": "そのまま {staying}・固定で残した {pinned}・段の行で残した {by_row}",
   "settings.switch.progress": "移した {moved} / {total}・失敗 {failed}",
+  "settings.switch.asleep": "眠っている {asleep} 本は起きる時に移ります",
   "settings.switch.moving": "移しています…",
   "settings.switch.failed": "移せなかったタブ",
   "settings.switch.stuck": "起動で止まっているタブ",

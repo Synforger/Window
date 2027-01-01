@@ -50,6 +50,12 @@ def test_a_text_read_after_the_cut_is_listed():
     assert _unread(rows, "u1", "a1") == ["late"]
 
 
+def test_a_short_text_that_a_longer_row_merely_holds_is_listed():
+    skill = {**_prompt("m1", "Base directory for this skill. Answer はい when asked."), "isMeta": True}
+    rows = [_prompt("u1", "start"), _enqueue("はい"), skill, _midway("q1", "another message that says はい too"), _said("a1")]
+    assert _unread(rows, "a1") == ["はい"]
+
+
 def test_one_row_reads_one_of_two_texts_that_say_the_same():
     rows = [_prompt("u1", "start"), _enqueue("again"), _enqueue("again"), _midway("q1", "again"), _said("a1")]
     assert _unread(rows, "a1") == ["again"]

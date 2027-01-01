@@ -166,13 +166,14 @@ def _current_account(agent_id: str, table: TierTable, counts: dict[str, int]) ->
 def _account_switch_view() -> dict:
     """The agents the operator can switch at once, each with its account as a whole (`_current_account`) and how many of
     its tabs (its child tabs too) run on each account (empty when the settings name none), and how the moves of the last
-    switch stand."""
+    switch stand. A sleeping tab runs on none: it is counted on the account it belongs to, which it wakes on."""
     table = read_table()
     agents = []
     for agent_id in switchable_agents(config.AGENTS):
         counts: dict[str, int] = {}
         for meta in list(state.sessions_meta.values()):
-            if account_agent(meta) == agent_id and (name := account_of(meta)) is not None:
+            name = home_account(meta) if meta.sleep is not None else account_of(meta)
+            if account_agent(meta) == agent_id and name is not None:
                 counts[name] = counts.get(name, 0) + 1
         agents.append({"id": agent_id,
                        "display_name": config.AGENTS[agent_id].get("display_name", agent_id.upper()),

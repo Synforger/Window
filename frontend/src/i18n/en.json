@@ -444,6 +444,7 @@
   "settings.switch.working": "Switching…",
   "settings.switch.result": "{staying} already there · {pinned} pinned and left · {by_row} left on their tier's row",
   "settings.switch.progress": "Moved {moved} of {total} · {failed} failed",
+  "settings.switch.asleep": "Sleeping tabs that move when they wake: {asleep}",
   "settings.switch.moving": "Moving…",
   "settings.switch.failed": "Tabs that could not be moved",
   "settings.switch.stuck": "Tabs stopped at their start",

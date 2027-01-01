@@ -139,12 +139,13 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     owed_before = meta.owes_carry_on
     # Looked at and saved before the claude is stopped, so that a backend stopped from here on has the texts, and looked
     # at again once it has ended, for what came in between.
-    queued = await _keep_queued(meta, record, written.path, 0) if record is not None else 0
+    from backend.account_hold import kept_queue  # noqa: PLC0415 (= the account hold imports this package)
+    earlier = kept_queue.carried_count(meta)       # of a move before this one, not yet typed: these go after them
+    queued = await _keep_queued(meta, record, written.path, earlier, 0) if record is not None else 0
     stopped = await stop_tab_claude(session_id)
     if not stopped:
         if queued and (stopped is StopResult.PANE_UNKNOWN or await _claude_runs(session_id)):
-            from backend.account_hold import kept_queue  # noqa: PLC0415 (= the account hold imports this package)
-            kept_queue.remove_carried(meta, queued)    # the claude has them in its queue still
+            kept_queue.remove_carried(meta, earlier, queued)    # the claude has them in its queue still
             meta.owes_carry_on = owed_before
             save_sessions_meta()
         # the new record is the client's own and no claude opened it: it goes by its own path, whichever folder it is in
@@ -158,7 +159,7 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
         raise_error(409, "tab_not_stopped", "このタブの Claude を止められなかったので、 口座は移していません",
                     **({_PANE_UNREAD: True} if unread else {}))
     if record is not None:
-        await _keep_queued(meta, record, written.path, queued)
+        await _keep_queued(meta, record, written.path, earlier, queued)
     previous_copy = meta.fallback_copy
     meta.account_id = account_id
     meta.resume_session_id = written.claude_id
@@ -196,16 +197,17 @@ async def move_tab_account(session_id: str, account_id: str, *, cut: LineageCut 
     return meta
 
 
-async def _keep_queued(meta: SessionDef, record: Path, written: Path, kept: int) -> int:
-    """Keep the texts still in the queue of the tab's claude, first among its kept messages, and owe the tab the message
-    to carry on, which goes before them. `kept` of them are there from an earlier look. → how many are there now."""
+async def _keep_queued(meta: SessionDef, record: Path, written: Path, at: int, kept: int) -> int:
+    """Keep the texts still in the queue of the tab's claude among its kept messages, from the place `at`, and owe the tab
+    the message to carry on, which goes before them. `kept` of them are there from an earlier look. → how many are there
+    now."""
     # Imported here: the account hold imports this package.
     from backend.account_hold import kept_queue  # noqa: PLC0415
     from backend.account_hold.hold_envelope import is_continue_envelope  # noqa: PLC0415
     words = await asyncio.to_thread(read_unread_words, record, written, skip=is_continue_envelope)
     if len(words) <= kept:
         return kept
-    kept_queue.insert_carried(meta, words[kept:], kept, time.time())
+    kept_queue.insert_carried(meta, words[kept:], at + kept, time.time())
     meta.owes_carry_on = True
     save_sessions_meta()
     logger.info("account move: kept the texts still in the queue of the claude session=%s count=%d", meta.id,

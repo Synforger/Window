@@ -454,7 +454,7 @@ export interface PostSettingsTierAccountsAgentsRequest {
 export interface PostSettingsTierAccountsAgentsResponse {
   agents: unknown[]
   account: string
-  /** moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row */
+  /** moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row; asleep: the ones of moving that sleep */
   applied: Record<string, unknown>
   /** `trust` / `login`: what could not be told about the account, so nothing was refused for it */
   unchecked: unknown[]
@@ -464,7 +464,7 @@ export interface PostSettingsTierAccountsAgentsResponse {
 
 /** GET /settings/tier-accounts/agents response */
 export interface GetSettingsTierAccountsAgentsResponse {
-  /** { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). null when there was no switch since the backend started */
+  /** { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). A switch made while one is under way adds to it. null when there was no switch since the backend started */
   progress?: Record<string, unknown> | null
 }
 

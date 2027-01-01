@@ -55,9 +55,9 @@ class Env:
         async def login_of(_account, _now, *, max_age_sec):
             return self.login
         monkeypatch.setattr(switch_readiness, "login_of", login_of)
-        self.queued: list[tuple[list[str], str | None, int]] = []
-        monkeypatch.setattr(settings_route, "start_moves", lambda ids, *, requester=None, already_moved=0:
-                            self.queued.append((ids, requester, already_moved)))
+        self.queued: list[tuple[list[str], str | None, list[str]]] = []
+        monkeypatch.setattr(settings_route, "start_moves", lambda ids, *, requester=None, sleeping=():
+                            self.queued.append((ids, requester, list(sleeping))))
         monkeypatch.setattr(switch_mover, "_progress", None)
         self.configure({})
         monkeypatch.setattr(config_mod, "CONFIG_PATH", self.path)
@@ -110,8 +110,8 @@ def env(monkeypatch, tmp_path, isolated_state) -> Env:
     return Env(monkeypatch, tmp_path, isolated_state)
 
 
-def counts(moving=0, staying=0, pinned=0, by_row=0) -> dict:
-    return {"moving": moving, "staying": staying, "pinned": pinned, "by_row": by_row}
+def counts(moving=0, staying=0, pinned=0, by_row=0, asleep=0) -> dict:
+    return {"moving": moving, "staying": staying, "pinned": pinned, "by_row": by_row, "asleep": asleep}
 
 
 def pair(meta: SessionDef) -> tuple[str | None, str | None]:
@@ -137,9 +137,11 @@ def test_a_pinned_tab_is_left_and_counted(env):
 
 def test_a_sleeping_tab_gets_the_account_it_belongs_to_and_keeps_the_conversation_it_sleeps_on(env):
     asleep = env.tab("ses_asleep", sleep=SleepMark(claude_sid="c", record="/r/c.jsonl", slept_at=1, account_id="personal"))
-    assert env.applied("work") == counts(moving=1)
+    assert env.applied("work") == counts(moving=1, asleep=1)
     assert pair(asleep) == ("personal", "work") and asleep.sleeping_claude_sid() == "c"
-    assert env.queued == [([], None, 1)] and asleep.moves_now is False        # it moves when it is woken
+    assert env.queued == [([], None, ["ses_asleep"])] and asleep.moves_now is False    # it moves when it is woken
+    with env.client() as client:                  # it is counted where it wakes
+        assert client.get("/settings").json()["account_switch"]["agents"][0]["tabs"] == {"work": 1}
     assert env.state._load_sessions_meta()["ses_asleep"].fallback_from == "work"
 
 
@@ -152,7 +154,7 @@ def test_a_tab_of_unknown_tier_moves_too(env):
 def test_the_tabs_to_move_are_marked_and_handed_to_the_mover_with_the_one_that_asked(env):
     env.tab("ses_a"), env.tab("ses_b", account_id="work")
     assert env.switch("work", requester="ses_a").json()["applied"] == counts(moving=1, staying=1)
-    assert env.queued == [(["ses_a"], "ses_a", 0)]
+    assert env.queued == [(["ses_a"], "ses_a", [])]
     assert env.state._load_sessions_meta()["ses_a"].moves_now is True
 
 

@@ -80,7 +80,7 @@ def switched(env, monkeypatch):  # noqa: F811
 
     def switch(account: str, *, requester: str | None = None) -> dict:
         found = write(account)
-        run(_moved(found.to_move, requester=requester, already_moved=found.asleep))
+        run(_moved(found.to_move, requester=requester, sleeping=found.sleeping))
         return mover.progress()
     env.write, env.switch = write, switch
     return env
@@ -170,6 +170,100 @@ def test_a_move_that_could_not_stop_the_claude_leaves_the_texts_in_its_queue(han
     handed.switch("work")
     assert handed.tab.kept_messages == [] and handed.tab.owes_carry_on is False
     assert handed.tab.account_id == "personal"
+
+
+def follows_its_record(env, monkeypatch) -> None:
+    """The record bound to the tab's claude is the one it was last started on, as it is once the claude announces."""
+    real = jsonl_resolver.resolve_jsonl
+
+    def resolve(session_id, *, prefer="live"):
+        name = env.tab.resume_session_id
+        if prefer == "live" and session_id == env.tab.id and name:
+            for folder in (env.work_dir, env.src.parent):
+                if (folder / f"{name}.jsonl").is_file():
+                    return folder / f"{name}.jsonl"
+        return real(session_id, prefer=prefer)
+    monkeypatch.setattr(jsonl_resolver, "resolve_jsonl", resolve)
+
+
+async def _until(test) -> None:
+    for _look in range(500):
+        if test():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("it did not happen")
+
+
+async def _all_settled() -> None:
+    await _settled()
+    while hold_resume._tasks:
+        await asyncio.gather(*list(hold_resume._tasks))
+
+
+def test_a_switch_back_while_the_claude_is_coming_up_moves_the_tab_back_and_tells_it_once(handed, monkeypatch):
+    follows_its_record(handed, monkeypatch)
+    monkeypatch.setattr(mover, "STARTUP_SEC", 5.0)
+    handed.blocked_by = ("turn_open",)
+    waiting_in_the_queue(handed, "first waiting", "second waiting")
+    handed.stuck = {handed.tab.id}                                 # not announced yet
+
+    async def scenario():
+        mover.start_moves(handed.write("work").to_move)
+        await _until(lambda: f"spawn {handed.tab.id}" in handed.events)
+        handed.stuck = set()
+        mover.start_moves(handed.write("personal").to_move)
+        await asyncio.sleep(0.05)
+        sessions_meta[handed.tab.id].launch_owed = False            # the first claude comes up
+        await _all_settled()
+    run(scenario())
+    assert (handed.tab.account_id, handed.tab.fallback_from, handed.tab.moves_now) == ("personal", None, False)
+    assert _texts_typed(handed) == ["(carry on)", "first waiting", "second waiting"]
+    assert mover.progress() == {"total": 1, "moved": 1, "failed": [], "stuck": [], "done": True}
+
+
+def test_a_switch_back_while_the_tab_is_being_moved_is_not_lost(handed, monkeypatch):
+    follows_its_record(handed, monkeypatch)
+    monkeypatch.setattr(mover, "GIVE_UP_SEC", 5.0)
+    handed.blocked_by = ("turn_open",)
+    waiting_in_the_queue(handed, "first waiting")
+    stops, real_stop = [], account_move.stop_tab_claude
+
+    async def scenario():
+        gate = asyncio.Event()
+
+        async def slow(session_id):
+            stops.append(session_id)
+            if len(stops) == 1:
+                await gate.wait()
+            return await real_stop(session_id)
+        monkeypatch.setattr(account_move, "stop_tab_claude", slow)
+        mover.start_moves(handed.write("work").to_move)
+        await _until(lambda: stops)
+        mover.start_moves(handed.write("personal").to_move)       # the first move holds the tab
+        await asyncio.sleep(0.05)
+        gate.set()
+        await _all_settled()
+    run(scenario())
+    assert (handed.tab.account_id, handed.tab.fallback_from, handed.tab.moves_now) == ("personal", None, False)
+    assert _texts_typed(handed) == ["(carry on)", "first waiting"]
+    assert len(stops) == 2 and mover.progress()["done"] is True
+
+
+def test_a_second_switch_adds_to_the_progress_of_one_still_under_way(switched, monkeypatch):
+    monkeypatch.setattr(mover, "GIVE_UP_SEC", 5.0)
+    other = other_tab(switched)
+    switched.write("work")
+
+    async def scenario():
+        with claimed(switched.tab.id):
+            mover.start_moves([switched.tab.id])
+            await asyncio.sleep(0.02)
+            mover.start_moves([other.id])
+            await _until(lambda: other.account_id == "work" and mover.progress()["moved"] >= 1)
+            assert mover.progress() == {"total": 2, "moved": 1, "failed": [], "stuck": [], "done": False}
+        await _settled()
+    run(scenario())
+    assert mover.progress() == {"total": 2, "moved": 2, "failed": [], "stuck": [], "done": True}
 
 
 def other_tab(env, session_id: str = "ses_other"):

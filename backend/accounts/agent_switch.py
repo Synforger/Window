@@ -32,12 +32,13 @@ class Switched:
     staying: int = 0    # run on the account already
     pinned: int = 0     # left alone: pinned
     by_row: int = 0     # left alone: their tier has a row of its own
-    #: The tabs of `moving` to move at once, and how many of `moving` sleep and move when woken
+    #: The tabs of `moving` to move at once, and the ones of `moving` that sleep and move when woken
     to_move: list[str] = field(default_factory=list)
-    asleep: int = 0
+    sleeping: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, int]:
-        return {"moving": self.moving, "staying": self.staying, "pinned": self.pinned, "by_row": self.by_row}
+        return {"moving": self.moving, "staying": self.staying, "pinned": self.pinned, "by_row": self.by_row,
+                "asleep": len(self.sleeping)}
 
 
 def _has_a_row(meta: SessionDef, table: TierTable) -> bool:
@@ -68,7 +69,7 @@ def switch_tabs(agent_ids: Collection[str], account: str) -> Switched:
     sessions_overview.notify()
     logger.info("agent switch: agents=%s account=%s moving=%d staying=%d pinned=%d by_row=%d asleep=%d",
                 ",".join(sorted(agent_ids)), account, switched.moving, switched.staying, switched.pinned,
-                switched.by_row, switched.asleep)
+                switched.by_row, len(switched.sleeping))
     return switched
 
 
@@ -83,7 +84,7 @@ def _switch_tab(meta: SessionDef, table: TierTable, account: str, switched: Swit
     elif written and meta.sleep is not None:
         meta.moves_now = False
         switched.moving += 1
-        switched.asleep += 1
+        switched.sleeping.append(meta.id)
     else:
         meta.moves_now = True
         switched.moving += 1

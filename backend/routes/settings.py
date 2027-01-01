@@ -166,7 +166,8 @@ async def post_agent_accounts(body: dict = Body(...)) -> dict:
     agents to the account. Only the agents the settings name with `account_switch` can be switched. 409 and nothing
     written when the account cannot start a claude in an agent's folder (not trusted) or is known to be signed out. The
     answer comes before the tabs are moved; `requester` (the tab whose command asks) is moved last. → `{"agents",
-    "account", "applied": {"moving", "staying", "pinned", "by_row"}, "unchecked": [...], "progress"}`; `unchecked` lists
+    "account", "applied": {"moving", "staying", "pinned", "by_row", "asleep"}, "unchecked": [...], "progress"}` (`asleep` of
+    `moving` sleep and move when woken); `unchecked` lists
     `trust` / `login` when that could not be told, `progress` is what GET gives."""
     agent_ids, account, requester = body.get("agents"), body.get("account"), body.get("requester")
     if not (isinstance(agent_ids, list) and agent_ids and all(isinstance(item, str) for item in agent_ids)
@@ -185,7 +186,7 @@ async def post_agent_accounts(body: dict = Body(...)) -> dict:
     if readiness.refused == LOGIN:
         raise_error(409, "account_switch_signed_out", "移す先の口座のログインが切れています")
     switched = await asyncio.to_thread(_switch, agent_ids, account)
-    start_moves(switched.to_move, requester=requester, already_moved=switched.asleep)
+    start_moves(switched.to_move, requester=requester, sleeping=switched.sleeping)
     return {"agents": agent_ids, "account": account, "applied": switched.to_dict(),
             "unchecked": list(readiness.unchecked), "progress": progress()}
 
