@@ -211,6 +211,8 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
 - `agent_message_peers` (任意): 連絡を運び合う別の機械の backend (= 名前 → `url` / `address` / `accounts` / `operator_said`。
   `operator_said` は bool で既定 true、 false にすると、 その相手が運んでくる人の発話を封筒に入れない)。
   書いた時だけ、 宛先 `相手の名前:タブ` で別の機械のタブへ送れる。 詳細: [`agent-messages.md`](agent-messages.md)
+  - 相手ごとの `usage_accounts` (任意): `["<口座>", ...]`。 `tabs usage-cost` で費用の数を答えてよい口座を、 連絡してよい
+    口座 (`accounts`) と分けて書きます。 書かなければ `accounts` と同じです。 詳細: [`agent-messages.md`](agent-messages.md)
   - 相手ごとの `show_tabs` (任意): `{"agent": "<相手の agent>", "as_agent": "<この機械の agent>", "tiers": ["normal", "tiers/A"]}`。
     書いた相手の、 その階層のタブをこの機械の画面の一覧に並べて読み書きできます。 詳細: [`peer-tabs.md`](peer-tabs.md)
 - `remote_run_check` (任意): 別の機械の `tabs remote-run` の命令をこの機械で流す前に、 その命令を判定させる番人のコマンド
