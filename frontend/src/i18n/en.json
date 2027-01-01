@@ -1024,6 +1024,7 @@
   "deck.do_empty": "Nothing for you to do",
   "deck.do_did": "Did it",
   "deck.do_done_when": "Done when: {text}",
+  "deck.milestone_asks": "The projects and tasks under it are all done. Is there work that is not raised yet? Close it?",
   "deck.milestone_reached_by": "How it was reached: {text}",
   "deck.do_d_done_when": "Done when",
   "deck.do_d_made_by": "Made by",

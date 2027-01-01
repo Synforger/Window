@@ -1,6 +1,6 @@
 // The buttons that act on a row, the same wherever the row is opened (a row of "your turn", the foot of the sheet of a row): "Talk ›", then "Decide by the recommendation" for a row that asks or
 // "Did it" with the line for a sentence for a thing the operator does, and the line that writes the tab (`RowSend.jsx`). Which of the two a row is comes from the backend (`kind`); nothing is
-// judged here. The question on a milestone has no recommendation, so it has one button for each of its candidates with the condition and the proof it asks about above them, and no line to the
+// judged here. The question on a milestone has no recommendation, so it has one button for each of its candidates with what is asked, the condition and the proof above them, and no line to the
 // tab, which would read as the place to answer it. The writes of the buttons and what is said of a refusal are here alone; a row that stands in two places is held in both until the write is
 // back (`rowWrites.js`).
 // Used by `YourTurnRow.jsx`, `DoRow.jsx` and `SheetTalk.jsx`.
@@ -50,6 +50,7 @@ export default function RowActions({ item, kind, recommendation = '', go, openin
       <div className="deck-do-actions deck-turn-actions" data-testid={testIds.actions}>
         {asksMilestone && (
           <div className="deck-milestone-proof" data-testid="deck-milestone-proof">
+            <p className="deck-milestone-asks">{t('deck.milestone_asks')}</p>
             <p>{t('deck.do_done_when', { text: item.done_condition })}</p>
             <p><RefLine text={t('deck.milestone_reached_by', { text: item.done_evidence })} writtenAt={evidenceWrittenAt(item)} /></p>
           </div>

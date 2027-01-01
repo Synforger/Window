@@ -1024,6 +1024,7 @@
   "deck.do_empty": "あなたがやる事はありません",
   "deck.do_did": "やった",
   "deck.do_done_when": "済の条件: {text}",
+  "deck.milestone_asks": "下の PJ とタスクは全部済みました。まだ挙がっていない仕事はありますか。済にしますか",
   "deck.milestone_reached_by": "届いた根拠: {text}",
   "deck.do_d_done_when": "済の条件",
   "deck.do_d_made_by": "作ったタブ",

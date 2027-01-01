@@ -207,6 +207,7 @@ describe.each(Object.entries(PLACES))('the question on a milestone, on %s', (_na
     const where = await place.open(MILESTONE)
     const ids = place.ids(MILESTONE)
     const proof = inside(where, 'deck-milestone-proof')
+    expect(proof.textContent).toMatch(/Is there work that is not raised yet/)
     expect(proof.textContent).toContain('It is out')
     expect(proof.textContent).toContain('It went out on Friday')
     expect([...where.querySelectorAll('[data-testid="deck-milestone-answer"]')].map((button) => button.textContent)).toEqual(MILESTONE.candidates)

@@ -103,6 +103,7 @@ a.deck-turn-link { text-decoration: none; }
 /* What the question on a milestone asks about, on a line of its own above its buttons. */
 .deck-milestone-proof { flex: 1 1 100%; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .deck-milestone-proof p { margin: 0; }
+.deck-milestone-proof .deck-milestone-asks { font-weight: 600; }
 /* The foot of the sheet does not scroll, so a long proof scrolls in its own frame and leaves the row in sight. */
 .deck-sheet-talk .deck-milestone-proof { max-height: 28vh; overflow-y: auto; }
 
