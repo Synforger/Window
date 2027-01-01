@@ -277,6 +277,19 @@ def test_the_scale_is_the_one_of_the_childs_account_and_a_fallback_keeps_the_hom
     assert _usage_texts(env)[-1] == child_usage_envelope(env.child.id, "Build the parser", 1.2, LINE, 2)
 
 
+def test_a_child_moved_on_the_way_weighs_each_answer_by_the_account_it_was_given_on(usage):
+    env = usage.env
+    log = usage.tmp / "rate-limits.jsonl"
+    log.write_text("".join(json.dumps({"session_id": "s", "account_id": account, "timestamp": int(at)}) + "\n"
+                           for account, at in (("personal", env.now - 500), ("work", env.now - 100))))
+    usage.configure(accounts={"personal": {"env": {}}, "work": {"env": {"CLAUDE_CONFIG_DIR": str(usage.tmp / "work")}}},
+                    rate_limits_log=str(log))
+    _append(env.record, {**_answer(1, 60 * THOUSAND, env.now - 500), "session_id": "s"},   # $0.6 at $1 for 1%
+            {**_answer(2, 60 * THOUSAND, env.now - 100), "session_id": "s"})               # $0.6 at $2 for 1%
+    assert run(patrol.tick()) == [env.child.id]
+    assert _usage_texts(env) == [child_usage_envelope(env.child.id, "Build the parser", 0.9, LINE, 1)]
+
+
 def test_two_children_of_one_parent_that_passed_the_line_are_told_one_message_each(usage):
     env = usage.env
     second = usage.other_child("Write the docs", 70 * THOUSAND)

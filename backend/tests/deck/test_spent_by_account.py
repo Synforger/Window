@@ -49,11 +49,25 @@ class Machine:
         """Give every tier the account `account`."""
         config = {"accounts": {name: {"env": {"CLAUDE_CONFIG_DIR": str(self.folder / name)}} for name in WEIGHTS},
                   "model_prices": str(self.folder / "prices.toml"), "usage_yardstick": str(self.folder / "yardstick.json"),
-                  "tier_accounts": {"default": {"parent": account, "child": account}}, "machine_name": "office"}
+                  "tier_accounts": {"default": {"parent": account, "child": account}}, "machine_name": "office",
+                  "rate_limits_log": str(self.folder / "rate-limits.jsonl")}
         path = self.folder / "config.json"
         path.write_text(json.dumps(config))
         self._monkeypatch.setattr(config_mod, "CONFIG_PATH", path)
         config_mod.get_config.cache_clear()
+
+    def share_records(self) -> None:
+        """Make the records folder of `work` a link to that of `personal`."""
+        (self.folder / "personal" / "projects").mkdir(parents=True)
+        (self.folder / "work").mkdir()
+        (self.folder / "work" / "projects").symlink_to(self.folder / "personal" / "projects")
+
+    def log(self, *rows: tuple[str, str, int]) -> None:
+        """The usage-window log: one (session, account, minute) for each row."""
+        (self.folder / "rate-limits.jsonl").write_text("".join(
+            json.dumps({"session_id": session, "account_id": account,
+                        "timestamp": int((T0 + timedelta(minutes=minute)).timestamp())}) + "\n"
+            for session, account, minute in rows))
 
     def record(self, account: str, session: str, answers: list[tuple[int, int]], *, producer: str | None = None,
                noted_for: str | None = "tab-alpha") -> None:
@@ -132,6 +146,40 @@ def test_a_row_worked_on_two_accounts_splits_in_two_and_weighed_back_is_what_the
     assert {part.account: round(part.hours * 60) for part in found if part.hours is not None} == {"personal": 5, "work": 20}
     assert {part.day for part in found} == {"2026-12-13"} and {part.machine for part in found} == {"office"}
     assert not any(part.assumed for part in found)
+
+
+def head_pcts(database: DeckDatabase, row: int) -> dict:
+    return {part[1]: part[3] for part in parts(database, row) if part[0] == "head" and part[3] is not None}
+
+
+def test_in_a_shared_folder_what_one_account_used_is_not_the_tables(machine, book) -> None:
+    machine.share_records()
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    machine.log(("sess-a", "work", 5))
+    done(book, row)
+    assert head_pcts(book, row) == {"work": 1.0}
+
+
+def test_a_conversation_moved_on_the_way_splits_the_row_by_when_each_answer_was_given(machine, book) -> None:
+    machine.share_records()
+    row = started(book)
+    machine.record("personal", "sess-a", [(5, DOLLAR), (15, DOLLAR)])
+    machine.log(("sess-a", "personal", 5), ("sess-a", "work", 15))
+    done(book, row)
+    assert head_pcts(book, row) == {"personal": 0.5, "work": 1.0}
+    assert {part.account: round(part.hours * 60) for part in read_service.spent_parts_of_all(book)[row]
+            if part.hours is not None} == {"personal": 5, "work": 10}
+
+
+def test_what_no_account_is_told_for_is_a_part_of_no_account(machine, book) -> None:
+    machine.share_records()
+    row = started(book, estimate_head_pct=5.0, estimate_children_pct=0.0, estimate_hours=1.0)
+    machine.record("personal", "sess-a", [(5, DOLLAR)])
+    done(book, row)
+    assert head_pcts(book, row) == {None: 0.5}  # written in the table's window, as no window is told
+    assert [part[5] for part in parts(book, row) if part[0] == "head"] == [False, False]
+    assert [(entry["account"], entry["pct"]) for entry in account_use(book, row)["spent"] if entry["side"] == "head"] == [(None, 0.5)]
 
 
 def test_the_table_moving_to_another_account_leaves_what_was_used_and_turns_what_is_left(machine, book, monkeypatch) -> None:

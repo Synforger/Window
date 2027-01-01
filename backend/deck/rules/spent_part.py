@@ -24,9 +24,10 @@ JAPAN = timezone(timedelta(hours=9))
 
 @dataclass(frozen=True, slots=True)
 class SpentPart:
-    """`pct` is None in a part that holds hours alone, `hours` in one that holds a % alone. `assumed` says the account and
-    the day were not read from the records: the account of the table and the day of the done stand in. `provisional` says
-    that the table used was not the one of the machine of the tab that wrote it, which had not been received yet. `hour` is the hour of the
+    """`pct` is None in a part that holds hours alone, `hours` in one that holds a % alone. `account` is None where no
+    account is told for what was used. `assumed` says the account and the day were not read from the records: the account
+    of the table and the day of the done stand in. `provisional` says that the table used was not the one of the machine of
+    the tab that wrote it, which had not been received yet. `hour` is the hour of the
     day in Japan the use fell in (0 to 23), None where only the day is known: a window resets within a day."""
 
     side: str

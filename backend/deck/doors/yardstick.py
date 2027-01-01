@@ -2,10 +2,12 @@
 file `usage_yardstick` names), for the two accounts of the tier that holds a row, the one its head runs on and the one its children run on.
 The two accounts are those `doors/holder_accounts.py` gives, as for the outlook. A scale that cannot be read is
 `None`, never a guess. A tab of another machine writes by that machine's table and weights, as last received
-(`store/peer_account_tables.py`); until one has been received this machine's stand in, and the scales say so. Reads the
-configuration, the yardstick file and what was received. Given to the files that are opened (`doors/open_books.py`,
-`loops.py`) for the steps that need it and for the stamps and parts written with a row, and used by `doors/actual_fill.py`,
-`doors/account_tables.py` and `doors/peer_accounts.py`.
+(`store/peer_account_tables.py`); until one has been received this machine's stand in, and the scales say so. An account
+this machine's file says nothing of is weighed as the machine that does last said (an account two machines run is one
+window). Reads the configuration, the yardstick file and what was received. Given to the files that are opened
+(`doors/open_books.py`, `loops.py`) for the steps that need it and for the stamps and parts written with a row, and used by
+`doors/actual_fill.py`, `doors/account_tables.py`, `doors/peer_accounts.py`, `child_watch/usage_sensors.py` and
+`tickets/ticket_tally_line.py`.
 """
 from __future__ import annotations
 
@@ -69,7 +71,16 @@ class Yardstick:
         return self.accounts.of(holder)
 
     def weight_of(self, account: str) -> float | None:
-        """The cost that makes 1% of the window of `account`, None when the yardstick does not say."""
+        """The cost that makes 1% of the window of `account`: this yardstick's, else that of the table received last from
+        a machine that says one; None when neither does."""
+        found = self.own_weight_of(account)
+        if found is not None or self._given is not None:
+            return found
+        told = [table for table in self.others.values() if account in table.weights]
+        return max(told, key=lambda table: table.received_at).weights[account] if told else None
+
+    def own_weight_of(self, account: str) -> float | None:
+        """`weight_of` by this yardstick alone: what this machine tells the others."""
         if self._given is not None:
             return self._given.get(account)
         if account not in self._weights:

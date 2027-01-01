@@ -74,7 +74,7 @@ def test_the_answers_of_every_record_are_summed_by_model(records):
     _record(records, "two", [_answer("c")])
     assert _cost() == {"account": "work", "since": SINCE, "until": UNTIL, "usd": 4.0, "sessions": 2, "answers": 3,
                        "unpriced_tokens": 0, "usd_by_model": {"model-a": 2.0, "model-b": 2.0}, "shared_with": [],
-                       "substituted_models": {}}
+                       "substituted_models": {}, "unattributed_usd": 0.0, "unattributed_answers": 0}
 
 
 def test_an_answer_written_twice_in_one_record_counts_once(records):
@@ -159,9 +159,83 @@ def test_a_file_two_paths_lead_to_is_read_once(records):
     assert (_cost()["usd"], _cost()["sessions"]) == (1.0, 1)
 
 
-def test_accounts_that_share_the_records_folder_are_named(records, tmp_path):
-    _record(records, "one", [_answer("a")])
+def _owner(login: str) -> dict:
+    """The note Claude Code writes into a record of the login it runs on."""
+    return {"type": "session-owner", "accountUuid": f"uuid-{login}", "organizationUuid": f"org-{login}"}
+
+
+def _log_in(folder, login: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / ".claude.json").write_text(json.dumps(
+        {"oauthAccount": {"accountUuid": f"uuid-{login}", "organizationUuid": f"org-{login}"}}), encoding="utf-8")
+
+
+@pytest.fixture
+def shared(records, tmp_path):
+    """The one records folder of both accounts (`personal`'s is a link to `work`'s), each logged in as itself."""
     (tmp_path / "home" / ".claude" / "projects").rmdir()
     (tmp_path / "home" / ".claude" / "projects").symlink_to(records)
+    _log_in(tmp_path / "work", "work")
+    (tmp_path / "home" / ".claude.json").write_text(json.dumps(
+        {"oauthAccount": {"accountUuid": "uuid-personal", "organizationUuid": "org-personal"}}), encoding="utf-8")
+    return records
+
+
+def _split() -> dict:
+    """The answers of each account and of no account, with the accounts a sum is shared with."""
+    work, own = _cost("work"), _cost("personal")
+    assert (work["unattributed_answers"], work["unattributed_usd"]) == (own["unattributed_answers"], own["unattributed_usd"])
+    assert work["shared_with"] == own["shared_with"] == []
+    return {"work": work["answers"], "personal": own["answers"], "none": work["unattributed_answers"]}
+
+
+def test_in_a_shared_folder_a_conversation_of_one_account_is_counted_for_it_alone(shared, tmp_path):
+    _record(shared, "one", [_answer("a", SINCE + 100, by="one"), _answer("b", SINCE + 200, by="one")])
+    _limit_rows(tmp_path, ("one", "work", SINCE + 101), ("one", "work", SINCE + 201))
+    assert _split() == {"work": 2, "personal": 0, "none": 0}
+
+
+def test_a_conversation_moved_on_the_way_is_split_by_when_each_answer_was_given(shared, tmp_path):
+    _record(shared, "one", [_answer("a", SINCE + 100, by="one"), _answer("b", SINCE + 300, by="one")])
+    _limit_rows(tmp_path, ("one", "personal", SINCE + 101), ("one", "work", SINCE + 299))
+    assert _split() == {"work": 1, "personal": 1, "none": 0}
+    assert (_cost("work")["usd"], _cost("personal")["usd"]) == (1.0, 1.0)
+
+
+def test_in_a_shared_folder_an_answer_nothing_tells_the_account_of_is_counted_for_neither(shared):
+    _record(shared, "one", [_answer("a")])
+    assert _split() == {"work": 0, "personal": 0, "none": 1}
+    assert (_cost()["usd"], _cost()["unattributed_usd"]) == (0.0, 1.0)
+
+
+def test_without_a_row_of_the_log_the_login_the_record_notes_tells_the_account(shared):
+    _record(shared, "one", [_owner("work"), _answer("a"), _answer("b"), _owner("work")])
+    _record(shared, "two", [_owner("personal"), _answer("c")])
+    assert _split() == {"work": 2, "personal": 1, "none": 0}
+
+
+def test_an_answer_between_the_notes_of_two_logins_is_of_neither(shared):
+    """A process that takes a conversation over may answer before it notes its login."""
+    _record(shared, "one", [_owner("personal"), _answer("a"), _owner("personal"), _answer("b"), _owner("work"),
+                            _answer("c")])
+    assert _split() == {"work": 1, "personal": 1, "none": 1}
+
+
+def test_the_log_is_believed_over_the_note_of_the_record(shared, tmp_path):
+    _record(shared, "one", [_owner("personal"), _answer("a", SINCE + 100, by="one")])
+    _limit_rows(tmp_path, ("one", "work", SINCE + 100))
+    assert _split() == {"work": 1, "personal": 0, "none": 0}
+
+
+def test_a_copy_takes_the_login_of_the_record_it_was_first_written_into(shared):
+    _record(shared, "first", [_owner("personal"), _answer("a", by="first")], written_at=SINCE + 20)
+    _record(shared, "carried-on", [_answer("a", by="first"), _owner("work"), _answer("b", by="carried-on")],
+            written_at=SINCE + 30)
+    assert _split() == {"work": 1, "personal": 1, "none": 0}
+
+
+def test_two_accounts_of_one_login_cannot_be_told_apart_and_are_named(shared, tmp_path):
+    _log_in(tmp_path / "work", "personal")
+    _record(shared, "one", [_answer("a")])
     assert (_cost()["usd"], _cost()["shared_with"]) == (1.0, ["personal"])
     assert (_cost("personal")["usd"], _cost("personal")["shared_with"]) == (1.0, ["work"])

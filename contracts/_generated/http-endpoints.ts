@@ -11068,10 +11068,14 @@ export interface GetUsageCostResponse {
   unpriced_tokens: number
   /** model to its USD */
   usd_by_model: Record<string, unknown>
-  /** the other accounts that write their records into the same folder, so that the sums are theirs too */
+  /** the other accounts that some of these answers are counted for too, as they cannot be told apart (one login) */
   shared_with: string[]
   /** model to the model whose price it was counted at, for each model the table does not hold that was counted at the newest price of its family (empty: none) */
   substituted_models: Record<string, unknown>
+  /** the USD of the answers of the span that no account is told for; in no account's sums (null: the other machine asked is of a version that does not say) */
+  unattributed_usd?: number | null
+  /** how many answers of the span no account is told for (null: as above) */
+  unattributed_answers?: number | null
 }
 
 /** GET /agent-messages/usage-cost response */
@@ -11090,10 +11094,14 @@ export interface GetAgentMessagesUsageCostResponse {
   unpriced_tokens: number
   /** model to its USD */
   usd_by_model: Record<string, unknown>
-  /** the other accounts that write their records into the same folder, so that the sums are theirs too */
+  /** the other accounts that some of these answers are counted for too, as they cannot be told apart (one login) */
   shared_with: string[]
   /** model to the model whose price it was counted at, for each model the table does not hold that was counted at the newest price of its family (empty: none) */
   substituted_models: Record<string, unknown>
+  /** the USD of the answers of the span that no account is told for; in no account's sums */
+  unattributed_usd?: number
+  /** how many answers of the span no account is told for */
+  unattributed_answers?: number
 }
 
 /** GET /agent-messages/local-tabs response */

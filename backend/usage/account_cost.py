@@ -2,9 +2,9 @@
 records and the table of model prices. The answer holds sums and counts only: no text, title, path or session id.
 Called by `routes/usage_cost.py`, for this machine's own answer and for the one another machine asks.
 
-An answer counts once on this machine however many records hold a copy of it, and for the one account whose folder
-holds the record it is counted in (`answer_accounts.py`). So the records of every account are read, whichever is asked
-about.
+An answer counts once on this machine however many records hold a copy of it, and for the account its conversation was
+on when it was given (`answer_accounts.py`), so that the sums of the accounts and of the answers no account is told for
+add up to the sum of all. So the records of every account are read, whichever is asked about.
 `record_cost.spent` counts the work of one ticket from the records it is handed and asks nothing about accounts, so the
 two are not one function.
 """
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from backend._common import config as _config
-from backend.usage.answer_accounts import account_folders, counted_records, records_since
+from backend.usage.answer_accounts import counted_answers, records_since
 from backend.usage.model_cost import TOKEN_FIELDS, answer_cost, priced_as
 
 logger = logging.getLogger(__name__)
@@ -41,34 +41,30 @@ def account_cost(account: str, since: int, until: int, prices: dict) -> dict:
     """What the answers of `account` from `since` up to, not including, `until` (epoch seconds) cost.
 
     → `{"account", "since", "until", "usd", "sessions", "answers", "unpriced_tokens", "usd_by_model", "shared_with",
-    "substituted_models"}`.
-    `sessions` is the records of the account with at least one answer in the span that is counted in them (a record
+    "substituted_models", "unattributed_usd", "unattributed_answers"}`.
+    `sessions` is the records with at least one answer of the account in the span that is counted in them (a record
     holding only copies counted elsewhere is none), `unpriced_tokens` the tokens of the answers whose model `prices`
-    does not hold (their USD is in no sum), and `shared_with` the other accounts that write their records into the same
-    folder, so that these sums are theirs too. `substituted_models` names each model the table does not hold that was
-    counted at another's price (`model_cost.priced_as`): its USD in `usd_by_model` is that price's.
+    does not hold (their USD is in no sum), and `shared_with` the other accounts that some of these answers are counted
+    for too, as they cannot be told apart (one login). `substituted_models` names each model the table does not hold
+    that was counted at another's price (`model_cost.priced_as`): its USD in `usd_by_model` is that price's.
+    `unattributed_usd` and `unattributed_answers` are the answers of the span that no account is told for: they are in
+    no account's sums, and the same whichever account is asked about.
     """
-    folder = _config.projects_dir_for_account(account)
-    folder_of = account_folders()
     held = {record: _answers(record.path, since, until) for record in records_since(since)}
-    homes = counted_records(held, folder_of)
-    asked = folder_of.get(account) or None
-    sessions = 0
-    counted: list[_Answer] = []
-    for record, answers in held.items():
-        if record.folder != asked:
-            continue
-        own = [answer for answer in answers if homes.get(answer.message_id, record) == record]
-        sessions += bool(own)
-        counted += own
-    usd, unpriced_tokens, usd_by_model = _priced(counted, prices)
+    counted = counted_answers(held).values()
+    own = [found for found in counted if account in found.accounts]
+    usd, unpriced_tokens, usd_by_model = _priced([found.copy for found in own], prices)
+    unattributed = [found.copy for found in counted if not found.accounts]
     return {"account": account, "since": since, "until": until,
-            "usd": round(usd, USD_DECIMALS), "sessions": sessions, "answers": len(counted),
+            "usd": round(usd, USD_DECIMALS), "sessions": len({found.record for found in own}), "answers": len(own),
             "unpriced_tokens": unpriced_tokens,
             "usd_by_model": {model: round(value, USD_DECIMALS) for model, value in sorted(usd_by_model.items())},
-            "shared_with": [name for name in _config.accounts_sharing(folder) if name != account],
+            "shared_with": [name for name in _config.ACCOUNTS
+                            if name != account and any(name in found.accounts for found in own)],
             "substituted_models": {model: stood_in for model in sorted(usd_by_model)
-                                   if (stood_in := priced_as(model, prices)) != model}}
+                                   if (stood_in := priced_as(model, prices)) != model},
+            "unattributed_usd": round(_priced(unattributed, prices)[0], USD_DECIMALS),
+            "unattributed_answers": len(unattributed)}
 
 
 def _answers(path: str, since: int, until: int) -> list[_Answer]:
