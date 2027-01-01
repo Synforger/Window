@@ -15,7 +15,7 @@ from backend.deck.store import slip_watch_store
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import utc_now
 from backend.tests.deck.deck_env import DECK_TIER_ID, deck_env, wait_for  # noqa: F401
-from backend.tests.deck.run_look_env import close, press, record_of, screen_row, told, world  # noqa: F401
+from backend.tests.deck.run_look_env import close, later, press, record_of, row_of, screen_row, told, world  # noqa: F401
 
 
 @pytest.fixture
@@ -67,6 +67,21 @@ def test_an_end_that_moved_half_a_day_reaches_the_tab_of_the_tier_once(watched) 
     ((tab, text),) = told(watched, "slipping", row)
     assert tab == "ses_deck" and f"`tabs deck show {row} --book personal`" in text and "Wire it" not in text
     print(text)
+
+
+def test_a_row_the_patrol_of_the_run_marks_stuck_is_still_told_once(watched) -> None:
+    row = screen_row(watched, "Wire it")
+    press(watched, row)
+    assert _look(watched) == 0
+    later(watched)
+    later(watched)
+    assert row_of(watched, row)["run"]["stuck"] is True
+    assert _look(watched) == 0
+    assert _look(watched, 11) == 0
+    assert _look(watched, 12) == 1
+    assert _look(watched, 25) == 0
+    ((tab, text),) = told(watched, "slipping", row)
+    assert tab == "ses_deck"
 
 
 def test_a_notice_about_no_row_names_none_and_stays_owed_when_the_row_it_hangs_on_closes(watched) -> None:

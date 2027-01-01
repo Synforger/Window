@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,8 +22,8 @@ GREEN_LINE = timedelta(hours=1)
 
 @dataclass(frozen=True, slots=True)
 class FinishMemory:
-    """What is kept between two looks at the expected end. `at_ms` is the end as it stood at the last look that gave one, worked out from the rows
-    `open` and `read`. `slip_ms` is how much later it has become since the line it is counted from. `told_ms` is the slip at the last notice (0 before
+    """What is kept between two looks at the expected end. `at_ms` is the end as it stood at the last look that gave one; `open`, `read` and `spent`
+    are the rows counted at the last look and how long they had been worked on (`finish_time.Reading`). `slip_ms` is how much later it has become since the line it is counted from. `told_ms` is the slip at the last notice (0 before
     one) and `told` what the notices since that line hung on."""
 
     at_ms: float | None
@@ -32,6 +32,7 @@ class FinishMemory:
     slip_ms: float = 0
     told_ms: float = 0
     told: frozenset[str] = frozenset()
+    spent: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,14 +58,16 @@ class Pull:
 
 def look_at_finish(books: Sequence[Mapping[str, Any]], now_ms: float, memory: FinishMemory | None) -> tuple[FinishMemory | None, Slip | None]:
     """One look at the expected end. → what to keep (None when no row of "Running" is open, so that the next one is counted anew), and the slip to
-    tell of, None for nothing. Only the rows of the last look are compared, so that the work added since is no slip."""
-    now = read_running(books, now_ms)
+    tell of, None for nothing. Only the rows counted at the last look are compared, so that the work added since, or back from waiting for the
+    operator, is no slip."""
+    held = {} if memory is None else memory.spent
+    now = read_running(books, now_ms, held=held)
     if now.finish is None:
         return None, None
     at_ms = now.finish.at_ms
     if memory is None or memory.at_ms is None:
-        return FinishMemory(at_ms, now.open, now.read), None
-    then = read_running(books, now_ms, only=Reading(None, memory.open, memory.read)).finish
+        return FinishMemory(at_ms, now.open, now.read, spent=now.spent), None
+    then = read_running(books, now_ms, only=Reading(None, memory.open, memory.read), held=held).finish
     slip = None
     kept = memory
     if then is not None and then.at_ms is not None:
@@ -76,10 +79,8 @@ def look_at_finish(books: Sequence[Mapping[str, Any]], now_ms: float, memory: Fi
             if moved - memory.told_ms >= SLIP_LINE_MS and then.leading not in memory.told:
                 slip = Slip(then.at_ms - moved, then.at_ms, then.leading)
                 kept = replace(kept, told_ms=moved, told=memory.told | {then.leading})
-    # a look that gives no time keeps the last one and its rows, so that the next time is compared with it
-    if at_ms is not None:
-        kept = replace(kept, at_ms=at_ms, open=now.open, read=now.read)
-    return kept, slip
+    # a look that counts no row gives no time: the last one is kept, and with no row to compare, the next look moves nothing
+    return replace(kept, at_ms=memory.at_ms if at_ms is None else at_ms, open=now.open, read=now.read, spent=now.spent), slip
 
 
 def parse_pulls(text: str) -> list[Pull] | None:

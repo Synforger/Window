@@ -2,13 +2,17 @@
 `runningPlan.js` counts as running, open and done), and what that time hangs on. Both sides are tried on one table of cases,
 `frontend/tests/features/deck/run/finishTimeCases.json`: change one and the table tells the other. The time is the later of two readings: the longest
 chain of time left along the dependencies, and the open rows at the pace rows were done in the last three hours. A row that waits for the operator or
-is stuck, and every row behind one, is in neither. Pure: it takes the books in the shape of `GET /deck/operator/items` and the time now. Used by
-`rules/slip_watch.py`.
+is stuck, and every row behind one, is in neither.
+
+The watch for a stall reads it otherwise in one thing, since a row that stopped is what it looks for: a stuck row stays in, the time it had been worked
+on held at what it was while it was not stuck, and a time is given whenever a row is counted, `now` when nothing is left of their estimates.
+
+Pure: it takes the books in the shape of `GET /deck/operator/items` and the time now. Used by `rules/slip_watch.py`.
 """
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from backend.deck.rules.dates import parse_time
@@ -42,12 +46,14 @@ class Finish:
 
 @dataclass(frozen=True, slots=True)
 class Reading:
-    """One look at "Running": `finish` is None when no row is open. `open` are the keys of the open rows, `read` those of every row the time was worked
-    out from (the open ones and what they wait for)."""
+    """One look at "Running": `finish` is None when no row is open. `open` are the keys of the open rows that are counted, `read` those of every row the
+    time was worked out from (the counted ones and what they wait for), none that is left out. `spent` is how long each of them that is being worked
+    on was taken to have been worked on."""
 
     finish: Finish | None
     open: frozenset[str]
     read: frozenset[str]
+    spent: Mapping[str, float] = field(default_factory=dict)
 
 
 def time_ms(text: str | None) -> float | None:
@@ -56,9 +62,11 @@ def time_ms(text: str | None) -> float | None:
     return None if moment is None else moment.timestamp() * 1000
 
 
-def read_running(books: Sequence[Mapping[str, Any]], now_ms: float, *, only: Reading | None = None) -> Reading:
+def read_running(books: Sequence[Mapping[str, Any]], now_ms: float, *, only: Reading | None = None,
+                 held: Mapping[str, float] | None = None) -> Reading:
     """The reading of the rows of "Running" at `now_ms`. With `only`, an earlier reading, the rows that were not in it are left out as if they had not
-    been added: no open row but one that was open then, and no waited-for row but one that was read then."""
+    been added: no open row but one that was counted then, and no waited-for row but one that was read then. With `held` it is the reading of the watch
+    for a stall: the `spent` of the last look, which a stuck row keeps."""
     rows = _index(books)
     open_keys = [key for key, row in rows.items()
                  if _is_running(row.item) and row.item.get("state") != State.DONE and (only is None or key in only.open)]
@@ -68,8 +76,16 @@ def read_running(books: Sequence[Mapping[str, Any]], now_ms: float, *, only: Rea
     def waited_by(key: str) -> list[str]:
         return [need for need in rows[key].needs if not _is_settled(rows[need].item) and (only is None or need in only.read)]
 
+    spent: dict[str, float] = {}
     read = _with_waited(open_keys, waited_by)
-    return Reading(_finish(rows, open_keys, read, waited_by, now_ms), frozenset(open_keys), frozenset(read))
+    for key in read:
+        item = rows[key].item
+        taken = time_ms(item.get("state_at")) if item.get("state") == State.DOING else None
+        if taken is not None:
+            spent[key] = held[key] if held is not None and key in held and _is_stuck(item) else now_ms - taken
+    finish, left_out = _finish(rows, open_keys, read, waited_by, spent, now_ms, watching=held is not None)
+    counted = frozenset(read) - left_out
+    return Reading(finish, frozenset(open_keys) - left_out, counted, {key: spent[key] for key in spent.keys() & counted})
 
 
 def _index(books: Sequence[Mapping[str, Any]]) -> dict[str, _Row]:
@@ -104,13 +120,18 @@ def _asks_operator(item: Mapping[str, Any]) -> bool:
     return not _is_settled(item) and (item.get("assignee") == OPERATOR or waits)
 
 
-def _ms_left(item: Mapping[str, Any], now_ms: float) -> float:
-    """The time a row still takes: its estimate, less the time since it was taken up while it is worked on. A row with no estimate counts as none."""
+def _is_stuck(item: Mapping[str, Any]) -> bool:
+    return bool((item.get("run") or {}).get("stuck"))
+
+
+def _is_not_moving(item: Mapping[str, Any]) -> bool:
+    return item.get("state") != State.DOING or _is_stuck(item)
+
+
+def _ms_left(item: Mapping[str, Any], spent: float) -> float:
+    """The time a row still takes: its estimate, less the time it has been worked on. A row with no estimate counts as none."""
     hours = item.get("estimate_hours")
-    if hours is None:
-        return 0
-    taken = time_ms(item.get("state_at")) if item.get("state") == State.DOING else None
-    return max(0, hours * MS_PER_HOUR - (now_ms - taken if taken is not None else 0))
+    return 0 if hours is None else max(0, hours * MS_PER_HOUR - spent)
 
 
 def _ms_held(item: Mapping[str, Any], now_ms: float) -> float:
@@ -144,25 +165,28 @@ def _in_order_of_needs(keys: Sequence[str], waited_by: Callable[[str], list[str]
     return order
 
 
-def _finish(rows: Mapping[str, _Row], open_keys: Sequence[str], read: Sequence[str], waited_by: Callable[[str], list[str]], now_ms: float) -> Finish:
+def _finish(rows: Mapping[str, _Row], open_keys: Sequence[str], read: Sequence[str], waited_by: Callable[[str], list[str]],
+            spent: Mapping[str, float], now_ms: float, *, watching: bool) -> tuple[Finish, set[str]]:
+    """The finish of the open rows, and the keys of the rows left out of it."""
     left_out: set[str] = set()
     ends: dict[str, float] = {}
     for key in _in_order_of_needs(read, waited_by):
         item = rows[key].item
         needs = waited_by(key)
-        if _asks_operator(item) or (item.get("run") or {}).get("stuck") or any(need in left_out for need in needs):
+        if _asks_operator(item) or (not watching and _is_stuck(item)) or any(need in left_out for need in needs):
             left_out.add(key)
             continue
-        ends[key] = max([_ms_held(item, now_ms), *(ends.get(need, 0) for need in needs)]) + _ms_left(item, now_ms)
+        ends[key] = max([_ms_held(item, now_ms), *(ends.get(need, 0) for need in needs)]) + _ms_left(item, spent.get(key, 0))
     counted = [key for key in open_keys if key not in left_out]
     chain = max([0, *(ends[key] for key in counted)])
     pace = _ms_by_pace(rows, open_keys, len(counted), now_ms)
     left = max(chain, pace)
+    timed = left > 0 or (watching and bool(counted))
     leading = None
-    if left > 0:
+    if timed:
         leading = PACE if pace > chain else _first_not_moving(rows, counted, ends, waited_by, now_ms)
     unestimated = sum(1 for key in counted if rows[key].item.get("estimate_hours") is None)
-    return Finish(now_ms + left if left > 0 else None, len(open_keys) - len(counted), unestimated, leading)
+    return Finish(now_ms + left if timed else None, len(open_keys) - len(counted), unestimated, leading), left_out
 
 
 def _ms_by_pace(rows: Mapping[str, _Row], open_keys: Sequence[str], counted: int, now_ms: float) -> float:
@@ -183,8 +207,8 @@ def _ms_by_pace(rows: Mapping[str, _Row], open_keys: Sequence[str], counted: int
 
 def _first_not_moving(rows: Mapping[str, _Row], counted: Sequence[str], ends: Mapping[str, float], waited_by: Callable[[str], list[str]],
                       now_ms: float) -> str:
-    """The row of the longest chain, nearest its start, that is not being worked on; its start when every row of it is."""
-    chain = [max(counted, key=ends.__getitem__)]
+    """The row of the longest chain, nearest its start, that is not moving (not being worked on, or stuck); its start when every row of it is."""
+    chain = [max(counted, key=lambda key: (ends[key], _is_not_moving(rows[key].item)))]
     while True:
         needs = [need for need in waited_by(chain[-1]) if need in ends and need not in chain]
         if not needs:
@@ -194,4 +218,4 @@ def _first_not_moving(rows: Mapping[str, _Row], counted: Sequence[str], ends: Ma
         if ends[longest] < _ms_held(rows[chain[-1]].item, now_ms):
             break
         chain.append(longest)
-    return next((key for key in reversed(chain) if rows[key].item.get("state") != State.DOING), chain[-1])
+    return next((key for key in reversed(chain) if _is_not_moving(rows[key].item)), chain[-1])

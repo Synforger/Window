@@ -32,7 +32,7 @@ def load() -> Kept:
             return Kept(_finish_of(record["finish"]), tuple((str(repo), int(number)) for repo, number in record["pulls"]))
         except FileNotFoundError:
             return Kept()
-        except (OSError, ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
             logger.warning("deck slip watch record could not be read, starting it again: %s", DECK_SLIP_WATCH_PATH)
             return Kept()
 
@@ -41,7 +41,7 @@ def save(kept: Kept) -> None:
     finish = kept.finish
     record = {"finish": None if finish is None else {
         "at_ms": finish.at_ms, "open": sorted(finish.open), "read": sorted(finish.read), "slip_ms": finish.slip_ms,
-        "told_ms": finish.told_ms, "told": sorted(finish.told)}, "pulls": [list(key) for key in kept.pulls]}
+        "told_ms": finish.told_ms, "told": sorted(finish.told), "spent": dict(finish.spent)}, "pulls": [list(key) for key in kept.pulls]}
     with _lock:
         DECK_SLIP_WATCH_PATH.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(DECK_SLIP_WATCH_PATH, json.dumps(record, ensure_ascii=False, indent=2))
@@ -52,4 +52,5 @@ def _finish_of(record: dict | None) -> FinishMemory | None:
         return None
     at_ms = record["at_ms"]
     return FinishMemory(None if at_ms is None else float(at_ms), frozenset(record["open"]), frozenset(record["read"]),
-                        float(record["slip_ms"]), float(record["told_ms"]), frozenset(record["told"]))
+                        float(record["slip_ms"]), float(record["told_ms"]), frozenset(record["told"]),
+                        {str(key): float(ms) for key, ms in record["spent"].items()})

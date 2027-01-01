@@ -107,12 +107,60 @@ def test_running_with_no_open_row_left_forgets_what_it_told() -> None:
     assert watch.look(13) is None and watch.memory is None
 
 
-def test_a_look_that_gives_no_time_keeps_the_time_to_compare_with() -> None:
+def _stuck(watch: _Watch, number: int, is_stuck: bool = True) -> None:
+    watch.items[number]["run"]["stuck"] = is_stuck
+
+
+def test_a_stuck_row_at_the_head_of_a_chain_is_counted_and_told_once() -> None:
     watch = _two_rows()
-    watch.items[1]["run"]["stuck"] = True
+    _stuck(watch, 1)
+    assert watch.look(0.1) is None
+    assert watch.look(11) is None
+    slip = watch.look(12)
+    assert (_hours(slip), slip.leading) == (12, "personal:1")
+    assert watch.look(25) is None
+
+
+def test_a_row_taken_up_and_stuck_does_not_use_up_its_estimate() -> None:
+    watch = _Watch(_row(1, 20, state="doing", state_at=_time(0)), _row(2, 1), lines=((2, 1),))
     assert watch.look(5) is None
-    watch.items[1]["run"]["stuck"] = False
-    assert watch.look(12).leading == "personal:1"
+    _stuck(watch, 1)
+    assert watch.look(5.2) is None
+    assert watch.look(16.9) is None
+    slip = watch.look(17.1)
+    assert slip.leading == "personal:1" and 12 <= _hours(slip) < 12.2
+    assert watch.look(30) is None
+
+
+def test_the_look_a_row_turns_stuck_at_tells_nothing_of_the_time_it_was_worked_on() -> None:
+    # fifteen of its twenty hours are gone when it is found stuck: the end must not jump by them
+    watch = _Watch(_row(1, 20, state="doing", state_at=_time(0)), _row(2, 1), lines=((2, 1),))
+    assert watch.look(15) is None
+    _stuck(watch, 1)
+    assert watch.look(15.2) is None
+    assert watch.memory.slip_ms < MS_PER_HOUR
+    _stuck(watch, 1, False)
+    assert watch.look(15.4) is None
+
+
+def test_a_row_past_its_estimate_that_turns_stuck_does_not_jump_to_now() -> None:
+    watch = _Watch(_row(1, 1, state="doing", state_at=_time(0)))
+    assert watch.look(8) is None
+    _stuck(watch, 1)
+    assert watch.look(8.2) is None
+    assert watch.look(12.9) is None
+    assert watch.look(13.1).leading == "personal:1"
+
+
+def test_rows_that_come_back_after_waiting_for_the_operator_are_no_slip() -> None:
+    watch = _two_rows()
+    watch.items[1]["waiting_on"] = "operator"
+    assert watch.look(1) is None
+    assert watch.look(20) is None
+    del watch.items[1]["waiting_on"]
+    assert watch.look(20.2) is None
+    # they are compared with from the next look on
+    assert watch.look(32.2).leading == "personal:1"
 
 
 def test_a_slip_by_pace_is_named_by_the_pace() -> None:
