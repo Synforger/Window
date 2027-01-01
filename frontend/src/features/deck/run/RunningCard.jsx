@@ -24,6 +24,9 @@ function heldUpText(title, t) {
   return title ? t('deck.run_card_held_up', { title }) : t('deck.run_card_held_up_other')
 }
 
+/** What a card says whose row waits for one that starts by itself at a time. */
+const startAheadText = ({ title, at }, t) => t('deck.run_card_later_until', { time: timeText(at), title })
+
 function shortTitle(title) {
   const chars = [...(title ?? '')]
   return chars.length > HELD_UP_TITLE_CHARS ? `${chars.slice(0, HELD_UP_TITLE_CHARS).join('')}…` : title
@@ -58,7 +61,7 @@ function lineOf(card, who, now, t) {
   if (card.status === 'done') return t('deck.run_card_done', { who })
   const { state, wait_until: until } = card.row.item
   if (state === 'waiting' && until) return t('deck.run_card_until', { time: timeText(until) })
-  if (card.status === 'later') return t('deck.run_card_later')
+  if (card.status === 'later') return card.startAhead ? startAheadText({ ...card.startAhead, title: shortTitle(card.startAhead.title) }, t) : t('deck.run_card_later')
   if (card.status === 'ask') return t('deck.run_card_ask')
   if (card.status === 'stuck') return stuckText(card, t)
   if (card.status === 'doing') return doingLine(card.row, who, now, t)
@@ -71,9 +74,9 @@ function HoldLine({ reason, t }) {
 }
 
 /** The tooltip of a card, a line each: its title, who holds it, why it was started (a card cuts it at two lines), the whole reason it is held back and
- * the row that holds it back (`heldUp`). */
-function tooltipOf(item, holderWords, t, heldUp = null) {
-  return [item.title, holderWords, startedByText(item.started_by, t), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason }), heldUp && heldUpText(heldUp.title, t)].filter(Boolean).join('\n')
+ * the row it waits for, by its whole title (`waitsFor`). */
+function tooltipOf(item, holderWords, t, waitsFor = null) {
+  return [item.title, holderWords, startedByText(item.started_by, t), item.hold_reason && t('deck.hold_reason', { text: item.hold_reason }), waitsFor].filter(Boolean).join('\n')
 }
 
 /** @param {{ card: object, t: Function, now: number, withAgent: boolean, style?: object, isOpen: boolean, onResult: (key: string) => void }} props */
@@ -93,10 +96,11 @@ export default function RunningCard({ card, t, now, withAgent, style, isOpen, on
   const whole = holder ? holderText(holder, { t, withAgent }) : ''
   const words = lineOf(card, shortName(holder, whole), now, t)
   const startedBy = startedByText(item.started_by, t)
-  // what says why a stuck card cannot go takes two lines, the title of the card one
-  const saysWhy = !!card.heldUp || (card.status === 'stuck' && !!item.run.stop)
+  const waitsFor = card.heldUp ? heldUpText(card.heldUp.title, t) : card.startAhead && startAheadText(card.startAhead, t)
+  // what says why a card cannot go takes two lines, the title of the card one
+  const saysWhy = !!waitsFor || (card.status === 'stuck' && !!item.run.stop)
   const marks = `${item.hold_reason ? ' deck-run-card-held' : ''}${saysWhy ? ' deck-run-card-held-up' : ''}${item.unseen_reply ? ' deck-run-card-replied' : ''}`
-  const shared = { className: `deck-run-card deck-run-card-${card.status}${marks}`, title: tooltipOf(item, whole, t, card.heldUp), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
+  const shared = { className: `deck-run-card deck-run-card-${card.status}${marks}`, title: tooltipOf(item, whole, t, waitsFor), style, 'data-testid': 'deck-run-card', 'data-status': card.status }
   const body = (
     <>
       <b>{item.title}</b>

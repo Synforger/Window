@@ -261,6 +261,14 @@ describe('"Running"', () => {
     expect(cardOf('Decide the order of questions').textContent).toContain('! Could go, but stopped')
   })
 
+  it('says on a card that waits for a row that starts at a time which row and when, a long title cut on the card and whole in the tooltip', async () => {
+    const title = 'Write down every dependency there is'
+    const until = new Date(new Date().getFullYear(), 11, 31, 10, 0).toISOString()
+    await open(changed({ 101: { run: started(), state: 'waiting', wait_until: until, title }, 102: { run: started() } }, RUNNING))
+    expect(cardOf('Add the order').textContent).toContain('Waiting for “Write down…”, which starts at 12/31 10:00')
+    expect(cardOf('Add the order').title).toContain(`Waiting for “${title}”, which starts at 12/31 10:00`)
+  })
+
   it('says on a stuck card why the tab that holds the row cannot go on, in place of the row that holds it back', async () => {
     const stopped = (stop, extra = {}) => ({ run: started({ stuck: true, stop, ...extra }), in_hand: false })
     await open(changed({ 101: { run: null, state: 'waiting' }, 102: stopped('usage_limit', { blocker: 101 }), 111: stopped('login'), 112: stopped('bad_request') }, RUNNING))

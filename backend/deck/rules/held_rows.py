@@ -2,7 +2,7 @@
 still owed. A held row is a task of the run with a `depends` line that is not met: not taken up, waiting without its holder having put it there since it went
 into the run, or being worked on. The row that holds it is found by going down its lines through every row that itself needs another, to the first one that no
 pass of the patrol moves: one that waits, is put away or provisional, is not taken up outside the run, or is being worked on outside the run. A row that waits
-for the operator is already on their screen and is not one. Also which rows a row of the run needs that are drawn into the run. What Deck wrote about a held row, as lines of its record, is read here too. Pure. Used by
+for the operator is already on their screen and is not one, and neither is a row that waits for a time: the patrol starts it then. Also which rows a row of the run needs that are drawn into the run. What Deck wrote about a held row, as lines of its record, is read here too. Pure. Used by
 `service/run_service.py`.
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def holders_below(item_id: int, needs: Needs, items_by_id: Mapping[int, Item]) -
             found.append(number)
         elif below:
             pending += below
-        elif row.state is State.WAITING or row.run_at is None:
+        elif row.wait_until is None and (row.state is State.WAITING or row.run_at is None):
             found.append(number)
     return sorted(found)
 

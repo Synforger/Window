@@ -1,6 +1,7 @@
 // What "Running" shows: every row that was started and not looked at yet, in rails, each card with how it stands, the figures of the head (a row looked at is
 // still counted as done there), and the rails whose rows are all done set apart. All the runs are one: a row started later joins the rail of what it waits
-// for. The rows that are joined to nothing make one rail together, and each goes down to the done ones by itself. Pure. Used by `RunView.jsx` and, for the
+// for. The rows that are joined to nothing stand together, and each goes down to the done ones by itself. What is stuck stands first, then what is at the
+// operator's turn, then the rest. Pure. Used by `RunView.jsx` and, for the
 // numbers beside the name of the view, by `RunTabLabel.jsx`.
 
 import { rowKey } from '../boardData.js'
@@ -30,6 +31,32 @@ function heldUpBy(index, { item }) {
   return { title: index.get(rowKey({ book: item.book, id: item.run.blocker }))?.item.title ?? null }
 }
 
+/** The row that starts by itself at a time (`wait_until`) and that `row` waits for, through any number of rows: `{ title, at }`, the last to start when there
+ * are several, null when there is none. */
+function startAhead(index, row) {
+  const seen = new Set([row.key])
+  const pending = [row]
+  let found = null
+  while (pending.length > 0) {
+    for (const { key, item } of openNeeds(pending.pop())) {
+      if (!item || seen.has(key)) continue
+      seen.add(key)
+      pending.push(index.get(key))
+      if (item.state === 'waiting' && item.wait_until && (!found || Date.parse(item.wait_until) > Date.parse(found.at))) found = { title: item.title, at: item.wait_until }
+    }
+  }
+  return found
+}
+
+// What needs eyes first comes first: the stuck rows, then the operator's turn, then the rest.
+const FIRST_SHOWN = ['stuck', 'ask']
+
+/** The place of a card or a rail by the most pressing of its `statuses`. */
+function rankOf(statuses) {
+  const at = FIRST_SHOWN.findIndex((status) => statuses.includes(status))
+  return at < 0 ? FIRST_SHOWN.length : at
+}
+
 /** When the run began: the middle of the times its open rows were started (of two, the earlier), so that a row added later does not begin it anew. */
 function startOf(open) {
   const times = open.map((row) => Date.parse(row.item.run.at)).sort((a, b) => a - b)
@@ -48,7 +75,10 @@ function doneSince(index, start) {
 export function runningPlan(index, now = null) {
   const members = [...index.values()].filter((row) => isRunning(row.item))
   const isMember = new Set(members.map((row) => row.key))
-  const cards = new Map(members.map((row) => [row.key, { key: row.key, kind: 'run', status: statusOf(row), row, need: null, heldUp: heldUpBy(index, row) }]))
+  const cards = new Map(members.map((row) => {
+    const status = statusOf(row)
+    return [row.key, { key: row.key, kind: 'run', status, row, need: null, heldUp: heldUpBy(index, row), startAhead: status === 'later' ? startAhead(index, row) : null }]
+  }))
   const needs = new Map()
   for (const row of members) {
     // what runs too is drawn also when it is done, so that the line into the next row stays; what does not run shows only while it is waited for
@@ -61,10 +91,14 @@ export function runningPlan(index, now = null) {
   const { rails, alone } = railsOf([...cards.keys()], (key) => needs.get(key) ?? [])
   const laneOf = (rail, keys, solo) => {
     const mine = keys.filter((key) => isMember.has(key))
-    return { id: keys.join('|'), rail, keys, members: mine, solo, done: mine.every((key) => cards.get(key).status === 'done') }
+    const statuses = mine.map((key) => cards.get(key).status)
+    return { id: keys.join('|'), rail, keys, members: mine, solo, rank: rankOf(statuses), done: statuses.every((status) => status === 'done') }
   }
   const isDone = (key) => cards.get(key).status === 'done'
-  const together = [alone.filter((key) => !isDone(key)), alone.filter(isDone)].filter((keys) => keys.length > 0)
+  // the rows joined to nothing make one rail for each place, so that a stuck one does not lift the others with it
+  const openAlone = alone.filter((key) => !isDone(key))
+  const places = [...FIRST_SHOWN.keys(), FIRST_SHOWN.length]
+  const together = [...places.map((place) => openAlone.filter((key) => rankOf([cards.get(key).status]) === place)), alone.filter(isDone)].filter((keys) => keys.length > 0)
   const lanes = [...rails.map((rail) => laneOf(rail, rail.keys, false)), ...together.map((keys) => laneOf(null, keys, true))]
   const open = members.filter((row) => row.item.state !== 'done')
   const start = open.length > 0 ? startOf(open) : null
@@ -74,7 +108,7 @@ export function runningPlan(index, now = null) {
   const countOf = (status) => members.filter((row) => cards.get(row.key).status === status).length
   return {
     cards,
-    lanes: lanes.filter((lane) => !lane.done),
+    lanes: lanes.filter((lane) => !lane.done).sort((a, b) => a.rank - b.rank),
     finished: lanes.filter((lane) => lane.done),
     counts: { total: items.length, done: done.length, left: open.length, doing: countOf('doing'), asks: countOf('ask'), stuck: countOf('stuck') },
     planned: estimatedByAccount(items.filter(isEstimated)),
