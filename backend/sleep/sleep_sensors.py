@@ -23,6 +23,7 @@ from backend.routes.overview import context_pct_of, is_busy
 from backend.sleep.record_facts import RecordFacts, fold_row
 from backend.sleep.sleep_judgement import ProcessNode, SleepFacts, foreign_processes, judge
 from backend.terminal import input_ready
+from backend.terminal.pane_look import PaneLook
 from backend.terminal.pty_discover import look_for_claude
 
 logger = logging.getLogger(__name__)
@@ -150,15 +151,16 @@ def _node_of(process: psutil.Process, children: tuple[ProcessNode, ...]) -> Proc
                        is_file_watch=FILE_WATCH_ARGUMENT in arguments, started_at=started_at)
 
 
-def process_tree(pid: int) -> tuple[ProcessNode, ...]:
-    """The processes under `pid`, as a tree. A process that cannot be read has the name `?` (= it counts as work)."""
+def process_tree(pid: int, *, pane_look: PaneLook | None = None) -> tuple[ProcessNode, ...]:
+    """The processes under `pid`, as a tree. A process that cannot be read has the name `?` (= it counts as work).
+    With `pane_look` the children are the ones of that look, else each process asks the system."""
     budget = [PROCESS_COUNT_MAX]
 
     def below(parent: psutil.Process, depth: int) -> tuple[ProcessNode, ...]:
         if depth >= PROCESS_DEPTH_MAX:
             return ()
         try:
-            children = parent.children()
+            children = parent.children() if pane_look is None else pane_look.children_of(parent)
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             return ()
         nodes = []
@@ -220,13 +222,16 @@ def _account_pending(session_id: str) -> bool:
 
 
 def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limit: bool = False,
-           reported: bool = False, ignoring: frozenset[str] = frozenset(), *, read_all: bool = False) -> SleepFacts:
+           reported: bool = False, ignoring: frozenset[str] = frozenset(), *, read_all: bool = False,
+           pane_look: PaneLook | None = None) -> SleepFacts:
     """Read the facts about a tab, cheapest first, and stop at the first condition that fails. `minutes` is how long
     the tab must have been quiet; `by_hand` reads for a sleep its parent asked for, `stopped_by_limit` for a tab
     whose turn a usage limit stopped and `reported` for a child that reported its work done (= `judge`), so the facts
     those leave out are read past, as are the conditions in `ignoring`. `read_all` reads every fact whatever fails
-    (= the warm names all its reasons); a tab without a claude still has nothing more to read."""
-    look = look_for_claude(session_id)
+    (= the warm names all its reasons); a tab without a claude still has nothing more to read. `pane_look` is the look
+    at the panes and processes one request takes for many tabs; without it they are read now, as what acts on a tab
+    must."""
+    look = look_for_claude(session_id, pane_look=pane_look)
     pid = look.pid
     if pid is None:
         return SleepFacts(claude_running=False) if look.is_known else SleepFacts(claude_unknown=True)
@@ -260,5 +265,5 @@ def gather(session_id: str, minutes: int, by_hand: bool = False, stopped_by_limi
     facts = dataclasses.replace(facts, record=scanned.without_ended(time.time(), claude_started) if scanned else None)
     if not read_all and judge(facts, minutes, by_hand, stopped_by_limit, reported, ignoring):
         return facts
-    tree = process_tree(pid)
+    tree = process_tree(pid, pane_look=pane_look)
     return dataclasses.replace(facts, processes=tree, foreign_processes=foreign_processes(tree))

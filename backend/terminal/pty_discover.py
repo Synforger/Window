@@ -27,6 +27,7 @@ import psutil
 
 from backend._common.state import sessions_overview
 from backend.terminal import input_ready
+from backend.terminal.pane_look import PaneLook
 from backend.terminal.tab_page import make_page
 from backend.terminal.tab_tier import record_tier
 
@@ -75,10 +76,12 @@ class ClaudeLook(NamedTuple):
         return self.pid is not None if self.is_known else None
 
 
-def look_for_claude(session_id: str) -> ClaudeLook:
+def look_for_claude(session_id: str, *, pane_look: PaneLook | None = None) -> ClaudeLook:
     """Look once at a tab's pane for its claude. Blocks on tmux and the process table, so callers on the event loop run
-    it in a thread."""
-    return _as_look(*_read_claude(tmux_pane_pids(session_id)))
+    it in a thread. `pane_look` answers from a look already taken for many tabs instead of asking again."""
+    if pane_look is None:
+        return _as_look(*_read_claude(tmux_pane_pids(session_id)))
+    return _as_look(*_read_claude(pane_look.pane_pids(session_id), pane_look.children_of))
 
 
 def claude_pid_in_pane(session_id: str) -> int | None:
@@ -183,7 +186,7 @@ def _find_claude_descendant_info(
     (= backend-F-24)、 psutil の 1 系統で start_time / cwd まで一気に取る。
 
     `children_of` says where a process's children are read: a table read once, for a look at many panes
-    (`scan_panes`). Without it each process asks the system, and each such question reads the whole table.
+    (`PaneLook`). Without it each process asks the system, and each such question reads the whole table.
     The pid of a claude whose cwd cannot be read is put in `unreadable`: it is there, though nothing is returned for it.
     """
     try:
@@ -240,31 +243,15 @@ class PaneState(NamedTuple):
 
 
 def scan_panes(session_ids: list[str]) -> dict[str, PaneState]:
-    """`has_tmux_session` and `claude_in_pane` of many tabs from one look: one tmux call and one read of the process
-    table, however many tabs there are. When that call does not answer, each tab is asked by itself. Blocks, so
-    callers on the event loop run it in a thread."""
-    from backend.terminal.runner import USE_TMUX_WRAP, _run_tmux, _tmux_session_name
-    if not USE_TMUX_WRAP:
-        return {sid: PaneState(has_session=False, runs_claude=False) for sid in session_ids}
-    listed = _run_tmux("list-panes", "-a", "-F", "#{session_name}\t#{pane_pid}", text=True)
-    if listed is None or listed.returncode != 0:
+    """`has_tmux_session` and `claude_in_pane` of many tabs from one look (`PaneLook`), however many tabs there are.
+    When tmux does not answer the look, each tab is asked by itself. Blocks, so callers on the event loop run it in a
+    thread."""
+    pane_look = PaneLook.take()
+    if pane_look is None:
         return {sid: _look_at_one_pane(sid) for sid in session_ids}
-    panes: dict[str, list[int]] = {}
-    for line in listed.stdout.splitlines():
-        name, _, pid = line.partition("\t")
-        if pid.strip().isdigit():
-            panes.setdefault(name, []).append(int(pid))
-    children = _children_by_parent() if panes else {}
-
-    def children_of(process: psutil.Process) -> list[psutil.Process]:
-        return children.get(process.pid, [])
-
-    states = {}
-    for sid in session_ids:
-        pids = panes.get(_tmux_session_name(sid), [])
-        runs = _as_look(*_read_claude(pids, children_of)).runs
-        states[sid] = PaneState(has_session=bool(pids), runs_claude=runs)
-    return states
+    return {sid: PaneState(has_session=bool(pane_look.pane_pids(sid)),
+                           runs_claude=look_for_claude(sid, pane_look=pane_look).runs)
+            for sid in session_ids}
 
 
 def _look_at_one_pane(session_id: str) -> PaneState:
@@ -274,18 +261,6 @@ def _look_at_one_pane(session_id: str) -> PaneState:
     if has_session is None:
         return PaneState(has_session=False, runs_claude=None)
     return PaneState(has_session=has_session, runs_claude=runs)
-
-
-def _children_by_parent() -> dict[int, list[psutil.Process]]:
-    children: dict[int, list[psutil.Process]] = {}
-    for pid in psutil.pids():
-        try:
-            process = psutil.Process(pid)
-            children.setdefault(process.ppid(), []).append(process)
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            # benign: a process that ended, or that cannot be read, is no tab's claude
-            continue
-    return children
 
 
 def find_claude_descendant(root_pid: int, max_depth: int = 6) -> int | None:

@@ -296,8 +296,9 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
   (= `/file/view` は sandbox でページの origin を毎回作り直すので、 何も残らない)。 folder の中のページは 1 つの origin を
   共有する。 backend の口にもほかの host にも通信できない所は `/file/view` と同じ。 ページが fetch できるのは、 その port の
   保存箱 (= 下) と、 ページの folder とその下の file と、 `pages/<タブ>/` の枝の folder に在るページではそのタブの
-  `index.html` だけ (= 横の目次が、 タブのトップページを読んで全部のページを並べられる。 隣の folder のページは読めない)。
-  枠 (`iframe`) に出せるのは、 ページの folder とその下の page だけ (= 保存箱とタブの `index.html` は出せない)。 同じ
+  `index.html` と、 同じ階層の `pages/` に在る目次の木 (`_toc.json`) と設計図のトップ (folder `design` の `index.html`) だけ (= 横の目次が、 タブのページと階層の
+  木と設計図の行を並べられる。 隣のタブと隣の階層のページは読めない)。
+  枠 (`iframe`) に出せるのは、 ページの folder とその下の page だけ (= 保存箱と、 上の目次のための file は出せない)。 同じ
   origin の枠の中の page は、 枠を置いたページと互いに読み書きできる。 ページでない応答 (= 404・403・保存箱など) は
   `default-src 'none'; sandbox` を付けて返し、 `.`・`..` を `%2F` で隠した path は 403。 ページの port の応答には
   `Cross-Origin-Embedder-Policy: require-corp` も付ける (= 長すぎる URL への返事のように、 手前の server や proxy が

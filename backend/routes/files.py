@@ -422,8 +422,8 @@ def _client_preview(request: Request, resolved: Path) -> RedirectResponse | None
 # 待ち受け (= 別の port。 立てるのは main の lifespan) なので、 ページの origin は backend と別になり、 その origin の
 # localStorage は開き直しても残る (= /file/view の sandbox の origin は毎回 null で、 何も残らない)。 sandbox の他は
 # /file/view と同じで、 読める画像・スクリプト・CSS はこの port の物だけ。 fetch が届くのは、 この port の保存箱
-# (= `/.store/`) と、 そのページの folder とその下の file、 タブのトップページだけ (= `_tab_top_page`。 backend の口にも、
-# 外にも、 隣の folder のページにも届かない)。 folder の中の全部のページが 1 つの origin を共有する。
+# (= `/.store/`) と、 そのページの folder とその下の file、 タブのトップページ、 階層の目次の 2 file だけ
+# (= `_tab_top_page`・`_tier_contents`。 backend の口にも、 外にも、 隣の folder のページにも届かない)。 folder の中の全部のページが 1 つの origin を共有する。
 # frame-ancestors は同じ host の全部の port (= ホーム画面の PWA は、 backend の origin のプレビューの枠に嵌めて開く)。
 
 #: The policy of an answer of the page port that is no page of it (an error, the page store, a redirect).
@@ -482,10 +482,22 @@ def _tab_top_page(path: str) -> str | None:
     return f"{before}{marker}{inside.split('/', 1)[0]}/index.html"
 
 
+#: The files of a tier's `pages/` folder that every page below it may read for its table of contents: the tree of the
+#: tier's pages, and the page of its design (read to see whether there is one)
+_TIER_CONTENTS = ("_toc.json", "design/index.html")
+
+
+def _tier_contents(path: str) -> list[str]:
+    """The files of `_TIER_CONTENTS` in the `pages/` folder a page is in (by the last `/pages/`); none for a page that is
+    in no such folder."""
+    before, marker, _ = path.rpartition("/pages/")
+    return [f"{before}{marker}{name}" for name in _TIER_CONTENTS] if marker else []
+
+
 def _page_csp(request: Request) -> str:
     """ページの port が配る 1 file の CSP。 fetch の先は、 保存箱と、 要求の URL の folder とその下、 枝の folder の
-    ページではタブのトップページの 1 file (= CSP の path の一致は、 `/` で終わる path をその下の全部に、 終わらない
-    path をその file だけに当てる。 header は ASCII なので path は percent の形で書く)。"""
+    ページではタブのトップページの 1 file、 階層の目次の 2 file (= CSP の path の一致は、 `/` で終わる path をその下の
+    全部に、 終わらない path をその file だけに当てる。 header は ASCII なので path は percent の形で書く)。"""
     origin = _same_host(request, page_origin()[1])
     path = request.scope["path"]
     own_folder = quote(path.rsplit("/", 1)[0] + "/")
@@ -493,9 +505,10 @@ def _page_csp(request: Request) -> str:
     top = _tab_top_page(path)
     if top is not None:
         targets.append(quote(top))
+    targets += [quote(target) for target in _tier_contents(path)]
     allowed = " ".join(f"{origin}{target}" for target in targets)
-    # Not `'self'`, and neither the store nor the tab's top page: a framed document of this origin is open to the page, so
-    # the page may frame only what is below its own folder.
+    # Not `'self'`, and none of the store, the tab's top page and the tier's contents: a framed document of this origin
+    # is open to the page, so the page may frame only what is below its own folder.
     return (
         f"{_PAGE_POLICY}; {_PAGE_SANDBOX}; connect-src {allowed}; frame-src {origin}{own_folder}; "
         f"frame-ancestors {_same_host(request, '*')}"

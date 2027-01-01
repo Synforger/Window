@@ -75,6 +75,7 @@ from backend._common.state import (
 )
 from backend.sleep.sleeper import forget_cut_off_stop, sleep_now
 from backend.terminal import first_task
+from backend.terminal.pane_look import PaneLook
 from backend.terminal.routes import pty_send
 from backend.terminal.runner import jsonl_path_for_session
 from backend.terminal.session_resolver import ensure_pty_session_for
@@ -305,7 +306,11 @@ async def get_children(request: Request, session_id: str) -> dict:
     def blocked_by(child_id: str) -> list[str] | None:
         if sessions_meta[child_id].sleep is not None:
             return None
-        return list(read_tab_break(child_id).blocked_by)
+        return list(read_tab_break(child_id, pane_look=pane_look).blocked_by)
+    # one look at the panes and processes for all the children; none when every child sleeps
+    awake = any(sessions_meta[child_id].sleep is None for child_id in children_of(session_id))
+    pane_look = await asyncio.to_thread(PaneLook.take) if awake else None
+    # listed after the look, so that a child closed while it was taken is not read
     ids = children_of(session_id)
     found = await asyncio.gather(*(asyncio.to_thread(blocked_by, child_id) for child_id in ids))
     return {"children": [{"id": child_id, "blocked_by": held} for child_id, held in zip(ids, found)]}

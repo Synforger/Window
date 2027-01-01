@@ -20,7 +20,7 @@ def reads(monkeypatch, tmp_path):
     record.write_text("\n".join(lines_of(stopped_mid_turn()[:3])) + "\n")
     state = {"facts": SleepFacts(), "asked": [], "record": record}
 
-    def _gather(session_id, minutes, by_hand=False, stopped_by_limit=False, read_all=False):
+    def _gather(session_id, minutes, by_hand=False, stopped_by_limit=False, read_all=False, pane_look=None):
         state["asked"].append((minutes, by_hand, stopped_by_limit))
         return state["facts"]
     monkeypatch.setattr(sensors, "gather", _gather)
