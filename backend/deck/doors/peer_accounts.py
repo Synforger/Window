@@ -41,7 +41,8 @@ def given() -> PeerTable:
         return resolved.parent or default, resolved.child or default
 
     accounts = sorted({*_config.ACCOUNTS, *yardstick.accounts.names()})
-    weights = {account: weight for account in accounts if (weight := yardstick.weight_of(account)) is not None}
+    # this machine's own measures alone: one taken from another machine is not told back as this one's
+    weights = {account: weight for account in accounts if (weight := yardstick.own_weight_of(account)) is not None}
     tail = read_all_rate_limits_tail()
     resets = {account: reset for account in accounts
               if isinstance(reset := latest_from_tail(tail, account_id=account).get("seven_day_resets_at"), (int, float)) and reset > 0}

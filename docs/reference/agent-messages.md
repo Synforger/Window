@@ -609,31 +609,29 @@ tabs usage-cost --peer <相手の名前> --account <口座> --since <epoch 秒> 
 
 ```json
 {"account": "personal", "since": 1796000000, "until": 1796890000, "usd": 123.45, "sessions": 40, "answers": 812,
- "unpriced_tokens": 0, "usd_by_model": {"<model>": 123.45}, "shared_with": [], "substituted_models": {}}
+ "unpriced_tokens": 0, "usd_by_model": {"<model>": 123.45}, "shared_with": [], "substituted_models": {},
+ "unattributed_usd": 0.0, "unattributed_answers": 0}
 ```
 
 | 欄 | 中身 |
 |---|---|
 | `since` / `until` | 数えた期間 (`since` 以上 `until` 未満)。 `--until` を省くと、 数えた時刻 |
 | `usd` / `usd_by_model` | 応答の token を、 答える機械の単価の表 (設定の `model_prices`) で直した金額 |
-| `sessions` / `answers` | その口座に数えた応答が 1 つ以上ある会話の記録の数と、 数えた応答の数。 写しの応答しか無い記録は数えません |
+| `sessions` / `answers` | その口座の応答が 1 つ以上数えられた会話の記録の数と、 数えた応答の数。 写しの応答しか無い記録は数えません |
 | `unpriced_tokens` | 単価が分からない model (系統が分からないか、 系統の版が表に 1 つも無い) の token の数。 その分は金額に入っていません |
 | `substituted_models` | 単価の表に無く、 同じ系統の一番新しい版の単価で数えた model (`{model: 単価を使った model}`)。 その金額は `usd_by_model` に入っています |
-| `shared_with` | 会話の記録の folder が同じほかの口座。 在れば、 金額はその口座の分も含みます (口座ごとに足すと二重になります) |
+| `shared_with` | この答えの金額の中に、 分けられずに両方へ数えた応答があるほかの口座 (同じログインの口座)。 在れば、 その分は口座ごとに足すと二重になります。 記録の folder が同じでも、 口座が分かる応答は片方にだけ数えるので載りません |
+| `unattributed_usd` / `unattributed_answers` | 期間内で、 どの口座とも分からない応答の金額と数。 どの口座の `usd` にも入っておらず、 どの口座で訊いても同じ値です。 別の機械の答えを渡す口 (`--peer`) は、 この 2 つの欄を持ちません |
 
 会話の本文・題・path・id は返しません。 読むのは設定の全部の口座の会話の記録の folder の `*/*.jsonl` で、 `--since`
 より後に書かれていない file は読みません。
 
 タブが口座を切り替えた時や fork した時は、 前の行を写した別の file で会話が続くので、 同じ応答が 2 本以上の file に
-入ります。 応答は message の id で、 この機械の中で 1 回だけ数えます。 どの file (= どの口座) に数えるかは次の順で決めます。
+入ります。 応答は message の id で、 この機械の中で 1 回だけ数えます。 数える file は、 その応答を出した session の file
+(無ければ一番先に作られた file) です。 どの口座に数えるかは、 file の置き場でなく、 応答を出した時の口座で決めます
+([応答をどの口座に数えるか](deck.md))。
 
-1. 元の file は、 その応答を出した session の file です。 無ければ、 一番先に作られた file です。
-2. 写しが 2 つ以上の口座に分かれる時は、 使用量の記録 (設定の `rate_limits_log`) で、 写しを持つ session のどれかが
-   応答の時刻の前後 60 秒に居た口座にします。 複数の行が在れば、 時刻が一番近い行です。 その口座の中では元の file、
-   元の file が別の口座なら、 一番先に作られた file に数えます。
-3. そういう行が無ければ、 元の file の口座にします。
-
-口座ごとの答えを足すと、 写しを重ねずに数えた合計になります (`shared_with` の口座どうしは、 同じ 1 つの分です)。
+口座ごとの `usd` と `unattributed_usd` を足すと、 写しを重ねずに数えた合計になります (`shared_with` に載る分だけは重なります)。
 
 相手の機械は `agent_message_peers` の名前で指します (下の「別の機械のタブへ送る」)。 訊けるのは、 相手の設定でこちらの
 `usage_accounts` に書いてある口座だけです。 書いていなければ `accounts` の口座、 それも無ければ全部の口座です。 連絡と違って預からないので、 相手が戻ってから打ち直します。

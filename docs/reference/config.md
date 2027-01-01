@@ -234,6 +234,7 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
 - `usage_yardstick` (任意): 7 日枠の 1% が何 $ かの物差し (JSON) の path。 形は `{"<口座の id>:…": <$>}` で、 口座ごとに
   最後の値を使います。 書かない時、 費用に % は付きません。 Deck の量もこの物差しで % にします (記録から自動で埋める実績と、
   帳面の移行の $ → %)。 書かない時、 Deck は量の入った帳面を開けません (移行が理由を出して止まります)
+  Deck・子の消費の見回り・票の費用は、 この file に無い口座を、 もう 1 台が伝えた値で割ります ([Deck の口座ごとの量](deck.md#口座ごとの量-account_use))
 - `machine_name` (任意): この機械の名前 (= 文字列)。 [票](tickets.md) の id の頭に付きます (`<機械の名前>-<YYMMDD>-<NN>`)。
 - `machine_display_name` (任意): 操作者が画面で読むこの機械の名前 (= 文字列。 例: `会社の Mac`)。 [Deck](deck.md) の機械の見出しと、 行・提案の機械の札はこの名前で出ます。 無ければ `machine_name` のまま出ます。 `machine_name` は票の id と peer の呼び名に使う識別子なので変えずに、 この欄だけを足します (`config.json` の最上位に `"machine_display_name": "会社の Mac"` を 1 行足して、 backend を再起動します)。 別の機械の名前は、 その機械の設定のこの欄が peer の口で渡ります (欄の無い古い版の相手は `machine_name` のまま出ます)。
   書かない時は host 名の最初の `.` までです。 別の機械の票を読む時は、 相手の機械の `agent_message_peers` での呼び名と同じにします

@@ -1,5 +1,6 @@
 """Makes the line a closed ticket gets from the client: how long it took from open to close, and what the conversations of
-the tabs that held it cost meanwhile. Reads each holder's records and the price table; a tab of the other machine is named
+the tabs that held it cost meanwhile, as a % of the windows of the accounts the answers were given on
+(`usage/answer_accounts.py`). Reads each holder's records and the price table; a tab of the other machine is named
 and not counted. `ticket_service.add_tally` writes what this returns.
 """
 from __future__ import annotations
@@ -8,12 +9,15 @@ from pathlib import Path
 
 from backend._common import config as _config
 from backend._common.state import sessions_meta
+from backend.deck.doors.yardstick import Yardstick
 from backend.jsonl import history, tab_records
 from backend.terminal.runner import jsonl_path_for_session
 from backend.tickets import ticket_entry, ticket_tally
 from backend.tickets.ticket_tally import Cost, Span
 from backend.tickets.ticket_view import parse_time
 from backend.usage import record_cost
+from backend.usage.answer_accounts import Held, accounts_of
+from backend.usage.window_share import share_of_windows
 
 
 def _records(tab: str) -> list[Path]:
@@ -24,13 +28,10 @@ def _records(tab: str) -> list[Path]:
     return list({str(path): path for path in found if path.is_file()}.values())
 
 
-def _account_of(tab: str, record: Path) -> str:
-    """The tab's account; for a closed tab, the account whose folder of records holds `record` ("" when none does)."""
+def _home_account(tab: str) -> str | None:
+    """The account the tab belongs to, whose window stands in for an answer no account is told for; None for a closed tab."""
     meta = sessions_meta.get(tab)
-    if meta is not None and meta.account_id:
-        return meta.account_id
-    return next((account for account in _config.ACCOUNTS
-                 if record.is_relative_to(_config.projects_dir_for_account(account))), "")
+    return None if meta is None else meta.fallback_from or meta.account_id or _config.default_account_id()
 
 
 def _cost_of(holder: str, spans: list[Span], prices: dict | None) -> Cost:
@@ -41,12 +42,18 @@ def _cost_of(holder: str, spans: list[Span], prices: dict | None) -> Cost:
     records = _records(holder)
     if not records:
         return Cost(None, note="会話の記録なし")
-    spent = record_cost.spent(records, [(span.start, span.end) for span in spans], prices)
-    usd = spent.usd
-    measure = record_cost.load_usd_per_percent(_config.USAGE_YARDSTICK_PATH, _account_of(holder, records[-1]))
+    read = record_cost.answers_within(records, [(span.start, span.end) for span in spans], prices)
+    spent = record_cost.add_up(read)
+    priced = [(record, answer) for record, answer in read if answer.cost is not None]
+    accounts = accounts_of([Held(record, str(answer.id or ""), answer.at.timestamp(), answer.producer)
+                            for record, answer in priced])
+    home, yardstick = _home_account(holder), Yardstick.read()
+    share = share_of_windows(zip((answer.cost for _, answer in priced), accounts), home, yardstick.weight_of)
     notes = [f"単価の無い応答 {spent.unpriced} 件を除く"] if spent.unpriced else []
     notes += [f"{model} は {stood_in} の単価で数えた" for model, stood_in in sorted(spent.substituted.items())]
-    return Cost(usd, usd / measure if measure else None, "、".join(notes))
+    notes += [f"口座の分からない応答 {share.stood_in} 件は {home} の目盛りで数えた"] if share.stood_in else []
+    notes += [f"口座の分からない応答 {share.left_out} 件は % に含めない"] if share.left_out else []
+    return Cost(spent.usd, share.pct, "、".join(notes))
 
 
 def line_of(entries: list[dict], at: str) -> dict | None:

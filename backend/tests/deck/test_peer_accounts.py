@@ -186,6 +186,13 @@ def test_the_last_table_is_kept_while_the_other_machine_does_not_give_one(home, 
     assert peer_account_tables.read() == {"company": table_of_company()}
 
 
+def test_an_account_this_machine_cannot_weigh_is_weighed_as_the_other_says_and_is_not_told_back_as_its_own(home) -> None:
+    peer_account_tables.keep("company", table_of_company())
+    assert Yardstick.read().weight_of("personal") == WEIGHTS["personal"]
+    assert Yardstick.read().weight_of("work") == WEIGHTS["work"]
+    assert "work" not in peer_accounts.given().weights
+
+
 def test_the_outlook_shows_the_other_machines_account_by_its_reset_and_says_what_it_leaves_out(home, book, monkeypatch) -> None:
     table = table_of_company()
     peer_account_tables.keep("company", table)
