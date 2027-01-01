@@ -33,10 +33,8 @@ def append(connection: sqlite3.Connection, item_id: int, at: str, writer: Writer
 
 def read(connection: sqlite3.Connection, item_id: int | None = None) -> list[Event]:
     """The lines of the row `item_id` (of every row for `None`), oldest first."""
-    if item_id is None:
-        return list(_kept(connection).events)
-    rows = connection.execute(f"{_SELECT} WHERE item_id = ? ORDER BY id", (item_id,))
-    return [_event(row, parties_of(connection)) for row in rows]
+    kept = _kept(connection)
+    return list(kept.events) if item_id is None else kept.lines_of_row(item_id)
 
 
 def read_of_rows(connection: sqlite3.Connection, item_ids: Collection[int]) -> list[Event]:
