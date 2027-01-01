@@ -133,7 +133,7 @@ function Outcome({ press, progress, onOpenTab }) {
   const { result } = press
   if (!result.ok) return <div className="settings-error" role="alert">{result.reasons.join('\n')}</div>
   return (
-    <div role="status" data-testid="settings-switch-result">
+    <div className="settings-block" role="status" data-testid="settings-switch-result">
       {progress && <Moves progress={progress} onOpenTab={onOpenTab} />}
       <div className="settings-note">{t('settings.switch.result', result.answer.applied)}</div>
       {result.answer.applied.asleep > 0 && (
