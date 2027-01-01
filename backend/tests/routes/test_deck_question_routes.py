@@ -239,3 +239,48 @@ def test_the_screen_reads_the_history_of_the_questions_of_a_row_the_newest_first
     assert (asked[1]["candidates"], asked[1]["answered_by"], asked[1]["asked_by"]) == (["A", "B"], "operator", "ses_deck")
     assert deck_env.screen.get("/deck/operator/items/personal/999999/questions").status_code == 404
     assert deck_env.screen.get(f"/deck/operator/items/nowhere/{ids['task']}/questions").status_code == 404
+
+
+def _given_to_client(env, ids, title: str) -> int:
+    made = env.client.post("/deck/items", json={"tab": "ses_deck", "book": "personal", "fields": {
+        **ESTIMATES, "level": "task", "no_depends": True, "parent_id": ids["project"], "title": title, "assignee": "client", "done_condition": "x",
+        "start_planned": "2099-12-01", "due": "2099-12-19"}})
+    return made.json()["item"]["id"]
+
+
+def _cancel(env, row: int, quote: str | None = None, tab: str = "ses_client"):
+    words = {} if quote is None else {"operator_quote": quote}
+    return env.client.post(f"/deck/items/personal/{row}/state", json={"tab": tab, "to": "cancelled", "reason": "dropped", **words})
+
+
+def test_a_row_the_operator_let_go_on_the_screen_is_cancelled_by_the_tab_that_asked_with_the_whole_answer_as_its_ground(deck_env):
+    ids = make_tree(deck_env)
+    asked, beside = _given_to_client(deck_env, ids, "Asked"), _given_to_client(deck_env, ids, "Asked about too")
+    answer = "Drop both, not one"
+    assert _ask(deck_env, asked, tab="ses_client").status_code == 200
+    assert _codes(_cancel(deck_env, beside, answer)) == ["operator_quote_not_found"]
+    assert deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": asked, "text": answer}).status_code == 200
+
+    assert _codes(_cancel(deck_env, asked)) == ["not_the_requester"]
+    assert _codes(_cancel(deck_env, asked, "Drop both")) == ["operator_quote_not_found"]
+    renamed = deck_env.client.patch(f"/deck/items/personal/{asked}", json={"tab": "ses_client", "changes": {"title": "Other"}, "operator_quote": answer})
+    assert _codes(renamed) == ["operator_quote_not_found"]
+    for row in (asked, beside):
+        closed = _cancel(deck_env, row, f" {answer} ")
+        assert closed.status_code == 200 and closed.json()["item"]["state"] == "cancelled", closed.text
+    record = deck_env.client.get(f"/deck/items/personal/{asked}/record", params={"tab": "ses_client"}).json()["events"]
+    assert [event["payload"]["operator_said"] for event in record if event["payload"].get("to") == "cancelled"] == [answer]
+
+
+def test_an_answer_another_tier_was_given_or_a_tab_wrote_is_no_ground_to_cancel(deck_env, monkeypatch):
+    ids = make_tree(deck_env)
+    row = _given_to_client(deck_env, ids, "Handed")
+    assert _ask(deck_env, ids["task"]).status_code == 200
+    assert deck_env.screen.post("/deck/operator/answer", json={"book": "personal", "item_id": ids["task"], "text": "Drop it"}).status_code == 200
+    assert _codes(_cancel(deck_env, row, "Drop it")) == ["operator_quote_not_found"]
+
+    assert _ask(deck_env, row, tab="ses_client").status_code == 200
+    monkeypatch.setattr("backend.routes.deck.operator_words_of", lambda tab: "something else")
+    written = deck_env.client.post(f"/deck/items/personal/{row}/answer", json={"tab": "ses_client", "answer": "Let it go", "operator_said": True})
+    assert written.status_code == 200, written.text
+    assert _codes(_cancel(deck_env, row, "Let it go")) == ["operator_quote_not_found"]

@@ -577,6 +577,8 @@ def _move(connection: sqlite3.Connection, now: str, writer: Writer, item_id: int
         state_details[REVIEW_KEY] = True
     if to_state is State.CANCELLED:
         state_details["reason"] = reason
+    if to_state is State.CANCELLED and writer.operator_said:
+        state_details.update(writer_words(writer))  # whose words closed it, since a tab that was only given the row may not
     if to_state is State.DONE and (ran := parse_time(writer.operator_ran_at)) is not None:
         state_details["operator_ran_at"] = format_time(ran)  # the time alone: what was run is never kept
     if before.state is State.PROVISIONAL and to_state in CLOSED_STATES:
