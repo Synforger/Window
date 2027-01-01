@@ -28,7 +28,7 @@ class KeptRecord:
         self.due_changes: list[Event] = []
         self.review_lines: list[Event] = []
         # tuples, so that a copy of the record shares them
-        self._tab_lines: dict[int, tuple[Event, ...]] = {}
+        self._by_row: dict[int, tuple[Event, ...]] = {}
         self._carried: set[int] = set()
         self._origin_lines: dict[int, tuple[Event, ...]] = {}
         self._moves: dict[int, tuple[Event, ...]] = {}
@@ -37,7 +37,7 @@ class KeptRecord:
         """The same record, to take lines that may yet be rolled back."""
         copied = KeptRecord(self.parties)
         copied.last_id = self.last_id
-        for name in ("events", "_tab_lines", "_carried", "last_times", "state_times", "done_times", "due_changes", "review_lines", "_origin_lines", "_moves"):
+        for name in ("events", "_by_row", "_carried", "last_times", "state_times", "done_times", "due_changes", "review_lines", "_origin_lines", "_moves"):
             setattr(copied, name, getattr(self, name).copy())
         return copied
 
@@ -45,10 +45,9 @@ class KeptRecord:
         """Carry the record on by its next line."""
         payload = event.payload
         self.events.append(event)
-        if event.writer_kind is WriterKind.TAB:
-            _add_line(self._tab_lines, event)
-            if _MACHINE_MARK in event.writer_id:
-                self._carried.add(event.item_id)
+        _add_line(self._by_row, event)
+        if event.writer_kind is WriterKind.TAB and _MACHINE_MARK in event.writer_id:
+            self._carried.add(event.item_id)
         if event.kind is not EventKind.PATROLLED:
             _keep_later(self.last_times, event)
         if event.kind in (EventKind.CREATED, EventKind.STATE_CHANGED):
@@ -65,10 +64,15 @@ class KeptRecord:
             _add_line(self._origin_lines, event)
         self.last_id = event.id
 
+    def lines_of_row(self, item_id: int) -> list[Event]:
+        """The lines of the row `item_id`, oldest first."""
+        return list(self._by_row.get(item_id, ()))
+
     def last_of_rows_carried(self, decides: Callable[[Event], bool]) -> list[Event]:
         """Of each row that a tab of another machine ever wrote (no other row's last tab can be one), the last line a tab wrote that `decides`
         takes, newest first; a row with none is left out."""
-        found = (next((line for line in reversed(self._tab_lines[item_id]) if decides(line)), None) for item_id in self._carried)
+        found = (next((line for line in reversed(self._by_row[item_id])
+                       if line.writer_kind is WriterKind.TAB and decides(line)), None) for item_id in self._carried)
         return sorted((line for line in found if line is not None), key=lambda line: line.id, reverse=True)
 
     def origin_lines_of(self, item_ids: Collection[int]) -> list[Event]:

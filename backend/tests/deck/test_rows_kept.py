@@ -137,7 +137,7 @@ def test_no_read_after_a_write_says_anything_old(tmp_path: Path, isolated_state:
 def _asked_of_the_record(connection: sqlite3.Connection, item_ids: list[int]) -> tuple[Any, ...]:
     return (event_log.last_times(connection), event_log.state_times(connection), event_log.done_times(connection), event_log.read_due_changes(connection),
             event_log.read_review_lines(connection), event_log.read_origin_lines(connection, item_ids), event_log.read_moves(connection, item_ids, State.DONE),
-            event_log.read(connection), event_log.read_of_kind(connection, EventKind.CREATED), event_log.read_last_of_rows_carried(connection, lambda event: True))
+            event_log.read(connection), [event_log.read(connection, item_id) for item_id in item_ids], event_log.read_of_kind(connection, EventKind.CREATED), event_log.read_last_of_rows_carried(connection, lambda event: True))
 
 
 def test_what_is_kept_of_the_record_is_what_a_first_read_of_the_file_says(tmp_path: Path) -> None:
