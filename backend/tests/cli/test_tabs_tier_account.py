@@ -65,6 +65,12 @@ def test_other_words_send_nothing(words, capsys):
     assert "usage: tabs tier-account" in capsys.readouterr().err
 
 
+def test_a_switch_of_an_agent_counts_the_sleeping_tabs_apart_from_the_ones_it_moves_now(capsys):
+    applied = {"moving": 20, "staying": 1, "pinned": 0, "by_row": 0, "asleep": 18}
+    assert tier_account.run(["--agent", "agent_a", "--account", "work"], _Calls(body={"applied": applied})) == 0
+    assert "2 moving now, 18 asleep (moved when they wake), 1 already on it" in capsys.readouterr().out
+
+
 def test_a_hierarchy_and_the_default_say_how_many_single_rows_they_removed(capsys):
     body = {"applied": APPLIED, "parent": "work", "child": "personal", "label": "L", "removed_rows": 2,
             "only": {"child": "work"}, "resolved": {"parent": "work", "child": "work"}}
