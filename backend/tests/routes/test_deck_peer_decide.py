@@ -4,6 +4,7 @@ This process plays both machines (the other is this app reached from the peer's 
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 from types import SimpleNamespace
 
@@ -11,7 +12,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from backend.deck.doors import peer_carry
-from backend.peers import decided_store, peer_call, peer_health
+from backend.peers import decided_store, peer_call, peer_health, peer_health_store
 from backend.tests.deck.deck_env import deck_env, made_unreadable, make_tree, wait_for  # noqa: F401
 from backend.tests.deck.builders import ESTIMATES
 
@@ -26,8 +27,8 @@ NOTE = "go, but keep the legend small"
 @pytest.fixture
 def machines(deck_env, monkeypatch):
     """This machine (`home`) knows the other (`company`); the other machine's backend is this app called from the peer's address (`state["calls"]`: every call, as (method, path);
-    `state["down"]`: raised instead of answering; `state["old"]`: answers as a version that has no such door; `state["tell"]`: what the other machine says the carried decision was, when it is asked back)."""
-    state = {"calls": [], "down": None, "old": False, "tell": None}
+    `state["down"]`: raised instead of answering; `state["slow"]`: the call waits out its limit with no answer; `state["old"]`: answers as a version that has no such door; `state["tell"]`: what the other machine says the carried decision was, when it is asked back)."""
+    state = {"calls": [], "down": None, "slow": False, "old": False, "tell": None}
     deck_env.guard.configure(machine_name="home", agent_message_peers={"company": {"url": PEER_URL, "address": PEER_ADDRESS}})
     other = TestClient(deck_env.client.app, client=(PEER_ADDRESS, 50000))
 
@@ -36,6 +37,9 @@ def machines(deck_env, monkeypatch):
         state["calls"].append(("POST" if payload is not None else "GET", path))
         if state["down"] is not None:
             raise state["down"]
+        if state["slow"]:
+            time.sleep(timeout)
+            raise TimeoutError("timed out")
         if state["old"] and payload is not None:
             return 404, {"detail": "Not Found"}
         answer = other.post(path, json=payload) if payload is not None else other.get(path)
@@ -223,3 +227,15 @@ def test_a_body_of_another_shape_is_refused_and_the_door_is_closed_to_a_tab(mach
         bad = machines.other.post(DECIDE, json=body)
         assert bad.status_code == 400 and bad.json()["detail"]["code"] == "deck_peer_bad_decision", (body, bad.text)
     assert json.dumps(machines.state["calls"]).count("operator") == 0
+
+
+def test_a_decision_a_slow_machine_gave_no_answer_to_may_have_been_written_and_the_machine_is_not_written_down_as_stopped(machines, monkeypatch):
+    proposal, _rows = _forward(machines)
+    monkeypatch.setattr(peer_carry, "PEER_DECIDE_TIMEOUT_SEC", 0.1)
+    machines.state["slow"] = True
+    told = _carry(machines, kind="decide", book="personal", proposal=proposal)
+    assert told.status_code == 504, told.text
+    detail = told.json()["detail"]
+    assert (detail["code"], detail["params"]["sent"], detail["params"]["why"]["reason"]) == ("deck_peer_no_answer", True, "slow")
+    assert "書けたかもしれません" in detail["message"] and "書いていません" not in detail["message"]
+    assert (peer_health_store.get("company") or {}).get("ok") is not False

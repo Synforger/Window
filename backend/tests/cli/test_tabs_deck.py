@@ -1019,3 +1019,24 @@ def test_what_to_look_at_is_put_on_a_row_that_is_there(tmp_path, monkeypatch):
     for wrong, why in ((["--see"], "値がありません"), (["--see", "~/a.md"], "の形で書きます"), (["--see", "計画書: ~/gone.md"], "この機械にありません")):
         with pytest.raises(BadWords, match=why):
             plan_of("set", ["5", *wrong], "t", None)
+
+
+def _unreachable_words(capsys, why: str, sent: bool, *words: str, status: int | None = None) -> str:
+    params = {"book": "personal", "machine": "home", "why": why, "last_seen": None, "sent": sent, **({"status": status} if status else {})}
+    refused = {"detail": {"code": "deck_book_unreachable", "message": "x", "params": params}}
+    code, out, err = _run(lambda path, *args, **kwargs: (200, {"ok": True, "default": "personal"}) if path.startswith("/deck/books") else (503, refused), capsys, *words)
+    assert code == 1 and out == "" and err.count("\n") == 1, err
+    return err
+
+
+def test_a_read_and_a_write_that_a_machine_did_not_answer_say_the_same_why_and_what_to_do_about_each(monkeypatch, capsys) -> None:
+    monkeypatch.setenv("PWA_SID", "ses_a")
+    write = ("set", "5", "--next-step", "x")
+    read = _unreachable_words(capsys, "slow", True, "show", "5")
+    assert "答えが遅いので待つのをやめました" in read and "動いています" in read and "もう一度打ってください" in read and "書" not in read
+    sent = _unreachable_words(capsys, "slow", True, *write)
+    assert "答えが遅いので待つのをやめました" in sent and "書けたかもしれません" in sent and "tabs deck show" in sent and "書いていません" not in sent
+    assert "backend が止まっています" in _unreachable_words(capsys, "backend_stopped", False, *write)
+    assert "書いていません" in _unreachable_words(capsys, "backend_stopped", False, *write)
+    assert "誤りを返しました (HTTP 500)" in _unreachable_words(capsys, "error", True, "record", "5", status=500)
+    assert "HTTP 502" in _unreachable_words(capsys, "error", True, *write, status=502)

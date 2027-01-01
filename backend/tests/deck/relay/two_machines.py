@@ -7,6 +7,7 @@ wait in `pending`, each with the machine whose backend would type them, until `f
 """
 from __future__ import annotations
 
+import time
 import urllib.error
 from types import SimpleNamespace
 from typing import Coroutine
@@ -27,7 +28,9 @@ OTHER = {"company": "home", "home": "company"}
 
 
 class Machines:
-    """Which machine this process is now, the calls between them (`calls`: `(sender, method, path)`), the machines that do not answer (`down`) and the ones whose version has no door (`old`)."""
+    """Which machine this process is now, the calls between them (`calls`: `(sender, method, path)`), the machines that do not answer (`down`) and the ones whose version has no door (`old`).
+    A machine in `slow` takes a call and gives no answer within the limit of the call, one in `failing` answers that status with no body, and one in `cutting` drops the connection
+    at once; `waits` is the limit of every call."""
 
     def __init__(self, env, monkeypatch) -> None:
         self.env = env
@@ -41,6 +44,10 @@ class Machines:
         self.calls: list[tuple[str, str, str]] = []
         self.down: set[str] = set()
         self.old: set[str] = set()
+        self.slow: set[str] = set()
+        self.failing: dict[str, int] = {}
+        self.cutting: set[str] = set()
+        self.waits: list[tuple[str, float]] = []
         self.last_seen: dict[str, dict] = {}
         self.peer_options: dict[str, dict] = {"company": {}, "home": {}}
         #: The tabs of each machine once they are apart (`split`), and `(machine, tab, text)` of everything typed.
@@ -91,8 +98,16 @@ class Machines:
         path = url.removeprefix(URLS[target])
         sender = self.now
         self.calls.append((sender, "POST" if payload is not None else "GET", path))
+        self.waits.append(("POST" if payload is not None else "GET", timeout))
         if target in self.down:
             raise urllib.error.URLError("refused")
+        if target in self.slow:
+            time.sleep(timeout)
+            raise TimeoutError("timed out")
+        if target in self.cutting:
+            raise ConnectionResetError("reset by peer")
+        if target in self.failing:
+            return self.failing[target], {}
         if target in self.old and path.startswith("/agent-messages/deck/relay"):
             return 404, {"detail": "Not Found"}
         self.use(target)

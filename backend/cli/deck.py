@@ -226,6 +226,7 @@ from typing import Any
 
 from backend.cli import deck_labels, deck_notices, deck_text
 from backend.cli.deck_plan import BOOK_HOLE, BadWords, Plan, plan_of
+from backend.deck.unreachable_words import unreachable_line, what_to_do
 
 #: The calls that change a book wait as long as a send that wakes a tab can take
 LONG_TIMEOUT_SEC = 300.0
@@ -284,7 +285,7 @@ def run(argv: list[str], call: Call) -> int:
     if _answered(status, body):
         print(json.dumps(body, ensure_ascii=False, indent=1) if as_json else _printed(word, body, reads))
         return 0
-    print(_failure(word, status, body), file=sys.stderr)
+    print(_failure(word, status, body, reads=reads), file=sys.stderr)
     return 1
 
 
@@ -328,13 +329,14 @@ def _printed(word: str, body: dict[str, Any], reads: bool) -> str:
 UNREACHABLE = "deck_book_unreachable"
 
 
-def _failure(word: str, status: int, body: object) -> str:
+def _failure(word: str, status: int, body: object, *, reads: bool = False) -> str:
     """The sentence of an answer that is not a success: the backend's own code and message, with the codes of a refusal."""
     detail = body.get("detail") if isinstance(body, dict) else None
     if isinstance(detail, dict) and detail.get("code") == UNREACHABLE:
         found = detail.get("params") or {}
         return (f"tabs: Deck の {word} ができませんでした [{UNREACHABLE}]: "
-                f"{deck_text.unreachable_line(found.get('book'), found.get('machine'), found.get('why'), found.get('last_seen'))}。 書いていません。 しばらくしてからもう一度打ち直してください")
+                f"{unreachable_line(found.get('book'), found.get('machine'), found.get('why'), found.get('last_seen'), found.get('status'))}。 "
+                f"{what_to_do(found.get('why'), read=reads, sent=bool(found.get('sent')))}")
     if isinstance(detail, dict) and detail.get("code"):
         hits = "".join(f"\n  {hit}" for hit in (detail.get("params") or {}).get("hits") or [])
         return f"tabs: Deck の {word} ができませんでした [{detail['code']}]: {detail.get('message', '')}{hits}"

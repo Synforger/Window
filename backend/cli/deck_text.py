@@ -6,6 +6,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from backend.deck.unreachable_words import PASSING, READ_AGAIN, unreachable_line
+
 # The marks of a row said in words (the codes are those of `backend/deck/vocabulary.py`).
 MARK_WORDS = {
     "late_start": "開始が遅れている", "overdue": "期限を過ぎた", "due_passed": "due を過ぎた", "date_soon": "期限が 3 日以内",
@@ -421,16 +423,7 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
     return f"{verb}{told}"
 
 
-# Why a machine does not answer (`why` of `deck_book_unreachable` and of `unreachable_books`), said in words.
-WHY_WORDS = {"asleep": "眠っています", "backend_stopped": "backend が止まっています", "not_given": "版が古く、 この読み書きの口がありません"}
-
-
-def unreachable_line(book: str, machine: str, why: object, last_seen: object) -> str:
-    """The one line that says a book kept on the other machine could not be reached: which machine, why, when it was last seen."""
-    seen = f"、 最後に見た時刻 {last_seen}" if last_seen else ""
-    return f"帳面 {book} は {machine} の機械に在り、 {WHY_WORDS.get(str(why), str(why))}{seen}"
-
-
 def unreachable_books_text(body: dict[str, Any]) -> str:
     """The lines under a read that left out the books of a machine that did not answer (none when every book was read)."""
-    return "".join(f"\n{unreachable_line(found['book'], found['machine'], found.get('why'), found.get('last_seen'))}。 手元の分だけを出しました" for found in body.get("unreachable_books") or [])
+    return "".join(f"\n{unreachable_line(found['book'], found['machine'], found.get('why'), found.get('last_seen'), found.get('status'))}。 手元の分だけを出しました"
+                   f"{f'。 {READ_AGAIN}' if found.get('why') in PASSING else ''}" for found in body.get("unreachable_books") or [])

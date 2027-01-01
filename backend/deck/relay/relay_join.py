@@ -2,7 +2,8 @@
 
 The door answers for the books it keeps here as before; for each book of `remotes` (the books of the read that the other machine keeps) the same door is called on that machine for that
 book, once for each, and the answers are put in by the merge of the door (`relay_merge.py`). A machine that does not answer (`deck_book_unreachable`), or whose version has no door
-(`deck_peer_version_old`), leaves its books out and is named in `unreachable_books`: `[{book, machine, why, last_seen}]`, which the screen says in one line; the answer is the rest.
+(`deck_peer_version_old`), leaves its books out and is named in `unreachable_books`: `[{book, machine, why, last_seen}]` (with `status` when `why` is `error`), which the screen
+says in one line; the answer is the rest.
 What the other machine's door refuses is raised here as it refused. A read that names no book of the other machine is answered as it was (no `unreachable_books`).
 Used by `routes/deck.py` and `routes/deck_operator.py`.
 """
@@ -36,7 +37,8 @@ def _unreachable_of(remote: RemoteBook, error: HTTPException) -> dict[str, Any] 
     detail = error.detail if isinstance(error.detail, dict) else {}
     if detail.get("code") == UNREACHABLE:
         params = detail.get("params") or {}
-        return {"book": remote.name, "machine": remote.machine, "why": params.get("why"), "last_seen": params.get("last_seen")}
+        status = {"status": params["status"]} if params.get("status") else {}
+        return {"book": remote.name, "machine": remote.machine, "why": params.get("why"), "last_seen": params.get("last_seen"), **status}
     if detail.get("code") == VERSION_OLD:
         return {"book": remote.name, "machine": remote.machine, "why": NOT_GIVEN, "last_seen": None}
     return None
@@ -58,13 +60,17 @@ async def _read(remote: RemoteBook, call: RelayCall, caller: dict[str, Any]) -> 
 
 
 async def joined(request: Request, caller: Caller | None, local: dict[str, Any], remotes: list[RemoteBook],
-                 merge: Callable[[dict[str, Any], list[dict[str, Any]]], dict[str, Any]]) -> dict[str, Any]:
-    """`local` (the answer for the books kept here) with the answers of the same door for `remotes` put in by `merge`, and `unreachable_books`."""
+                 merge: Callable[[dict[str, Any], list[dict[str, Any]]], dict[str, Any]], late: dict[str, dict] | None = None) -> dict[str, Any]:
+    """`local` (the answer for the books kept here) with the answers of the same door for `remotes` put in by `merge`, and `unreachable_books`.
+    A machine in `late` (machine → why) was already waited for in vain by the door's other question to it, so its books are left out without asking it again."""
     if not remotes:
         return local
     route = request.scope["route"]
     assert isinstance(route, APIRoute)
     call = await call_of(request, route, remotes[0].name)
-    results = await asyncio.gather(*(_read(remote, call, _caller_json(caller)) for remote in remotes))
+    late = late or {}
+    given_up = [{"book": remote.name, "machine": remote.machine, "why": why["reason"], "last_seen": None}
+                for remote in remotes if (why := late.get(remote.machine)) is not None]
+    results = await asyncio.gather(*(_read(remote, call, _caller_json(caller)) for remote in remotes if remote.machine not in late))
     answers = [without_vouched(request, answer) for answer, _ in results if answer is not None]
-    return {**merge(local, answers), "unreachable_books": [down for _, down in results if down is not None]}
+    return {**merge(local, answers), "unreachable_books": given_up + [down for _, down in results if down is not None]}

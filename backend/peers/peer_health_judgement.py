@@ -26,6 +26,8 @@ DOWN_NOTICE_FIELD = "down_notice_since"
 # What the other machine's Tailscale serve answers when the backend behind it does not take the connection (= it is not
 # running): the serve is reached, so the error is not `unreachable`.
 _BAD_GATEWAY = "http_502"
+# What a record says of a call no connection was opened for (= `peer_health.UNREACHABLE`).
+_NOT_CONNECTED = "unreachable"
 
 
 def next_record(previous: dict | None, *, ok: bool, error: str | None, tailnet: dict, now: datetime) -> dict:
@@ -62,6 +64,13 @@ def _parse(text: object) -> datetime | None:
     except ValueError:
         return None
     return moment if moment is not None and moment.tzinfo is not None else None
+
+
+def is_out_of_reach(record: dict) -> bool:
+    """Whether the record of a machine that does not answer says it cannot be reached: it is off the tailnet, no connection to it
+    opened, or the serve in front of its backend had no backend behind it. A machine that was late with its answer, or answered
+    with another error, is there."""
+    return (record.get("tailnet") or {}).get("online") is False or record.get("last_error") in (_NOT_CONNECTED, _BAD_GATEWAY)
 
 
 def _down_reason_words(record: dict) -> str:
