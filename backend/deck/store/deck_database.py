@@ -4,8 +4,11 @@ and the tables are made or brought up to date at that moment. Used by every func
 """
 from __future__ import annotations
 
+import logging
 import sqlite3
+import sys
 import threading
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -18,11 +21,16 @@ from backend.deck.store import migrations
 from backend.deck.store.before_step_copy import take_before_step_copy
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.store.scale import ScaleSourceReader
+from backend.observability.server_timing import add
 
+logger = logging.getLogger(__name__)
 Clock = Callable[[], datetime]
 # How long a connection waits for a lock held by another process (the day's copy reads the file too).
 BUSY_TIMEOUT_SEC = 5.0
 MEMORY_PATH = ":memory:"
+# A book held this long keeps every other call of it waiting for a time a person notices, so who held it is logged.
+HELD_LONG_SEC = 1.0
+HOLDER_FRAMES = 3
 
 
 def utc_now() -> datetime:
@@ -130,7 +138,7 @@ class DeckDatabase:
 
     def use_parties(self, form: PartyForm) -> None:
         """Write and read tier ids in `form` from now on (`doors/book_parties.py` gives the form of a book with a boundary)."""
-        with self._lock:
+        with self._holding():
             self._connection.parties = form
 
     @property
@@ -140,12 +148,12 @@ class DeckDatabase:
 
     def use_company(self, company: bool) -> None:
         """Say whether this book is a company's (`doors/open_books.py` gives it from the declaration of the book)."""
-        with self._lock:
+        with self._holding():
             self._connection.company = company
 
     def use_book_name(self, name: str) -> None:
         """Say under which name the book is declared (`store/open_book.py`): how a row of it is written `<name>#<number>`."""
-        with self._lock:
+        with self._holding():
             self._connection.book = name
 
     def now(self) -> str:
@@ -168,9 +176,23 @@ class DeckDatabase:
         return self._clock().astimezone().date()
 
     @contextmanager
+    def _holding(self) -> Iterator[None]:
+        """Hold the book. The wait for it is noted in the timing of the request (`book_wait`), and a long hold is logged with its holder."""
+        asked_at = time.perf_counter()
+        with self._lock:
+            held_from = time.perf_counter()
+            add("book_wait", (held_from - asked_at) * 1000.0)
+            try:
+                yield
+            finally:
+                held_sec = time.perf_counter() - held_from
+                if held_sec >= HELD_LONG_SEC:
+                    logger.info("deck book held %.1fs by %s", held_sec, _holder())
+
+    @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
         """Hold the file for one write: everything done inside is kept together, or none of it is when it raises."""
-        with self._lock:
+        with self._holding():
             self._connection.execute("BEGIN IMMEDIATE")
             try:
                 yield self._connection
@@ -182,11 +204,11 @@ class DeckDatabase:
     @contextmanager
     def reading(self) -> Iterator[sqlite3.Connection]:
         """The connection for a read, held so that no write runs in between two of its queries."""
-        with self._lock:
+        with self._holding():
             yield self._connection
 
     def close(self) -> None:
-        with self._lock:
+        with self._holding():
             self._connection.close()
 
     def __enter__(self) -> DeckDatabase:
@@ -194,3 +216,15 @@ class DeckDatabase:
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+
+def _holder() -> str:
+    """The functions that hold the book, the innermost first, past this file and the `with` of it."""
+    own = (__file__, contextmanager.__code__.co_filename)
+    names: list[str] = []
+    frame = sys._getframe(1)
+    while frame is not None and len(names) < HOLDER_FRAMES:
+        if frame.f_code.co_filename not in own:
+            names.append(f"{Path(frame.f_code.co_filename).stem}.{frame.f_code.co_name}")
+        frame = frame.f_back
+    return " < ".join(names)

@@ -13,20 +13,20 @@ import time
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Mapping
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-_timings_var: ContextVar[OrderedDict[str, float]] = ContextVar("server_timings", default=OrderedDict())
+# 要求の外の値。 全部の context が同じ物を見るので、 書き込めない形にして漏れを断つ。
+_OUTSIDE_A_REQUEST: Mapping[str, float] = MappingProxyType({})
+_timings_var: ContextVar[Mapping[str, float]] = ContextVar("server_timings", default=_OUTSIDE_A_REQUEST)
 
 
 def _current() -> OrderedDict[str, float]:
-    """現 context の timing dict を返す (= 未設定なら空 OrderedDict)。
-
-    contextvars の default は同じ instance を返すので mutate すると漏れる。 必ず set() してから
-    使う想定だが、 念のため空 OrderedDict() を返して mutate を吸収する設計。
-    """
-    return _timings_var.get()
+    """現 context の timing dict を返す。 要求の外 (= 見回りなど) では、 積んでもどこにも残らない空の dict。"""
+    timings = _timings_var.get()
+    return timings if isinstance(timings, OrderedDict) else OrderedDict()
 
 
 def add(name: str, duration_ms: float) -> None:
@@ -58,7 +58,12 @@ def render(timings: OrderedDict[str, float]) -> str:
 
 def head_ms() -> float | None:
     """The time the request of this context took to the head of its reply, or None outside one or before the head."""
-    return _timings_var.get().get(ServerTimingMiddleware.TOTAL_KEY)
+    return _current().get(ServerTimingMiddleware.TOTAL_KEY)
+
+
+def phases_ms() -> dict[str, float]:
+    """The phases the request of this context has noted so far, without the whole."""
+    return {name: spent for name, spent in _current().items() if name != ServerTimingMiddleware.TOTAL_KEY}
 
 
 class ServerTimingMiddleware:
@@ -111,4 +116,4 @@ def install(app) -> None:
     app.add_middleware(ServerTimingMiddleware)
 
 
-__all__ = ["timing_phase", "add", "render", "head_ms", "ServerTimingMiddleware", "install"]
+__all__ = ["timing_phase", "add", "render", "head_ms", "phases_ms", "ServerTimingMiddleware", "install"]

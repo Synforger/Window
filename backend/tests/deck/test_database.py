@@ -2,11 +2,15 @@
 transaction a write is."""
 from __future__ import annotations
 
+import logging
 import sqlite3
+import threading
+import time
 
 import pytest
 
 from backend.deck.service import item_service
+from backend.deck.store import deck_database
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.store.migration_list import MIGRATIONS
 from backend.deck.store.migrations import Migration, UnsupportedVersion, current_version
@@ -191,3 +195,25 @@ def test_a_write_takes_its_time_from_the_clock_it_was_opened_with(database: Deck
     made = item_service.create_item(database, HUMAN, goal())
     assert made.created_at == made.updated_at == "2026-12-01T09:02:00+00:00"
     assert item_service.create_item(database, HUMAN, goal()).created_at == "2026-12-01T09:03:00+00:00"
+
+
+def test_a_call_that_waited_for_the_book_notes_the_wait_and_a_long_hold_names_its_holder(monkeypatch, caplog) -> None:
+    held_sec = 0.1
+    noted: dict[str, float] = {}
+    held = threading.Event()
+    monkeypatch.setattr(deck_database, "HELD_LONG_SEC", held_sec)
+    monkeypatch.setattr(deck_database, "add", lambda name, spent_ms: noted.update({name: spent_ms}))
+
+    def hold_the_book() -> None:
+        with database.reading():
+            held.set()
+            time.sleep(held_sec)
+
+    with DeckDatabase.open(MEMORY_PATH) as database, caplog.at_level(logging.INFO, deck_database.__name__):
+        holder = threading.Thread(target=hold_the_book)
+        holder.start()
+        held.wait()
+        with database.reading():
+            assert noted["book_wait"] >= held_sec * 1000.0 / 2
+        holder.join()
+    assert any("held" in line and "by test_database.hold_the_book" in line for line in caplog.messages)
