@@ -398,6 +398,9 @@ def wrote_text(body: dict[str, Any], verb: str) -> str:
         return f"{verb}  (書いた項目: {body['settled']}、 まだ決まっていない項目: {body['left']}){told}"
     if "taken" in body:
         return f"{verb}  (取り下げた項目: {body['taken']})"
+    if body.get("guest"):
+        # the entry of a tab that does not hold the row is not in the row's folder, whose path would read as if it were
+        return f"行の記録に 1 件足しました (置き場の log.md には書きません): {row_line(body['item'])}{told}"
     if body.get("moved_from"):
         return f"置き場の名前を直しました: {body['moved_from']} → {body['work_path']}  ({row_line(body['item'])})"
     if body.get("work_path"):

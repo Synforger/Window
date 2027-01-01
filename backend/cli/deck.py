@@ -136,6 +136,8 @@
                                              write one entry of the work done (what happened, what was decided, the next step): always as a line of the row's record, which the sheet shows
                                              as 作業の記録, newest first, whether the row has a folder or not; a row that has a folder (or is given --name, which makes it) also gets it at the end
                                              of its `log.md`. A row with no folder and no --name makes none (no short name is asked of a title)
+                                             A tab of a tier that does not hold the row writes --what alone, on an open row, into the record only, and the
+                                             holder is told (--decided, --next, --name and a done or cancelled row are refused)
     tabs deck ask <title> --under <task id> --due D --since-last S --now N --outcome "<candidate>: <what happens>" (once for each candidate)
                     --recommendation R --conclusion C --candidates a,b --see "<title>: <path or URL>" (once for each; `add` and `set` take it too) | --no-see
                     [--rewrite] [--box3]

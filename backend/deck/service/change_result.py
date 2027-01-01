@@ -18,3 +18,5 @@ class ChangeResult:
     asked_open: tuple[Item, ...] = ()
     # Whether this write took the row out of the run (a tab held it on the operator's words).
     left_run: bool = False
+    # Whether this write is the entry of work of a tab that does not hold the row: it is in the record alone, not in the row's `log.md`.
+    guest: bool = False

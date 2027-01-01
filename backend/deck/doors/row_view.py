@@ -13,6 +13,7 @@ from backend.deck.event import Event
 from backend.deck.item import FIELD_NAMES, Item
 from backend.deck.link import Link
 from backend.deck.rules.due_follows import EVENT_KIND, OPERATOR_FOLLOW, Follow, parse_follow
+from backend.deck.rules.guest_log import is_guest_line
 from backend.deck.rules.hold_reason import shown_hold_reason
 from backend.deck.rules.question_rules import is_answered
 from backend.deck.rules.row_story import now_line
@@ -100,8 +101,11 @@ def event_json(event: Event) -> dict[str, Any]:
 
 
 def note_json(event: Event) -> dict[str, Any]:
-    """An entry of the work done on a row, as the record gives it (a `logged` line): when, who wrote it, what happened, what was decided, the next step."""
-    return {"at": event.at, "writer_id": event.writer_id, "what": event.payload.get("what"), "decided": event.payload.get("decided"), "next": event.payload.get("next")}
+    """An entry of the work done on a row, as the record gives it (a `logged` line): when, who wrote it, what happened, what was decided, the next step.
+    For an entry of a tab that does not hold the row, who wrote it is the writer's tier and `guest` is true."""
+    guest = is_guest_line(event)
+    return {"at": event.at, "writer_id": event.payload.get("by_tier") if guest else event.writer_id, "what": event.payload.get("what"),
+            "decided": event.payload.get("decided"), "next": event.payload.get("next"), **({"guest": True} if guest else {})}
 
 
 def log_entry_json(entry: LogEntry) -> dict[str, Any]:

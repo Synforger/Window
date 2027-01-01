@@ -1,5 +1,5 @@
 """Rows of `pending_notices` as `PendingNotice` values: keep one, list those not yet delivered, mark one delivered, count an
-attempt, give one up, read one by its id (any, or only while it is owed). Reads and writes the table only. Used by `service/pending_notice_service.py`.
+attempt, give one up, change whom it is owed to or what it says, read one by its id (any, or only while it is owed). Reads and writes the table only. Used by `service/pending_notice_service.py`.
 """
 from __future__ import annotations
 
@@ -75,6 +75,11 @@ def given_up_since(connection: sqlite3.Connection, since: str, days: int) -> lis
 
 def readdress(connection: sqlite3.Connection, notice_id: int, to: str) -> None:
     connection.execute("UPDATE pending_notices SET to_party = ? WHERE id = ?", (to, notice_id))
+
+
+def reword(connection: sqlite3.Connection, notice_id: int, detail: str) -> None:
+    """Replace what the line says."""
+    connection.execute("UPDATE pending_notices SET detail = ? WHERE id = ?", (detail, notice_id))
 
 
 def mark_delivered(connection: sqlite3.Connection, notice_id: int, at: str) -> None:

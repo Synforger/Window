@@ -93,7 +93,8 @@ function logLine(entry, index, { t, now }) {
 
 /**
  * The work done on a row (the `notes` of its record, as the backend gives them: newest first) as lines of the sheet: when, who wrote it, and what happened, what was decided and the next step.
- * @param {Array<{ at: string, writer_id: string, what: string | null, decided: string | null, next: string | null }>} notes
+ * @param {Array<{ at: string, writer_id: string, what: string | null, decided: string | null, next: string | null, guest?: boolean }>} notes `writer_id` is a tier id for a note of a
+ *   tab that does not hold the row (`guest`), so that the line names the tier
  */
 export function noteLines(notes, { t, now = new Date() }) {
   return notes.map((note, index) => ({

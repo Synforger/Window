@@ -17,6 +17,7 @@ from backend.deck.notice import Notice
 from backend.deck.rules import nudge_clock
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.done_news import DONE_NEWS_DAYS, closing_line
+from backend.deck.rules.guest_log import is_guest_line
 from backend.deck.rules.prerequisites import holds_back
 from backend.deck.rules.run_reason import REASON_KEY
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, NoticeKind, State, WriterKind
@@ -231,8 +232,9 @@ def _moved_to(line: Event, states: Collection[State]) -> bool:
 
 
 def _is_work(line: Event) -> bool:
-    """Whether the line is a tab working on the row: taking it up, moving its state, writing down work, recording an answer, or changing what it waits for."""
-    if line.writer_kind is not WriterKind.TAB or line.writer_id == CHECK_WRITER_ID:
+    """Whether the line is a tab working on the row: taking it up, moving its state, writing down work, recording an answer, or changing what it waits for.
+    Work written by a tab of a tier that does not hold the row (`guest_log`) is not."""
+    if line.writer_kind is not WriterKind.TAB or line.writer_id == CHECK_WRITER_ID or is_guest_line(line):
         return False
     return line.kind in _WORK_KINDS or (line.kind is EventKind.FIELDS_CHANGED and any(name in line.payload for name in _WAIT_FIELDS))
 

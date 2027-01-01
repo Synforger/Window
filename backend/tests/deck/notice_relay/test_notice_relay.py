@@ -618,3 +618,29 @@ def test_a_start_the_other_machine_will_never_take_is_shown_in_mine_on_each_row_
     assert _owed(machines) == [] and _lines_of_no_place(machines, waiting) == [REFUSED_WORDS]
     seen = machines.client.get("/deck/mine", params={"tab": "ses_client"}).json()["unreached"]
     assert [(one["id"], one["kind"], one["why"]) for one in seen] == [(waiting, "run_start", REFUSED_WORDS)]
+
+
+def test_an_entry_a_company_tab_writes_on_a_row_it_does_not_hold_is_told_to_the_holder_here_and_not_carried_back(machines):
+    ids = make_tree(machines)
+    remote = _company_tab(machines, "ses_client")
+    said = machines.client.post(f"/deck/items/personal/{ids['task']}/log", json={"tab": remote, "what": "read on the other machine"})
+    assert said.status_code == 200, said.text
+    _forget(machines, remote)
+    assert wait_for(lambda: machines.typed) and wait_for(lambda: not _owed(machines))
+    (tab, text), = machines.typed
+    assert tab == "ses_deck" and 'kind="logged"' in text and CLIENT_TIER_ID in text and "read on the other machine" in text
+    assert machines.state["calls"] == []
+
+
+def test_an_entry_for_a_holder_on_a_machine_that_does_not_know_the_kind_yet_stays_owed_and_is_typed_once_it_does(machines):
+    waiting, _ = _row_waiting_written_by_the_company_tab(machines)
+    machines.state["answer"] = (400, {"detail": {"code": "deck_notice_bad"}})
+    said = machines.client.post(f"/deck/items/personal/{waiting}/log", json={"tab": "ses_deck", "what": "the value is 12"})
+    assert said.status_code == 200, said.text
+    assert wait_for(lambda: not notice_sender._tasks) and machines.typed == []
+    assert [(owed.notice.kind.value, owed.attempts) for owed in _owed(machines)] == [("logged", 1)]
+    machines.state["answer"] = None
+    age_last_tries()
+    assert asyncio.run(notice_sender.resend_owed()) == 1 and _owed(machines) == []
+    (tab, text), = machines.typed
+    assert tab == "ses_client" and 'kind="logged"' in text and "> the value is 12" in text
