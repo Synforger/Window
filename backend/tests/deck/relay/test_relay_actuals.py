@@ -51,15 +51,15 @@ def counting(machines, tmp_path, monkeypatch):
             return SimpleNamespace(scales_of=lambda holder: RowScales(scale, scale))
 
     monkeypatch.setattr(actual_fill, "Yardstick", PerMachine)
-    original_use = machines.machines.use
+    original_become = machines.machines.become
 
-    def use(name: str) -> None:
-        original_use(name)
+    def become(name: str) -> None:
+        original_become(name)
         monkeypatch.setattr(tab_records, "TAB_RECORDS_PATH", records[name] / "tab_records.jsonl")
         actual_fill._config.MACHINE_NAME = name
 
-    machines.machines.use = use
-    use("company")
+    machines.machines.become = become
+    become("company")
 
     def write(machine: str, name: str, answers: list[tuple[int, int]], *, tab: str, parent: str = "", first: int | None = None,
               rows: tuple[int, ...] = ()) -> None:
