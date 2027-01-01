@@ -48,14 +48,15 @@ export function columnsFromPx(columns, widths = COLUMN_WIDTH, laneCount = 0) {
   return laneWidthPx(laneCount) + MARK_PX + PAD_PX + GAP_PX * all.length + all.reduce((sum, column) => sum + widths[column].least, 0)
 }
 
-/** The width a row has after the zoom from which its cells stand in columns, the same line the bars of the screens use to tell a card from a line (640 px). The columns the table draws need more than this (`columnsFromPx`), so what does not fit goes sideways inside the frame. */
+/** The width of a frame from which the cells of its rows stand in columns, the same line the bars of the screens use to tell a card from a line (640 px). The columns the table draws need more than this (`columnsFromPx`), so what does not fit goes sideways inside the frame. */
 export const COLUMNS_FROM_PX = 640
 
 /**
- * The width of the frame from which the cells stand in columns. The rows are drawn at the zoom, so their own width is the frame's over the zoom: drawn smaller, the same frame holds a wider row, and a card turns into a table at a zoom.
+ * The width of the frame from which the cells stand in columns. Drawn smaller, a frame keeps the layout its own width gives it: cards stay cards. Drawn larger, a row has less room than the frame
+ * (the frame's width over the zoom), so columns turn into cards once that is under the line.
  * @param {number} zoom the zoom of the frame
  */
-export const columnsSwitchPx = (zoom = 1) => COLUMNS_FROM_PX * zoom
+export const columnsSwitchPx = (zoom = 1) => COLUMNS_FROM_PX * Math.max(1, zoom)
 
 /** Whether the cells stand in columns: as the layout chosen says, else as the width does (`byWidth`). */
 export const isWideLayout = (layout, byWidth) => layout === LAYOUT_GRID || (layout !== LAYOUT_CARDS && byWidth)
