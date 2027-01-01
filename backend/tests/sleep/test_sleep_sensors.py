@@ -307,7 +307,7 @@ def _stand_in(monkeypatch, tmp_path: Path, **over):
     }
 
     def note(name, value):
-        def read(*_args):
+        def read(*_args, **_options):
             calls.append(name)
             return value
         return read

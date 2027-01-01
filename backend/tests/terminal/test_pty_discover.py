@@ -187,6 +187,9 @@ class _Scanned:
     def cwd(self) -> str:
         return "/work"
 
+    def is_running(self) -> bool:
+        return True
+
 
 def test_one_look_at_every_pane_finds_the_same_claudes(monkeypatch):
     from backend.terminal import runner

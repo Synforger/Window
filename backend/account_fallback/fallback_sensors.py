@@ -22,6 +22,7 @@ from backend._common.state import sessions_meta
 from backend.sleep.record_facts import LimitStop, RecordFacts
 from backend.sleep.sleep_judgement import judge
 from backend.sleep.sleep_sensors import gather, record_facts_of
+from backend.terminal.pane_look import PaneLook
 
 logger = logging.getLogger(__name__)
 
@@ -55,13 +56,14 @@ def _facts_of(record: Path | None) -> RecordFacts:
         return RecordFacts()
 
 
-def read_tab_break(session_id: str) -> TabBreak:
-    """Read the stop, the owed continuation, the break and the cache facts of a running tab."""
+def read_tab_break(session_id: str, *, pane_look: PaneLook | None = None) -> TabBreak:
+    """Read the stop, the owed continuation, the break and the cache facts of a running tab. `pane_look` is for a
+    reading that only shows the tabs (`sleep_sensors.gather`)."""
     record = _facts_of(jsonl_watcher.get_jsonl_for(session_id))
     stopped = record.limit_stop is not None
     # every condition, not up to the first one that fails: what else holds an answering tab says whether the end of its
     # answer would be a break
-    facts = gather(session_id, 0, by_hand=True, stopped_by_limit=stopped, read_all=True)
+    facts = gather(session_id, 0, by_hand=True, stopped_by_limit=stopped, read_all=True, pane_look=pane_look)
     return TabBreak(record.limit_stop, judge(facts, 0, by_hand=True, stopped_by_limit=stopped),
                     owed=record.continuation_owed, quiet_minutes=facts.last_row_quiet_minutes)
 

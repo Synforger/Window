@@ -510,7 +510,7 @@ def test_the_break_is_read_with_every_condition(monkeypatch):
     from backend.sleep.sleep_judgement import SleepFacts  # noqa: PLC0415
     asked: list[bool] = []
 
-    def gather(_sid, _minutes, by_hand=False, stopped_by_limit=False, *, read_all=False):
+    def gather(_sid, _minutes, by_hand=False, stopped_by_limit=False, *, read_all=False, pane_look=None):
         asked.append(read_all)
         return SleepFacts(claude_running=True)
     monkeypatch.setattr(sensors, "gather", gather)
