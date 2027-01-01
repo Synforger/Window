@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from backend.deck.rules.dates import parse_time
-from backend.deck.rules.finish_time import MS_PER_HOUR, Reading, read_running
+from backend.deck.rules.finish_time import MS_PER_HOUR, Reading, kept_books, read_running, settled_keys
 
 # How much later than it stood the expected end has to be, and how much later again for another thing it hangs on.
 SLIP_LINE_MS = 12 * MS_PER_HOUR
@@ -22,11 +22,12 @@ GREEN_LINE = timedelta(hours=1)
 
 @dataclass(frozen=True, slots=True)
 class FinishMemory:
-    """What is kept between two looks at the expected end. `at_ms` is the end as it stood at the last look that gave one; `open`, `read` and `spent`
-    are the rows counted at the last look and how long they had been worked on (`finish_time.Reading`). `slip_ms` is how much later it has become since the line it is counted from. `told_ms` is the slip at the last notice (0 before
+    """What is kept between two looks at the expected end. `now_ms` is when the last look was and `books` what it read (`finish_time.kept_books`);
+    `open`, `read` and `spent` are the rows it counted and how long they had been worked on (`finish_time.Reading`). `slip_ms` is how much later it has become since the line it is counted from. `told_ms` is the slip at the last notice (0 before
     one) and `told` what the notices since that line hung on."""
 
-    at_ms: float | None
+    now_ms: float
+    books: list[dict[str, Any]]
     open: frozenset[str]
     read: frozenset[str]
     slip_ms: float = 0
@@ -58,29 +59,32 @@ class Pull:
 
 def look_at_finish(books: Sequence[Mapping[str, Any]], now_ms: float, memory: FinishMemory | None) -> tuple[FinishMemory | None, Slip | None]:
     """One look at the expected end. → what to keep (None when no row of "Running" is open, so that the next one is counted anew), and the slip to
-    tell of, None for nothing. Only the rows counted at the last look are compared, so that the work added since, or back from waiting for the
-    operator, is no slip."""
+    tell of, None for nothing.
+
+    The end of the last look and the end now are both worked out over the same rows: the ones counted then that are still counted or are finished.
+    So the work added since is no slip, and a row that left to wait for the operator is no return to the line, while a row done or cancelled is one."""
     held = {} if memory is None else memory.spent
     now = read_running(books, now_ms, held=held)
     if now.finish is None:
         return None, None
-    at_ms = now.finish.at_ms
-    if memory is None or memory.at_ms is None:
-        return FinishMemory(at_ms, now.open, now.read, spent=now.spent), None
-    then = read_running(books, now_ms, only=Reading(None, memory.open, memory.read), held=held).finish
-    slip = None
-    kept = memory
-    if then is not None and then.at_ms is not None:
-        moved = memory.slip_ms + then.at_ms - memory.at_ms
-        if moved <= 0:
-            kept = replace(memory, slip_ms=0, told_ms=0, told=frozenset())
-        else:
-            kept = replace(memory, slip_ms=moved)
-            if moved - memory.told_ms >= SLIP_LINE_MS and then.leading not in memory.told:
-                slip = Slip(then.at_ms - moved, then.at_ms, then.leading)
-                kept = replace(kept, told_ms=moved, told=memory.told | {then.leading})
-    # a look that counts no row gives no time: the last one is kept, and with no row to compare, the next look moves nothing
-    return replace(kept, at_ms=memory.at_ms if at_ms is None else at_ms, open=now.open, read=now.read, spent=now.spent), slip
+    seen = FinishMemory(now_ms, kept_books(books, now, now_ms), now.open, now.read, spent=now.spent)
+    if memory is None:
+        return seen, None
+    stay = now.read | settled_keys(books)
+    only = Reading(None, memory.open & stay, memory.read & stay)
+    before = read_running(memory.books, memory.now_ms, only=only, held=held).finish
+    after = read_running(books, now_ms, only=only, held=held).finish
+    kept = replace(seen, slip_ms=memory.slip_ms, told_ms=memory.told_ms, told=memory.told)
+    # with no such row, or none that gives a time, this look moves nothing
+    if before is None or after is None or before.at_ms is None or after.at_ms is None:
+        return kept, None
+    moved = memory.slip_ms + after.at_ms - before.at_ms
+    if moved <= 0:
+        return replace(kept, slip_ms=0, told_ms=0, told=frozenset()), None
+    kept = replace(kept, slip_ms=moved)
+    if moved - memory.told_ms < SLIP_LINE_MS or after.leading in memory.told:
+        return kept, None
+    return replace(kept, told_ms=moved, told=memory.told | {after.leading}), Slip(after.at_ms - moved, after.at_ms, after.leading)
 
 
 def parse_pulls(text: str) -> list[Pull] | None:

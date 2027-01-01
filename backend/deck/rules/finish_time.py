@@ -23,6 +23,8 @@ MS_PER_HOUR = 3_600_000
 PACE_WINDOW_MS = 3 * MS_PER_HOUR
 # What the time hangs on when the pace reading is the later one. A row's key always holds a colon, so no row is taken for it.
 PACE = "pace"
+# What a reading takes from a row, for a row kept to be read again later (no title and no other words of it).
+_READ_FIELDS = ("id", "book", "state", "estimate_hours", "state_at", "wait_until", "waiting_on", "assignee", "machine", "done_at")
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +88,37 @@ def read_running(books: Sequence[Mapping[str, Any]], now_ms: float, *, only: Rea
     finish, left_out = _finish(rows, open_keys, read, waited_by, spent, now_ms, watching=held is not None)
     counted = frozenset(read) - left_out
     return Reading(finish, frozenset(open_keys) - left_out, counted, {key: spent[key] for key in spent.keys() & counted})
+
+
+def kept_books(books: Sequence[Mapping[str, Any]], reading: Reading, now_ms: float) -> list[dict[str, Any]]:
+    """The part of `books` that `read_running` reads again for the rows of `reading`, taken at `now_ms`: those rows, the ones done lately that make the
+    pace, and the lines between them."""
+    kept = []
+    for book in books:
+        items = [item for item in book["items"] if _key(item) in reading.read or _is_in_pace(item, now_ms - PACE_WINDOW_MS)]
+        numbers = {item["id"] for item in items}
+        kept.append({"name": book["name"], "items": [_kept_row(item) for item in items], "links": [
+            {name: link.get(name) for name in ("kind", "item_id", "other_id")} for link in book.get("links") or ()
+            if link["kind"] == "depends" and link["item_id"] in numbers and link.get("other_id") in numbers]})
+    return kept
+
+
+def settled_keys(books: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The keys of the rows that are done or cancelled."""
+    return {_key(item) for book in books for item in book["items"] if _is_settled(item)}
+
+
+def _kept_row(item: Mapping[str, Any]) -> dict[str, Any]:
+    run = item.get("run")
+    return {**{name: item.get(name) for name in _READ_FIELDS}, "run": {name: run.get(name) for name in ("at", "seen", "stuck")} if run else None}
+
+
+def _is_in_pace(item: Mapping[str, Any], since_ms: float) -> bool:
+    """Whether the row was done at `since_ms` or later, as one that counts for the pace."""
+    if not item.get("run") or item.get("machine") or item.get("state") != State.DONE:
+        return False
+    done = time_ms(item.get("done_at"))
+    return done is not None and done >= since_ms
 
 
 def _index(books: Sequence[Mapping[str, Any]]) -> dict[str, _Row]:
@@ -196,12 +229,7 @@ def _ms_by_pace(rows: Mapping[str, _Row], open_keys: Sequence[str], counted: int
     start = started[(len(started) - 1) // 2]
     # a run younger than the window has had only its own time to get rows done
     since = max(start, now_ms - PACE_WINDOW_MS)
-    recent = 0
-    for row in rows.values():
-        item = row.item
-        if item.get("run") and not item.get("machine") and item.get("state") == State.DONE:
-            done = time_ms(item.get("done_at"))
-            recent += done is not None and done >= since
+    recent = sum(_is_in_pace(row.item, since) for row in rows.values())
     return counted * max(0, now_ms - since) / recent if recent else 0
 
 

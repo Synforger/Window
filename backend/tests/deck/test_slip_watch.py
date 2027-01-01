@@ -163,6 +163,28 @@ def test_rows_that_come_back_after_waiting_for_the_operator_are_no_slip() -> Non
     assert watch.look(32.2).leading == "personal:1"
 
 
+def test_a_row_that_leaves_to_wait_for_the_operator_is_no_return_to_the_line() -> None:
+    watch = _Watch(_row(1, 40), _row(2, 1))
+    assert watch.look(12).leading == "personal:1"
+    watch.items[1]["waiting_on"] = "operator"
+    # the end comes back from hour 52 to hour 13 with the row, which is compared in neither look
+    assert watch.look(12.1) is None
+    del watch.items[1]["waiting_on"]
+    assert watch.look(12.3) is None
+    assert watch.look(25.5) is None
+    assert watch.memory.told == {"personal:1"} and watch.memory.slip_ms >= 24 * MS_PER_HOUR
+
+
+def test_a_new_stall_after_a_done_row_brought_the_end_back_is_told() -> None:
+    watch = _Watch(_row(1, 40), _row(2, 1))
+    assert watch.look(12).leading == "personal:1"
+    watch.done(1, 12.1)
+    assert watch.look(12.1) is None
+    assert (watch.memory.slip_ms, watch.memory.told) == (0, frozenset())
+    assert watch.look(23.9) is None
+    assert watch.look(24.2).leading == "personal:2"
+
+
 def test_a_slip_by_pace_is_named_by_the_pace() -> None:
     watch = _Watch(_row(1, 1), _row(2, 1))
     watch.items[9] = _row(9, 1, state="done", done_at=_time(19.9))

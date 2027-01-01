@@ -40,7 +40,7 @@ def load() -> Kept:
 def save(kept: Kept) -> None:
     finish = kept.finish
     record = {"finish": None if finish is None else {
-        "at_ms": finish.at_ms, "open": sorted(finish.open), "read": sorted(finish.read), "slip_ms": finish.slip_ms,
+        "now_ms": finish.now_ms, "books": finish.books, "open": sorted(finish.open), "read": sorted(finish.read), "slip_ms": finish.slip_ms,
         "told_ms": finish.told_ms, "told": sorted(finish.told), "spent": dict(finish.spent)}, "pulls": [list(key) for key in kept.pulls]}
     with _lock:
         DECK_SLIP_WATCH_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,8 @@ def save(kept: Kept) -> None:
 def _finish_of(record: dict | None) -> FinishMemory | None:
     if record is None:
         return None
-    at_ms = record["at_ms"]
-    return FinishMemory(None if at_ms is None else float(at_ms), frozenset(record["open"]), frozenset(record["read"]),
+    books = [{"name": str(book["name"]), "items": [dict(item) for item in book["items"]], "links": [dict(link) for link in book["links"]]}
+             for book in record["books"]]
+    return FinishMemory(float(record["now_ms"]), books, frozenset(record["open"]), frozenset(record["read"]),
                         float(record["slip_ms"]), float(record["told_ms"]), frozenset(record["told"]),
                         {str(key): float(ms) for key, ms in record["spent"].items()})
