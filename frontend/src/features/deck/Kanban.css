@@ -73,14 +73,12 @@
 
 /* The zoom (`useZoom.js` writes `--deck-zoom` and `data-zoom-detail` on the view): the board is drawn with CSS `zoom`, so what is seen is the board of zoom 1 as large as the number says, and its words run on over the width that
    leaves them (as the text zoom of the notes does). In a narrow view the board is as wide as the zoom needs (over three views at 1, one view from about three tenths), so that the columns are the same
-   ones at every zoom. A card whose words are too small for the eye keeps its colour and its title (cut to one line where it does not fit); the small facts are left out, and a press on it opens its sheet as ever. */
+   ones at every zoom. A card whose words are too small for the eye keeps its colour and its title (cut to one line where it does not fit); the small facts are left out, and a press on it opens its sheet as ever.
+   At the smallest (`dots`) nothing but the title is left in a card: a browser that draws no word under a least size gives every other line its full height there, and the board would fit no view. */
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-label,
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-marks,
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-column-note,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-label,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-marks,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-facts,
-.deck-kanban[data-zoom-detail="dots"] .deck-kanban-head > *,
+.deck-kanban[data-zoom-detail="dots"] .deck-kanban-card > :not(.deck-kanban-title),
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-column-note { display: none; }
 .deck-kanban[data-zoom-detail="compact"] .deck-kanban-title,
 .deck-kanban[data-zoom-detail="dots"] .deck-kanban-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
