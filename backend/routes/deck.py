@@ -538,13 +538,16 @@ async def post_work(request: Request, book: str, item: int, body: PostDeckItemsB
 
 @router.post("/deck/items/{book}/{item}/log")
 async def post_log(request: Request, book: str, item: int, body: PostDeckItemsBookItemLogRequest) -> dict:
-    """Add an entry (what happened, what was decided, the next step) to the `log.md` of a row; the folder is made first when it is not there."""
+    """Add an entry (what happened, what was decided, the next step) to the `log.md` of a row; the folder is made first when it is not there. The entry of
+    a tab that does not hold the row goes into the record alone, and the holder is told."""
     caller = await _serve(request, body.tab)
     declaration, database = await _book(caller, book)
-    kept = await _write(declaration, judged_text({}, body.what, body.decided, body.next),
-                        lambda: work_door.add_log(database, declaration, caller.writer, item, what=body.what, decided=body.decided,
-                                                  next_step=body.next, name=body.name, at=body.at))
-    return {"ok": True, "work_path": kept.work_path, "item": await _in_thread(_row, declaration, database, kept.id or item)}
+    result = await _write(declaration, judged_text({}, body.what, body.decided, body.next),
+                          lambda: work_door.add_log(database, declaration, caller.writer, item, what=body.what, decided=body.decided,
+                                                    next_step=body.next, name=body.name, at=body.at))
+    told = _tell(caller, declaration, database, result)
+    return {"ok": True, "work_path": result.item.work_path, "item": await _in_thread(_row, declaration, database, result.item.id or item),
+            **({"guest": True, "told": told} if result.guest else {})}
 
 
 @router.post("/deck/items/{book}/{item}/ask")

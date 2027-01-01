@@ -49,7 +49,7 @@ const show = async () => {
   render(<DeckSheet />)
   await read()
 }
-const read = () => act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items: ROWS, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
+const read = (items = ROWS) => act(async () => applyBoardRead({ items: { today: TODAY, books: [{ name: 'personal', items, links: [], health_advice: {} }] }, outlook: OUTLOOK_RESPONSE }))
 const sheet = () => screen.getByTestId('deck-sheet')
 const fieldOf = (name) => within(sheet()).getByTestId('deck-sheet-fields').querySelector(`[data-field="${name}"]`)
 
@@ -132,6 +132,21 @@ describe('the sheet of a row', () => {
     expect(written[0].textContent).toContain('run it')
     expect(screen.getByTestId('deck-sheet-notes').querySelectorAll('li')).toHaveLength(2)
     expect(screen.getAllByTestId('deck-sheet-record-line').every((node) => !node.textContent.includes('wrote the test'))).toBe(true)
+  })
+
+  it('writes on a row that has a folder only the work of a tab that does not hold it, naming its tier', async () => {
+    const notes = [
+      { at: '2026-12-19T10:00:00+09:00', writer_id: 'agent_a:tiers/AP/tiers/Client', what: 'read 12 on the screen', decided: null, next: null, guest: true },
+      { at: '2026-12-19T09:00:00+09:00', writer_id: 'ses_deck', what: 'wrote the test', decided: null, next: null },
+    ]
+    api.fetchRecord.mockResolvedValue({ ok: true, events: RECORD, work_log: [], notes })
+    render(<DeckSheet />)
+    await read(ROWS.map((item) => (item.id === 3 ? { ...item, work_path: 'tiers/AP/tiers/Deck/work/3-doors/' } : item)))
+    act(() => openRowSheet('personal', 3))
+    const written = await screen.findAllByTestId('deck-sheet-note')
+    expect(written).toHaveLength(1)
+    expect(written[0].textContent).toContain('read 12 on the screen')
+    expect(written[0].textContent).toContain('AP / Client')
   })
 
   it('says so when the record cannot be read, and when the row is not in the board', async () => {

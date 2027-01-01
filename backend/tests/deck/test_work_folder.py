@@ -141,7 +141,7 @@ def test_a_tab_of_a_tier_that_does_not_hold_the_row_makes_no_folder_for_it(deck_
 
 def test_a_tab_of_another_tier_cannot_make_a_folder_by_a_log_entry_or_move_one(deck_env, agent_folder) -> None:
     task = _task(deck_env, _project(deck_env))
-    made = deck_env.client.post(f"/deck/items/personal/{task}/log", json={"tab": "ses_client", "what": "wrong row"})
+    made = deck_env.client.post(f"/deck/items/personal/{task}/log", json={"tab": "ses_client", "what": "wrong row", "name": "typo"})
     assert made.status_code == 403 and _codes(made) == ["not_your_row"]
     assert not (agent_folder / DECK_TIER / "work").exists()
     held = _work(deck_env, task).json()["work_path"]
@@ -284,8 +284,11 @@ def test_an_entry_given_a_time_is_kept_at_that_time_in_the_record_and_in_the_log
     assert [(note["what"], datetime.fromisoformat(note["at"])) for note in _record(deck_env, kept)["notes"]] == [("in the folder", datetime.fromisoformat(at))]
 
 
-def test_an_entry_of_a_goal_is_refused_because_it_is_the_operators_and_no_tab_holds_it(deck_env, agent_folder) -> None:
-    assert _codes(_log(deck_env, _goal(deck_env), what="x")) == ["not_your_row"]
+def test_an_entry_on_a_goal_that_no_tier_holds_goes_into_its_record_and_makes_no_folder(deck_env, agent_folder) -> None:
+    goal = _goal(deck_env)
+    assert _log(deck_env, goal, what="x").status_code == 200
+    (note,) = _record(deck_env, goal)["notes"]
+    assert note["guest"] is True and not (agent_folder / DECK_TIER / "work").exists()
 
 
 def test_an_entry_needs_what_happened(deck_env, agent_folder) -> None:
@@ -372,7 +375,7 @@ def test_a_tab_of_the_tier_that_owns_a_theme_writes_its_log_in_the_record_and_ma
     assert _codes(refused) == ["work_not_for_level"]
 
 
-def test_a_tab_of_a_tier_that_does_not_own_a_theme_does_not_write_its_log(deck_env, agent_folder) -> None:
+def test_a_tab_of_a_tier_that_does_not_own_a_theme_writes_no_decision_on_it(deck_env, agent_folder) -> None:
     theme = _theme(deck_env, DECK_TIER_ID)
-    refused = deck_env.client.post(f"/deck/items/personal/{theme}/log", json={"tab": "ses_client", "what": "wrong theme"})
-    assert refused.status_code == 403 and _codes(refused) == ["not_your_row"]
+    refused = deck_env.client.post(f"/deck/items/personal/{theme}/log", json={"tab": "ses_client", "what": "x", "decided": "wrong theme"})
+    assert refused.status_code == 403 and _codes(refused) == ["decided_by_holder"]

@@ -1,7 +1,8 @@
 """Whom a write tells: the tab whose row was blocked once the last thing it waited for is done or cancelled, the tab that holds a question
-of the operator's once the operator answers, and the tab of the tier a row was given to. Pure: it names the tab, the mouth sends.
+of the operator's once the operator answers, the tab of the tier a row was given to, and the holder of a row another tier wrote work on. Pure: it names the tab, the mouth sends.
 Also the marks an `unblocked` carries in its detail, and the one message that the rows freed together are said in. Used by `service/item_service.py`, `service/link_service.py`,
-`service/wait_release_service.py`, `service/run_service.py`, `service/closed_words_service.py`, `doors/closed_words_door.py` and `doors/notice_sender.py`.
+`service/wait_release_service.py`, `service/run_service.py`, `service/closed_words_service.py`, `doors/closed_words_door.py`, `doors/work_door.py`,
+`doors/logged_door.py` and `doors/notice_sender.py`.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from backend.deck.link import Link
 from backend.deck.rules import run_state
 from backend.deck.rules.prerequisites import holds_back
 from backend.deck.rules.required_fields import is_blank
+from backend.deck.rules.thresholds import CLOSED_WORDS_MAX
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Level, LinkKind, NoticeKind
 from backend.deck.notice import NOTE_BREAK, Notice
 from backend.deck.writer import Writer
@@ -124,3 +126,21 @@ def assigned_notice(before: Item | None, after: Item, writer: Writer) -> Notice 
     if before is not None and before.assignee == after.assignee:
         return None
     return Notice(NoticeKind.ASSIGNED, after.assignee or "", after.id or 0, after.title)
+
+
+def logged_notice(to: str, item_id: int, writer: str, what: str) -> Notice:
+    """The notice to `to`, who holds the row `item_id`, that `writer` (a tier id) wrote an entry of work on it: the writer and the head of the first
+    line of what happened."""
+    first = next((line.strip() for line in what.splitlines() if line.strip()), "")
+    return Notice(NoticeKind.LOGGED, to, item_id, f"{writer}{NOTE_BREAK}{first[:CLOSED_WORDS_MAX]}")
+
+
+def logged_of(notice: Notice) -> tuple[str, str]:
+    """`(writer, first line)` of a `logged` notice; the line is empty when it is not to be said."""
+    writer, _, words = notice.detail.partition(NOTE_BREAK)
+    return writer, words
+
+
+def logged_as(notice: Notice, writer: str, words: str) -> Notice:
+    """The `logged` notice saying `writer` and `words` (an empty `words` is not said)."""
+    return Notice(notice.kind, notice.to, notice.item_id, f"{writer}{NOTE_BREAK}{words}" if words else writer)

@@ -14,6 +14,7 @@ from backend.deck.event import Event
 from backend.deck.item import Item
 from backend.deck.link import Link
 from backend.deck.rules import nudge_clock, run_state
+from backend.deck.rules.guest_log import is_guest_line
 from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, EventKind, Level, LinkKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID
 
@@ -114,10 +115,10 @@ def last_put_in(record: Sequence[Event]) -> int:
 
 
 def last_move(row: Item, record: Sequence[Event]) -> Event | None:
-    """The last line that moved the row `row`, which may hold another: a note of work counts for one being worked on only."""
+    """The last line that moved the row `row`, which may hold another: a note of work counts for one being worked on only, and a guest's note not at all."""
     notes = row.state is State.DOING
     return next((line for line in reversed(record)
-                 if line.kind in _MOVE_KINDS or (notes and line.kind is EventKind.LOGGED)
+                 if line.kind in _MOVE_KINDS or (notes and line.kind is EventKind.LOGGED and not is_guest_line(line))
                  or (line.kind is not EventKind.PATROLLED and any(name in line.payload for name in _MOVE_FIELDS))), None)
 
 

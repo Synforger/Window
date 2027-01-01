@@ -1,8 +1,8 @@
 """The writing of a row, kept in a folder of the agent that holds it: make the folder of a project or a task and its `log.md` (`open_work`), add an
 entry to the `log.md` (`add_log`, `note_done`) and read the entries (`read_log`). The folder is `work/<number>-<short name>/` of the tier that holds the
 row (the task's assignee, the project's owner), or inside the folder of its project when the project has one of the same agent, and its path is kept in
-the row (`work_path`, from the agent's folder). Only the tier that holds the row (`not_your_row` for another) makes the folder, and it can give it another short name
-(`open_work` with a name for a row that has one: the folder is moved, with the folders inside it, and the paths are written again). The work written on a row while it had no folder (lines of its record) is written into the `log.md` when the folder is made. Called by
+the row (`work_path`, from the agent's folder). Only the tier that holds the row (`not_your_row` for another) makes the folder or writes its `log.md`, and it can give it another short name
+(`open_work` with a name for a row that has one: the folder is moved, with the folders inside it, and the paths are written again). The work written on a row while it had no folder (lines of its record) is written into the `log.md` when the folder is made. A tab of another tier (a guest, `rules/guest_log.py`) adds its entry to the record of an open row alone, and the holder is told. Called by
 `routes/deck.py` (the writes) and `routes/deck_operator.py` (the read for the sheet).
 
 When the call was carried from the other machine (`deck/relay/relay_take.py`), what is written in a folder is not written here: it is written down as ops (`deck/relay/folder_ops.py`) for
@@ -14,16 +14,20 @@ import logging
 from dataclasses import dataclass
 
 from backend.deck.book_declaration import BookDeclaration
+from backend.deck.doors import notice_sender
 from backend.deck.doors.tier_folders import TierFolders, folders_of_tier
 from backend.deck.relay.folder_ops import RecordedFolders, RecordingPlace, recorded_folders
 from backend.deck.doors.tier_id import split_tier_id
 from backend.deck.doors.work_place import WorkPlace
 from backend.deck.item import Item
 from backend.deck.refused import Refused
+from backend.deck.rules import guest_log
 from backend.deck.rules.dates import parse_time
+from backend.deck.rules.notices import logged_notice
 from backend.deck.rules.work_folder import WORK_LEVELS, path_after_move, renamed_path, row_with_folder, short_name, work_path_of
 from backend.deck.rules.work_log import LogEntry, done_what, entry_text, question_what
 from backend.deck.service import item_service, read_service
+from backend.deck.service.change_result import ChangeResult
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import Level
 from backend.deck.writer import Writer
@@ -58,26 +62,48 @@ def open_work(database: DeckDatabase, declaration: BookDeclaration, writer: Writ
 
 
 def add_log(database: DeckDatabase, declaration: BookDeclaration, writer: Writer, item_id: int, *, what: str, decided: str | None = None,
-            next_step: str | None = None, name: str | None = None, at: str | None = None) -> Item:
+            next_step: str | None = None, name: str | None = None, at: str | None = None) -> ChangeResult:
     """Write an entry of the work done on a row: always as a line of its record (`item_service.add_log_line`, which the sheet shows as "the work done", newest first), and also in the
     `log.md` of the row's folder when it has one or when `name` is given (the folder is made first). A row that has no folder
     and is given no name makes none: its entries live in the record, so that a row with a title no short name can be made from is not refused. `at` is the time of the entry (the
-    record's line and the heading in `log.md`), now when it is not given. → the row.
-    Only a tab of the tier that holds the row writes (`not_your_row`)."""
+    record's line and the heading in `log.md`), now when it is not given. → the row, and the notices owed.
+    The `log.md` is the holder's (`_holds`). The entry of any other tab goes into the record alone (see `_add_guest_log`)."""
     rows = {row.id: row for row in read_service.list_items(database)}
     item = rows.get(item_id)
     if item is None:
         raise Refused(["not_found"])
+    if not _holds(item, writer):
+        return _add_guest_log(database, writer, item, what=what, decided=decided, next_step=next_step, name=name, at=at)
     holder = _folder_row_of(item)
+    kept = item
     if holder is not None and (holder.work_path or name is not None):
-        opened = _ensure_folder(database, declaration, writer, holder, rows, name)
-        _append(database, declaration, opened.item, what, decided, next_step, at)
-        kept = opened.item
-    else:
-        _require_note_holder(item, writer)
-        kept = item
+        kept = _ensure_folder(database, declaration, writer, holder, rows, name).item
+        _append(database, declaration, kept, what, decided, next_step, at)
     item_service.add_log_line(database, writer, item_id, what=what, decided=decided, next_step=next_step, at=at)
-    return kept
+    return ChangeResult(kept)
+
+
+def _add_guest_log(database: DeckDatabase, writer: Writer, item: Item, *, what: str, decided: str | None, next_step: str | None, name: str | None,
+                   at: str | None) -> ChangeResult:
+    """The entry of a tab that does not hold the row: a marked line of the record of an open row, what happened only (no decision, no next step, no
+    folder), and a notice to the tier that holds the row, or to the tab that made it when no tier does. Raises `Refused` (`closed_to_guests:<party>`,
+    `decided_by_holder`, `next_by_holder`, `not_your_row` for a `name`, `missing_field:what`)."""
+    told = _note_tier(item) or _maker_of(database, item)
+    if problems := guest_log.refusals(item, decided=decided, next_step=next_step, name=name, answer_to=told):
+        raise Refused(problems)
+    written = item_service.add_log_line(database, writer, item.id or 0, what=what, at=at, guest=True)
+    notices = () if told is None else (logged_notice(told, item.id or 0, writer.tier or writer.id, what),)
+    return ChangeResult(written, notices, guest=True)
+
+
+def _maker_of(database: DeckDatabase, item: Item) -> str | None:
+    """Whom to tell of a row no tier holds (the operator's, a person's): the tab that made it (`counterpart_tab`, else the record's), its tier when that
+    tab is closed; None when no tab made it."""
+    made = guest_log.made_by(read_service.events_of(database, item.id))
+    tab = item.counterpart_tab or (made[0] if made else None)
+    if tab is None or notice_sender.tab_for(tab) is not None:
+        return tab
+    return (made[1] if made else None) or tab
 
 
 def note_done(database: DeckDatabase, declaration: BookDeclaration, item_id: int, evidence: str | None) -> bool:
@@ -132,10 +158,10 @@ def _ensure_folder(database: DeckDatabase, declaration: BookDeclaration, writer:
 
 def _carry_notes(database: DeckDatabase, place: WorkPlace | RecordingPlace, path: str, item_id: int) -> None:
     """Write into the new `log.md` the work already written on the row while it had no folder (the lines of its record), oldest first and in the form of an entry, each with its own time, so that
-    it is read in the `log.md` from now on as an entry written there. The path is written into the row only after this, so that a failure leaves the row as it was and the call can be made again."""
+    it is read in the `log.md` from now on as an entry written there (a guest's entry stays in the record alone). The path is written into the row only after this, so that a failure leaves the row as it was and the call can be made again."""
     for note in reversed(read_service.notes_of(database, item_id)):
         moment = parse_time(note.at)
-        if moment is not None:
+        if moment is not None and not guest_log.is_guest_line(note):
             place.append(path, entry_text(moment, what=note.payload.get("what", ""), decided=note.payload.get("decided"), next_step=note.payload.get("next")))
 
 
@@ -173,12 +199,9 @@ def _folder_row_of(item: Item) -> Item | None:
         return None
 
 
-def _require_note_holder(item: Item, writer: Writer) -> None:
-    """Raise `Refused(["not_your_row"])` unless `writer` is of the tier that holds the row (the assignee of a task, the owner of a theme, a
-    project or a milestone), or is the tab that holds a task of the operator's (`counterpart_tab`)."""
-    if writer.tier == _note_tier(item) is not None or (item.counterpart_tab and writer.id == item.counterpart_tab):
-        return
-    raise Refused(["not_your_row"])
+def _holds(item: Item, writer: Writer) -> bool:
+    """Whether `writer` writes on the row as its holder: a tab of the tier that holds it, or the tab that holds it for the operator (`counterpart_tab`)."""
+    return writer.tier == _note_tier(item) is not None or bool(item.counterpart_tab and writer.id == item.counterpart_tab)
 
 
 def _note_tier(item: Item) -> str | None:

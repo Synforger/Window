@@ -1,6 +1,6 @@
 """Telling the tab that holds a row after a write that named it: a wait that ended (the tier that holds the row), a question of
 the operator's that was answered (the tab that holds the question; its tier when that tab is closed, `notice_heir.py`), a row given to a tier (the tab of that tier), or the operator's run of rows (start, tell again, stop, held back by a row that nobody moves; a tier with no tab gets one placed to be told to start
-or that a row it holds is in such a hold). The notice is kept in the book first
+or that a row it holds is in such a hold; an entry of work another tier wrote on a row, `logged_door.py`). The notice is kept in the book first
 (`pending_notices`, the mark of what is owed), then sent as one message with `deliver_or_keep` (which wakes a sleeping tab, and keeps the line
 behind the ones already kept for it), and marked delivered when that took it. A tab the account hold keeps asleep is sent nothing: its notices stay owed, not
 counted, so that they are dropped or joined here once it may run. What is made after the sends of a pass (the day's digests) is told which notices wait for such a tab. A notice that could not be sent stays owed: the
@@ -27,7 +27,7 @@ from fastapi import HTTPException
 from backend._common import config as _config
 from backend._common.state import sessions_meta
 from backend._internal.stop_signal import BackendStopping
-from backend.deck.doors import closed_words_door, deck_wake
+from backend.deck.doors import closed_words_door, deck_wake, logged_door
 from backend.deck.doors.notice_relay import notice_route
 from backend.deck.doors.notice_relay.notice_carry import Carried, carry
 from backend.deck.doors.notice_relay.notice_route import NoticeRoute
@@ -40,7 +40,7 @@ from backend.deck.rules import closed_words, resend_rules, run_reason, run_state
 from backend.deck.rules.closed_words import ClosedWords
 from backend.deck.rules.dates import parse_time
 from backend.deck.rules.notice_rules import RESULT_KINDS, rows_of, stale_reason
-from backend.deck.rules.notices import freed_together, is_release, release_of, together_of
+from backend.deck.rules.notices import freed_together, is_release, logged_of, release_of, together_of
 from backend.deck.service import pending_notice_service, read_service, row_origin_service, run_service
 from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
@@ -76,6 +76,7 @@ SENTENCES = {
     NoticeKind.RUN_BLOCKED: "",
     NoticeKind.RECHECK: ("あなたが操作者に出したタスク {item} (帳面 {book}) は、 期日 {detail} の翌日になっても開いたままです。 まだ要りますか。 "
                          "要らなければ閉じ (済か取りやめ)、 要るなら期日を直してください。 直るまで操作者の画面の札には「作った側が当て直し中」と出ます"),
+    NoticeKind.LOGGED: "",
 }
 
 # What the words of a press hold for money, things that cannot be undone and things that reach people: pressing run is not a yes to them.
@@ -201,6 +202,14 @@ def _run_text(notice: Notice, book: str, forms: Mapping[int, str]) -> str:
     return _block(notice, book, f"{body}。 中身は `tabs deck show <番号> --book {book}` で読めます")
 
 
+def _logged_text(notice: Notice, book: str) -> str:
+    """The message of a guest's entry of work: the row, who wrote it, the head of what happened, and that it neither asks for work nor starts any."""
+    writer, words = logged_of(notice)
+    head = f"Deck の行 {notice.item_id} (帳面 {book}) に、 行を持たない段 {writer} が作業の記録を 1 件書きました"
+    said = f"{head}:\n> {words}\n" if words else f"{head}。 "
+    return _block(notice, book, f"{said}知らせだけで、 仕事の頼みでも着手の合図でもありません。 中身は `tabs deck record {notice.item_id} --book {book}` で読めます")
+
+
 def _followed(text: str, more: str) -> str:
     """`more` said after `text`: straight away after lines that end in a line break, else as the next sentence."""
     return f"{text}{more}" if text.endswith("\n") else f"{text}。 {more}"
@@ -253,6 +262,8 @@ def notice_text(notice: Notice, book: str, forms: Mapping[int, str] | None = Non
         return _off_rule_text(notice, book)
     if notice.kind is NoticeKind.DIGEST:
         return _digest_text(notice, book)
+    if notice.kind is NoticeKind.LOGGED:
+        return _logged_text(notice, book)
     if together_of(notice) is not None:
         return _together_text(notice, book, forms, closed)
     if notice.kind in (NoticeKind.RUN_START, NoticeKind.RUN_NUDGE, NoticeKind.RUN_STOP):
@@ -319,8 +330,9 @@ async def route_of(database: DeckDatabase, pending: PendingNotice) -> NoticeRout
     to = pending.notice.to
     if not machines or database.is_company or to in sessions_meta:
         return NoticeRoute()
-    of_the_run = run_state.asks_to_start(pending.notice) or pending.notice.kind in (NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED)
-    if of_the_run and split_tier_id(to) is not None:
+    # a guest's entry goes to where the holding tier is, as a word of the run does: the row's last writer may well not be of that tier
+    of_the_tier = run_state.asks_to_start(pending.notice) or pending.notice.kind in (NoticeKind.RUN_STOP, NoticeKind.RUN_BLOCKED, NoticeKind.LOGGED)
+    if of_the_tier and split_tier_id(to) is not None:
         return await run_route(database, to, pending.notice.item_id)
     last_writer = None
     # a digest names its machine when it is made: who wrote its row last says nothing of where it goes
@@ -523,7 +535,8 @@ async def _send_here(book: str, database: DeckDatabase, pending: PendingNotice, 
         return False
     try:
         forms = await run_forms(database, pending.notice)
-        await deliver_or_keep(tab_id, notice_text(pending.notice, book, forms, await closed_words_door.for_tab(book, database, pending.notice, tab_id)))
+        notice = await logged_door.for_tab(book, pending.notice, tab_id)
+        await deliver_or_keep(tab_id, notice_text(notice, book, forms, await closed_words_door.for_tab(book, database, pending.notice, tab_id)))
     except BackendStopping:
         return False
     except Exception as error:  # noqa: BLE001 (a failed send is counted and tried again by the patrol, whatever it was)
@@ -551,6 +564,10 @@ async def _carry_one(book: str, database: DeckDatabase, pending: PendingNotice, 
     if unreachable is not None and machine in unreachable:
         return False
     try:
+        worded = await logged_door.for_machine(book, pending.notice, machine)
+        if worded != pending.notice:
+            await asyncio.to_thread(pending_notice_service.reword, database, pending.id, worded.detail)
+            pending = replace(pending, notice=worded)
         forms = await run_forms(database, pending.notice)
         closed = await closed_words_door.for_machine(book, database, pending.notice, machine)
         carried = await carry(book, pending, route, notice_text(pending.notice, book, forms),

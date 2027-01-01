@@ -20,7 +20,7 @@ function LogParts({ parts }) {
   )
 }
 
-/** The work done on a row with no folder. */
+/** The work done on a row with no folder, and on a row with one what tabs that do not hold it wrote (it is not in the row's `log.md`). */
 function SheetNotes({ notes, t }) {
   const order = useListOrder('sheet_notes')
   return (
@@ -44,7 +44,7 @@ export default function SheetRecord({ item, record, titleOf, withAgent, t }) {
   const { status, events, log, notes } = record
   const order = useListOrder('sheet_record')
   const lines = inListOrder(recordLines(events, { t, titleOf, log, withAgent }), order, 'oldest')
-  const worked = item.work_path ? [] : noteLines(notes, { t })
+  const worked = noteLines(item.work_path ? notes.filter((note) => note.guest) : notes, { t })
   return (
     <>
       {worked.length > 0 && <SheetNotes notes={worked} t={t} />}

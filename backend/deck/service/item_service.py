@@ -21,6 +21,7 @@ from backend.deck.rules.dates import format_time, parse_time
 from backend.deck.rules.deadline_rules import BROUGHT_BACK_STATES, parent_date_problems
 from backend.deck.rules.edit_rules import edit_problems, unknown_or_fixed_fields
 from backend.deck.rules.look_at import look_at_problems
+from backend.deck.rules.guest_log import GUEST_KEY
 from backend.deck.rules.milestone_question import evidence_writer_problems
 from backend.deck.rules.notices import assigned_notice, dependents_of, did_notice, unblocked_notices, with_marks
 from backend.deck.rules.operator_refusals import removed_dates, stops
@@ -254,15 +255,18 @@ def set_work_path(database: DeckDatabase, writer: Writer, item_id: int, work_pat
 
 
 def add_log_line(database: DeckDatabase, writer: Writer, item_id: int, *, what: str, decided: str | None = None, next_step: str | None = None,
-                 at: str | None = None) -> Item:
+                 at: str | None = None, guest: bool = False) -> Item:
     """Write one entry of the work done on a row into the row's record (a `logged` line: what happened, what was decided, the next step), whether the row has a folder or not. The row is
-    touched (`updated_at`) so that a screen that has it open reads its record again. Raises `Refused` (`not_found`, `missing_field:what`). → the row."""
+    touched (`updated_at`) so that a screen that has it open reads its record again. A `guest` line is of a tab that does not hold the row: it is marked so and names
+    the writer's tier (`rules/guest_log.py`). Raises `Refused` (`not_found`, `missing_field:what`). → the row."""
     if is_blank(what):
         raise Refused(["missing_field:what"])
     now = database.stamp(at)
     with database.transaction() as connection:
         before, _ = _load(connection, item_id)
         payload = {name: value.strip() for name, value in (("what", what), ("decided", decided), ("next", next_step)) if value is not None and value.strip()}
+        if guest:
+            payload.update({GUEST_KEY: True, "by_tier": writer.tier})
         touched = before.with_changes(updated_at=now)
         item_rows.replace(connection, touched)
         event_log.append(connection, item_id, now, writer, EventKind.LOGGED, payload)

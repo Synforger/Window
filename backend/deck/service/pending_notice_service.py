@@ -165,6 +165,12 @@ def readdress(database: DeckDatabase, notice_id: int, to: str) -> None:
         pending_notice_rows.readdress(connection, notice_id, to)
 
 
+def reword(database: DeckDatabase, notice_id: int, detail: str) -> None:
+    """Keep `detail` as what the notice `notice_id` says from now on (the other machine asks back the words it is carried with)."""
+    with database.transaction() as connection:
+        pending_notice_rows.reword(connection, notice_id, detail)
+
+
 def give_up_old(database: DeckDatabase) -> list[PendingNotice]:
     """Give up the notices kept for longer than `MAX_AGE`. → the ones given up."""
     now = database.now()

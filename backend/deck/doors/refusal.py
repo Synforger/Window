@@ -23,11 +23,11 @@ _NOT_FILLED = {
     "machine_unreachable": "着手したタブの在る {n} の機械が答えなかった",
     "machine_version_old": "着手したタブの在る {n} の機械の版が古く、 数える口が無い",
 }
-_FORBIDDEN_PREFIXES = ("operator_only", "operator_words_required", "human_answer_required", "human_only", "not_the_closer", "needs_approval", "not_the_requester", "not_the_proposer", "not_the_asker", "not_your_row")
+_FORBIDDEN_PREFIXES = ("operator_only", "operator_words_required", "human_answer_required", "human_only", "not_the_closer", "needs_approval", "not_the_requester", "not_the_proposer", "not_the_asker", "not_your_row", "decided_by_holder", "next_by_holder")
 _CONFLICT_PREFIXES = ("move_not_allowed", "already_in_state", "permanent_cannot_close", "not_exactly_the_children",
                       "dependency_loop", "theme_cycle", "milestone_cycle", "dependency_open", "wait_loop", "no_recommendation", "not_the_operators", "no_operator_words",
                       "operator_quote_not_found", "assignee_cannot_read_book", "operator_does_only_on_a_task", "ask_under_not_task", "already_asking", "already_waiting", "not_askable",
-                      "not_asking", "work_target_exists", "no_operator_command", "operator_ran_only_on_a_do")
+                      "not_asking", "work_target_exists", "closed_to_guests", "no_operator_command", "operator_ran_only_on_a_do")
 
 
 def status_of(codes: list[str]) -> int:
@@ -49,7 +49,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}{_question_place_words(codes)}{_check_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_guest_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}{_question_place_words(codes)}{_check_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -276,7 +276,8 @@ _WORK_WORDS = {
     "work_holder_not_here": "この行を持つ段 (タスクは担当、 プロジェクトは持ち主) がこの機械の段ではありません。 担当か持ち主を、 この機械にある段にしてから打ってください",
     "work_folder_outside": "置き場の path が、 エージェントの folder か帳面の境界の外です",
     "not_your_row": "置き場を作るのも名前を直すのも、 その行を持つ段 (タスクは担当、 プロジェクトは持ち主) のタブだけです。 番号を `show <番号>` で確かめてください。 "
-                    "その段に頼みたい時は、 行の担当か持ち主のタブへ伝言を送ってください",
+                    "開いている行に値を残すだけなら、 --name を外した `tabs deck log <番号> --what <値>` はどの段でも打てます。 "
+                    "置き場をその段に作ってほしい時は、 行の担当か持ち主のタブへ伝言を送ってください",
     "work_target_exists": "その名前の置き場がもう在ります。 別の名前にするか、 在る folder を先に片付けてください (中身は上書きしません)",
 }
 
@@ -284,6 +285,24 @@ _WORK_WORDS = {
 def _work_words(codes: list[str]) -> str:
     """` (…)` that says what to do for a refusal of the folder a row writes in, else nothing."""
     return "".join(f" ({_WORK_WORDS[code]})" for code in codes if code in _WORK_WORDS)
+
+
+# What a tab that does not hold the row is told when its entry of work is refused (`rules/guest_log.py`).
+_GUEST_WORDS = {
+    "decided_by_holder": "行を持たない段の log は --decided を付けられません。 値は --what で書いてください。 決めは持つ段が書きます",
+    "next_by_holder": "行を持たない段の log は --next を付けられません。 値は --what で書いてください。 次の 1 手は持つ段が書きます",
+}
+
+
+def _guest_words(codes: list[str]) -> str:
+    """` (…)` that says what to do for a refused entry of a tab that does not hold the row, else nothing. For a closed row, where to return the value."""
+    said = [_GUEST_WORDS[code] for code in codes if code in _GUEST_WORDS]
+    for head, _, party in (code.partition(":") for code in codes):
+        if head == "closed_to_guests":
+            to = (f"値は行を持つ {party} へ `tabs send {party} <本文の file>` で返してください" if party
+                  else "この行には返し先の段もタブもありません。 `tabs deck record <番号>` で作った相手を確かめてください")
+            said.append(f"この行は済か取りやめなので、 行を持たない段は書けません。 {to}")
+    return f" ({'。 '.join(said)})" if said else ""
 
 
 _PROJECT_PARENT_WORDS = ("PJ は必ずテーマかマイルストーンの 1 つ以上に入れます。 1 つ目は --parent にテーマかマイルストーンを渡し、 2 つ目からは "
