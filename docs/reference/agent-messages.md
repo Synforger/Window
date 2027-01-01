@@ -621,7 +621,7 @@ tabs usage-cost --peer <相手の名前> --account <口座> --since <epoch 秒> 
 | `unpriced_tokens` | 単価が分からない model (系統が分からないか、 系統の版が表に 1 つも無い) の token の数。 その分は金額に入っていません |
 | `substituted_models` | 単価の表に無く、 同じ系統の一番新しい版の単価で数えた model (`{model: 単価を使った model}`)。 その金額は `usd_by_model` に入っています |
 | `shared_with` | この答えの金額の中に、 分けられずに両方へ数えた応答があるほかの口座 (同じログインの口座)。 在れば、 その分は口座ごとに足すと二重になります。 記録の folder が同じでも、 口座が分かる応答は片方にだけ数えるので載りません |
-| `unattributed_usd` / `unattributed_answers` | 期間内で、 どの口座とも分からない応答の金額と数。 どの口座の `usd` にも入っておらず、 どの口座で訊いても同じ値です。 別の機械の答えを渡す口 (`--peer`) は、 この 2 つの欄を持ちません |
+| `unattributed_usd` / `unattributed_answers` | 期間内で、 どの口座とも分からない応答の金額と数。 どの口座の `usd` にも入っておらず、 どの口座で訊いても同じ値です。 `--peer` で訊いた機械の client が古くて答えない時は `null` です |
 
 会話の本文・題・path・id は返しません。 読むのは設定の全部の口座の会話の記録の folder の `*/*.jsonl` で、 `--since`
 より後に書かれていない file は読みません。

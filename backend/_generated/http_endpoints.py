@@ -2506,8 +2506,8 @@ class GetUsageCostResponse(BaseModel):
     usd_by_model: dict[str, Any]  # model to its USD
     shared_with: list[str]  # the other accounts that some of these answers are counted for too, as they cannot be told apart (one login)
     substituted_models: dict[str, Any]  # model to the model whose price it was counted at, for each model the table does not hold that was counted at the newest price of its family (empty: none)
-    unattributed_usd: Optional[float] = None  # the USD of the answers of the span that no account is told for; in no account's sums
-    unattributed_answers: Optional[int] = None  # how many answers of the span no account is told for
+    unattributed_usd: Optional[float] = None  # the USD of the answers of the span that no account is told for; in no account's sums (null: the other machine asked is of a version that does not say)
+    unattributed_answers: Optional[int] = None  # how many answers of the span no account is told for (null: as above)
 
 
 class GetAgentMessagesUsageCostResponse(BaseModel):

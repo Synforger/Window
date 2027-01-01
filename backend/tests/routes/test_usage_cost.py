@@ -20,7 +20,7 @@ from backend.routes import agent_messages, usage_cost
 PEER_ADDRESS = "100.64.0.2"
 ASKED = {"account": "personal", "since": 1_796_000_000, "until": 1_796_000_100}
 ANSWER = {**ASKED, "usd": 12.5, "sessions": 2, "answers": 3, "unpriced_tokens": 0, "usd_by_model": {"model-a": 12.5},
-          "shared_with": [], "substituted_models": {}}
+          "shared_with": [], "substituted_models": {}, "unattributed_usd": 0.5, "unattributed_answers": 1}
 
 
 @pytest.fixture(autouse=True)
@@ -143,10 +143,15 @@ def test_a_peer_is_asked_at_its_door_and_only_the_sums_are_passed_on(monkeypatch
     assert urls == [f"https://home.test{usage_cost.PEER_PATH}?{urllib.parse.urlencode(ASKED)}"]
 
 
-def test_a_peer_of_a_version_that_sends_no_substitutes_named_none(monkeypatch):
-    _peer_answers(monkeypatch, 200, {name: value for name, value in ANSWER.items() if name != "substituted_models"})
+@pytest.mark.parametrize("left_out, passed_on", [
+    (("substituted_models",), {"substituted_models": {}}),
+    (("unattributed_usd", "unattributed_answers"), {"unattributed_usd": None, "unattributed_answers": None}),
+])
+def test_what_a_peer_of_an_older_version_does_not_send_is_not_made_up(monkeypatch, left_out, passed_on):
+    _peer_answers(monkeypatch, 200, {name: value for name, value in ANSWER.items() if name not in left_out})
     response = _client().get(usage_cost.LOCAL_PATH, params={**ASKED, "peer": "home"})
-    assert response.status_code == 200 and response.json() == ANSWER
+    assert response.status_code == 200 and response.json() == {**ANSWER, **passed_on}
+    declared.GetUsageCostResponse.model_validate(response.json())
 
 
 def test_a_name_that_is_no_peer_is_unknown():
