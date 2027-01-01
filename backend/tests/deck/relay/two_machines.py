@@ -19,7 +19,7 @@ from backend._common import paths
 from backend._common.state import SessionDef
 from backend.deck.doors import notice_sender, tab_opener, talk_delivery, talk_outbox, tier_folders, tier_holder, tier_sight
 from backend.peers import peer_call, peer_health, peer_health_store
-from backend.tests.deck.deck_env import AGENT, TABS, deck_env  # noqa: F401
+from backend.tests.deck.deck_env import AGENT, TABS, deck_env, wait_for  # noqa: F401
 from backend.routes import agent_messages
 
 URLS = {"company": "http://company.test:8766", "home": "http://home.test:8766"}
@@ -75,7 +75,13 @@ class Machines:
         self.monkeypatch.setattr(paths, "DATA_DIR", self.env.root / f"data-{name}")
 
     def use(self, name: str) -> None:
-        """Make this process `name`: its name, its declarations, the other machine it knows."""
+        """Make this process `name`, once the notices a door left in the background are sent: one still on its way would switch the process while the test goes on."""
+        assert wait_for(lambda: all(task.get_loop().is_closed() for task in list(notice_sender._tasks))), "a notice is still being sent"
+        self.become(name)
+
+    def become(self, name: str) -> None:
+        """Take the name of `name`, its declarations and the other machine it knows. A call between the machines uses it (the notice being sent is waiting for that call), and a test that
+        switches more with the machine puts its own in the place of this."""
         other = OTHER[name]
         if self.tabs is not None and name != self.now:
             self.tabs[self.now] = dict(self.env.tabs)
@@ -110,12 +116,12 @@ class Machines:
             return self.failing[target], {}
         if target in self.old and path.startswith("/agent-messages/deck/relay"):
             return 404, {"detail": "Not Found"}
-        self.use(target)
+        self.become(target)
         try:
             other = TestClient(self.env.client.app, client=(ADDRESSES[sender], 50000))
             answer = other.post(path, json=payload) if payload is not None else other.get(path)
         finally:
-            self.use(sender)
+            self.become(sender)
         return answer.status_code, answer.json() if answer.content else {}
 
     def flush(self) -> None:
