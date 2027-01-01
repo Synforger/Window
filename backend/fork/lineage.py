@@ -47,6 +47,21 @@ class WrittenLineage(NamedTuple):
     path: Path
 
 
+def _source_record(session_id: str) -> Path | None:
+    """The record of the tab's own conversation: the one it was put to sleep in, else the one its claude writes, else the
+    one it was to reopen. A tab whose claude stopped at a window before it announced itself is bound to no record, and
+    only that last one is known of it."""
+    meta = sessions_meta[session_id]
+    if meta.sleep is not None and (asleep := Path(meta.sleep.record)).is_file():
+        return asleep
+    live = jsonl_resolver.resolve_jsonl(session_id, prefer="live")
+    if live is not None or meta.resume_session_id is None:
+        return live
+    folder = jsonl_resolver.resolve_jsonl(session_id, prefer="project_dir")
+    owed = folder / f"{meta.resume_session_id}.jsonl" if folder is not None else None
+    return owed if owed is not None and owed.is_file() else None
+
+
 def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str | None, *,
                   cut: LineageCut = LineageCut.CLEAN_TURN) -> WrittenLineage:
     """Write the conversation of a tab up to `from_uuid` (or, when it is `None`, up to the point `cut` names) as a
@@ -59,7 +74,7 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
     # は今 open 中の新ファイルを返す。 そのため「今のファイルだけ」 でなく同じ cwd の
     # project dir 内の全 jsonl を新しい順に走査して、 uuid を実際に含むファイルを source
     # にする (= uuid は一意なので確実に当たる)。
-    live = jsonl_resolver.resolve_jsonl(session_id, prefer="live")
+    live = _source_record(session_id)
     project_dir = jsonl_resolver.resolve_jsonl(session_id, prefer="project_dir")
     # fork 専用フォールバック: cwd 解決不能でも live があれば「live と同じ dir」 を使う
     # (= 過去 behavior 互換、 resolver 一般 API はこの fallback を持たない)。
@@ -160,7 +175,8 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
     # new_meta.account_id で決まるので、 lineage を元のアカウント配下に置いたままだと
     # `claude --resume` が見つけられず空タブになる (= 2026-07-22 の空タブ事故と同じ構造)。
     # 会話ログの行はアカウント固有の識別子を持たない (= cwd / gitBranch / version / userType のみ)
-    # ので、 置き場所を変えるだけで移し先から読める。
+    # ので、 置き場所を変えるだけで移し先から読める。 始めたログインを名指す行 (= `session-owner`) は会話の行でないので
+    # 写らず、 移し先で開いた claude が自分のログインで書く。
     # account_id が None のタブ (= 古い時期に作られた) は既定 account と等価。 素の比較だと
     # 「既定 account へ移す」 が移行扱いになり、 同じ場所に置き直して title に札が付く。
     current_account = parent.account_id or default_account_id()
