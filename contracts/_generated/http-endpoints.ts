@@ -149,6 +149,8 @@ export interface GetAgentsResponseItem {
   list_folder?: string
   offered_for_new_tab?: boolean
   asked_by_program?: boolean
+  /** the account the table of accounts by tier names for the agent (tier_accounts.agents) */
+  account?: string
 }
 
 export type GetAgentsResponse = GetAgentsResponseItem[]
@@ -353,6 +355,15 @@ export interface GetSettingsResponse {
     tab_marks: Record<string, unknown>
     /** tab id → { child_forced, unpin_to, pin_to }, for each tab the table speaks for (a child too): the account its tier forces on the children it opens (`only.child`, null for none), and the account the tab would belong to if its pin were taken off (null when the table leaves it where it is), and pin_to: the account a pin would send it back to (the account it belongs to, when it is not pinned and runs on another; else null). Read only */
     tab_accounts: Record<string, unknown>
+    /** agent id → { account }: the account of every tier of the agent that no row covers (ahead of default). Present only when the table names one */
+    agents?: Record<string, unknown>
+  }
+  /** the agents whose tabs can be switched to an account at once (agents.<id>.account_switch) */
+  account_switch: {
+    /** { id, display_name, account, tabs }: `account` = the account the table names for the agent, else the default's when every tab of it runs there, else null; `tabs` = account id → how many of its tabs (child tabs too) run on it. Empty when the settings name no agent */
+    agents: unknown[]
+    /** how the moves of the last switch stand, as GET /settings/tier-accounts/agents gives it */
+    progress?: Record<string, unknown> | null
   }
   notification_title: string
   /** version / backend_started_at / loop_stall ({ stood_still_sec, back_at } か null) */
@@ -427,6 +438,34 @@ export interface PostTierAccountsResponse {
   resolved?: Record<string, unknown> | null
   /** rewritten / unchanged / pinned / kept / busy, as tier_accounts_applied of PUT /settings */
   applied: Record<string, unknown>
+}
+
+/** POST /settings/tier-accounts/agents request body */
+export interface PostSettingsTierAccountsAgentsRequest {
+  /** agent ids the settings name with account_switch */
+  agents: unknown[]
+  /** account id */
+  account: string
+  /** the tab whose command asks; it is moved last */
+  requester?: string
+}
+
+/** POST /settings/tier-accounts/agents response */
+export interface PostSettingsTierAccountsAgentsResponse {
+  agents: unknown[]
+  account: string
+  /** moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row; asleep: the ones of moving that sleep */
+  applied: Record<string, unknown>
+  /** `trust` / `login`: what could not be told about the account, so nothing was refused for it */
+  unchecked: unknown[]
+  /** as GET /settings/tier-accounts/agents */
+  progress: Record<string, unknown>
+}
+
+/** GET /settings/tier-accounts/agents response */
+export interface GetSettingsTierAccountsAgentsResponse {
+  /** { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). A switch made while one is under way adds to it. null when there was no switch since the backend started */
+  progress?: Record<string, unknown> | null
 }
 
 /** POST /settings/tier-accounts/hierarchy request body */

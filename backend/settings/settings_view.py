@@ -1,6 +1,6 @@
 """What the settings screen shows: the usage and the lines of each account, the API wallets and what they spent this
 month, the settings of the programs that list API tabs, the tabs the account hold stopped, the tabs pinned to an account, the sleep and rollover of each agent, the
-table of accounts by tier, the notification title, the child limit and the facts about the machine that runs the backend. Reads the settings and the
+table of accounts by tier, the agents whose tabs can be switched to an account at once, the notification title, the child limit and the facts about the machine that runs the backend. Reads the settings and the
 state; changes nothing.
 
 Used by `routes/settings.py`.
@@ -21,8 +21,10 @@ from backend.account_fallback.fallback_settings import AHEAD_PCT_MAX, AHEAD_PCT_
 from backend.account_hold import hold_settings
 from backend.account_hold.hold_judgement import hold_line_pct, is_over_line
 from backend.account_hold.hold_tabs import account_of, held_tabs
-from backend.accounts.tier_account_settings import TierAccounts, read_table, tier_mark
-from backend.accounts.tier_accounts import home_account, home_for, takes_tier_accounts
+from backend.accounts import switch_mover
+from backend.accounts.tier_account_settings import TierAccounts, TierTable, read_table, switchable_agents, tier_mark
+from backend.accounts.tier_accounts import (
+    account_agent, accounts_for, home_account, home_for, speaks_for, takes_tier_accounts)
 from backend.observability.loop_stall import STALL_FILE_NAME
 from backend.settings.settings_fields import CONTEXT_PCT_MAX, CONTEXT_PCT_MIN, MINUTES_MIN, WARM_MINUTES_MAX
 from backend.terminal.tab_tier import tab_tier
@@ -129,7 +131,7 @@ def _pin_to(meta: state.SessionDef) -> str | None:
 def _tier_accounts_view() -> dict:
     """The table of accounts by tier as the client uses it, in the shape `PUT /settings` takes (`default.parent` is null
     while tabs stay where they are). Each row (and `default`) carries its raw `only` and the accounts it gives with `only`
-    applied (`resolved`). `tab_marks` gives the mark of the tier of each tab, not a child, that the table speaks for: the
+    applied (`resolved`). `agents` (only when the table names one) gives the account of each agent. `tab_marks` gives the mark of the tier of each tab, not a child, that the table speaks for: the
     screen offers a tier by a tab that works in it, named from the list of tabs, and writes the row under its mark.
     `tab_accounts` says for each tab the table speaks for what the tab's menu needs: the account its tier forces on its
     children (`child_forced`, null for none), the account the tab would belong to if the operator took its pin off
@@ -137,15 +139,46 @@ def _tier_accounts_view() -> dict:
     (`pin_to`: the account it belongs to, when it is not pinned and runs on another). No path of a tier is in the
     answer."""
     table = read_table()
-    speaks = [meta for meta in list(state.sessions_meta.values()) if takes_tier_accounts(meta)]
+    tabs = list(state.sessions_meta.values())
     return {
         "default": _entry_view(table.default),
         "tiers": {mark: {"label": row.label, "hierarchy": row.hierarchy, **_entry_view(row)}
                   for mark, row in table.rows.items()},
-        "tab_marks": {meta.id: tier_mark(tab_tier(meta.id)) for meta in speaks if not meta.child},
-        "tab_accounts": {meta.id: {"child_forced": table.for_tier(tab_tier(meta.id)).force_child,
-                                   "unpin_to": home_for(meta, table), "pin_to": _pin_to(meta)} for meta in speaks},
+        **({"agents": {agent_id: {"account": account} for agent_id, account in table.agents.items()}}
+           if table.agents else {}),
+        "tab_marks": {meta.id: tier_mark(tab_tier(meta.id)) for meta in tabs
+                      if takes_tier_accounts(meta) and not meta.child},
+        "tab_accounts": {meta.id: {"child_forced": accounts_for(meta, table).force_child,
+                                   "unpin_to": home_for(meta, table), "pin_to": _pin_to(meta)}
+                         for meta in tabs if speaks_for(meta, table)},
     }
+
+
+def _current_account(agent_id: str, table: TierTable, counts: dict[str, int]) -> str | None:
+    """The account the agent's tabs are on as a whole: the one the table names for it; with none named, the one the
+    table's `default` gives when no tab of it runs elsewhere, else None."""
+    if agent_id in table.agents:
+        return table.agents[agent_id]
+    account = table.default.resolved().parent or config.default_account_id()
+    return account if set(counts) <= {account} else None
+
+
+def _account_switch_view() -> dict:
+    """The agents the operator can switch at once, each with its account as a whole (`_current_account`) and how many of
+    its tabs (its child tabs too) run on each account (empty when the settings name none), and how the moves of the last
+    switch stand. A sleeping tab runs on none: it is counted on the account it belongs to, which it wakes on."""
+    table = read_table()
+    agents = []
+    for agent_id in switchable_agents(config.AGENTS):
+        counts: dict[str, int] = {}
+        for meta in list(state.sessions_meta.values()):
+            name = home_account(meta) if meta.sleep is not None else account_of(meta)
+            if account_agent(meta) == agent_id and name is not None:
+                counts[name] = counts.get(name, 0) + 1
+        agents.append({"id": agent_id,
+                       "display_name": config.AGENTS[agent_id].get("display_name", agent_id.upper()),
+                       "account": _current_account(agent_id, table, counts), "tabs": counts})
+    return {"agents": agents, "progress": switch_mover.progress()}
 
 
 def build_view(now: float | None = None) -> dict:
@@ -160,6 +193,7 @@ def build_view(now: float | None = None) -> dict:
         "api_sources": api_tabs.source_views(),
         "agents": [_agent_view(agent_id, entry) for agent_id, entry in config.AGENTS.items()],
         "tier_accounts": _tier_accounts_view(),
+        "account_switch": _account_switch_view(),
         "child_sessions_max": config.CHILD_SESSIONS_MAX,
         "child_usage_line_pct": config.CHILD_USAGE_LINE_PCT,
         "notification_title": config.NOTIFICATION_TITLE_DEFAULT,

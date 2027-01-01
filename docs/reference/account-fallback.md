@@ -558,6 +558,10 @@ has that work's tools, and run its children on another one.
 Without the table, a tab stays on the account it has, a tab placed for a new tier takes the account of the tier above
 it, and **a child tab starts on the default account** (it does not take its parent's account).
 
+The table can also name an account for all of one agent (`agents`). A tier takes the first of these that is there: its
+row (the longest one), the account of its agent, `default`. See
+[Switching a whole agent at once](#switching-a-whole-agent-at-once).
+
 ```json
 "tier_accounts": {
   "default": { "parent": "personal", "child": "personal" },
@@ -643,7 +647,8 @@ The first of these that names one:
 1. `tabs new ... --account <account>`
 2. the account chosen for the children of the parent tab (`child_account`, `PATCH /sessions/{id}`)
 3. `child` of the parent tier's row
-4. `child` of `default`, or the default account
+4. with no such row, the account of the agent (`agents`)
+5. `child` of `default`, or the default account
 
 That account is the one the child belongs to. As with any new conversation, a child whose account has a
 [fallback](#設定) starts on the fallback while its own account is near its line. A child opened with `--account` naming
@@ -672,6 +677,77 @@ tab's account, or left one busy, has the patrol look at once instead of at the e
 `only.child` names an account), and the children opened before these were kept.
 
 A tab opened with the + button is not placed by tier; writing the table again brings it in line.
+
+### Switching a whole agent at once
+
+When one account runs short, every tab of an agent can be moved to another one with one press, at the top of the settings
+screen, or with
+
+```sh
+tabs tier-account --agent <agent id> --account <account>
+```
+
+Only the agents the settings name can be switched (`"account_switch": true` under `agents.<id>`). With none named the
+screen shows nothing and the command is refused. Both use `POST /settings/tier-accounts/agents` with
+`{"agents": ["<agent id>", ...], "account": "<account>"}`, which keeps the account in the table:
+
+```json
+"tier_accounts": { "agents": { "agent_a": { "account": "work" } } }
+```
+
+- The keys are agents that no other agent names as `child_agent`. The tabs of such a child agent take the account of the
+  agent that names it
+- The account is that of the tab of a tier and of the children it opens, for every tier of the agent that has no row. It
+  has no `only`: the [fallback](#移す条件) and the [hold line](account-hold.md) of the account work as before. It is ahead of
+  `default`, so a write of `default` (`only` too) does not reach an agent that has an account
+- A new conversation of the agent, a tab placed for a tier without a row and a child opened from such a tier start on it
+
+**What the switch moves.** Every tab of the agent and of its child agent, but two kinds: pinned tabs, and the tabs of a
+tier that has a row of its own. So it also moves the children opened with `--account` (the name is forgotten), the
+children whose parent is gone, the tabs whose tier is not known yet, and the children of a tab that had chosen an account
+for them (that choice is dropped). A choice made after the switch (`tabs new --account`, the ⋯ menu) wins as usual. Only
+the tabs of the agents named are written. An agent with `"ask": true` is switched the same way when it is named; the rows
+and `default` still do not speak for it.
+
+**The tabs move at once**, without waiting for a break. The request answers first, and the client then moves them a few
+at a time:
+
+| The tab | What happens |
+|---|---|
+| idle | moves at once, and is sent nothing |
+| answering, waiting for a command in the background, a wake-up, a cron job or a permission window | moves at once and is sent one message to carry on. The answer under way and the background commands are cut off; the conversation is carried up to the results of the tools |
+| sleeping, or with no Claude and a conversation to reopen | only its account is written; it moves when it is opened |
+| nothing to carry over (no record of a conversation, or a name whose file is gone) | its terminal is ended and its account written |
+| the tab that ran the command | moved last, after the command's answer |
+
+**Texts that were waiting.** What is typed or sent to a tab while its Claude answers waits in Claude Code's own queue.
+The move keeps the texts still there (yours, messages of other tabs, the client's notices) and types each once, in the
+order they came and as they were given, after the message to carry on. They are saved with the tab until its record
+shows them, and are not given up. Notices of background work are not kept, as that work ends with the move. Only the
+text is carried: an image pasted into a waiting message is not.
+
+No tab gets pinned by the move, and a pin of yours stays. A tab another part of the client is working on, or whose
+terminal cannot be read, is tried again every few seconds; after 10 minutes it is left to move at its next break and is
+counted as failed. A Claude that has not announced itself 2 minutes after its start is listed on the settings screen as
+stopped at its start, and a press on its name opens it: a window of Claude Code's own waits there, and the client types
+nothing into it. A backend that restarts goes on with the moves left.
+
+A switch pressed while one is still under way adds to its progress. A tab the earlier one still holds (being moved, or
+waiting for its Claude to start) is moved again once it lets go, to where the latest switch puts it, and is told to carry
+on there, once.
+
+**When it is refused.** Nothing is written when the folder of an agent (or of its child agent) is not trusted on the
+target account, since every tab would stop at the window that asks for trust, or when that account is known to be signed
+out. The client only reads: it writes no trust. When either cannot be told, the switch goes through and says so.
+
+The answer counts the tabs that move (`moving`), those on the account already (`staying`), the pinned ones (`pinned`)
+and those left on their tier's row (`by_row`). `GET /settings/tier-accounts/agents` tells how far the moves are.
+
+A move by hand (`POST /sessions/{id}/account`) of a tab whose record is gone writes the account the same way, instead of
+failing.
+
+Which account a tab belongs to also decides which machines it may talk to (below). A child keeps the account its parent
+had when it was opened, so a child opened while its parent was on another account stays bound by it after a switch back.
 
 ### Talking to another machine
 

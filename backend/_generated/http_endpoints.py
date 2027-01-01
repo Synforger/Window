@@ -141,6 +141,7 @@ class GetAgentsResponseItem(BaseModel):
     list_folder: Optional[str] = None
     offered_for_new_tab: Optional[bool] = None
     asked_by_program: Optional[bool] = None
+    account: Optional[str] = None  # the account the table of accounts by tier names for the agent (tier_accounts.agents)
 
 
 class GetPeerTabsAgentsResponseItem(BaseModel):
@@ -226,6 +227,7 @@ class GetSettingsResponse(BaseModel):
     child_sessions_max: Optional[int] = None  # 1 つのタブが同時に持てる子のタブの数。 null = 上限なし
     child_usage_line_pct: float  # 子のタブの消費の線 (= 口座の 7 日枠の %)。 子がこの線とその倍々を越えるたびに親へ 1 通知らせる。 書かない時は 1、 0 は見ない
     tier_accounts: dict[str, Any]  # the table of accounts by tier as the client uses it, in the shape PUT /settings takes. No path of a tier is in it
+    account_switch: dict[str, Any]  # the agents whose tabs can be switched to an account at once (agents.<id>.account_switch)
     notification_title: str
     machine: dict[str, Any]  # version / backend_started_at / loop_stall ({ stood_still_sec, back_at } か null)
     limits: dict[str, Any]  # weekdays / line_pct_min / line_pct_max / ahead_pct_min / ahead_pct_max / context_pct_min / context_pct_max / minutes_min / warm_minutes_max
@@ -272,6 +274,30 @@ class PostTierAccountsResponse(BaseModel):
     only: dict[str, Any]  # the `only` the row has after the write ({ parent?, child? }, {} for none)
     resolved: Optional[dict[str, Any]] = None  # { parent, child }: what the row gives with `only` applied; null for a removal
     applied: dict[str, Any]  # rewritten / unchanged / pinned / kept / busy, as tier_accounts_applied of PUT /settings
+
+
+class PostSettingsTierAccountsAgentsRequest(BaseModel):
+    """POST /settings/tier-accounts/agents request body"""
+    model_config = ConfigDict(extra="forbid")
+    agents: list[Any]  # agent ids the settings name with account_switch
+    account: str  # account id
+    requester: Optional[str] = None  # the tab whose command asks; it is moved last
+
+
+class PostSettingsTierAccountsAgentsResponse(BaseModel):
+    """POST /settings/tier-accounts/agents response"""
+    model_config = ConfigDict(extra="forbid")
+    agents: list[Any]
+    account: str
+    applied: dict[str, Any]  # moving / staying / pinned / by_row: tabs that move (a sleeping one when it is woken), run on the account already, were left pinned, or were left on their tier's row; asleep: the ones of moving that sleep
+    unchecked: list[Any]  # `trust` / `login`: what could not be told about the account, so nothing was refused for it
+    progress: dict[str, Any]  # as GET /settings/tier-accounts/agents
+
+
+class GetSettingsTierAccountsAgentsResponse(BaseModel):
+    """GET /settings/tier-accounts/agents response"""
+    model_config = ConfigDict(extra="forbid")
+    progress: Optional[dict[str, Any]] = None  # { total, moved, failed: [{ id, title }], stuck: [{ id, title }], done }: `stuck` = tabs whose claude did not announce itself after the move (a window of its own waits there). A switch made while one is under way adds to it. null when there was no switch since the backend started
 
 
 class PostSettingsTierAccountsHierarchyRequest(BaseModel):
@@ -2813,6 +2839,8 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/settings"): "operator",
     ("main", "PUT", "/settings"): "operator",
     ("main", "POST", "/tier-accounts"): "agent",
+    ("main", "POST", "/settings/tier-accounts/agents"): "agent",
+    ("main", "GET", "/settings/tier-accounts/agents"): "operator",
     ("main", "POST", "/settings/tier-accounts/hierarchy"): "operator",
     ("main", "PUT", "/settings/api-sources/{source}"): "operator",
     ("main", "GET", "/extensions"): "operator",

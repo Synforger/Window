@@ -6,7 +6,8 @@ A partial update has the shape of `config.json` and names only what changes:
 
     {"accounts": {"personal": {"hold": {"five_hour_at_pct": 95, "seven_day_at_pct": {"mon": 70, "tue": null}}}},
      "agents": {"agent_a": {"sleep": {"minutes": 30}}},
-     "tier_accounts": {"tiers": {"<mark>": {"label": "Company", "parent": "work", "child": "personal"}}},
+     "tier_accounts": {"tiers": {"<mark>": {"label": "Company", "parent": "work", "child": "personal"}},
+                       "agents": {"agent_a": {"account": "work"}}},
      "child_sessions_max": 4}
 
 A field is set to a value, or removed with `null` (= a day of the week without a line, no line of the 5 hours for a
@@ -14,7 +15,7 @@ A field is set to a value, or removed with `null` (= a day of the week without a
 short of memory, for `pressure_minutes`), no limit on the child tabs for
 `child_sessions_max`, the default of `child_usage_line_pct` (the line of a child's consumption) and of
 `notification_title`; for the table of accounts by tier, one row, its `default`,
-all its rows or the whole table). The rollover's retired `idle` line
+all its rows, one agent's account, all of them or the whole table). The rollover's retired `idle` line
 (`agents.<agent>.rollover.idle.*`, which an older screen may still send) is passed over, not refused: nothing reads it
 (`retired_fields`, which the store logs). Every other field outside `FIELDS` is refused, and so is a value
 that the readers of the field (`fallback_settings`, `hold_settings`, the sleep and the rollover) would not use. The
@@ -64,6 +65,7 @@ CHANGEABLE_PATHS = (
     "tier_accounts.tiers.<mark>.only.child",
     "tier_accounts.tiers.<mark>.hierarchy",
     "tier_accounts.tiers.<mark>.above",
+    "tier_accounts.agents.<agent>.account",
     "child_sessions_max",
     "child_usage_line_pct",
     "notification_title",
@@ -138,8 +140,11 @@ def _kind_of(path: Path) -> str | None:
             return "warm_minutes"
         case ("agents", _, "warm", "times"):
             return "count"
-        case ("tier_accounts",) | ("tier_accounts", "default" | "tiers") | ("tier_accounts", "default", "only"):
+        case ("tier_accounts",) | ("tier_accounts", "default" | "tiers" | "agents") | \
+                ("tier_accounts", "default", "only") | ("tier_accounts", "agents", _):
             return "removal"
+        case ("tier_accounts", "agents", _, "account"):
+            return "text"
         case ("tier_accounts", "default", "parent" | "child") | ("tier_accounts", "default", "only", "parent" | "child"):
             return "text"
         case ("tier_accounts", "tiers", mark) | ("tier_accounts", "tiers", mark, "only") \

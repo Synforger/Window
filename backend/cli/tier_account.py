@@ -7,6 +7,14 @@
     tabs tier-account <tab id or name> --only-parent <account|none> | --only-child <account|none>
     tabs tier-account <tab id or name> --remove
     tabs tier-account --default [--parent <account> --child <account>] [--only-…]
+    tabs tier-account --agent <agent id> --account <account>
+
+`--agent` switches every tab of the agent (its child tabs too) to the account and has the tiers without a row take it
+from then on; pinned tabs and the tabs of a tier with a row of its own stay. The tabs are moved at once, also the ones
+that are answering (they are told to carry on); the tab that runs the command is moved last, after the answer. Only an agent the settings name with
+`account_switch` can be switched, and the switch is refused when a claude could not start in the agent's folder on that
+account (the folder not trusted there, or signed out). Its door is `POST /settings/tier-accounts/agents`, the one the
+settings screen presses.
 
 `--only-parent` and `--only-child` set the `only` of the row: every tab of the tier (the children it opens) belongs to
 that account whatever `--parent` and `--child` say, and is never moved off it to a fallback; `none` takes the side off,
@@ -27,7 +35,7 @@ next wake-up or its rollover. Nothing is stopped. The child account is used by t
 the command again gives the same result. A child tab cannot run it. The first line of the answer says the `only` the
 row has and the accounts it gives with `only` applied.
 
-`tabs.py` reads the command word and hands the rest here with its way of calling the backend. The door is
+`tabs.py` reads the command word and hands the rest here with its way of calling the backend. The door of the rows is
 `POST /tier-accounts` (`backend/routes/settings.py`). A failure goes to stderr as `tabs: <reason>` and the command ends
 with 1.
 """
@@ -44,9 +52,12 @@ USAGE = ("tabs tier-account <tab id or name> --label <name> --parent <account> -
          "       tabs tier-account <tab id or name> --only-parent <account|none> | --only-child <account|none>\n"
          "       tabs tier-account <tab id or name> --remove\n"
          "       tabs tier-account --default [--parent <account> --child <account>] "
-         "[--only-parent <account|none>] [--only-child <account|none>]")
+         "[--only-parent <account|none>] [--only-child <account|none>]\n"
+         "       tabs tier-account --agent <agent id> --account <account>")
 #: The options that take a value
-VALUED = ("--label", "--parent", "--child", "--only-parent", "--only-child")
+VALUED = ("--label", "--parent", "--child", "--only-parent", "--only-child", "--agent", "--account")
+#: The keys of the switch of an agent
+SWITCH = {"agent", "account"}
 #: The keys of the form that set `only`
 ONLY_KEYS = ("only_parent", "only_child")
 TRIPLE = {"label", "parent", "child"}
@@ -75,6 +86,8 @@ def parse(argv: list[str]) -> dict[str, str] | None:
 def _is_a_form(given: set[str]) -> bool:
     """Whether the keys given are one of the forms (`USAGE`)."""
     only, rest = given.intersection(ONLY_KEYS), given.difference(ONLY_KEYS)
+    if given.intersection(SWITCH):
+        return given == SWITCH
     if "default" in rest:
         return rest in ({"default"}, {"default", "parent", "child"})
     if "tab" not in rest:
@@ -97,12 +110,32 @@ def run(argv: list[str], call: Callable[..., tuple[int, object]]) -> int:
     if os.environ.get("AGENT_CHILD"):
         print("tabs: a child tab does not change the accounts of a tier; ask the parent (`tabs report`)", file=sys.stderr)
         return 1
+    if "agent" in form:
+        return _switch(form["agent"], form["account"], call)
     status, body = call("/tier-accounts", form)
     if status != 200 or not isinstance(body, dict):
         print(f"tabs: the table was not changed {_refusal(status, body)}", file=sys.stderr)
         return 1
     print(_written_line(body))
     print(_applied_line(body.get("applied") or {}))
+    return 0
+
+
+def _switch(agent_id: str, account: str, call: Callable[..., tuple[int, object]]) -> int:
+    """Switch every tab of the agent to the account, and print what that did."""
+    request = {"agents": [agent_id], "account": account}
+    if tab := os.environ.get("PWA_SID"):
+        request["requester"] = tab                          # moved last, so that this answer reaches its conversation
+    status, body = call("/settings/tier-accounts/agents", body=request)
+    if status != 200 or not isinstance(body, dict):
+        print(f"tabs: the account was not switched {_refusal(status, body)}", file=sys.stderr)
+        return 1
+    applied = body.get("applied") or {}
+    print(f"switched: {agent_id} to {account}  {applied.get('moving', 0)} moving now, "
+          f"{applied.get('staying', 0)} already on it, {applied.get('pinned', 0)} left pinned, "
+          f"{applied.get('by_row', 0)} left on their tier's row")
+    if unchecked := body.get("unchecked"):
+        print(f"not checked on that account: {', '.join(unchecked)}")
     return 0
 
 

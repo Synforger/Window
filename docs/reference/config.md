@@ -88,6 +88,9 @@ Claude PWA Client の設定ファイル仕様。 backend / frontend それぞれ
   ターンの答えを受け取れる (= `tabs ask`)。 program の言語 model として置くタブ用で、 道具を持たせない形で
   起動する。 新しい会話の選択には出ない。 タブは一覧の [「その他」の段](child-sessions.md#その他の段) に入る
   (= ほかのエージェントの `child_agent` に名指された物は除く)。 詳細: [ask.md](ask.md)
+- `account_switch` (任意、 既定 `false`): `true` の時、 設定の画面の一番上と `tabs tier-account --agent` で、 このエージェントの
+  タブを全部まとめて別の口座へ切り替えられる (答えの途中のタブもその場で移る)。 `child_agent` に名指された物には効かない。
+  詳細: [account-fallback.md](account-fallback.md#switching-a-whole-agent-at-once)
 - `rollover` (任意): context が決めた割合に届いた会話を締めさせて、 同じタブで新しい会話を起動し直す
   条件。 書いていないエージェントでは何も起きない。 項目と流れは [rollover.md](rollover.md)
 - `sleep` (任意): 使っていない間だけ、 そのエージェントのタブの Claude を終わらせてメモリを返し、 触られた時と
@@ -166,6 +169,10 @@ the account the child tabs it opens start on (`child`).
   `hierarchy` (optional, true or false) marks a row written for all the tiers in its folder at once, and `above` (written
   by the client) lists the marks of the tiers that hold the row's tier; see
   [Hierarchies](account-fallback.md#hierarchies-setting-a-whole-folder-of-tiers-at-once)
+- `agents` (optional): `{ "<agent id>": { "account": "<key of accounts>" } }`, the account of every tier of an agent that
+  has no row, ahead of `default`. The key is an agent no other agent names as `child_agent`. The
+  switch of a whole agent writes it; see
+  [Switching a whole agent at once](account-fallback.md#switching-a-whole-agent-at-once)
 
 Write it with `tabs tier-account` or the settings screen, which make the key from a tab that works in the tier and also
 bring the existing tabs in line. Details: [`account-fallback.md`](account-fallback.md#accounts-by-tier)

@@ -6,6 +6,11 @@ fork of one too), so that writing the same table again gives the same result. A 
 not run on is marked (`moves_at_break`): the fallback's patrol moves it at its next break, warm or not. The patrol also
 runs `apply_again_if_a_tab_was_busy`, for a tab another feature was working on when the table was written.
 
+An agent with an account of its own in the table is spoken for in every tab of it, also one whose tier is not known, a
+child whose parent is gone and a child opened before the parent's account was kept: they belong to that account.
+`write_home` is the same write for one tab, for the switch of whole agents (`agent_switch.py`, `switch_mover.py`).
+A tab a write of the table changes moves at a break, also one a switch marked to move at once (`moves_now`).
+
 `return_to_tier` is the same for one tab whose pin the operator takes off. The account each tab belongs to is
 `home_for`, one formula for both. They write only `fallback_from` and the mark: the account a tab runs on (`account_id`)
 stays, also for a sleeping tab, whose conversation is reopened by that account; `parent_home` is not written either (it
@@ -14,11 +19,11 @@ A child that `tabs new --account` named, a child whose parent is gone and a chil
 left as they are (`kept`); the pin of the operator is left (`pinned`).
 
 The table speaks for a tab whose tier is known and whose agent starts its claude through a launcher and is not set up
-for a program to ask.
+for a program to ask, and for every tab of an agent that has an account in it.
 
 Used by `routes/settings.py` (also for the `above` of a row), `routes/sessions.py`, `routes/child_sessions.py`,
-`tier_tabs/tier_tabs.py`, `settings/settings_view.py` and `account_fallback/fallback_patrol.py`. Logs tab ids, labels and
-counts, never the path of a tier.
+`tier_tabs/tier_tabs.py`, `agent_switch.py`, `account_kept.py`, `settings/settings_view.py` and
+`account_fallback/fallback_patrol.py`. Logs tab ids, labels and counts, never the path of a tier.
 """
 from __future__ import annotations
 
@@ -26,9 +31,10 @@ import logging
 from dataclasses import asdict, dataclass
 
 import backend._common.config as config
+from backend._common.agent_roles import child_agent_ids, parent_agent_ids
 from backend._common.state import SessionDef, save_sessions_meta, sessions_meta, sessions_overview
 from backend.accounts.tab_claim import claimed
-from backend.accounts.tier_account_settings import TierTable, known_above, read_table
+from backend.accounts.tier_account_settings import ResolvedAccounts, TierTable, known_above, read_table
 from backend.terminal.tab_tier import tab_tier
 
 logger = logging.getLogger(__name__)
@@ -67,6 +73,31 @@ def takes_tier_accounts(meta: SessionDef) -> bool:
     return tab_tier(meta.id) is not None and agent_takes_tier_accounts(meta.agent_id)
 
 
+def account_agent(meta: SessionDef) -> str | None:
+    """The agent whose account the tab takes: its own, or for a tab of an agent of child tabs the agent that names it
+    (`child_agent`), else the agent of the tab that opened it. None when that cannot be told."""
+    if meta.agent_id not in child_agent_ids(config.AGENTS):
+        return meta.agent_id
+    named = parent_agent_ids(config.AGENTS).get(meta.agent_id)
+    if named is not None:
+        return named
+    opener = _opener_of(meta)
+    return None if opener is None else opener.agent_id
+
+
+def speaks_for(meta: SessionDef, table: TierTable) -> bool:
+    """Whether the table says anything about the account of the tab."""
+    return takes_tier_accounts(meta) or account_agent(meta) in table.agents
+
+
+def accounts_for(meta: SessionDef, table: TierTable) -> ResolvedAccounts:
+    """What the table gives the tier and the agent of the tab. The rows and `default` do not speak for an agent a
+    program asks, so only the account of such an agent reaches its tabs."""
+    agent_id = account_agent(meta)
+    asked = (config.AGENTS.get(agent_id) or {}).get("ask") is True
+    return table.for_tier(None if asked else tab_tier(meta.id), agent_id)
+
+
 def tabs_known_above() -> dict[str, tuple[str, ...]]:
     """The marks of the tiers above each tier the tabs work in, and above each tier that holds one (`known_above`): what
     tells a row of the table its `above`."""
@@ -94,33 +125,34 @@ def home_for(meta: SessionDef, table: TierTable) -> str | None:
     """The account the table says the tab belongs to, None when it leaves the tab where it is. A tab that is not a child
     takes the account of its tier. A child (or a fork of one) takes what its tier forces for children (`only.child`),
     else its parent's own choice for its children (`child_account`, when that is an account of the configuration), else
-    what the tier gives children; a child whose parent is gone has no choice to ask, so only a forced account reaches
-    it."""
-    accounts = table.for_tier(tab_tier(meta.id))
+    what the tier gives children; a child whose parent is gone has no choice to ask, so only a forced account or the
+    account of its agent reaches it."""
+    accounts = accounts_for(meta, table)
     if not is_child_tab(meta):
         return accounts.parent
     if accounts.force_child is not None:
         return accounts.force_child
     opener = _opener_of(meta)
     if opener is None:
-        return None
+        return accounts.child if accounts.by_agent else None
     own = opener.child_account if opener.child_account in config.ACCOUNTS else None
     return own or accounts.child
 
 
 def _is_left_as_it_is(meta: SessionDef, table: TierTable) -> bool:
     """Whether the rewrite leaves the tab though the table speaks for it: a child opened before the account of a child's
-    parent and the name of an account were kept, or a child whose account `--account` named (unless the tier forces
-    another one on children, which takes the place of the name)."""
+    parent and the name of an account were kept (unless its agent has an account), or a child whose account `--account`
+    named (unless the tier forces another one on children, which takes the place of the name)."""
     if not is_child_tab(meta):
         return False
-    if meta.child and meta.parent_home is None:
+    accounts = accounts_for(meta, table)
+    if meta.child and meta.parent_home is None and not accounts.by_agent:
         return True
-    forced = table.for_tier(tab_tier(meta.id)).force_child
+    forced = accounts.force_child
     return meta.account_named and (forced is None or forced == home_account(meta))
 
 
-def _runs_elsewhere(meta: SessionDef, account: str) -> bool:
+def runs_elsewhere(meta: SessionDef, account: str) -> bool:
     """Whether the tab runs on another account than `account`."""
     return (meta.account_id or config.default_account_id()) != account
 
@@ -128,7 +160,7 @@ def _runs_elsewhere(meta: SessionDef, account: str) -> bool:
 def _belong_to(meta: SessionDef, account: str) -> bool:
     """Write that the tab belongs to `account`, and mark it to move there when it runs elsewhere. → whether that changed
     anything."""
-    moved_from = account if _runs_elsewhere(meta, account) else None
+    moved_from = account if runs_elsewhere(meta, account) else None
     if meta.fallback_from == moved_from:
         return False
     meta.fallback_from = moved_from
@@ -141,7 +173,7 @@ def apply_to_tabs() -> Applied:
     global _left_a_busy_tab
     table, applied = read_table(), Applied()
     for meta in list(sessions_meta.values()):
-        if not takes_tier_accounts(meta):
+        if not speaks_for(meta, table):
             continue
         if meta.account_pinned:
             applied.pinned += 1
@@ -167,6 +199,20 @@ def apply_again_if_a_tab_was_busy() -> None:
         apply_to_tabs()
 
 
+def write_home(meta: SessionDef, table: TierTable) -> bool:
+    """Write that the tab belongs to the account `home_for` gives, and mark it to move there when it runs elsewhere. A
+    pinned tab is left. → False when another feature is working on the tab: then nothing is written. The caller saves."""
+    with claimed(meta.id) as mine:
+        if not mine:
+            return False
+        account = home_for(meta, table)
+        if account is not None and not meta.account_pinned:
+            _belong_to(meta, account)
+            meta.moves_at_break = runs_elsewhere(meta, account)     # also when the account it belongs to stayed
+            logger.info("tier accounts: tab session=%s now belongs to account=%s", meta.id, account)
+    return True
+
+
 def _write_home(meta: SessionDef, table: TierTable, account: str, applied: Applied) -> None:
     """Write that the tab belongs to `account` and count what that did. The pin is read again inside the claim: one put
     on after the first look still keeps the tab where it is."""
@@ -177,9 +223,11 @@ def _write_home(meta: SessionDef, table: TierTable, account: str, applied: Appli
             applied.pinned += 1
         elif _belong_to(meta, account):
             meta.account_named = False         # a child the tier forced onto another account is no longer the named one
+            meta.moves_now = False             # what a write of the table changes waits for a break
             applied.rewritten += 1
+            accounts = accounts_for(meta, table)
             logger.info("tier accounts: tab session=%s label=%s now belongs to account=%s", meta.id,
-                        table.for_tier(tab_tier(meta.id)).label or "default", account)
+                        accounts.label or ("agent" if accounts.by_agent else "default"), account)
         else:
             applied.unchanged += 1
 
@@ -189,10 +237,11 @@ def return_to_tier(session_id: str) -> bool:
     does not speak for keeps the account it belongs to. → False when the account has to be written and another feature
     is working on the tab: then nothing changes."""
     meta = sessions_meta[session_id]
-    account = home_for(meta, read_table()) if takes_tier_accounts(meta) else None
+    table = read_table()
+    account = home_for(meta, table) if speaks_for(meta, table) else None
     if account is None or account == home_account(meta):
         meta.account_pinned = False
-        if account is not None and _runs_elsewhere(meta, account):
+        if account is not None and runs_elsewhere(meta, account):
             meta.moves_at_break = True
     else:
         with claimed(session_id) as mine:
@@ -202,7 +251,7 @@ def return_to_tier(session_id: str) -> bool:
             meta.account_named = False
             _belong_to(meta, account)
             # also when the account it belongs to did not change: the pin is what kept it elsewhere
-            meta.moves_at_break = _runs_elsewhere(meta, account)
+            meta.moves_at_break = runs_elsewhere(meta, account)
         logger.info("tier accounts: unpinned tab session=%s now belongs to account=%s", session_id, account)
     save_sessions_meta()
     sessions_overview.notify()

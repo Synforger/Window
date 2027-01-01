@@ -5,12 +5,13 @@ account its child tabs start on.
       "default": { "parent": "personal", "child": "personal" },
       "tiers": { "<mark>": { "label": "Company", "parent": "work", "child": "personal",
                              "hierarchy": true, "above": ["<mark>", ...],
-                             "only": { "parent": "personal", "child": "work" } } }
+                             "only": { "parent": "personal", "child": "work" } } },
+      "agents": { "<agent id>": { "account": "work" } }
     }
 
 A row is keyed by the mark of its tier (`tier_mark`), so that the path of a tier is written in no setting, answer or
 log; `label` is the name the operator knows the row by. A row covers its tier and the tiers in its folder, and the
-longest one wins. A tier no row covers takes `default`. Without a `default`, a tab stays on the account it has and a
+longest one wins. A tier no row covers takes the account of its agent (`agents`, below), else `default`. Without a `default`, a tab stays on the account it has and a
 child starts on the default account. A row (or a `default`) that does not name accounts of the configuration is left
 out; `problems` says why, and the settings doors refuse to write one.
 
@@ -27,6 +28,11 @@ as `TierAccounts` and resolved with `only` applied as `ResolvedAccounts`: `TierT
 and only the settings screen, the writes and `cpc retier` read the raw rows. An `only` that cannot be used is left out
 alone (the row stays); `problems` says why.
 
+`agents` names an account for all the tiers of one agent that no row covers: the tab of such a tier and the children it
+opens belong to it, ahead of `default`. It carries no `only`. Its keys are the agents that can own an account
+(`account_owners`): an agent of child tabs takes the account of the agent that names it. The rows and `default` do not
+speak for an agent a program asks; only its own entry here does.
+
 Reads the configuration in `read_table`; everything else is pure. Used by `tier_accounts.py`, by the settings screen's
 backend (`settings/`) and by `routes/settings.py`.
 """
@@ -40,6 +46,7 @@ from dataclasses import dataclass, field
 from typing import TypeVar
 
 import backend._common.config as config
+from backend._common.agent_roles import child_agent_ids
 
 #: How much of the sha256 of a tier's path names its row
 MARK_LENGTH = 12
@@ -86,14 +93,16 @@ class ResolvedAccounts:
     """What a tier gives its tabs, `only` applied: the account the tab of the tier belongs to (`parent`, None when it
     stays where it is) and the one its children start on (`child`). `force_child` is the `only` for children: it
     overrides what `tabs new --account` and the parent's own choice say. `keep_on` is where the tabs are kept: a tab
-    that belongs to the account kept for its side is never moved off it to a fallback. Everything that reads what a tier
-    names reads this, not the raw row."""
+    that belongs to the account kept for its side is never moved off it to a fallback. `by_agent` is whether the accounts
+    are those of the agent (`agents`), not of a row or `default`. Everything that reads what a tier names reads this, not
+    the raw row."""
 
     parent: str | None
     child: str | None
     force_child: str | None
     keep_on: OnlyAccounts
     label: str | None = None
+    by_agent: bool = False
 
     def kept_account(self, *, is_child: bool) -> str | None:
         """The account kept for a tab of this tier (a child or not), None when there is none."""
@@ -102,20 +111,66 @@ class ResolvedAccounts:
 
 @dataclass(frozen=True)
 class TierTable:
-    """The usable table: `default`, and the rows by mark, as written (see `ResolvedAccounts` for what they give)."""
+    """The usable table: `default`, the rows by mark, as written (see `ResolvedAccounts` for what they give), and the
+    account of each agent that has one."""
 
     default: TierAccounts
     rows: dict[str, TierAccounts] = field(default_factory=dict)
+    agents: dict[str, str] = field(default_factory=dict)
 
-    def for_tier(self, tier: str | None) -> ResolvedAccounts:
-        """The accounts of `tier`, `only` applied: the row of the longest folder that holds it, else `default` (also for
-        a tier that is not known)."""
+    def for_tier(self, tier: str | None, agent_id: str | None = None) -> ResolvedAccounts:
+        """The accounts of `tier` for a tab of the agent `agent_id`, `only` applied: the row of the longest folder that
+        holds it, else the agent's account, else `default` (the last two also for a tier that is not known)."""
         row = row_of_tier(self.rows, tier)
-        return (self.default if row is None else row).resolved()
+        if row is not None:
+            return row.resolved()
+        account = self.agents.get(agent_id) if agent_id is not None else None
+        return self.default.resolved() if account is None else _of_agent(account)
 
     def resolved_accounts(self) -> list[ResolvedAccounts]:
-        """What `default` and each row give, `default` first."""
-        return [entry.resolved() for entry in (self.default, *self.rows.values())]
+        """What `default`, each row and each agent's account give, `default` first."""
+        return [*(entry.resolved() for entry in (self.default, *self.rows.values())),
+                *(_of_agent(account) for account in self.agents.values())]
+
+
+def _of_agent(account: str) -> ResolvedAccounts:
+    """What the account of an agent gives its tabs."""
+    return ResolvedAccounts(parent=account, child=account, force_child=None, keep_on=OnlyAccounts(), by_agent=True)
+
+
+def account_owners(agents: object) -> list[str]:
+    """The agents of the configuration's `agents` that can have an account of their own, in its order: every one but
+    those of child tabs (they take the account of the agent that names them)."""
+    if not isinstance(agents, dict):
+        return []
+    usable = {name: entry for name, entry in agents.items() if isinstance(entry, dict)}
+    children = child_agent_ids(usable)
+    return [name for name in usable if name not in children]
+
+
+def switchable_agents(agents: object) -> list[str]:
+    """The agents the operator can switch at once: the ones that can have an account and that the configuration names
+    with `account_switch: true`."""
+    return [name for name in account_owners(agents) if agents[name].get("account_switch") is True]
+
+
+def _agent_problem(agent_id: str, entry: object, owners: Collection[str], accounts: Collection[str]) -> str | None:
+    """Why an entry of `agents` cannot be used, None when it can."""
+    if agent_id not in owners:
+        return "there is no agent of that id that can have an account (one of child tabs takes its parent's)"
+    if not isinstance(entry, dict) or set(entry) != {"account"}:
+        return "it must be an object of `account` only"
+    if entry["account"] not in accounts:
+        return f"`account` must be one of the accounts ({', '.join(sorted(accounts))}), got {entry['account']!r}"
+    return None
+
+
+def _agents_of(raw: dict, settings: dict, accounts: Collection[str]) -> dict[str, str]:
+    """The usable entries of `agents`: agent id → account."""
+    entries = raw.get("agents")
+    owners = account_owners(settings.get("agents"))
+    return {agent_id: entry["account"] for agent_id, entry in (entries.items() if isinstance(entries, dict) else ())
+            if _agent_problem(agent_id, entry, owners, accounts) is None}
 
 
 def tier_mark(tier: str) -> str:
@@ -219,6 +274,16 @@ def problems(settings: dict) -> list[str]:
             found.append(f"{name}: a row is keyed by the {MARK_LENGTH} hex digits of its tier's mark")
         elif why := _entry_problem(row, accounts, labelled=True) or _only_problem(row, accounts):
             found.append(f"{name}: {why}")
+    entries = table.get("agents")
+    if entries is not None and not isinstance(entries, dict):
+        found.append("tier_accounts.agents: it is not an object")
+        return found
+    owners = account_owners(settings.get("agents"))
+    for agent_id, entry in (entries or {}).items():
+        if why := _agent_problem(agent_id, entry, owners, accounts):
+            # a key with a separator may be a tier's path, so it is not repeated
+            name = "tier_accounts.agents" if "/" in str(agent_id) else f"tier_accounts.agents.{agent_id}"
+            found.append(f"{name}: {why}")
     return found
 
 
@@ -239,7 +304,7 @@ def parse_table(settings: dict, default_account: str | None) -> TierTable:
                                 only=_only_of(row, accounts))
               for key, row in (rows.items() if isinstance(rows, dict) else ())
               if MARK.match(str(key)) and _entry_problem(row, accounts, labelled=True) is None}
-    return TierTable(default=default, rows=usable)
+    return TierTable(default=default, rows=usable, agents=_agents_of(raw, settings, accounts))
 
 
 def above_marks(tier: str) -> tuple[str, ...]:

@@ -12,6 +12,7 @@ from backend._common import config as _config
 from backend._common.agent_roles import child_agent_ids, is_asked_by_program, is_offered_for_new_tab
 from backend._common.list_folder import parse_list_folder
 from backend.accounts import login_identity
+from backend.accounts.tier_account_settings import read_table
 
 router = APIRouter()
 
@@ -21,14 +22,18 @@ def list_agents():
     """セッション作成時の選択肢として agent 種別一覧を返す。 `list_folder` は、 一覧でそのエージェントのタブを並べる
     folder (= `<agent の id>/<folder>/...`) で、 書いてあるエージェントにだけ付く。 `offered_for_new_tab` は、 新しい会話の
     選択に出さないエージェントにだけ false で付く。 一覧の名前と folder に要るので、 そのエージェントも返す。
+    `account` は、 段の口座の表がそのエージェントの口座を名指している時にだけ付く (= 新しい会話の最初の選び)。
     `asked_by_program` は、 そのうち program が問うためのエージェント (子のタブ用でない物) にだけ true で付く。"""
     agents = _config.AGENTS
     child_ids = child_agent_ids(agents)
-    return [_agent_view(name, cfg, child_ids) for name, cfg in agents.items()]
+    accounts = read_table().agents
+    return [_agent_view(name, cfg, child_ids, accounts.get(name)) for name, cfg in agents.items()]
 
 
-def _agent_view(name: str, cfg: dict, child_ids: set[str]) -> dict:
+def _agent_view(name: str, cfg: dict, child_ids: set[str], account: str | None) -> dict:
     view = {"id": name, "display_name": cfg.get("display_name", name.upper())}
+    if account is not None:
+        view["account"] = account
     folder = parse_list_folder(cfg.get("list_folder"))
     if folder is not None:
         view["list_folder"] = folder

@@ -72,6 +72,7 @@ main /sessions/{session_id}/note
 main /page-url
 main /backend/restartable
 main /settings
+main /settings/tier-accounts/agents
 main /push/vapid-public-key
 main /sessions/{session_id}/subagents
 main /sessions/{session_id}/workflows/{run_id}/agents

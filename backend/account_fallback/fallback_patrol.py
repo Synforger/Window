@@ -330,7 +330,7 @@ async def _look(session_id: str, rows: list[dict], now: float, counts: bool = Tr
         _seen_held.discard(session_id)
     accounts = _accounts_of(session_id)
     meta = sessions_meta.get(session_id)
-    if accounts is None or meta is None:
+    if accounts is None or meta is None or meta.moves_now:    # a switch of whole agents moves it (`switch_mover.py`)
         return False
     current, home = accounts
     rule = read_rules().get(home)

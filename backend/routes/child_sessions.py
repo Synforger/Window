@@ -60,7 +60,7 @@ from backend.account_fallback.fallback_settings import display_name_of
 from backend.accounts.child_account import ChildAccount, choose_child_account
 from backend.accounts.tab_claim import claimed
 from backend.accounts.tier_account_settings import read_table
-from backend.accounts.tier_accounts import home_account
+from backend.accounts.tier_accounts import account_agent, home_account
 from backend.cli.child_start import ROW_OPTION, read_settings
 from backend.cli.deck_plan import BadWords, rows_named
 from backend.deck.doors.book_access import default_book_name
@@ -143,7 +143,7 @@ def _account_of_new_child(parent: SessionDef, named: str | None) -> ChildAccount
     """子の本来の口座と固定の印。 親のタブの選びが設定から消えた口座なら、 段の口座の表に戻る。"""
     from backend._common.config import ACCOUNTS  # noqa: PLC0415
     own_choice = parent.child_account if parent.child_account in ACCOUNTS else None
-    tier = read_table().for_tier(tab_tier(parent.id))
+    tier = read_table().for_tier(tab_tier(parent.id), account_agent(parent))
     return choose_child_account(named=named, parent_choice=own_choice, tier_choice=tier.child,
                                 forced=tier.force_child, parent_home=home_account(parent),
                                 parent_pinned=parent.account_pinned, with_fallback=fallback_settings.read_rules())

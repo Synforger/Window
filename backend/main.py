@@ -126,6 +126,7 @@ import backend.cache_warm.warm_patrol as cache_warm  # noqa: E402
 import backend.account_fallback as account_fallback  # noqa: E402
 import backend.account_hold as account_hold  # noqa: E402
 import backend.account_hold.new_conversation_account as new_conversation_account  # noqa: E402
+import backend.accounts.switch_mover as switch_mover  # noqa: E402
 import backend.api_tabs as api_tabs  # noqa: E402
 import backend.limit_resume as limit_resume  # noqa: E402
 import backend.error_resume.error_patrol as error_resume  # noqa: E402
@@ -367,6 +368,8 @@ async def lifespan(app: FastAPI):
     agent_messages_routes.register_wake_work()
     session_resolver.register_spawn_hook(new_conversation_account.settle_before_spawn)
     fallback_task = asyncio.create_task(account_fallback.fallback_loop())
+    # The moves of a switch of whole agents that the backend before this one did not finish (`accounts/switch_mover.py`).
+    switch_mover.resume_moves()
 
     # 仕事の途中で Claude が居なくなったタブを起こして続けさせる (= `backend/lost_resume/`)。 1 周目は起動してすぐ、 打たずに
     # 控えだけを書く (= 預かりの届け直しや他の連絡が先に打つ前)。 上の起動の hook の後に置く (起こす道が使う)。
@@ -500,6 +503,7 @@ async def lifespan(app: FastAPI):
     memory_task.cancel()
     warm_task.cancel()
     fallback_task.cancel()
+    switch_mover.stop_moves()
     hold_task.cancel()
     resume_task.cancel()
     error_resume_task.cancel()

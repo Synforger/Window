@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from backend._common.state import SessionDef
 from backend.accounts.tier_account_settings import read_table
-from backend.accounts.tier_accounts import agent_takes_tier_accounts, home_account, is_child_tab
+from backend.accounts.tier_accounts import account_agent, agent_takes_tier_accounts, home_account, is_child_tab
 
 
 def kept_account(meta: SessionDef) -> str | None:
@@ -19,7 +19,7 @@ def kept_account(meta: SessionDef) -> str | None:
     tier = meta.tier if meta.tier is not None else meta.tier_tab      # the record itself: it may not be registered
     if tier is None or not agent_takes_tier_accounts(meta.agent_id):
         return None
-    return read_table().for_tier(tier).kept_account(is_child=is_child_tab(meta))
+    return read_table().for_tier(tier, account_agent(meta)).kept_account(is_child=is_child_tab(meta))
 
 
 def keeps_home(meta: SessionDef) -> bool:

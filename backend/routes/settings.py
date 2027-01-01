@@ -10,6 +10,11 @@
   from this machine only
 - POST /settings/tier-accounts/hierarchy : write the accounts of a hierarchy (or of the `default`) as a whole: its row, and
   the removal of the rows of single tiers inside it; the settings screen's "save (the tiers inside too)"
+- POST /settings/tier-accounts/agents : switch every tab of one or more agents to an account: refused when a claude
+  could not start there, else written for the agents and onto their tabs (`accounts/agent_switch.py`), which are then
+  moved without waiting for a break (`accounts/switch_mover.py`); the settings screen's "switch at once" and
+  `tabs tier-account --agent`
+- GET /settings/tier-accounts/agents : how the moves of the last switch stand
 - PUT /settings/api-sources/{source} : change settings of a program that lists API tabs (`api_tab_sources`), in its
   own settings file, within the fields it declared; the answer is what GET gives after the change
 
@@ -17,15 +22,21 @@ The fields, and what each may be set to, are in `backend/settings/settings_field
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Body, Form, Request
 
 from backend import api_tabs
 from backend.account_fallback import request_look
+from backend._common import config
 from backend._common.errors import raise_error
 from backend._common.local_door import require_this_machine
 from backend._common.state import sessions_meta
+from backend.accounts.agent_switch import Switched, switch_tabs
+from backend.accounts.switch_mover import progress, start_moves
+from backend.accounts.switch_readiness import LOGIN, TRUST, agent_folders, read_readiness
 from backend.accounts.tier_account_settings import (
-    ACCOUNT_FIELDS, MARK, TierAccounts, plan_hierarchy_write, read_table, tier_mark, with_above)
+    ACCOUNT_FIELDS, MARK, TierAccounts, plan_hierarchy_write, read_table, switchable_agents, tier_mark, with_above)
 from backend.accounts.tier_accounts import Applied, agent_takes_tier_accounts, apply_to_tabs, tabs_known_above
 from backend.routes.agent_messages import resolve_receiver
 from backend.settings import Rejected, build_view, update_settings
@@ -39,6 +50,17 @@ def get_settings() -> dict:
     return build_view()
 
 
+def _save(update: dict) -> None:
+    """Write the update to the settings file; a 400 for one that cannot be applied, a 500 for a file that cannot be
+    written."""
+    try:
+        update_settings(update)
+    except Rejected as error:
+        raise_error(400, "settings_rejected", "設定を変えられませんでした", reasons=error.reasons)
+    except (OSError, ValueError) as error:
+        raise_error(500, "settings_not_written", "設定の file を読めない、 または書けません", reason=str(error))
+
+
 def _write(update: dict) -> Applied | None:
     """Write the update. One that names the table of accounts by tier is then put onto the tabs, also when no value
     differs, so that writing the table again takes the tabs the last write left, and the account fallback is asked to
@@ -46,12 +68,7 @@ def _write(update: dict) -> Applied | None:
     holds without one, get their `above` as far as the tabs tell it. → what that did, None otherwise."""
     if "tier_accounts" in update:
         update = with_above(update, read_table(), tabs_known_above())
-    try:
-        update_settings(update)
-    except Rejected as error:
-        raise_error(400, "settings_rejected", "設定を変えられませんでした", reasons=error.reasons)
-    except (OSError, ValueError) as error:
-        raise_error(500, "settings_not_written", "設定の file を読めない、 または書けません", reason=str(error))
+    _save(update)
     if "tier_accounts" not in update:
         return None
     applied = apply_to_tabs()
@@ -135,6 +152,50 @@ def post_tier_hierarchy(body: dict = Body(...)) -> dict:
     written = _write_hierarchy(None if hierarchy == "default" else hierarchy, parent=parent, child=child,
                                label=(label or "").strip() or None, only=_only_of(body.get("only")))
     return {"hierarchy": hierarchy, **written}
+
+
+def _switch(agent_ids: list[str], account: str) -> Switched:
+    """Write the account for the agents and then onto their tabs; the table is put onto no other tab."""
+    _save({"tier_accounts": {"agents": {agent_id: {"account": account} for agent_id in agent_ids}}})
+    return switch_tabs(agent_ids, account)
+
+
+@router.post("/settings/tier-accounts/agents")
+async def post_agent_accounts(body: dict = Body(...)) -> dict:
+    """`{"agents": ["<agent id>", ...], "account": "<account id>", "requester"?: "<tab id>"}`: switch every tab of these
+    agents to the account. Only the agents the settings name with `account_switch` can be switched. 409 and nothing
+    written when the account cannot start a claude in an agent's folder (not trusted) or is known to be signed out. The
+    answer comes before the tabs are moved; `requester` (the tab whose command asks) is moved last. → `{"agents",
+    "account", "applied": {"moving", "staying", "pinned", "by_row", "asleep"}, "unchecked": [...], "progress"}` (`asleep` of
+    `moving` sleep and move when woken); `unchecked` lists
+    `trust` / `login` when that could not be told, `progress` is what GET gives."""
+    agent_ids, account, requester = body.get("agents"), body.get("account"), body.get("requester")
+    if not (isinstance(agent_ids, list) and agent_ids and all(isinstance(item, str) for item in agent_ids)
+            and isinstance(account, str) and (requester is None or isinstance(requester, str))):
+        raise_error(400, "account_switch_bad_request", "agents (エージェントの id の並び) と account を渡します")
+    switchable = switchable_agents(config.AGENTS)
+    if unknown := [agent_id for agent_id in agent_ids if agent_id not in switchable]:
+        raise_error(400, "account_switch_unknown_agent",
+                    f"まとめて切り替えられないエージェントです: {', '.join(unknown)}", agents=", ".join(unknown))
+    if account not in config.ACCOUNTS:
+        raise_error(400, "unknown_account", "そのアカウントは設定にありません")
+    agent_ids = list(dict.fromkeys(agent_ids))
+    readiness = await read_readiness(account, agent_folders(agent_ids))
+    if readiness.refused == TRUST:
+        raise_error(409, "account_switch_untrusted", "移す先の口座で、エージェントの folder が信頼されていません")
+    if readiness.refused == LOGIN:
+        raise_error(409, "account_switch_signed_out", "移す先の口座のログインが切れています")
+    switched = await asyncio.to_thread(_switch, agent_ids, account)
+    start_moves(switched.to_move, requester=requester, sleeping=switched.sleeping)
+    return {"agents": agent_ids, "account": account, "applied": switched.to_dict(),
+            "unchecked": list(readiness.unchecked), "progress": progress()}
+
+
+@router.get("/settings/tier-accounts/agents")
+async def get_agent_accounts() -> dict:
+    """How the moves of the last switch stand: `{"progress": {"total", "moved", "failed": [{"id", "title"}], "stuck":
+    [...], "done"} | null}`; `stuck` are the tabs whose claude did not announce itself after the move."""
+    return {"progress": progress()}
 
 
 #: What a form value of `only_parent` / `only_child` says to take the side off

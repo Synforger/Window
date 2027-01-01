@@ -1,7 +1,8 @@
-// 設定の画面が backend に頼む 5 つの口 (= GET /settings、 PUT /settings、 PUT /settings/api-sources/{元}、
-// POST /settings/tier-accounts/hierarchy、 POST /accounts/{口座}/continue)。
+// 設定の画面が backend に頼む 6 つの口 (= GET /settings、 PUT /settings、 PUT /settings/api-sources/{元}、
+// POST /settings/tier-accounts/hierarchy、 POST /settings/tier-accounts/agents、 POST /accounts/{口座}/continue)。
 // 失敗は例外にせず { ok: false, status, reasons } で返す (= 画面が欄の下に理由を出す)。
 import { apiFetch } from '../../_common/api.js'
+import { translateHttpErrorDetail } from '../../_common/httpError.js'
 import { reasonsOf } from './settingsDraft.js'
 
 async function bodyOf(response) {
@@ -76,4 +77,25 @@ export async function continueAccount(account) {
   const body = await bodyOf(response)
   if (response.ok) return { ok: true, continued: body.continued, failed: body.failed }
   return { ok: false, status: response.status, reasons: reasonsOf(body), linePct: body?.detail?.params?.line_pct ?? null }
+}
+
+/** エージェントたちのタブを全部その口座へ切り替える。 → { ok: true, answer } か { ok: false, status, reasons }。
+ *  answer = { agents, account, applied: { moving, staying, pinned, by_row }, unchecked: ['trust' | 'login'], progress }。 */
+export async function switchAgentAccounts(agents, account) {
+  const response = await apiFetch('/settings/tier-accounts/agents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agents, account }),
+  })
+  const body = await bodyOf(response)
+  if (response.ok) return { ok: true, answer: body }
+  return { ok: false, status: response.status, reasons: [translateHttpErrorDetail(body?.detail, `HTTP ${response.status}`)] }
+}
+
+/** 最後の切り替えの移しの進み。 → { total, moved, failed: [{id, title}], stuck: [{id, title}], done }。 切り替えが無ければ
+ *  null。 読めなければ例外。 */
+export async function fetchSwitchProgress(signal) {
+  const response = await apiFetch('/settings/tier-accounts/agents', signal ? { signal } : undefined)
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return (await response.json()).progress
 }

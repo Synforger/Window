@@ -188,6 +188,12 @@ def list_bindings() -> dict[str, dict]:
     }
 
 
+def announced_path(tmux_sid: str) -> Optional[Path]:
+    """The record the tab's claude announced when it started, whether or not the file is there yet (a claude nobody has
+    written to has none). None while no claude of the tab has announced itself."""
+    return _confirmed_paths.get(tmux_sid)
+
+
 def get_jsonl_for(tmux_sid: str) -> Optional[Path]:
     """確定済の JSONL path を返す。 未確定 / ファイル消失なら None。
 

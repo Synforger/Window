@@ -4,7 +4,8 @@
 One folder is asked about at most once in `READ_EVERY_SEC`, whatever it answered. The answer names the account's mail
 address and organization, so only the two values read here leave this file: nothing printed is logged or kept.
 
-Used by the login resume (`backend/error_resume/login_sensors.py` and `login_patrol.py`).
+Used by the login resume (`backend/error_resume/login_sensors.py` and `login_patrol.py`) and by
+`backend/accounts/switch_readiness.py`.
 """
 from __future__ import annotations
 
@@ -52,11 +53,12 @@ def _parse(output: str) -> FolderLogin | None:
     return FolderLogin(said["loggedIn"], end.timestamp() if end.tzinfo is not None else None)
 
 
-async def login_of(account: str, now: float) -> FolderLogin | None:
-    """What the folder of `account` says about its login; None when it cannot say."""
+async def login_of(account: str, now: float, *, max_age_sec: float = READ_EVERY_SEC) -> FolderLogin | None:
+    """What the folder of `account` says about its login; None when it cannot say. An answer read within `max_age_sec`
+    stands (0 = ask now)."""
     folder = folder_of(account)
     read = _reads.get(folder)
-    if read is not None and now - read[0] < READ_EVERY_SEC:
+    if read is not None and now - read[0] < max_age_sec:
         return read[1]
     # A folder that is not there holds no login, and the command would make it.
     if folder and not Path(folder).is_dir():
