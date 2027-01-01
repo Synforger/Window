@@ -4,8 +4,8 @@ the login is returned, logged or kept.
 
 Each account keeps its login in the `oauthAccount` of its own `.claude.json`: the one in the account's
 `env.CLAUDE_CONFIG_DIR` folder, or `~/.claude.json` for an account without one (the same rule as the account's `projects`
-folder in `_common/config.py`). Reads those files. Used by `answer_accounts.py`, `record_logins.py` and
-`accounts/login_identity.py`.
+folder in `_common/config.py`). Reads those files. Used by `answer_accounts.py`, `record_logins.py`,
+`accounts/login_identity.py` and `accounts/switch_readiness.py`.
 """
 from __future__ import annotations
 
@@ -30,10 +30,11 @@ def login_mark(account_uuid: str, organization_uuid: str) -> str:
 def read_login_marks(accounts: dict[str, Any]) -> dict[str, str | None]:
     """Each account of the settings → the mark of its login, or None when its login cannot be read (no file, not JSON, no
     `oauthAccount` with both uuids). An account with no mark is compared with none."""
-    return {name: _mark_of_file(_config_file_of(cfg)) for name, cfg in accounts.items()}
+    return {name: _mark_of_file(config_file_of(cfg)) for name, cfg in accounts.items()}
 
 
-def _config_file_of(account_config: dict[str, Any] | None) -> Path:
+def config_file_of(account_config: dict[str, Any] | None) -> Path:
+    """The `.claude.json` Claude Code keeps for an account: its login, and the folders trusted under it."""
     env = (account_config or {}).get("env") or {}
     folder = env.get("CLAUDE_CONFIG_DIR")
     return Path(folder).expanduser() / ".claude.json" if folder else Path.home() / ".claude.json"

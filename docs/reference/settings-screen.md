@@ -9,6 +9,8 @@
 
 ```
 設定
+├─ 口座をまとめて切り替え (名指したエージェントが在る時だけ)
+│  └─ エージェントごとと「両方」: 口座ごとの本数と、口座ごとの釦 (7 日の使用率つき)   押すと切り替わる
 ├─ 口座
 │  ├─ 会社・個人の今の使用率 (5 時間・7 日) と戻る時刻        見るだけ
 │  ├─ 7 日の線 (曜日ごと。逃げ先のある口座は移す線、無い口座は止める線)  変えられる
@@ -29,6 +31,19 @@
    ├─ アプリの更新・backend の再起動                          変えられる
    └─ 動いている版・backend の起動時刻・止まりの見張りの最後の記録  見るだけ
 ```
+
+### 口座をまとめて切り替え
+
+設定で `account_switch: true` を付けたエージェントが在り、口座が 2 つ以上ある時に、画面の一番上に出ます。
+名指していない設定では何も出ません。
+
+- 行はエージェントごとに 1 つと、2 つなら「両方」、3 つ以上なら「全部」です。各行に、そのエージェントのタブ (子のタブも) が
+  今どの口座で何本動いているかと、口座ごとの釦と、その口座の 7 日の使用率が出ます
+- **釦は 1 回押せばその場で効きます。保存の釦も確かめの窓もありません。** 今の口座の釦は押せません
+- 押した行に、移る・そのまま・固定で残した・段の行で残した・手が離せない の本数が出ます。使用率が線に近い口座も選べます
+- 移す先の口座でエージェントの folder が信頼されていない時と、ログインが切れていると分かっている時は、断って何も書きません。
+  確かめられなかった時は切り替えて、その 1 行を出します
+- 何が移り、何が残るかは [口座の逃げ先](account-fallback.md#switching-a-whole-agent-at-once)
 
 ### 口座
 
@@ -91,12 +106,14 @@
 |---|---|
 | `GET /settings` | 画面が出す値を返す |
 | `PUT /settings` | 許した欄だけを部分的に受け、確かめて、`config.json` に書き、読み直す |
+| `POST /settings/tier-accounts/agents` | エージェントのタブを全部その口座へ切り替える ([口座の逃げ先](account-fallback.md#switching-a-whole-agent-at-once)) |
 | `POST /accounts/{口座}/continue` | 線で止まったタブを続ける ([口座の止める線](account-hold.md#続ける)) |
 
 ### `GET /settings`
 
 `accounts` (口座ごとの `usage`・`mode` (`fallback` / `hold` / `none`)・`fallback` (`ahead_pct` を含む)・`hold` (`five_hour_at_pct` を含む)・`held_count`・`tabs` (その口座で動くタブの数の内訳)・`can_continue`・`pinned_tabs`)、
-`agents` (エージェントごとの `sleep_minutes`・`sleep_pressure_minutes` と `rollover`)、`child_sessions_max`、`child_usage_line_pct`、`notification_title`、`machine`
+`agents` (エージェントごとの `sleep_minutes`・`sleep_pressure_minutes` と `rollover`)、`account_switch` (まとめて切り替えられる
+エージェントと、口座ごとのタブの本数)、`child_sessions_max`、`child_usage_line_pct`、`notification_title`、`machine`
 (`backend_started_at`・`loop_stall`)、`limits` (入力の上限と下限) を返します。
 
 ### `PUT /settings`
@@ -126,6 +143,7 @@
 | `agents.<エージェント>.rollover.working.notice_pct` | 1〜100 の数、または `null` (画面の欄は無い。締めの前の知らせの線) |
 | `child_sessions_max` | 0 以上の整数、または `null` (= 上限なし) |
 | `child_usage_line_pct` | 0 以上の数、または `null` (= 既定の 1)。0 は子の消費を見ない ([消費の線を越えた子の見回り](child-sessions.md#消費の線を越えた子の見回り)) |
+| `tier_accounts.agents.<エージェント>.account` | 口座の id (1 件は `agents.<エージェント>` を `null` で消す)。この口は名指した子や親の選んだ子の口座を残す |
 | `notification_title` | 空でない文字列、または `null` |
 
 - 値は、読む側 (逃げ先・止める線・眠り・入れ替え) と同じ規則で確かめます。`fallback` を持つ口座への `hold` のように、

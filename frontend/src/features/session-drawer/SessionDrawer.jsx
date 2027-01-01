@@ -276,6 +276,10 @@ export default function SessionDrawer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedAgent, accountsStatus, accounts.length])
 
+  // The accounts offered for the picked agent, its own first when the table of accounts by tier names one
+  const pickedHome = agents.find(a => a.id === pickedAgent)?.account
+  const offeredAccounts = pickedHome ? [...accounts].sort((a, b) => (b.id === pickedHome) - (a.id === pickedHome)) : accounts
+
   const handleSelect = (sid) => {
     if (renameFor) return // リネーム中は切替させない
     onSelect(sid)
@@ -477,7 +481,7 @@ export default function SessionDrawer() {
                   </button>
                 </div>
               )}
-              {accounts.map(acc => (
+              {offeredAccounts.map(acc => (
                 <button
                   key={acc.id}
                   className="agent-picker-item"

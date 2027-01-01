@@ -15,8 +15,8 @@ A placed tab remembers its tier (`SessionDef.tier_tab`) and starts no claude: th
 A tier that already has a tab when it is first seen is recorded without placing another one. A tab the operator closes
 is not placed again: `tabs open <tier>` does that.
 
-A placed tab belongs to the account the table of accounts by tier gives its tier (`accounts/tier_account_settings.py`);
-without one, to the account of the nearest tier above it that has a tab.
+A placed tab belongs to the account the table of accounts by tier gives its tier and agent
+(`accounts/tier_account_settings.py`); without one, to the account of the nearest tier above it that has a tab.
 
 A tab the operator opened with + and worked in a tier is that tier's tab too: each look gives the same mark to the
 oldest tab started in a tier that has no marked tab, if it is not a child tab or a fork (`settle_records`). A tab that
@@ -134,7 +134,7 @@ def parent_account(agent_id: str, tier: str) -> str | None:
 def account_of_new_tab(agent_id: str, tier: str) -> str | None:
     """The account a tab placed for `tier` belongs to: the one the table of accounts by tier names, else the one of the
     tiers around it (`parent_account`)."""
-    named = read_table().for_tier(tier).parent if agent_takes_tier_accounts(agent_id) else None
+    named = read_table().for_tier(tier, agent_id).parent if agent_takes_tier_accounts(agent_id) else None
     return named or parent_account(agent_id, tier)
 
 

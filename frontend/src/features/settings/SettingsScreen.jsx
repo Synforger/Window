@@ -4,6 +4,7 @@ import { useEscape } from '../../_common/useEscape.js'
 import ConfirmDialog from '../../_common/ConfirmDialog.jsx'
 import { useT } from '../../i18n/t.js'
 import { setAccountPinned } from '../session-drawer/useSessions.js'
+import AccountSwitchSection from './AccountSwitchSection.jsx'
 import AccountsSection from './AccountsSection.jsx'
 import AgentsSection from './AgentsSection.jsx'
 import MachineSection from './MachineSection.jsx'
@@ -19,7 +20,9 @@ import './SettingsScreen.css'
 // タブごとの設定 (= 口座の固定・通知・名前) は会話の一覧の ⋯ メニューに残る。
 export default function SettingsScreen() {
   const t = useT()
-  const { view, sameLogins, loadedAt, error, save, saveApiSource, saveHierarchy, continueTabs, reload } = useSettings()
+  const {
+    view, sameLogins, loadedAt, error, save, saveApiSource, saveHierarchy, switchAccounts, continueTabs, reload,
+  } = useSettings()
   // 保存していない変更がある card (= 変えたままの card の名前の集まり)。 1 つでも在る間は、 閉じる前に訊く。
   const dirty = useRef(new Set())
   const [askDiscard, setAskDiscard] = useState(false)
@@ -51,6 +54,7 @@ export default function SettingsScreen() {
             {!view && !error && <span className="settings-dim">{t('settings.loading')}</span>}
             {view && (
               <>
+                <AccountSwitchSection view={view} nowSeconds={loadedAt} onSwitch={switchAccounts} />
                 <AccountsSection
                   view={view} sameLogins={sameLogins} nowSeconds={loadedAt} onSave={save} onSaveApiSource={saveApiSource}
                   onContinue={continueTabs} onUnpin={unpin}

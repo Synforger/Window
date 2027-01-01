@@ -49,6 +49,7 @@ from backend.accounts.account_move import move_tab_account
 from backend.accounts.tab_claim import claimed
 from backend.accounts.tab_restart import reset_tab_status, stop_tab_claude
 from backend.terminal.new_conversation import end_for_new_conversation
+from backend.accounts.tier_account_settings import read_table
 from backend.accounts.tier_accounts import return_to_tier
 from backend.fork.lineage import write_lineage
 from backend.ide import window_table
@@ -123,6 +124,8 @@ async def create_session(payload: dict = Body(...)):
     if account_id is not None and account_id not in ACCOUNTS:
         raise_error(400, "invalid_account_id", "account_id が無効です")
     list_folder = _requested_list_folder(payload.get("list_folder"))
+    # with no account asked for, a new conversation of an agent that has an account of its own starts on it
+    account_id = account_id or read_table().agents.get(agent_id)
     meta = register_session(agent_id, title, account_id=account_id, list_folder=list_folder)
     # 新規タブ作成時点で PTY spawn + launch_alias 投入を完了させる。 既存挙動 (=
     # /jsonl/stream/all 接続の起動 sweep) は接続時点の sessions_meta snapshot しか

@@ -558,6 +558,10 @@ has that work's tools, and run its children on another one.
 Without the table, a tab stays on the account it has, a tab placed for a new tier takes the account of the tier above
 it, and **a child tab starts on the default account** (it does not take its parent's account).
 
+The table can also name an account for all of one agent (`agents`). A tier takes the first of these that is there: its
+row (the longest one), the account of its agent, `default`. See
+[Switching a whole agent at once](#switching-a-whole-agent-at-once).
+
 ```json
 "tier_accounts": {
   "default": { "parent": "personal", "child": "personal" },
@@ -643,7 +647,8 @@ The first of these that names one:
 1. `tabs new ... --account <account>`
 2. the account chosen for the children of the parent tab (`child_account`, `PATCH /sessions/{id}`)
 3. `child` of the parent tier's row
-4. `child` of `default`, or the default account
+4. with no such row, the account of the agent (`agents`)
+5. `child` of `default`, or the default account
 
 That account is the one the child belongs to. As with any new conversation, a child whose account has a
 [fallback](#設定) starts on the fallback while its own account is near its line. A child opened with `--account` naming
@@ -672,6 +677,48 @@ tab's account, or left one busy, has the patrol look at once instead of at the e
 `only.child` names an account), and the children opened before these were kept.
 
 A tab opened with the + button is not placed by tier; writing the table again brings it in line.
+
+### Switching a whole agent at once
+
+When one account runs short, every tab of an agent can be moved to another one with one press, at the top of the settings
+screen, or with
+
+```sh
+tabs tier-account --agent <agent id> --account <account>
+```
+
+Only the agents the settings name can be switched (`"account_switch": true` under `agents.<id>`). With none named the
+screen shows nothing and the command is refused. Both use `POST /settings/tier-accounts/agents` with
+`{"agents": ["<agent id>", ...], "account": "<account>"}`, which keeps the account in the table:
+
+```json
+"tier_accounts": { "agents": { "agent_a": { "account": "work" } } }
+```
+
+- The keys are agents that no other agent names as `child_agent`. The tabs of such a child agent take the account of the
+  agent that names it. An agent with `"ask": true` has no account here and is not switched
+- The account is that of the tab of a tier and of the children it opens, for every tier of the agent that has no row. It
+  has no `only`: the [fallback](#移す条件) and the [hold line](account-hold.md) of the account work as before. It is ahead of
+  `default`, so a write of `default` (`only` too) does not reach an agent that has an account
+- A new conversation of the agent, a tab placed for a tier without a row and a child opened from such a tier start on it
+
+**What the switch moves.** Every tab of the agent and of its child agent, but two kinds: pinned tabs, and the tabs of a
+tier that has a row of its own. So it also moves the children opened with `--account` (the name is forgotten), the
+children whose parent is gone, the tabs whose tier is not known yet, and the children of a tab that had chosen an account
+for them (that choice is dropped). A choice made after the switch (`tabs new --account`, the ⋯ menu) wins as usual. Only
+the tabs of the agents named are written. Each tab then moves as after any write of the table: at once when it is idle, at
+its next break when it is answering, when it wakes up when it sleeps.
+
+**When it is refused.** Nothing is written when the folder of an agent (or of its child agent) is not trusted on the
+target account, since every tab would stop at the window that asks for trust, or when that account is known to be signed
+out. The client only reads: it writes no trust. When either cannot be told, the switch goes through and says so.
+
+The answer counts the tabs that will move (`moving`), those on the account already (`staying`), the pinned ones
+(`pinned`), those left on their tier's row (`by_row`) and those another part of the client was working on (`busy`; the
+fallback's patrol writes them at its next look).
+
+Which account a tab belongs to also decides which machines it may talk to (below). A child keeps the account its parent
+had when it was opened, so a child opened while its parent was on another account stays bound by it after a switch back.
 
 ### Talking to another machine
 

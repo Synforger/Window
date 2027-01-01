@@ -1,10 +1,13 @@
 // 設定の画面の値を持つ hook: 開いた時に読み、 変えた時と続けた時に読み直す。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  continueAccount, fetchSameLogins, fetchSettings, updateApiSourceSettings, updateSettings, updateTierHierarchy,
+  continueAccount, fetchSameLogins, fetchSettings, switchAgentAccounts, updateApiSourceSettings, updateSettings,
+  updateTierHierarchy,
 } from './settingsApi.js'
+import { refetchFromBackend } from '../session-drawer/useSessions.js'
 
-/** → { view, sameLogins, loadedAt, error, save(patch), saveApiSource(source, values), saveHierarchy(body), continueTabs(account), reload() }。
+/** → { view, sameLogins, loadedAt, error, save(patch), saveApiSource(source, values), saveHierarchy(body), switchAccounts(agents, account),
+ *  continueTabs(account), reload() }。
  *  view = null の間は読み込み中。 sameLogins = 口座の id → 同じ口座でログインしている別の口座の id (= 読めない間は空)。
  *  loadedAt = view を受け取った時刻 (epoch 秒。 戻る時刻が過ぎたかと今日の曜日を、 描くたびに時計を読まずに決める)。 */
 export function useSettings() {
@@ -64,6 +67,16 @@ export function useSettings() {
     return { ...result, view: fresh }
   }, [])
 
+  /** エージェントたちのタブを全部その口座へ切り替える。 → switchAgentAccounts の答え。 通れば画面の値と会話の一覧を読み直す。 */
+  const switchAccounts = useCallback(async (agents, account) => {
+    const result = await switchAgentAccounts(agents, account)
+    if (result.ok) {
+      refetchFromBackend()
+      await reload()
+    }
+    return result
+  }, [reload])
+
   /** その口座の止まったタブを続ける。 → continueAccount の答え。 続けたら読み直す。 */
   const continueTabs = useCallback(async (account) => {
     const result = await continueAccount(account)
@@ -71,5 +84,5 @@ export function useSettings() {
     return result
   }, [reload])
 
-  return { view, sameLogins, loadedAt, error, save, saveApiSource, saveHierarchy, continueTabs, reload }
+  return { view, sameLogins, loadedAt, error, save, saveApiSource, saveHierarchy, switchAccounts, continueTabs, reload }
 }

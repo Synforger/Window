@@ -29,11 +29,12 @@ class HolderAccounts:
         found = self.answered.get(holder)
         if found is None:
             parts = split_tier_id(holder) if holder else None
-            accounts = self.table.for_tier(parts[1] if parts is not None else None)
+            agent_id, tier = parts if parts is not None else (None, None)
+            accounts = self.table.for_tier(tier, agent_id)
             found = self.answered[holder] = (accounts.parent or self.default_account, accounts.child or self.default_account)
         return found
 
     def names(self) -> list[str]:
-        """Every account the table gives (the default's, then each row's, `only` applied), once each, in that order."""
+        """Every account the table gives (the default's, each row's, `only` applied, then each agent's), once each, in that order."""
         given = [name or self.default_account for accounts in self.table.resolved_accounts() for name in (accounts.parent, accounts.child)]
         return [name for name in dict.fromkeys(given) if name]
