@@ -60,7 +60,6 @@ from backend._common.typed_words import is_from_row_screen
 from backend.jsonl.jsonl_predicates import AGENT_MESSAGE_OPENINGS, ROLLOVER_OPENING, is_client_message, unwrap_pasted
 from backend.terminal import first_task, input_ready, pane_refusal, tab_waking
 from backend.terminal.first_task import CHILD_START
-from backend.terminal.gone_conversation import drop_gone_conversation
 from backend.terminal.prompt_detector import claude_tui_owns_screen
 from backend.terminal.pane_order import deciding_launch, in_typing_order, is_deciding_launch, run_to_end
 from backend.terminal.pty_discover import claude_in_pane, look_until_known, register_claude_when_ready, scan_panes
@@ -70,6 +69,7 @@ from backend.terminal.session_resolver import (
     first_message_command,
     move_before_reopening,
     resume_command_for,
+    settle_conversation,
     uses_launcher,
 )
 from backend.terminal.tier import DEFAULT_TIER
@@ -260,7 +260,7 @@ async def _launch(session_id: str, text: str, send_id: str | None, sender: str |
     A tab asked for a new conversation (`SessionDef.new_conversation`) reopens nothing. When the mark holds the words
     that conversation opens with (a rollover's) and `text` is something else, those words start it and `text` is typed
     after them."""
-    await drop_gone_conversation(session_id)        # a record that is gone is not reopened (`gone_conversation.py`)
+    await settle_conversation(session_id)
     meta = sessions_meta.get(session_id)
     asked = meta.new_conversation if meta is not None else None
     if meta is not None and asked is None:

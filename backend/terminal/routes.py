@@ -72,7 +72,6 @@ from backend.terminal.confirm import (
 from backend.terminal.connect_snapshot import send_connect_snapshot
 from backend.terminal.first_message import hold_while_launching, hold_while_waking, launch_with_first_message
 from backend.speech.speech import CONVERSATION, VOICE_VALUES, mark_voice_input, without_input_marks
-from backend.terminal.gone_conversation import drop_gone_conversation
 from backend.terminal.input_ready import launching, wait_ready
 from backend.terminal import typed_bodies
 from backend.terminal.pane_order import in_typing_order
@@ -81,6 +80,7 @@ from backend.terminal.send_dedup import send_dedup
 from backend.terminal.session_resolver import (
     ensure_pty_session_for,
     move_before_reopening,
+    settle_conversation,
     uses_launcher,
     last_resumable_claude_sid as _last_resumable_claude_sid,
     resolve_agent_cfg as _resolve_agent_cfg,
@@ -202,7 +202,7 @@ async def pty_socket(ws: WebSocket, session_id: str) -> None:
                 launch_alias = None
                 fallback_alias = None
             else:
-                await drop_gone_conversation(session_id)      # a record that is gone is not reopened
+                await settle_conversation(session_id)
                 launch_alias = _resolve_launch_alias(session_id)
                 fallback_alias = _resolve_autoresume_fallback(session_id)
             try:

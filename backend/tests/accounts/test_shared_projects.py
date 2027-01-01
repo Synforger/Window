@@ -164,3 +164,30 @@ def test_a_record_in_a_folder_of_one_account_is_still_deleted(shared, monkeypatc
     use_accounts(monkeypatch, {"personal": {"display_name": "Personal", "env": {}}})
     assert remove_written_copy(str(shared.record)) is True
     assert not shared.record.exists()
+
+
+@pytest.mark.parametrize("known_by", ["its claude", "the sleep mark", "the conversation it was to reopen"])
+def test_a_tab_whose_folder_was_renamed_is_moved_to_the_folder_of_the_new_name(shared, monkeypatch, known_by):
+    """Its record is under the old name; claude looks for the new session under the name the folder has now."""
+    old = shared.projects / "-work-old" / shared.record.name
+    old.parent.mkdir()
+    shared.record.rename(old)
+    monkeypatch.setattr(pty_runner, "jsonl_path_for_session", lambda _sid: old if known_by == "its claude" else None)
+    tab = shared.tab
+    if known_by == "the sleep mark":
+        tab.sleep = SleepMark(claude_sid=CLAUDE_ID, record=str(old), slept_at=1, account_id="personal")
+    elif known_by == "the conversation it was to reopen":
+        tab.resume_session_id = CLAUDE_ID
+    _run(move_tab_account(tab.id, "work"))
+    assert tab.resume_session_id not in (None, CLAUDE_ID)
+    assert uuids_of(shared.folder / f"{tab.resume_session_id}.jsonl") == ["u1", "a1", "u2", "a2"]
+    assert [path.name for path in old.parent.iterdir()] == [old.name]
+
+
+def test_a_fork_of_a_tab_whose_folder_was_renamed_is_written_under_the_new_name(shared, monkeypatch):
+    from backend.fork.lineage import write_lineage  # noqa: PLC0415
+    old = shared.projects / "-work-old" / shared.record.name
+    old.parent.mkdir()
+    shared.record.rename(old)
+    monkeypatch.setattr(pty_runner, "jsonl_path_for_session", lambda _sid: old)
+    assert write_lineage(shared.tab.id, None, None).path.parent == shared.folder

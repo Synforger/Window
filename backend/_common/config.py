@@ -177,8 +177,13 @@ def default_account_id() -> str | None:
 
 
 def cwd_to_project_dirname(cwd: str) -> str:
-    """claude Code の規約: パス中の `/` と `.` を `-` に置換 (先頭 `/` も `-`)。"""
-    return cwd.replace("/", "-").replace(".", "-")
+    """claude Code の規約: パス中の英数字 (ASCII) でない字を、 全部 `-` に置換 (先頭 `/` も `-`)。
+
+    規約は UTF-16 の単位で数えるので、 絵文字のような字は `-` 2 つになる。 200 字を超える名前は Claude Code が
+    切って hash を付けるが、 ここでは作らない (= 使う側が長さを見る)。
+    """
+    return "".join(char if char.isascii() and char.isalnum() else "-" * (len(char.encode("utf-16-le")) // 2)
+                   for char in cwd)
 
 
 def cwd_to_project_dir(cwd: str, account_id: str | None = None) -> Path:

@@ -27,6 +27,7 @@ from backend.fork.fork import (
 from backend.fork.lineage_hook import LineageHookFailed, carry_over
 from backend.jsonl import resolver as jsonl_resolver
 from backend.jsonl.jsonl_tail import split_jsonl_text
+from backend.terminal.record_folder import find_record, folder_claude_looks_in, folder_to_write_in
 from backend.terminal.session_resolver import last_resumable_claude_sid
 
 logger = logging.getLogger(__name__)
@@ -58,11 +59,8 @@ def source_record(session_id: str) -> Path | None:
     live = jsonl_resolver.resolve_jsonl(session_id, prefer="live")
     if live is not None:
         return live
-    folder = jsonl_resolver.resolve_jsonl(session_id, prefer="project_dir")
-    if folder is None:
-        return None
     names = (meta.resume_session_id, last_resumable_claude_sid(session_id))
-    return next((owed for name in names if name and (owed := folder / f"{name}.jsonl").is_file()), None)
+    return next((owed for name in names if name and (owed := find_record(meta, name)) is not None), None)
 
 
 def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str | None, *,
@@ -171,8 +169,9 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
         new_claude_id, len(forked),
     )
 
-    # 新 jsonl は project dir (= 同 cwd hash) に置く。 新タブは agent を継承 = 同 cwd で spawn
-    # するので claude --resume がこの新 jsonl を確実に見つける。
+    # 新 jsonl は、 今の作業の folder の project dir (= 同 cwd hash) に置く。 新タブは agent を継承 = 同 cwd で spawn
+    # するので claude --resume がこの新 jsonl を確実に見つける。 folder の名前が変わったタブの元の記録は前の名前の
+    # 側に在るので、 元の隣には置かない (`record_folder.py`)。
     #
     # アカウントを移す時は **移し先の** projects dir に置く。 spawn 時の CLAUDE_CONFIG_DIR は
     # new_meta.account_id で決まるので、 lineage を元のアカウント配下に置いたままだと
@@ -183,7 +182,7 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
     # account_id が None のタブ (= 古い時期に作られた) は既定 account と等価。 素の比較だと
     # 「既定 account へ移す」 が移行扱いになり、 同じ場所に置き直して title に札が付く。
     current_account = parent.account_id or default_account_id()
-    # Two accounts that keep their records in one folder need no copy: the new session goes next to its source and
+    # Two accounts that keep their records in one folder need no copy: the new session stays in the same records and
     # either account opens it, so nothing is "written for another account" (= `moved` is false, and nothing is
     # recorded to delete later).
     moving = (bool(target_account_id) and target_account_id != current_account
@@ -192,10 +191,11 @@ def write_lineage(session_id: str, from_uuid: str | None, target_account_id: str
         cwd = (_config.AGENTS.get(parent.agent_id) or {}).get("cwd")
         if not cwd:
             raise_error(400, "cwd_unresolved", "この会話の作業ディレクトリが解決できません")
-        dest_dir = cwd_to_project_dir(cwd, account_id=target_account_id)
-        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_dir = (folder_claude_looks_in(parent, target_account_id)
+                    or cwd_to_project_dir(cwd, account_id=target_account_id))
     else:
-        dest_dir = src_path.parent
+        dest_dir = folder_to_write_in(parent, src_path)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{new_claude_id}.jsonl"
     atomic_write_text(dest, "\n".join(forked) + "\n")
     previous = live.stem if live is not None else src_path.stem

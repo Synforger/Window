@@ -106,7 +106,6 @@ from backend.peers.seen_message_ids import delivering, release
 from backend.routes import e2e_wake
 from backend.terminal import first_task, input_ready, launch_give_up, launch_stall, pane_refusal, tab_waking
 from backend.terminal.first_message import LAUNCH_DISCOVER_SEC
-from backend.terminal.gone_conversation import drop_gone_conversation
 from backend.terminal.pane_order import deciding_launch, in_typing_order
 from backend.terminal.pty_discover import (
     PaneState, claude_in_pane, look_until_known, register_claude_when_ready, scan_panes)
@@ -120,6 +119,7 @@ from backend.terminal.session_resolver import (
     move_before_reopening,
     resolve_launch_alias,
     resume_command_for,
+    settle_conversation,
     uses_launcher,
 )
 from backend.terminal.tab_memo import tier_folder
@@ -810,7 +810,7 @@ async def _reopen_in_shell(tab_id: str) -> bool:
         if runs or is_launch_under_way():
             return False
         # With its record gone the tab starts anew: a launcher's with the message, another agent's claude here.
-        if await drop_gone_conversation(tab_id) and not uses_launcher(tab_id):
+        if await settle_conversation(tab_id) and not uses_launcher(tab_id):
             command = resolve_launch_alias(tab_id)
         else:
             command = resume_command_for(tab_id)

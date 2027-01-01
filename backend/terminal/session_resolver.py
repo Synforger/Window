@@ -15,7 +15,8 @@ launcher (= agent cfg `launcher: true`) の agent は、 新しい会話を最�
 (= launcher が発話を見て起動の仕方を決める。 例: どの階層で起動するか)。 再開 (= autoresume /
 フォーク / アカウント移し) も `claude --resume` を直接打たず `<alias> --resume <id>` で launcher を通す。
 
-開き直す会話の記録が消えたタブは、 端末を立てる前に新しい会話へ倒す (`gone_conversation.py`)。
+開き直す会話の記録が消えたタブは、 端末を立てる前に新しい会話へ倒し (`gone_conversation.py`)、 記録が作業の folder の
+前の名前の側にだけ在るタブは、 claude が探す folder からも開けるようにする (`record_folder.py`)。 どちらも `settle_conversation`。
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from pathlib import Path
 from backend._common import config as _config
 from backend.terminal.gone_conversation import drop_gone_conversation
 from backend.terminal.pty_discover import look_until_known
+from backend.terminal.record_folder import bring_record
 from backend.terminal.runner import has_tmux_session, pty_sessions, spawn_pty_session
 from backend.terminal.tab_tier import tab_tier
 from backend.terminal.tier import DEFAULT_TIER
@@ -141,6 +143,22 @@ def reopen_claude_sid(session_id: str) -> str | None:
         return None
     return ((meta.sleeping_claude_sid() or meta.resume_session_id) if meta is not None else None) \
         or last_resumable_claude_sid(session_id)
+
+
+async def settle_conversation(session_id: str) -> bool:
+    """Make the conversation the tab is about to reopen one that can be opened: a record that is gone is not resumed
+    (`gone_conversation.py`), and one that is only under the folder's old name is brought where claude looks
+    (`record_folder.py`). Called before the command that opens the tab is chosen.
+    → whether the tab starts a new conversation because its record is gone."""
+    if await drop_gone_conversation(session_id):
+        return True
+    meta = sessions_meta.get(session_id)
+    if meta is None or meta.new_conversation is not None:
+        return False
+    claude_sid = await asyncio.to_thread(reopen_claude_sid, session_id)
+    if claude_sid is not None:
+        await asyncio.to_thread(bring_record, meta, claude_sid)
+    return False
 
 
 def resume_command_for(session_id: str) -> str | None:
@@ -329,8 +347,7 @@ async def ensure_pty_session_for(session_id: str, *, prefer_fresh: bool = False)
             # チャット画面側からは attach の必要なし。 JSONL は claude プロセスが書き続けてるので
             # 解決経路 (= jsonl_path_for_session) が拾える。 spawn 重複も避ける
             return
-        # a conversation whose record is gone is not resumed (`gone_conversation.py`)
-        await drop_gone_conversation(session_id)
+        await settle_conversation(session_id)
         if session_id not in sessions_meta:
             return  # closed while tmux was asked
         if _spawn_hook is not None:
