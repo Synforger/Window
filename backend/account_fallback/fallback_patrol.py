@@ -240,8 +240,7 @@ async def _move(session_id: str, current: str, home: str, rule: FallbackRule | N
     target = rule.to_account if moving and rule is not None else home
     cut = LineageCut.THROUGH_TOOL_RESULTS if tab_break.stop is not None else LineageCut.CLEAN_TURN
     try:
-        await move_tab_account(session_id, target, cut=cut, fallback_from=home if moving else None,
-                               at_break=True)
+        await move_tab_account(session_id, target, cut=cut, fallback_from=home if moving else None)
     except HTTPException as error:
         logger.warning("account fallback: could not move session=%s from=%s to=%s: %s", session_id, current, target,
                        error.detail)
@@ -535,7 +534,7 @@ async def move_before_wake(session_id: str, *, carries_on: bool = False) -> bool
         kind = "asleep=1" if asleep else "no_claude=1"
         try:
             await move_tab_account(session_id, target, cut=cut, fallback_from=home if moving else None,
-                                   at_break=True, carries_on=carries_on)
+                                   carries_on=carries_on)
         except HTTPException as error:
             logger.warning("account fallback: a tab with no claude stays on its account session=%s asleep=%d: %s",
                            session_id, asleep, error.detail)
