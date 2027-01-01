@@ -105,7 +105,7 @@ def answer_milestone_question(database: DeckDatabase, writer: Writer, milestone_
 
 def _asker_problems(task: Item, writer: Writer) -> list[str]:
     """Only the operator, the tab that asked and the tier that holds the task write the answer."""
-    if writer.is_human or writer.id == task.counterpart_tab or (writer.tier is not None and writer.tier == task.assignee):
+    if writer.is_human or writer.id == task.counterpart_tab or writer.holds(task.assignee):
         return []
     return ["not_the_asker"]
 

@@ -76,7 +76,9 @@ def add_log(database: DeckDatabase, declaration: BookDeclaration, writer: Writer
         return _add_guest_log(database, writer, item, what=what, decided=decided, next_step=next_step, name=name, at=at)
     holder = _folder_row_of(item)
     kept = item
-    if holder is not None and (holder.work_path or name is not None):
+    # a row held by a tab that names no tier has no folder that is its holder's: its entry is a line of the record
+    has_folder = holder is not None and bool(holder.work_path) and writer.id != _holder_tier(holder)
+    if holder is not None and (has_folder or name is not None):
         kept = _ensure_folder(database, declaration, writer, holder, rows, name).item
         _append(database, declaration, kept, what, decided, next_step, at)
     item_service.add_log_line(database, writer, item_id, what=what, decided=decided, next_step=next_step, at=at)
@@ -200,8 +202,8 @@ def _folder_row_of(item: Item) -> Item | None:
 
 
 def _holds(item: Item, writer: Writer) -> bool:
-    """Whether `writer` writes on the row as its holder: a tab of the tier that holds it, or the tab that holds it for the operator (`counterpart_tab`)."""
-    return writer.tier == _note_tier(item) is not None or bool(item.counterpart_tab and writer.id == item.counterpart_tab)
+    """Whether `writer` writes on the row as its holder: a tab of the tier that holds it, the tab it names as its holder, or the tab that holds it for the operator (`counterpart_tab`)."""
+    return writer.holds(_note_tier(item)) or bool(item.counterpart_tab and writer.id == item.counterpart_tab)
 
 
 def _note_tier(item: Item) -> str | None:

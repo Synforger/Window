@@ -121,7 +121,7 @@ def did_notice(before: Item, after: Item, writer: Writer) -> Notice | None:
 def assigned_notice(before: Item | None, after: Item, writer: Writer) -> Notice | None:
     """The notice to the tier that was given `after` (made with an assignee, or changed to one): None when the assignee did not
     change, is nobody or the operator, or is the writer's own tier (it knows). `before` is `None` for a row being made."""
-    if is_blank(after.assignee) or after.assignee == OPERATOR or after.assignee == writer.tier:
+    if is_blank(after.assignee) or after.assignee == OPERATOR or writer.holds(after.assignee):
         return None
     if before is not None and before.assignee == after.assignee:
         return None

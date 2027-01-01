@@ -227,9 +227,9 @@ class _Board:
     def given_on_screen(self, item_id: int) -> bool:
         return was_given_on_screen(self.record(item_id))
 
-    def is_held_or_asked_by(self, item: Item, tier: str | None) -> bool:
-        """Whether `tier` holds the row or asked for it."""
-        return tier is not None and tier in (run_state.holder_of(item), asking_tier_of(self.record(item.id or 0)))
+    def is_held_or_asked_by(self, item: Item, writer: Writer) -> bool:
+        """Whether the tab `writer`, or its tier, holds the row or asked for it."""
+        return writer.holds(run_state.holder_of(item)) or writer.holds(asking_tier_of(self.record(item.id or 0)))
 
     def stopped_by_operator(self, item_id: int) -> bool:
         return run_state.stopped_by_operator(self.record(item_id))
@@ -359,7 +359,7 @@ def add(database: DeckDatabase, writer: Writer, item_ids: Sequence[int]) -> PutI
             item = board.items.get(item_id) if item_id in board.shown else None
             if item is None:
                 codes[item_id] = "not_found"
-            elif not board.is_held_or_asked_by(item, writer.tier):
+            elif not board.is_held_or_asked_by(item, writer):
                 codes[item_id] = "run_not_yours"
             else:
                 codes[item_id] = run_state.refusal(item, board.links, run_state.TAB_RUNNABLE_STATES)
@@ -402,7 +402,7 @@ def set_until_within(connection: sqlite3.Connection, now: str, writer: Writer, i
         code = "until_waits_for_operator"
     elif (refused := run_state.refusal(item.with_changes(run_at=None), board.links, run_state.TAB_RUNNABLE_STATES)) is not None:
         code = refused
-    elif item.run_at is None and not board.is_held_or_asked_by(item, writer.tier):
+    elif item.run_at is None and not board.is_held_or_asked_by(item, writer):
         code = "run_not_yours"
     elif item.run_at is None and said is None:
         if board.stopped_by_operator(item_id):

@@ -124,7 +124,7 @@ def check_writer_problems(before: Item | None, after: Item, writer: Writer) -> l
     check = parse_check(after.done_check)
     if isinstance(check, str) or check.kind != PEER_HAS_COMMIT:
         return []
-    return [] if writer.answers_for_human or writer.tier == after.assignee else [f"not_the_closer:{Level.TASK.value}"]
+    return [] if writer.answers_for_human or writer.holds(after.assignee) else [f"not_the_closer:{Level.TASK.value}"]
 
 
 def command_of(check: DoneCheck, *, tracking: bool = False) -> list[str]:
