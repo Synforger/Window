@@ -211,3 +211,17 @@ def test_the_holder_of_another_tier_is_told_at_the_time(world):
     later(world, 40)
 
     assert [tab for tab, text in told(world, "run_start") if f"#{item}" in text] == ["ses_client"]
+
+
+def test_a_row_that_waits_for_one_that_starts_at_a_time_is_neither_red_nor_told_of(world):
+    first = screen_row(world, "Count on the other machine")
+    held = screen_row(world, "Put it in", needs=(first,))
+    press(world, first, held)
+    assert wait_until(world, first, at(60 * 24)).status_code == 200
+
+    for _ in range(3):
+        later(world)
+
+    run = row_of(world, held)["run"]
+    assert (run["stuck"], run["blocker"]) == (False, None)
+    assert told(world, "run_blocked") == []

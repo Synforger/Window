@@ -832,6 +832,7 @@
   "deck.run_card_no_estimate": "見積もり無し",
   "deck.run_card_done": "✓ 済・{who}",
   "deck.run_card_later": "前の仕事待ち",
+  "deck.run_card_later_until": "{time} に始まる『{title}』待ち",
   "deck.run_card_ask": "あなたの決め待ち",
   "deck.run_card_stuck": "! 動けるのに止まっている",
   "deck.run_card_until": "{time} まで待っています",

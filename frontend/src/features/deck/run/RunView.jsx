@@ -69,7 +69,7 @@ export default function RunView() {
   const railOf = (lane, button) => {
     const statuses = lane.members.map((key) => plan.cards.get(key).status)
     const done = statuses.filter((status) => status === 'done').length
-    const word = lane.solo ? 'deck.run_alone' : statuses.includes('stuck') ? 'deck.run_lane_stuck' : statuses.includes('ask') ? 'deck.run_lane_ask' : lane.done ? 'deck.run_lane_over' : 'deck.run_lane_going'
+    const word = statuses.includes('stuck') ? 'deck.run_lane_stuck' : statuses.includes('ask') ? 'deck.run_lane_ask' : lane.solo ? 'deck.run_alone' : lane.done ? 'deck.run_lane_over' : 'deck.run_lane_going'
     return (
       <div key={lane.id}>
         <RunRail

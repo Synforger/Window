@@ -49,6 +49,26 @@ describe('how the started rows stand', () => {
     expect(both.lanes[0].members).toEqual([101, 102, 103].map(key))
   })
 
+  it('puts what is stuck first, then the operator’s turn, then the rest, among the rows joined to nothing too', () => {
+    const question = { state: 'waiting', waiting_on: 'operator' }
+    const railOfStuck = { 101: run({ stuck: true }), 102: run(), 103: run() }
+    const alone = { 201: run({}, { state: 'doing' }), 202: run({}, question), 205: run({ stuck: true }) }
+    expect(plan(alone).lanes.map((lane) => lane.members)).toEqual([205, 202, 201].map((id) => [key(id)]))
+    const members = plan({ ...railOfStuck, ...alone }).lanes.map((lane) => lane.members)
+    expect(members).toEqual([[101, 102, 103], [205], [202], [201]].map((ids) => ids.map(key)))
+    // a rail with nothing to look at stands below a row at the operator's turn
+    const calm = plan({ 101: run({}, { state: 'doing' }), 102: run(), 103: run(), 202: run({}, question) })
+    expect(calm.lanes.map((lane) => lane.members)).toEqual([[202], [101, 102, 103]].map((ids) => ids.map(key)))
+  })
+
+  it('names the row that starts at a time on each card that waits for it, the last to start of several, and none on a card that waits for no such row', () => {
+    const [soon, late] = ['2026-12-13T01:00:00+00:00', '2026-12-13T03:00:00+00:00']
+    const result = plan({ 101: run({}, { state: 'waiting', wait_until: soon }), 102: run(), 103: run(), 111: run({}, { state: 'waiting', wait_until: late }), 112: run() })
+    expect([101, 102, 103, 112].map((id) => result.cards.get(key(id)).startAhead)).toEqual([
+      null, { title: 'Write the dependencies', at: soon }, { title: 'Write the dependencies', at: soon }, { title: 'Decide the order of questions', at: late }])
+    expect(plan({ 101: run({}, { state: 'doing' }), 102: run() }).cards.get(key(102)).startAhead).toBeNull()
+  })
+
   it('sets apart a rail whose rows are all done, and each row joined to nothing goes there by itself', () => {
     const done = { state: 'done' }
     const result = plan({ 101: run({}, done), 102: run({}, done), 201: run({}, done), 205: run() })

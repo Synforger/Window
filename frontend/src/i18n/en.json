@@ -832,6 +832,7 @@
   "deck.run_card_no_estimate": "No estimate",
   "deck.run_card_done": "✓ Done · {who}",
   "deck.run_card_later": "Waiting for the work before",
+  "deck.run_card_later_until": "Waiting for “{title}”, which starts at {time}",
   "deck.run_card_ask": "Your turn",
   "deck.run_card_stuck": "! Could go, but stopped",
   "deck.run_card_until": "Waiting until {time}",
