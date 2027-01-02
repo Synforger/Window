@@ -42,6 +42,49 @@ def test_a_conversation_ending_in_a_tool_call_falls_back_to_the_clean_point_with
     assert latest_cut_through_tool_results(lines_of(rows)) == "u2"
 
 
+def _side_by_side(rows: list[dict]) -> list[dict]:
+    """The same rows as calls of one message."""
+    for row in rows:
+        row["message"]["id"] = "msg-together"
+    return rows
+
+
+def _turn_with_two_calls_together() -> list[dict]:
+    """A prompt and two calls of one message, each with a result that hangs from its own call, then the next call's result."""
+    return [message_row("u1", None, "user", "go"), *_side_by_side([tool_call("a1", "u1"), tool_call("a2", "a1")]),
+            tool_result("r1", "a1", "a1"), tool_result("r2", "a2", "a2"),
+            tool_call("a3", "r2"), tool_result("r3", "a3", "a3")]
+
+
+def test_a_call_still_waiting_costs_that_step_and_not_the_results_before_it():
+    rows = [*_turn_with_two_calls_together(), tool_call("a4", "r3")]
+    assert latest_cut_through_tool_results(lines_of(rows)) == "r3"
+    assert latest_clean_fork_point(lines_of(rows)) == "u1"          # where the cut used to fall
+
+
+def test_a_message_with_one_of_its_calls_still_waiting_is_left_out_whole():
+    rows = [message_row("u1", None, "user", "go"), tool_call("a1", "u1"), tool_result("r1", "a1", "a1"),
+            *_side_by_side([message_row("a2", "r1", "assistant", "both"), tool_call("a3", "a2"), tool_call("a4", "a3")]),
+            tool_result("r3", "a3", "a3")]
+    assert latest_cut_through_tool_results(lines_of(rows)) == "r1"
+
+
+def test_a_call_given_up_long_ago_does_not_pull_the_cut_back():
+    rows = [message_row("u1", None, "user", "go"), tool_call("a1", "u1"), message_row("u2", "a1", "user", "leave it"),
+            tool_call("a2", "u2"), tool_result("r2", "a2", "a2")]
+    assert latest_cut_through_tool_results(lines_of(rows)) == "r2"
+
+
+def test_writing_a_conversation_carries_the_results_of_calls_made_side_by_side(tmp_path, monkeypatch, isolated_state):
+    rows = [*_turn_with_two_calls_together(), tool_call("a4", "r3")]
+    _sessions, tab, _src, _work, _events = _setup_account_move(tmp_path, monkeypatch, isolated_state, lines_of(rows))
+    written = write_lineage(tab.id, None, "work", cut=LineageCut.THROUGH_TOOL_RESULTS)
+    carried = [json.loads(line) for line in written.path.read_text().splitlines()]
+    assert [row["uuid"] for row in carried] == ["u1", "a1", "a2", "r1", "r2", "a3", "r3"]
+    assert {row["uuid"]: row["parentUuid"] for row in carried} == {
+        row["uuid"]: row["parentUuid"] for row in rows if row["uuid"] != "a4"}
+
+
 def test_writing_a_stopped_conversation_keeps_its_tool_results_and_leaves_the_limit_row_out(
         tmp_path, monkeypatch, isolated_state):
     """The sample is a record in the shape a real one has: the move carries the turn up to its last tool result."""
