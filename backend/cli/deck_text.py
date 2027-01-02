@@ -119,20 +119,34 @@ def _field_text(row: dict[str, Any], name: str, value: Any) -> str:
     return ", ".join(str(item) for item in value)
 
 
-def hours_line(row: dict[str, Any]) -> str | None:
-    """The one line that says a task's hours and where they came from; None for a row that does not say."""
-    source, hours = row.get("estimate_source"), row.get("estimate_hours")
-    if row.get("level") != "task" or source is None or hours is None:
+def estimate_line(row: dict[str, Any]) -> str | None:
+    """The one line that says a task's three estimates and where they came from; None for a row that does not say."""
+    source = row.get("estimate_source")
+    if row.get("level") != "task" or source is None:
         return None
-    said = f"時間 {_hours_words(hours)}"
-    if source == "operator":
-        return f"{said} (操作者の値)"
+    read, basis = row.get("estimate_read") or {}, row.get("estimate_basis") or {}
+    said = []
+    for side, label in (("head", "頭"), ("children", "子")):
+        value = row.get(f"estimate_{side}_pct")
+        if value is None:
+            continue
+        found = basis.get(side)
+        said.append(f"{label} {_pct_words(value)}%" + (f" (読み {_pct_words(found['read'])} × {found['factor']:.2f})" if found else ""))
+    if (hours := row.get("estimate_hours")) is not None:
+        found = "factor" in basis and read.get("hours") is not None
+        said.append(f"時間 {_hours_words(hours)}" + (f" (読み {_hours_words(read['hours'])} × {basis['factor']:.2f})" if found else ""))
+    line = f"見積もり {'・'.join(said)}"
     if source == "tab":
-        return f"{said} (タブの値。 理由: {row.get('estimate_why')})"
-    read, basis = (row.get("estimate_read") or {}).get("hours"), row.get("estimate_basis") or {}
-    if not basis.get("count"):
-        return f"{said} (タブの読み {_hours_words(read)}。 済んだ行が足りないのでそのまま)"
-    return f"{said} (タブの読み {_hours_words(read)} × {basis['factor']:.2f}。 済んだ行 {basis['count']} 件から)"
+        return f"{line}。 タブの値 (理由: {row.get('estimate_why')})"
+    counts = [found["count"] for found in (basis.get("head"), basis if "count" in basis else None) if found]
+    if counts:
+        line += f"。 済んだ行 {counts[0]} 件から" if counts[0] else "。 済んだ行が足りないのでそのまま"
+    return f"{line}。 操作者の値を含む" if source == "operator" else line
+
+
+def _pct_words(value: float) -> str:
+    """A share with two decimals, more for one that would read as none."""
+    return f"{value:.2f}" if value == 0 or value >= 0.01 else f"{value:.4f}".rstrip("0")
 
 
 def _hours_words(value: float | None) -> str:
@@ -152,7 +166,7 @@ def one_text(body: dict[str, Any]) -> str:
         if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", "wait_until", "estimate_source", "estimate_why", "estimate_read", "estimate_basis", *WHY_LABELS) or value in (None, "", [], False):
             continue
         lines.append(f"  {REQUEST_TEXT_LABEL if name == 'request_text' else name}: {_field_text(row, name, value)}")
-    if said := hours_line(row):
+    if said := estimate_line(row):
         lines.append(f"  {said}")
     lines += _origin_lines(row)
     lines += _why_lines(row.get("why") or {})

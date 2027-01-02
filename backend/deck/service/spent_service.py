@@ -22,7 +22,7 @@ from backend.deck.rules.spent_part import (ACTUAL_PARTS, HEAD, SIDES, SpentPart,
                                            replaced, shared_out)
 from backend.deck.store import estimate_stamp_rows, event_log, item_rows, spent_part_rows
 from backend.deck.store.deck_database import DeckDatabase, scales_of_book
-from backend.deck.store.scale import RowScales, Scale, ScaleSource
+from backend.deck.store.scale import RowScales, Scale, ScaleSource, ScaleSourceReader
 from backend.deck.vocabulary import EventKind, State, WriterKind
 from backend.deck.writer import CHECK_WRITER_ID, Writer
 
@@ -43,12 +43,8 @@ def follow_amounts(connection: sqlite3.Connection, now: str, writer: Writer, bef
     actuals = [name for name in ACTUAL_PARTS if _changed(before, after, name)]
     if not estimates and not actuals:
         return
-    scales = _row_scales(connection, writer, after)
-    for side in estimates:
-        scale = scales.head if side == HEAD else scales.children
-        kept = getattr(after, f"estimate_{side}_pct") is not None and (scale.account is not None or scale.cost_per_pct is not None)
-        stamp = Stamp(scale.account, scale.cost_per_pct, scales.provisional) if kept else None
-        estimate_stamp_rows.write(connection, after.id or 0, side, stamp)
+    scales = row_scales(connection, writer, after)
+    stamp_estimates(connection, after, estimates, scales)
     if not actuals:
         return
     parts = spent_part_rows.of_item(connection, after.id or 0)
@@ -59,6 +55,15 @@ def follow_amounts(connection: sqlite3.Connection, now: str, writer: Writer, bef
             new = [_assumed(side, measure, getattr(after, name), scales, now)]
         parts = replaced(parts, side, measure, new)
     spent_part_rows.replace(connection, after.id or 0, parts)
+
+
+def stamp_estimates(connection: sqlite3.Connection, item: Item, sides: Sequence[str], scales: RowScales) -> None:
+    """Keep, for each of `sides`, the account its estimate is written for and what 1% of that account cost, by `scales`."""
+    for side in sides:
+        scale = scales.head if side == HEAD else scales.children
+        kept = getattr(item, f"estimate_{side}_pct") is not None and (scale.account is not None or scale.cost_per_pct is not None)
+        stamp = Stamp(scale.account, scale.cost_per_pct, scales.provisional) if kept else None
+        estimate_stamp_rows.write(connection, item.id or 0, side, stamp)
 
 
 def date_first_done(connection: sqlite3.Connection, now: str, item_id: int) -> None:
@@ -170,10 +175,10 @@ def _changed(before: Item | None, after: Item, name: str) -> bool:
     return (None if before is None else getattr(before, name)) != getattr(after, name)
 
 
-def _row_scales(connection: sqlite3.Connection, writer: Writer, item: Item) -> RowScales:
+def row_scales(connection: sqlite3.Connection, writer: Writer, item: Item, read: ScaleSourceReader | None = None) -> RowScales:
     """The scales of the tier that holds the row, by the machine of the tab that writes; none for a book whose opener gave
-    no table."""
-    read = scales_of_book(connection)
+    no table. `read` gives the table in place of the book's own (a caller that asks for many rows reads it once)."""
+    read = read or scales_of_book(connection)
     if read is None:
         return _NO_SCALES
     tab: str | None = writer.id

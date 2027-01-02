@@ -1394,13 +1394,13 @@ export interface GetDeckItemsResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -1619,13 +1619,13 @@ export interface GetDeckItemsBookItemResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -1928,13 +1928,13 @@ export interface GetDeckMineResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -2203,13 +2203,13 @@ export interface GetDeckOrderResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -2440,13 +2440,13 @@ export interface GetDeckReviewResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -2715,13 +2715,13 @@ export interface PostDeckItemsResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -2955,13 +2955,13 @@ export interface PatchDeckItemsBookItemResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -3215,13 +3215,13 @@ export interface PostDeckItemsBookItemStateResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -3470,13 +3470,13 @@ export interface PostDeckItemsBookItemStartResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -3771,13 +3771,13 @@ export interface PostDeckItemsBookItemActualResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -4009,13 +4009,13 @@ export interface PostDeckItemsBookItemWorkResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -4250,13 +4250,13 @@ export interface PostDeckItemsBookItemLogResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -4501,13 +4501,13 @@ export interface PostDeckItemsBookItemAskResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -4749,13 +4749,13 @@ export interface PostDeckItemsBookItemAnswerResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -4988,13 +4988,13 @@ export interface PostDeckItemsBookReorderResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -5241,13 +5241,13 @@ export interface PostDeckProposalsBookRowsResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -5873,13 +5873,13 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -6106,13 +6106,13 @@ export interface GetAgentMessagesDeckYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -6347,13 +6347,13 @@ export interface GetAgentMessagesDeckItemsResponse {
           estimate_head_pct?: number | null
           estimate_children_pct?: number | null
           estimate_hours?: number | null
-          /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+          /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
           estimate_source?: "records" | "tab" | "operator" | null
-          /** why the tab's hours stand as given (`--estimate-why`) */
+          /** why the tab's numbers stand as given (`--estimate-why`) */
           estimate_why?: string | null
-          /** what the tab read: `hours` */
+          /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
           estimate_read?: Record<string, unknown> | null
-          /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+          /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
           estimate_basis?: Record<string, unknown> | null
           actual_head_pct?: number | null
           actual_children_pct?: number | null
@@ -6876,13 +6876,13 @@ export interface GetDeckOperatorYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -7130,13 +7130,13 @@ export interface GetDeckOperatorYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -7384,13 +7384,13 @@ export interface GetDeckOperatorYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -7617,13 +7617,13 @@ export interface GetDeckOperatorYourTurnResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -7878,13 +7878,13 @@ export interface GetDeckOperatorYourTurnResponse {
             estimate_head_pct?: number | null
             estimate_children_pct?: number | null
             estimate_hours?: number | null
-            /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+            /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
             estimate_source?: "records" | "tab" | "operator" | null
-            /** why the tab's hours stand as given (`--estimate-why`) */
+            /** why the tab's numbers stand as given (`--estimate-why`) */
             estimate_why?: string | null
-            /** what the tab read: `hours` */
+            /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
             estimate_read?: Record<string, unknown> | null
-            /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+            /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
             estimate_basis?: Record<string, unknown> | null
             actual_head_pct?: number | null
             actual_children_pct?: number | null
@@ -8181,13 +8181,13 @@ export interface GetDeckOperatorChangesResponse {
         estimate_head_pct?: number | null
         estimate_children_pct?: number | null
         estimate_hours?: number | null
-        /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+        /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
         estimate_source?: "records" | "tab" | "operator" | null
-        /** why the tab's hours stand as given (`--estimate-why`) */
+        /** why the tab's numbers stand as given (`--estimate-why`) */
         estimate_why?: string | null
-        /** what the tab read: `hours` */
+        /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
         estimate_read?: Record<string, unknown> | null
-        /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+        /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
         estimate_basis?: Record<string, unknown> | null
         actual_head_pct?: number | null
         actual_children_pct?: number | null
@@ -8454,13 +8454,13 @@ export interface GetDeckOperatorItemsResponse {
           estimate_head_pct?: number | null
           estimate_children_pct?: number | null
           estimate_hours?: number | null
-          /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+          /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
           estimate_source?: "records" | "tab" | "operator" | null
-          /** why the tab's hours stand as given (`--estimate-why`) */
+          /** why the tab's numbers stand as given (`--estimate-why`) */
           estimate_why?: string | null
-          /** what the tab read: `hours` */
+          /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
           estimate_read?: Record<string, unknown> | null
-          /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+          /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
           estimate_basis?: Record<string, unknown> | null
           actual_head_pct?: number | null
           actual_children_pct?: number | null
@@ -8703,13 +8703,13 @@ export interface GetDeckOperatorItemsResponse {
               estimate_head_pct?: number | null
               estimate_children_pct?: number | null
               estimate_hours?: number | null
-              /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+              /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
               estimate_source?: "records" | "tab" | "operator" | null
-              /** why the tab's hours stand as given (`--estimate-why`) */
+              /** why the tab's numbers stand as given (`--estimate-why`) */
               estimate_why?: string | null
-              /** what the tab read: `hours` */
+              /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
               estimate_read?: Record<string, unknown> | null
-              /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+              /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
               estimate_basis?: Record<string, unknown> | null
               actual_head_pct?: number | null
               actual_children_pct?: number | null
@@ -9259,13 +9259,13 @@ export interface PostDeckOperatorAnswerResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -9666,13 +9666,13 @@ export interface PostDeckOperatorConfirmResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -9956,13 +9956,13 @@ export interface PostDeckOperatorItemsResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -10187,13 +10187,13 @@ export interface PatchDeckOperatorItemsBookItemResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -10422,13 +10422,13 @@ export interface PostDeckOperatorItemsBookItemStateResponse {
     estimate_head_pct?: number | null
     estimate_children_pct?: number | null
     estimate_hours?: number | null
-    /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+    /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
     estimate_source?: "records" | "tab" | "operator" | null
-    /** why the tab's hours stand as given (`--estimate-why`) */
+    /** why the tab's numbers stand as given (`--estimate-why`) */
     estimate_why?: string | null
-    /** what the tab read: `hours` */
+    /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
     estimate_read?: Record<string, unknown> | null
-    /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+    /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
     estimate_basis?: Record<string, unknown> | null
     actual_head_pct?: number | null
     actual_children_pct?: number | null
@@ -10684,13 +10684,13 @@ export interface PostDeckOperatorItemsBookReorderResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -10930,13 +10930,13 @@ export interface PostDeckOperatorRunResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null
@@ -11168,13 +11168,13 @@ export interface PostDeckOperatorRunStopResponse {
       estimate_head_pct?: number | null
       estimate_children_pct?: number | null
       estimate_hours?: number | null
-      /** where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours */
+      /** where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate */
       estimate_source?: "records" | "tab" | "operator" | null
-      /** why the tab's hours stand as given (`--estimate-why`) */
+      /** why the tab's numbers stand as given (`--estimate-why`) */
       estimate_why?: string | null
-      /** what the tab read: `hours` */
+      /** what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said) */
       estimate_read?: Record<string, unknown> | null
-      /** how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given) */
+      /** how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now) */
       estimate_basis?: Record<string, unknown> | null
       actual_head_pct?: number | null
       actual_children_pct?: number | null

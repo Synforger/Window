@@ -227,7 +227,9 @@ actual_head_pct actual_hours answer asked_words assignee book cancel_reason cand
 counterpart_tab created_at deadline deadline_with deliverable derived_state description done_at done_check
 done_condition done_evidence due due_follow due_follow.kind due_follow.target due_follow.title due_follows due_kind
 estimate_basis estimate_basis.count estimate_basis.factor estimate_basis.first estimate_basis.group
-estimate_children_pct estimate_head_pct estimate_hours estimate_read estimate_read.hours estimate_source estimate_why
+estimate_children_pct estimate_head_pct estimate_hours estimate_read estimate_read.children
+estimate_read.children.cost estimate_read.children.pct estimate_read.head estimate_read.head.cost
+estimate_read.head.pct estimate_read.hours estimate_source estimate_why
 for_whom health hold_reason id in_hand labels labels[] level
 look_at look_at[] marks marks[] milestone_ids milestone_ids[] needs_human next_check next_step no_depends now_line
 now_line.kind now_line.text now_state operator_waits operator_waits[] origin outcomes outcomes[] overview owner

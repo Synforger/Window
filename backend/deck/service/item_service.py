@@ -39,7 +39,7 @@ from backend.deck.rules.wait_until import Until
 from backend.deck.rules.why_end_rules import done_problems, write_problems
 from backend.deck.service import due_reach_service, hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
 from backend.deck.service.change_result import ChangeResult
-from backend.deck.service.estimate_hours_service import for_write as hours_for_write
+from backend.deck.service.estimate_read_service import for_write as estimates_for_write
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
 from backend.deck.service.item_insert import MADE_FOR_KEY, checked_insert
@@ -472,7 +472,7 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     _refuse(unknown_or_fixed_fields(name for name in changes if not (is_theirs and name in DO_STORY_FIELDS)))
     values = _coerce_values(changes)
     if not from_outside_list and auto is None:
-        values = hours_for_write(connection, now, writer, before, values, by_decision=by_decision)
+        values = estimates_for_write(connection, now, writer, before, values, by_decision=by_decision)
     after = before.with_changes(**values)
     _refuse(_do_story_problems(writer, before, after))
     if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):

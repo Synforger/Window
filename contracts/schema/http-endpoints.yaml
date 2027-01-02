@@ -2604,10 +2604,10 @@ endpoints:
               estimate_head_pct:     { type: number, nullable: true }
               estimate_children_pct: { type: number, nullable: true }
               estimate_hours:        { type: number, nullable: true }
-              estimate_source:       { type: string, nullable: true, enum: [records, tab, operator], description: "where `estimate_hours` came from: `records` (the tab's read corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no hours" }
-              estimate_why:          { type: string, nullable: true, description: "why the tab's hours stand as given (`--estimate-why`)" }
-              estimate_read:         { type: object, nullable: true, description: "what the tab read: `hours`" }
-              estimate_basis:        { type: object, nullable: true, description: "how the read was corrected: `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given)" }
+              estimate_source:       { type: string, nullable: true, enum: [records, tab, operator], description: "where the three estimates came from: `records` (the tab's reads corrected by the done tasks), `tab` (given with `estimate_why`), `operator` (written on the screen); null for a row written before this was kept and one with no estimate" }
+              estimate_why:          { type: string, nullable: true, description: "why the tab's numbers stand as given (`--estimate-why`)" }
+              estimate_read:         { type: object, nullable: true, description: "what the tab read: `hours`, and `head` and `children` as `{pct, cost}` (the % and what 1% of that window cost; `cost` null where it could not be said)" }
+              estimate_basis:        { type: object, nullable: true, description: "how the reads were corrected: for the hours `factor`, `count` (done tasks), `group` (`hands_size`, `hands`, `size`, `all` or `none`) and `first` (the value the read was first given); under `head` and `children` the same and `read` (the read as a % of the account the row is paid from now)" }
               actual_head_pct:       { type: number, nullable: true }
               actual_children_pct:   { type: number, nullable: true }
               actual_hours:          { type: number, nullable: true }

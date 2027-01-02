@@ -14,7 +14,7 @@ from backend.deck.rules.estimate_hours import DoneHours, corrected
 from backend.deck.rules.judged_text import judged_text
 from backend.deck.rules.marks import marks_of
 from backend.deck.sample.ticking_clock import TickingClock
-from backend.deck.service import estimate_hours_service, item_service, read_service
+from backend.deck.service import estimate_read_service, item_service, read_service
 from backend.deck.store.deck_database import MEMORY_PATH, DeckDatabase
 from backend.deck.vocabulary import EventKind, Mark, State
 from backend.tests.deck.builders import HUMAN, goal, project, tab, task
@@ -67,7 +67,7 @@ def _row(database: DeckDatabase, item_id: int) -> Item:
 
 
 def _read_of(item: Item) -> float | None:
-    return None if item.estimate_read is None else json.loads(item.estimate_read)["hours"]
+    return json.loads(item.estimate_read or "{}").get("hours")
 
 
 def test_the_read_is_kept_and_the_row_takes_it_corrected(database: DeckDatabase) -> None:
@@ -106,10 +106,10 @@ def test_the_operator_s_hours_are_not_moved(database: DeckDatabase, clock: Clock
     _done(database)
     clock.days += 1
 
-    estimate_hours_service.refresh(database)
+    estimate_read_service.refresh(database)
 
     held = _row(database, made.id)
-    assert (held.estimate_hours, held.estimate_source, held.estimate_read) == (5.0, "operator", None)
+    assert (held.estimate_hours, held.estimate_source, _read_of(held)) == (5.0, "operator", None)
 
 
 def test_every_open_row_is_corrected_once_a_day_with_no_line_and_no_new_time(database: DeckDatabase, clock: Clock) -> None:
@@ -121,7 +121,7 @@ def test_every_open_row_is_corrected_once_a_day_with_no_line_and_no_new_time(dat
     held = {item_id: (_row(database, item_id).updated_at, len(read_service.events_of(database, item_id))) for item_id in (waiting.id, doing.id)}
     clock.days += 1
 
-    assert estimate_hours_service.refresh(database) > 0
+    assert estimate_read_service.refresh(database) > 0
 
     for item_id in held:
         row = _row(database, item_id)
@@ -130,7 +130,7 @@ def test_every_open_row_is_corrected_once_a_day_with_no_line_and_no_new_time(dat
     above = _row(database, waiting.parent_id)
     assert above.estimate_hours == pytest.approx(sum(item.estimate_hours for item in read_service.list_items(database)
                                                      if item.parent_id == above.id))
-    assert estimate_hours_service.refresh(database) == 0
+    assert estimate_read_service.refresh(database) == 0
 
 
 def test_a_row_from_before_is_sorted_by_who_wrote_it_last(database: DeckDatabase, clock: Clock) -> None:
@@ -143,7 +143,7 @@ def test_a_row_from_before_is_sorted_by_who_wrote_it_last(database: DeckDatabase
                            (by_tab.id, by_operator.id))
     _finish(database, long_open)
 
-    estimate_hours_service.refresh(database)
+    estimate_read_service.refresh(database)
 
     moved, kept = _row(database, by_tab.id), _row(database, by_operator.id)
     assert (moved.estimate_source, _read_of(moved)) == ("records", 1.0) and moved.estimate_hours < 1.0
@@ -174,6 +174,12 @@ def test_a_task_that_stayed_open_less_than_the_row_has_is_left_out() -> None:
 
     assert corrected(slow + quick, 1.0, True, 0).count == 20
     assert corrected(slow + quick, 1.0, True, 500.0).hours == round((3 + 20) / 13, 2)
+
+
+def test_shares_read_at_nothing_are_written_in_a_book_with_no_table(database: DeckDatabase) -> None:
+    made = item_service.create_item(database, tab("alpha"), task(estimate_head_pct=0.0, estimate_children_pct=0.0, estimate_hours=1.0))
+
+    assert (made.estimate_head_pct, made.estimate_children_pct) == (0.0, 0.0)
 
 
 def test_the_size_mark_goes_by_the_read_and_the_reason_is_judged(database: DeckDatabase) -> None:
