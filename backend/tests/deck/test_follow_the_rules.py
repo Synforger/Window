@@ -109,6 +109,15 @@ def test_deploying_tells_the_tab_that_put_a_row_forward_once_and_mine_lists_it_u
     assert deck_env.client.get("/deck/mine", params={"tab": "ses_deck"}).json()["off_rule"] == []
 
 
+def test_two_looks_that_begin_at_once_tell_a_row_once(deck_env) -> None:
+    _legacy_bundle(deck_env)
+
+    async def both() -> list[int]:
+        return await asyncio.gather(follow_notice.follow_books(), follow_notice.follow_books())
+
+    assert sorted(asyncio.run(both())) == [0, 1]
+
+
 def test_the_screen_reads_what_its_press_would_be_refused_for_and_the_tab_what_its_own_would_be(deck_env) -> None:
     row = _legacy_bundle(deck_env)
     shown = deck_env.screen.get("/deck/operator/your-turn").json()
