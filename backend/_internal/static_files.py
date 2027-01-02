@@ -10,6 +10,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketClose
 
 
+# Who may show the entry page in a frame: the client itself, and the side panel of the VS Code extension, whose frame
+# sits in a webview inside the workbench (every ancestor is held to this). Any other page could lay the client under
+# its own and have the operator press its buttons; those presses come from the client's own origin.
+FRAME_POLICY = "frame-ancestors 'self' vscode-webview: vscode-file:"
+
+
 class CacheControlledStaticFiles(StaticFiles):
     """The entry page is never stored, manifest.json / sw.js are revalidated, hashed assets are cached for good.
 
@@ -19,6 +25,8 @@ class CacheControlledStaticFiles(StaticFiles):
     service worker stands in between (the iPhone app); the service worker fetches it with no-store itself
     (frontend/public/sw.js) and keeps its own copy for offline starts. /assets/ file names carry a content hash,
     so they never need checking.
+
+    The entry page also says who may frame it (`FRAME_POLICY`).
     """
 
     NO_STORE_PATHS = {"", ".", "index.html"}
@@ -30,6 +38,7 @@ class CacheControlledStaticFiles(StaticFiles):
         normalized = path.lstrip("/")
         if normalized in self.NO_STORE_PATHS:
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Content-Security-Policy"] = FRAME_POLICY
         elif normalized in self.NO_CACHE_PATHS:
             response.headers["Cache-Control"] = "no-cache"
         elif normalized.startswith(self.IMMUTABLE_PREFIX):
