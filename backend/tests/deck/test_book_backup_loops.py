@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -262,3 +263,15 @@ def test_an_opened_book_and_its_copies_are_read_by_their_owner_alone_also_when_t
         modes = {path.name: path.stat().st_mode & 0o777 for path in file.parent.iterdir()}
     assert modes.pop("backups") == 0o700
     assert "deck.sqlite-wal" in modes and set(modes.values()) == {0o600}
+
+
+def test_opening_a_book_whose_modes_are_right_leaves_the_change_time_of_its_copies_folder_as_it_was(tmp_path) -> None:
+    file, declarations = tmp_path / "state" / "deck.sqlite", tmp_path / "books"
+    declarations.mkdir()
+    (declarations / "personal.txt").write_text(f"personal {file} {file.parent} -\n", encoding="utf-8")
+    open_book("personal", folder=declarations).close()
+    copies = file.parent / "backups"
+    before = copies.stat().st_ctime_ns
+    time.sleep(0.01)        # so that a mode written again would show in the change time
+    open_book("personal", folder=declarations).close()
+    assert copies.stat().st_ctime_ns == before
