@@ -12,6 +12,7 @@ from backend.deck.rules.dates import parse_date, parse_time
 from backend.deck.rules.due_follows import OPERATOR_FOLLOW
 from backend.deck.rules.due_reach import (DUE_BEYOND_CODE, day_beyond_reach, followed_of, is_held_to_reach, latest_due,
                                           rows_needed)
+from backend.deck.service import estimate_hours_service
 from backend.deck.store import item_rows, link_rows
 from backend.deck.writer import CLIENT_WRITER_ID, Writer
 
@@ -43,7 +44,9 @@ def with_reach_due(connection: sqlite3.Connection, now: str, writer: Writer, ite
     if writer.is_human or named_due or not is_held_to_reach(item) or moment is None:
         return item
     items = {row.id: row for row in item_rows.list_all(connection)}
-    latest = latest_due(item, [items.get(number) for number in depends], moment, followed=followed_of(item, items))
+    # the hours the row will hold, which are not the ones its tab reads (`estimate_hours_service.py`)
+    sized = item.with_changes(estimate_hours=estimate_hours_service.for_new_row(connection, now, writer, item).estimate_hours)
+    latest = latest_due(sized, [items.get(number) for number in depends], moment, followed=followed_of(item, items))
     if latest is None:
         return item
     bounds = [items[needed_by].due] if needed_by in items else []

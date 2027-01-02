@@ -161,6 +161,17 @@ def test_a_task_made_with_no_day_gets_the_latest_one(book) -> None:
                                                 depends=[undated])) == ["missing_field:due"]
 
 
+def test_the_day_given_goes_by_the_corrected_hours(book) -> None:
+    database, project_id = book
+    for _ in range(10):
+        item_id = made(database, project_id, estimate_hours=17.0)
+        item_service.record_actual(database, ALPHA, item_id, head_pct=0.5, children_pct=0.5, hours=1.0)
+        item_service.start_item(database, ALPHA, item_id, "session")
+        item_service.move_state(database, ALPHA, item_id, State.DONE, evidence="https://example.test/proof")
+    given = item_service.create_item(database, ALPHA, row(parent_id=project_id, due=None, estimate_hours=17.0))
+    assert given.estimate_hours < 8 and given.due == NEAR
+
+
 def lines(database) -> dict[int, tuple[list[str], list[str]]]:
     """→ by row, the codes `mine` lists and the codes a notice carries."""
     off = follow_service.rows_off_the_rules(database)
