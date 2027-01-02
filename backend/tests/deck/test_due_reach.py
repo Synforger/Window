@@ -125,6 +125,19 @@ def test_a_day_moved_nearer_and_the_operator_s_writes_are_not_refused(book) -> N
     assert item_service.update_item(database, said, item_id, {"due": "2026-12-16", "hold_reason": HELD}).item.due == "2026-12-16"
 
 
+def test_a_tab_cannot_say_by_itself_that_the_day_is_the_operator_s(book) -> None:
+    database, project_id = book
+    assert codes(lambda: made(database, project_id, due=FAR, due_follows="operator")) == refused_day(NEAR)
+    item_id = made(database, project_id, writer=HUMAN, due="2026-12-05", due_follows="operator")
+    assert codes(lambda: item_service.update_item(database, ALPHA, item_id, {"due": FAR, "hold_reason": HELD})) == refused_day(NEAR)
+
+
+def test_a_day_already_past_above_is_not_given_to_a_new_task(database) -> None:
+    goal_id = item_service.create_item(database, HUMAN, goal()).id
+    project_id = item_service.create_item(database, HUMAN, project(parent_id=goal_id, start_planned="2026-11-01", due="2026-11-20")).id
+    assert item_service.create_item(database, ALPHA, row(parent_id=project_id, due=None)).due == NEAR
+
+
 def test_a_proposal_the_operator_confirms_is_not_refused(book) -> None:
     database, project_id = book
     words = ProposalWords("it is later", "Add the task", "The operator asked when.", "Nothing since.", "It is not there yet.", "It is due later.")
