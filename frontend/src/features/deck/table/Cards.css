@@ -1,6 +1,7 @@
-/* The rows of a table drawn as cards (`deck-table-narrow`), for the task table (TableView.jsx) and "your turn" (../turn/TurnTable.jsx): a thin line between the rows, and each row a grid of
-   the handle or the box, then the title over one line of facts, then how the row stands over its day at the right (CardCells.jsx, CardSide.jsx). The frame, and the headings on the fill of their kind with its tag, are those of the table with columns (Table.css). */
-.deck-table-narrow .deck-table-row { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 0; padding: 7px 10px 7px 16px; border-top: 0; border-left: 0; border-bottom: 1px solid var(--border, #333); }
+/* The rows of a table drawn as cards (`deck-table-narrow`), for the task table (TableView.jsx) and "your turn" (../turn/TurnTable.jsx): no box round the table, a thin line between the rows, and each row a grid of
+   the handle or the box, then the title over one line of facts, then how the row stands over its day at the right (CardCells.jsx, CardSide.jsx). The headings on the fill of their kind, with its tag, are those of the table with columns (Table.css). */
+.deck-table-frame:has(> .deck-table-narrow) { background: none; border: 0; border-radius: 0; }
+.deck-table-narrow .deck-table-row { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 0; padding: 7px 0 7px 16px; border-top: 0; border-left: 0; border-bottom: 1px solid var(--border, #333); }
 /* the line of the row's kind, short of the lines between the rows */
 .deck-table-narrow .deck-table-row::before { content: ''; position: absolute; top: 7px; bottom: 7px; left: 0; width: 4px; border-radius: 2px; background: var(--deck-table-line, transparent); }
 .deck-table-narrow .deck-table-row > * { grid-column: 2 / -1; min-width: 0; }
@@ -42,7 +43,7 @@
 .deck-card-sub .deck-tag { padding: 0; font: inherit; color: inherit; background: none; border: 0; }
 .deck-table-narrow .deck-card-sub > .deck-turn-go { flex-basis: calc(100% - 16px); }
 
-.deck-table-narrow .deck-table-heading-row { padding-left: 8px; }
+.deck-table-narrow .deck-table-heading-row { padding: 7px 8px; }
 .deck-table-narrow .deck-table-heading-row::before { content: none; }
 .deck-table-narrow .deck-table-heading-row > .deck-table-name { font-size: 13px; }
 /* the button that closes a heading's row stays as large to press; it reaches into the room above and under the words and does not make the heading taller */
