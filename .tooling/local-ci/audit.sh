@@ -15,9 +15,9 @@
 #   - pnpm / npm audit    node: advisory db check
 #
 # Every dependency list git tracks is audited, at any depth (= audit_targets.py
-# lists them): a folder with `uv.lock` runs pip-audit inside uv's environment, a
-# folder with `pnpm-lock.yaml` runs `pnpm audit`, one with `package-lock.json`
-# runs `npm audit` on the production deps. A list no scanner reads (a package.json
+# lists them): a folder with `uv.lock` runs pip-audit on everything the lock
+# holds (audit_uv_lock), a folder with `pnpm-lock.yaml` runs `pnpm audit`, one
+# with `package-lock.json` runs `npm audit` on the production deps. A list no scanner reads (a package.json
 # with no lock, a Swift `Package.resolved`) is said to be "not checked", never
 # counted as clean.
 #
@@ -112,6 +112,20 @@ not_checked_section() {
     report_section not-checked unscanned "${label} (${reason})"
 }
 
+# audit_uv_lock <folder> — pip-audit on what the folder's uv.lock holds: every extra, dependency group and member of a
+# workspace, installed or not. Nothing of the lock is installed for it. The markers stay, since two versions of one
+# package can stand in a lock side by side, so pip-audit runs on the project's own Python, and a package only another
+# system installs is not looked at.
+audit_uv_lock() (
+    cd "$1" || exit
+    requirements="$(mktemp)" || exit
+    trap 'rm -f "${requirements}"' EXIT
+    uv export --frozen --all-packages --all-extras --all-groups --no-emit-workspace --no-hashes --quiet \
+        > "${requirements}" || exit
+    uv run --frozen --no-sync --with pip-audit \
+        pip-audit --requirement "${requirements}" --no-deps --disable-pip --progress-spinner off
+)
+
 # ---- anon-scan -------------------------------------------------------------
 
 ANON_SCANNER="${SCRIPT_DIR}/anon-scan.sh"
@@ -141,7 +155,7 @@ while IFS=$'\t' read -r kind folder reason; do
         uv)
             label="pip-audit (${folder}, uv)"
             if check_command uv; then
-                run_section pip-audit "${label}" bash -c 'cd "$1" && uv run --with pip-audit pip-audit' _ "${dir}"
+                run_section pip-audit "${label}" audit_uv_lock "${dir}"
             else
                 skip_section pip-audit "${label}" "uv not installed"
             fi ;;
