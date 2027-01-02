@@ -27,7 +27,7 @@ from backend.deck.writer import Writer
 from backend.deck.doors.book_picture import book_picture
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.outlook import read_outlook
-from backend.deck.doors.screen_route import ScreenRoute
+from backend.deck.doors.screen_route import ScreenRoute, ShownAnswer, answer_for_screen
 from backend.deck.doors.timeline_view import read_timeline
 from backend.deck.relay import relay_merge, remote_conversation
 from backend.deck.relay.book_names import names_of, remote_named
@@ -222,16 +222,17 @@ def _book_pictures(books: list[tuple[BookDeclaration, DeckDatabase]]) -> list[di
     return [{**picture, "items": run_door.with_runs(database, picture["items"])} for database, picture in pictures]
 
 
-@router.get("/deck/operator/items")
-async def get_items(request: Request, book: str | None = None, here: bool = False) -> dict:
+@router.get("/deck/operator/items", response_model=dict)
+async def get_items(request: Request, book: str | None = None, here: bool = False) -> dict | ShownAnswer:
     """Every row of the books with its labels, marks and place in the order, the lines between rows, and the advised health.
     `here`: of this machine's own books alone, as `get_your_turn` reads it."""
     _from_the_operators_screen(request)
     books = await asyncio.to_thread(_read_books, book)
     reading = asyncio.to_thread(_book_pictures, books)
     if here:
-        return {"ok": True, "today": date.today().isoformat(), "books": await reading, "book_kinds": _book_kinds(), **_names(),
-                "elsewhere": _elsewhere(book)}
+        answer = {"ok": True, "today": date.today().isoformat(), "books": await reading, "book_kinds": _book_kinds(), **_names(),
+                  "elsewhere": _elsewhere(book)}
+        return await asyncio.to_thread(answer_for_screen, request, answer)
     pictures, found = await asyncio.gather(reading, peer_books.read(peer_books.PEER_ITEMS_PATH))
     merged = peer_books.merge_items({"ok": True, "today": date.today().isoformat(), "books": pictures}, found)
     return {**await joined(request, None, merged, _remote_books(book), relay_merge.merge_pictures, found.late()), "book_kinds": _book_kinds(), **_names()}

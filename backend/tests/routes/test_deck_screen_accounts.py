@@ -8,6 +8,7 @@ import sys
 import urllib.error
 from types import SimpleNamespace
 
+import fastapi.routing
 import pytest
 
 from backend.accounts.tier_account_settings import tier_mark
@@ -161,6 +162,9 @@ def test_what_the_other_machine_carries_here_to_read_keeps_every_account(two_acc
     status, listed = carried("/deck/operator/items")
     assert status == 200 and _accounts_of(_rows(listed)[env.ids["far"]]) == {"work"}
     assert [book["accounts_read_at"] for book in listed["books"] if book["name"] == "personal"] == [RECEIVED_AT]
+    status, here = env.client.portal.call(run_door, env.client.app, "GET", "/deck/operator/items", {"book": "personal", "here": "true"},
+                                          None, relayed_screen("company"))
+    assert status == 200 and _accounts_of(_rows(here)[env.ids["far"]]) == {"work"}
     status, outlook = carried("/deck/operator/outlook")
     assert status == 200 and _outlook_accounts(outlook) == ["personal", "work"]
     far = _written_from_both_machines(env)
@@ -168,6 +172,28 @@ def test_what_the_other_machine_carries_here_to_read_keeps_every_account(two_acc
     writers, payloads = _record(record)
     assert status == 200 and {"company:ses_far", "operator@company"} <= writers
     assert any("estimate_head_pct" in payload for payload in payloads)
+
+
+def test_the_list_of_this_machine_is_written_once_and_says_what_the_whole_read_says(two_accounts, monkeypatch) -> None:
+    env = two_accounts
+    env.guard.configure(deck_show_other_machines=False)
+    whole = env.screen.get("/deck/operator/items").json()
+
+    def read_back(*_arguments) -> None:
+        raise AssertionError("the answer was read back from its JSON")
+
+    async def written_by_the_framework(**_arguments) -> None:
+        raise AssertionError("the framework wrote the answer too")
+
+    written = []
+    render = screen_route.ShownAnswer.render
+    monkeypatch.setattr(screen_route, "without_other_accounts", read_back)
+    monkeypatch.setattr(fastapi.routing, "serialize_response", written_by_the_framework)
+    monkeypatch.setattr(screen_route.ShownAnswer, "render", lambda self, content: written.append(content) or render(self, content))
+    here = env.screen.get("/deck/operator/items", params={"here": "true"})
+    assert here.status_code == 200 and len(written) == 1
+    assert here.json()["books"] == whole["books"]
+    assert _accounts_of(_rows(here.json())[env.ids["project"]]) == {"personal"}
 
 
 def test_the_accounts_of_a_row_lose_their_name_and_a_share_of_no_known_account_stays() -> None:
