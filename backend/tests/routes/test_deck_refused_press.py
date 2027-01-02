@@ -28,7 +28,7 @@ def _bundle(env, *titles: str) -> dict:
 def _press(env, bundle: dict, title: str | None = None):
     """Press "Pass" on the whole proposal, or on the entry of `title`."""
     door = f"/deck/operator/proposals/personal/{bundle['id']}"
-    return env.screen.post(f"{door}/decide" if title is None else f"{door}/entries/{bundle['by_title'][title]['id']}/confirm")
+    return env.screen.post(f"{door}/decide" if title is None else f"{door}/entries/{bundle['by_title'][title]['id']}/confirm", json={})
 
 
 def _told(env) -> list[tuple[str, str]]:

@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from backend._common import paths
 from backend._common.state import SessionDef
@@ -190,12 +191,40 @@ def test_the_door_the_other_machine_tells_a_note_through_keeps_it_and_refuses_a_
     monkeypatch.setattr(change_notice, "tier_tabs", lambda: [])
     app = FastAPI()
     app.include_router(deck_peer.router)
+    told = {"id": "k", "title": "t", "what": "w", "do": "d"}
+    monkeypatch.setattr(change_notice, "call_peer", _knowing(told))
     with TestClient(app) as client:
-        taken = client.post(change_notice.PEER_PATH, json={"id": "k", "title": "t", "what": "w", "do": "d"})
+        taken = client.post(change_notice.PEER_PATH, json=told)
         assert taken.status_code == 200 and taken.json()["ok"] is True and taken.json()["told"] == 0
         refused = client.post(change_notice.PEER_PATH, json={"id": "k"})
         assert refused.status_code == 400 and refused.json()["detail"]["code"] == "deck_change_notice_invalid"
     assert "k" in [note.id for note in change_notice.unread_for("b")]
+
+
+def _knowing(*notes: dict):
+    """A machine that answers the ask-back with the notes it knows, and 404 for any other."""
+    known = {note["id"]: note for note in notes}
+
+    async def call(name, peer, path, payload=None, timeout=0):
+        found = known.get(path.removeprefix(f"{change_notice.PEER_PATH}/"))
+        return SimpleNamespace(answered=True, status=404 if found is None else 200, body=found or {})
+
+    return call
+
+
+@pytest.mark.parametrize("known", [(), ({**NOTE, "id": "forged", "do": "another thing"},)])
+def test_a_note_the_other_machine_does_not_say_it_told_is_neither_kept_nor_sent(world, known) -> None:
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(change_notice.take("other", {}, {**NOTE, "id": "forged"}, call=_knowing(*known)))
+    assert refused.value.status_code == 403 and refused.value.detail["code"] == "deck_change_notice_unverified"
+    assert world.sent == [] and "forged" not in [note.id for note in change_notice.unread_for("b")]
+
+
+def test_the_ask_back_of_a_note_is_answered_with_the_note_as_it_was_told_and_nothing_for_an_unknown_one(world) -> None:
+    change_notice.keep(note_of({**BARE, "id": "2026-01-02-kept"}))
+    for known in (note_of(NOTE), note_of({**BARE, "id": "2026-01-02-kept"})):
+        assert note_of(change_notice.answer_for(known.id)) == known
+    assert change_notice.answer_for("nobody-told-it") is None
 
 
 def _declare(world, *notes: dict) -> None:
