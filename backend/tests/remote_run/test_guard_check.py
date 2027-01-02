@@ -16,15 +16,15 @@ from backend.tests.remote_run.samples import _seed, platform  # noqa: F401  (= f
 
 pytestmark = pytest.mark.timeout(GIT_TEST_TIMEOUT_SEC)
 
-#: A guard that does not answer is waited for this long in the tests (the real wait is `guard_check.GUARD_TIMEOUT_SEC`)
+#: The guard that never answers is waited for this long (the real wait is `guard_check.GUARD_TIMEOUT_SEC`). Only the test of that
+#: guard takes it: a stand-in guard that does answer is a Python to start, which takes longer than this on a busy machine.
 SHORT_TIMEOUT_SEC = 0.5
 
 
 @pytest.fixture(autouse=True)
-def _no_run_held(monkeypatch):
+def _no_run_held():
     runner._held.clear()
     runner._tasks.clear()
-    monkeypatch.setattr(guard_check, "GUARD_TIMEOUT_SEC", SHORT_TIMEOUT_SEC)
     yield
     runner._held.clear()
     runner._tasks.clear()
@@ -56,7 +56,9 @@ def test_a_guard_that_lets_the_command_run_has_it_run_and_the_worktree_is_taken_
     ("deny", guard_judgement.GUARD_REFUSED), ("exit-2", guard_judgement.GUARD_REFUSED),
     ("updated-input", guard_judgement.GUARD_REFUSED), ("exit-1", guard_judgement.GUARD_FAILED),
     ("wait", guard_judgement.GUARD_FAILED), ("garbage", guard_judgement.GUARD_FAILED)])
-def test_a_guard_that_does_not_let_the_command_run_has_nothing_run_and_the_worktree_taken_away(platform, tmp_path, mode, code):
+def test_a_guard_that_does_not_let_the_command_run_has_nothing_run_and_the_worktree_taken_away(platform, tmp_path, monkeypatch, mode, code):
+    if mode == "wait":
+        monkeypatch.setattr(guard_check, "GUARD_TIMEOUT_SEC", SHORT_TIMEOUT_SEC)
     check, record = fake_guard(tmp_path, mode)
     marker = tmp_path / "ran.txt"
     with pytest.raises(runner.NotStarted) as refused:
