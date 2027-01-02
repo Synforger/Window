@@ -8207,6 +8207,10 @@ export interface GetDeckOperatorItemsResponse {
     /** the books of this read that are kept on one of them */
     books: string[]
   }
+  /** only with `here`: an opaque mark of the rows as this answer leaves the caller holding them, to name in `since` of a later read */
+  picture?: string
+  /** only when the answer is a difference: the `since` asked with. `books[].items` then holds only the rows that changed or were added, and `gone` and `order` say the rest; every other field is whole */
+  since?: string
   ok: boolean
   /** the day on this machine, YYYY-MM-DD */
   today: string
@@ -8433,6 +8437,10 @@ export interface GetDeckOperatorItemsResponse {
           other_id?: number | null
           external_db?: string | null
         })[]
+      /** only in a difference: the ids of the rows of the picture that are no longer rows of the book */
+      gone?: number[]
+      /** only in a difference, when the rows held, without `gone`, with the changed ones in their places and the added ones after them, are not in the order of the book: the ids of all its rows in that order */
+      order?: number[]
       /** by row id: the health Deck advises for a goal or project where it differs from what the owner set */
       health_advice: Record<string, string>
       /** by row id of a goal or project that has late tasks (open, past their due) under it: their titles, by the ids of the tasks */

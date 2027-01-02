@@ -196,6 +196,19 @@ def test_the_list_of_this_machine_is_written_once_and_says_what_the_whole_read_s
     assert _accounts_of(_rows(here.json())[env.ids["project"]]) == {"personal"}
 
 
+def test_a_difference_of_the_list_names_no_other_account_either(two_accounts) -> None:
+    env = two_accounts
+    env.guard.configure(deck_show_other_machines=False)
+    picture = env.screen.get("/deck/operator/items", params={"here": "true"}).json()["picture"]
+    written = env.screen.patch(f"/deck/operator/items/personal/{env.ids['far']}", json={"changes": {"next_step": "look"}})
+    assert written.status_code == 200
+    difference = env.screen.get("/deck/operator/items", params={"here": "true", "since": picture}).json()
+    rows = _rows(difference)
+    assert difference["since"] == picture and env.ids["far"] in rows
+    assert all(_accounts_of(row) <= {"personal"} for row in rows.values())
+    assert [book["accounts_read_at"] for book in difference["books"] if book["name"] == "personal"] == [None]
+
+
 def test_the_accounts_of_a_row_lose_their_name_and_a_share_of_no_known_account_stays() -> None:
     share = {"side": "head", "pct": 0.1}
     answer = {"item": {"accounts": {"head": "work", "child": "personal"},

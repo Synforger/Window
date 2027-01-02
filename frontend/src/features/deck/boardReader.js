@@ -4,6 +4,7 @@
 import { fetchItems, fetchOutlook, postReorder } from './deckApi.js'
 import { applyBoardFailure, applyBoardHere, applyBoardRead, applyReordered, askedBoardReads, isNewBoardRead, startBoardRead } from './boardState.js'
 import { elsewhereOf } from './yourTurnData.js'
+import { readHereItems } from './heldItems.js'
 
 /** How long a write waits for the frame of the deck channel to have the board read, before it reads it itself. */
 export const READ_AFTER_WRITE_MS = 5000
@@ -20,7 +21,7 @@ export async function readBoard({ signal, itemsFetcher = fetchItems, outlookFetc
   const outlookAsked = Promise.allSettled([outlookFetcher(signal)])
   let items
   try {
-    items = await itemsFetcher(null, signal, { here: true })
+    items = await readHereItems(itemsFetcher, signal)
     const elsewhere = elsewhereOf(items)
     if (elsewhere) {
       // this machine's rows first: another machine that is slow to answer does not hold them back

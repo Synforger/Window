@@ -92,8 +92,9 @@ export function fetchYourTurn(books, signal, { here = false } = {}) {
 
 const readOptions = (signal, here) => (here ? { signal } : { signal, timeoutMs: PEER_READ_TIMEOUT_MS })
 
-function readQuery(books, here) {
-  const parts = [...(books ? [`book=${encodeURIComponent(books.join(','))}`] : []), ...(here ? ['here=true'] : [])]
+function readQuery(books, here, since = null) {
+  const parts = [...(books ? [`book=${encodeURIComponent(books.join(','))}`] : []), ...(here ? ['here=true'] : []),
+    ...(since ? [`since=${encodeURIComponent(since)}`] : [])]
   return parts.length > 0 ? `?${parts.join('&')}` : ''
 }
 
@@ -208,11 +209,12 @@ export function postSeenChanges({ book, eventIds, decision, note, label }) {
  * Every row of the books named (all books when `books` is null), with the lines between rows and the advice on health.
  * @param {string[] | null} books
  * @param {AbortSignal} [signal]
- * @param {{ here?: boolean }} [options] as for `fetchYourTurn`
+ * @param {{ here?: boolean, since?: string | null }} [options] `here` as for `fetchYourTurn`; `since`, with `here`, is the
+ * `picture` of an answer held, and the answer then brings what differs from it (`heldItems.js` lays it over)
  * @returns {Promise<ItemsResponse>}
  */
-export function fetchItems(books, signal, { here = false } = {}) {
-  return call(`/deck/operator/items${readQuery(books, here)}`, readOptions(signal, here))
+export function fetchItems(books, signal, { here = false, since = null } = {}) {
+  return call(`/deck/operator/items${readQuery(books, here, since)}`, readOptions(signal, here))
 }
 
 /**
