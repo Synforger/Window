@@ -2,7 +2,8 @@
 machine's: a book is read by the backend that holds it), finds the rows and entries the rules would refuse now (`service/follow_service.py`), and
 keeps one notice (`off_rule`) for each tab or tier that holds some, with the lines it has not been told yet. What was told is the notices kept before, so a
 second deploy says nothing of a row that was told and tells of one that is new. The send is the one of every notice (`doors/notice_sender.py`, which keeps what
-cannot be delivered and sends it again). Called by `loops.py` once after the start of the backend.
+cannot be delivered and sends it again). Called by `loops.py` once after the start of the backend and at each look of its patrol, which begin at the same
+moment: one pass waits for the other, or both would read a row as not told yet and tell it twice.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from backend.deck.vocabulary import NoticeKind
 # How many lines one message carries (more are kept as the next message).
 LINES_PER_NOTICE = 25
 _ROW_NUMBER = re.compile(r"^#(\d+)")
+_one_pass = asyncio.Lock()
 
 
 def owed_notices(database: DeckDatabase) -> list[Notice]:
@@ -45,8 +47,9 @@ async def follow_books() -> int:
         if not declaration.database_file.is_file():
             continue
         database = await asyncio.to_thread(database_of, declaration)
-        notices = await asyncio.to_thread(owed_notices, database)
-        if notices:
-            notice_sender.tell(declaration.name, database, notices)
-            kept += len(notices)
+        async with _one_pass:
+            notices = await asyncio.to_thread(owed_notices, database)
+            if notices:
+                notice_sender.tell(declaration.name, database, notices)
+                kept += len(notices)
     return kept
