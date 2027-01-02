@@ -17,6 +17,7 @@ backend が runtime に持つ JSON ファイルの schema を一括宣言する�
 | `backend/secrets/vapid.json` | **YES** (= 鍵ペア、 損失で全 push subscription が無効化) | 復元不可 (= 新鍵生成すると全 client の subscription が `applicationServerKey` 不一致で reject される) |
 | `backend/config.json` | YES (= 個人 cwd / launch_alias / accounts) | 復元可能だが手作業 |
 | `backend/data/peer_outbox/<id>.json` | YES (= 別の機械に届けられずに預かっている連絡、 1 通 1 file) | 復元不可 (= 失うと、 その連絡は送り直されない。 送り主の会話にしか残らない) |
+| `backend/data/closed_forks.json` | 推奨 (= 閉じたフォークの id と、 その元のタブの id。 新しい方から 2000 件) | 失うと、 それまでに閉じたフォーク宛ての連絡が、 元のタブへ届かずに断られる |
 | `backend/data/seen_message_ids.json` | 推奨 (= 別の機械から受け取った連絡の id、 96 時間) | 失うと、 その間に同じ id で送り直された連絡が重なって届く |
 | `backend/data/sent_keys.txt` | 推奨 (= 画面が送信に付けた key、 新しい方から 4096 件) | 失うと、 再起動の前に打った送信を画面が後から送り直した時に、 もう一度打たれる |
 | `backend/data/launch_marks.json` | 不要 (= 起動を打って、 Claude がまだ起動を知らせていないタブと、 打った時刻) | 失うと、 その間に backend が再起動した時に、 起動途中の pane へ文が打たれうる (= 600 秒で自然に消える) |

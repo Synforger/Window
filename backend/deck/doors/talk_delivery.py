@@ -13,6 +13,7 @@ from typing import Any, Sequence
 from fastapi import HTTPException
 
 from backend._common.errors import raise_error
+from backend._common.main_tab import main_tab_of
 from backend._common.state import sessions_meta
 from backend._common.typed_words import with_row_line
 from backend.deck.book_declaration import BookDeclaration
@@ -38,10 +39,10 @@ CHAT_LOOKBACK_SEC = 600.0
 
 
 async def choose(place: BookDeclaration, item_id: int, tab: str | None, tiers: Sequence[str], *, may_place: bool, fallback: bool) -> str | None:
-    """The tab of this machine that gets the words: `tab` when it is there, else a tab of a tier the row names (`tiers`; one is placed when
+    """The tab of this machine that gets the words: `tab` when it is there (the main tab for a fork, also one that was closed), else a tab of a tier the row names (`tiers`; one is placed when
     `may_place`), else, with `fallback`, whichever tab `tier_holder.py` gives a row (409 `deck_no_conversation` when none). None when none of these."""
-    if tab is not None and tab in sessions_meta:
-        return tab
+    if tab is not None and (main := main_tab_of(tab)) in sessions_meta:
+        return main
     if fallback:
         return await holder_tab(list(tiers), place, item=item_id)
     return await named_tab(list(tiers), place, may_place=may_place)

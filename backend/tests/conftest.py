@@ -280,6 +280,14 @@ def isolated_peer_files(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def isolated_closed_forks(monkeypatch, tmp_path):
+    """The forks that were closed (`backend/_common/main_tab.py`) go to a file of the test's own."""
+    from backend._common import main_tab
+
+    monkeypatch.setattr(main_tab, "CLOSED_FORKS_PATH", tmp_path / "closed_forks.json")
+
+
+@pytest.fixture(autouse=True)
 def isolated_session_history(monkeypatch, tmp_path):
     """終わった会話の控え (= backend/jsonl/history.py) を test ごとの tmp に向ける。
 

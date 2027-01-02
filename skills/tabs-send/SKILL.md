@@ -36,6 +36,9 @@ pick up, a decision that affects it. Do not wait for the operator to carry it.
    receiver is an id or a name, as before. If that still leaves several tabs, or the outward name is also the name
    of a tab you can see, nothing is sent and the reason and the ids are listed: choose by id. An outward name with no tab says so; `tabs open` does not apply to it.
 
+   A message for a fork, open or closed, goes to the tab the fork was made from, and `tabs send` says so in a line after
+   `届きました`: send to that id from then on. Only the child tabs a fork opened reach the fork itself, while it is open.
+
    `届きました` means the note is in the receiver's terminal; a receiver in the middle of work reads it at its
    next break. `列に入りました` means the receiver had not begun its answer yet (it was starting, or a turn had just
    begun): the note waits in Claude's queue and is read after that answer. Do not send it again.
@@ -102,7 +105,7 @@ learn at all (the backend's answer is missing or has no code) prints `agent_mess
 | `agent_message_sender_not_allowed` | The receiver takes messages only from the senders it names. Nothing was typed. Do not send it again: send it where the message says. |
 | `agent_message_unknown_receiver` | No tab has that id or name, or the tab was closed. Run `tabs list` for the tab that owns the thing now and send again to it. |
 | `agent_message_ambiguous_receiver` | Several tabs share the name, or an outward name has several tabs, or an outward name is also a tab's name. Use the id from `tabs list` (the message lists them). |
-| `agent_message_to_self` | The receiver is this tab. |
+| `agent_message_to_self` | The receiver is this tab, or a fork of this tab (its main tab, this one, takes the messages for a fork). |
 | `agent_message_empty` | The body is empty. |
 | `agent_message_unknown_sender` | This tab's id (`PWA_SID`) is not a tab of the backend. Send the client's tab the command, the code and the time, as a defect of the client. |
 | `agent_message_receiver_not_running` | No Claude runs in the receiver's tab and the message could not start one. Start it yourself instead of asking the operator to open the tab: run `tabs list`, and if the tab is listed send the same message once more; if it is not, run `tabs open <tier>` and send. If it still does not arrive, send the client's tab the command, the code and the time, as a defect of the client. |

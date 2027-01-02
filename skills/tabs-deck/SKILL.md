@@ -155,6 +155,7 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   take the wait off (`set <id> --waiting-on ""`, then `todo` or `start`).
   The question and the answer stay in the record (`tabs deck record <id>`), and a task that has a folder (`work_path`) gets the entry
   `問い: ... / 答え: ...` in its `log.md`.
+  A question a fork asked is answered to the tab the fork was made from, as every notice for a fork is.
   Asking never forks this tab's conversation and never stops its work on the task's other steps. Go on with the work; the answer reaches you as
   `<deck-notice kind="answered" ...>`.
   **When the operator comes to the conversation of a question** ("to the conversation" on their screen moves them to the tab that asked it, with
