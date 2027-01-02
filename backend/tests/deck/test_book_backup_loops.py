@@ -249,3 +249,16 @@ def test_the_notice_patrol_looks_once_soon_after_the_start_and_again_every_inter
         return len(looks)
 
     assert asyncio.run(run()) >= 3
+
+
+def test_an_opened_book_and_its_copies_are_read_by_their_owner_alone_also_when_they_were_open_to_others(tmp_path) -> None:
+    file, declarations = tmp_path / "state" / "deck.sqlite", tmp_path / "books"
+    declarations.mkdir()
+    (declarations / "personal.txt").write_text(f"personal {file} {file.parent} -\n", encoding="utf-8")
+    open_book("personal", folder=declarations).close()
+    file.chmod(0o644)
+    (file.parent / "backups").chmod(0o755)
+    with open_book("personal", folder=declarations):
+        modes = {path.name: path.stat().st_mode & 0o777 for path in file.parent.iterdir()}
+    assert modes.pop("backups") == 0o700
+    assert "deck.sqlite-wal" in modes and set(modes.values()) == {0o600}

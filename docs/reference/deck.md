@@ -68,6 +68,7 @@ Deck は、 全部のタブと操作者の仕事を 1 か所に持つ道具で�
   閉じていて、 帳面をまたぐ待ちは相手の帳面の名だけを持ちます (`link <id> depends --external <帳面>`)。
 - **もう 1 台に在る帳面**: 行の 2 つ目の欄が `peer:<機械の名>` の帳面 (`personal peer:home <置き場> -`) は、DB の file をこの機械に持ちません。機械の名は設定 `agent_message_peers` の鍵で、置き場はこの機械の folder (番人が言葉を判定する所)、境界は無い帳面だけです。読み書きは、その機械の backend の同じ口へ渡ります (下の「もう 1 台に在る帳面」)。呼ぶ側 (タブ・画面) は、帳面がどちらに在るかを知らなくて済みます。
 - DB の folder と日ごとの控えの folder は backend が初めて開く時に作ります。 控えは 1 日 1 つ、 30 日分です。
+- **Only the owner reads a book.** Opening a declared book sets its file (with SQLite's `-wal` and `-shm`) to mode 600 and its `backups/` to 700 (`backend/deck/store/open_book.py`).
 - **Git history of the copies.** When the day's copy (`backups/<date>.sqlite`) is made, `backend/deck/store/backup_git.py` also writes `deck.sql` beside it (SQLite's `iterdump` of that copy, so the same data gives the same lines in the same order) and commits it to a git in `backups/` as `daily copy <date>`; nothing is committed when the text did not change. The git is local only: its identity is `deck-backup` (set in the repository's own config), it has no remote and nothing is ever pushed. If `backups/` is not a git yet, it is made one; if it already lies inside another git's working tree, no git is made. A missing `git` or a failed commit never stops the copy: the day's `.sqlite` is kept as before and one warning line is logged. The 30-day removal touches only the dated `.sqlite` files, so the git history is kept.
 
 ## 誰が書いたか
@@ -187,7 +188,7 @@ tabs deck notice list
 - 出せるのは、 この機械の設定 `deck_notice_tiers` にある段のタブだけです (403 `notice_not_yours`。 鍵が無ければ誰も出せません)。 文と `to` の段は個人の帳面への書きとして番人が判定し、 断られた時は何も置きません。 欄の値が読めない時と過ぎた `until` は 400 `deck_notice_invalid` です
 - 出したタブ自身には伝えません。 子のタブにも送りません。 知らせより後に立てたタブには、 `mine` にも出しません (日付だけの `at` は、 次の日以降に立てたタブが「後」です。 立てた時刻が分からないタブには出します)
 - 出した知らせは state の `deck_change_notices.json` の `notes` に置き、 `now` は起きているタブ (階層で働くタブだけ) へ起こさずに 1 通送ります。 送らなかったタブは `tabs deck mine` (`GET /deck/mine` の `changes`) が 1 回だけ読ませます。 階層を持たずに起動したタブ (プログラムが開いて会話するタブなど。 `AGENT_TIER` を渡されていない) には送らず、 そのタブが `mine` を打った時に読みます (`to` は、 そのエージェントの `normal` の段として当てます)
-- もう 1 台の機械へは、 出した時に `POST /agent-messages/deck/change-notices` で渡します。 答えが無ければ、 次の backend の起動で渡し直します。 欄の無い古い版から届いた知らせは、 `next_start`・全部の段・`id` の頭の日付から 14 日 (日付が無ければ期限なし) として読みます
+- もう 1 台の機械へは、 出した時に `POST /agent-messages/deck/change-notices` で渡します。 答えが無ければ、 次の backend の起動で渡し直します。 受けた機械は、 置く前に `GET /agent-messages/deck/change-notices/<id>` で出した機械へ問い返し、 同じ知らせを知っていると答えた時だけ置いて配ります (違えば 403 `deck_change_notice_unverified`)。 欄の無い古い版から届いた知らせは、 `next_start`・全部の段・`id` の頭の日付から 14 日 (日付が無ければ期限なし) として読みます
 - `list` (`GET /deck/notices`) は期限の内の物を、 届いたこの機械のタブの数と、 渡した機械・まだの機械とともに出します。 何も「読んだ」にしません
 
 ### 止まっている物の 1 日 1 通のまとめ (`digest`)
@@ -925,6 +926,7 @@ Deck のどの画面も、拡大と縮小ができます。予定 (今日・週�
 |---|---|---|
 | `POST /deck/operator/peers/{machine}/decide` | この機械の画面 (操作者の口。タブには閉じています) | `{kind, book, proposal, entry, item, note}` を相手へ運ぶ。`kind` は `decide` (束を全部通す)・`entry` (項目を 1 つ決める)・`withdraw` (取り下げる)・`confirm` (どの提案にも入らない仮の行を確定する)。答えは相手が書いた結果 (`settled`・`left`・`taken`・`told`・`item`) と、書いた機械の名 `machine` |
 | `POST /agent-messages/deck/decide` | 設定した相手の機械の backend だけ | 運ばれた決めを自分の帳面に書く (下の条件を全部満たす時だけ) |
+| `GET /agent-messages/deck/change-notices/{note_id}` | 同上 | 出した側が、変更の知らせを問い返しに答える (知らない知らせは 404 `deck_change_notice_unknown`) |
 | `GET /agent-messages/deck/decided/{decision_id}` | 同上 | 運んだ側が、書き留めた決めを問い返しに答える |
 
 運び方は、操作者の言葉を機械を越えて運ぶ時 (`POST /agent-messages/relayed` と `GET /agent-messages/peer-said/<id>`) と同じ形です。この機械は決めを書き留めてから (`backend/peers/decided_store.py`。決めの id・種類・帳面・提案・項目・文。1 時間で消える) 相手へ送り、受けた機械は**何も書く前に**、送った機械へ問い返して、全部の欄が一致した時だけ書きます。
@@ -1436,7 +1438,7 @@ deadline が 3 日以内の物 (止めている行は、 止められている�
 - **操作者の口** (`/deck/operator/`): `POST /deck/operator/proposals/{book}/{proposal}/conversation` (「会話へ ›」の口。 フォークは作りません。 出したタブが居れば、 眠っていれば裏で起こして (待たずに答えます)、 そのタブを答えます。
   出したタブが居なければ、 出した段の頭のタブ (無ければ上の段・帳面を書けるエージェントの `normal`。 問いの行と同じ探し方) を開きます。 束は渡さず、 知らせもしません。 この機械にどれも無い時だけ `409 deck_no_conversation`、 束が無ければ `404 deck_not_found`)、
   `POST /deck/operator/proposals/{book}/{proposal}/withdraw` (束を取り下げる口。 カードの頭の「取り下げる」の釦が呼びます。 タブの `tabs deck withdraw` と同じ service (`proposal_service.withdraw_noted`) で、 書き手は操作者です。 出した仮の行は取り消しになり、 変更の項目は決める物でなくなって、 束は「あなたの番」から消えます。 body の `note` (任意の 1 文) は、 取り下げた行の経緯に `noted` の行として残り、 出したタブへの知らせ (`withdrawn`) に載ります。 出したタブが閉じていれば、 その段のタブへ知らせます。 答えは `{ok, taken, told}`、 束が無ければ `404 deck_not_found`)、
-  `POST /deck/operator/proposals/{book}/{proposal}/decide` (束を全部、 推奨どおりに決める。 足す行は todo にし、 変更は書き、 取りやめは取り消しにします。 body の `note` (任意の 1 文、 空は無いのと同じ) は、 決めた行の経緯に `noted` の行 (束の名・`decided`・文) として残り、 出したタブへの知らせに載ります。 断られた決めは、 添えた文を残しません。
+  `POST /deck/operator/proposals/{book}/{proposal}/decide` (束を全部、 推奨どおりに決める。 取り下げる口・項目を 1 つ決める口も同じで、 文が無くても JSON の body `{}` が要ります。 body の無い要求は 422 です: 別のサイトの form が送れるのは body の無い要求までなので。 足す行は todo にし、 変更は書き、 取りやめは取り消しにします。 body の `note` (任意の 1 文、 空は無いのと同じ) は、 決めた行の経緯に `noted` の行 (束の名・`decided`・文) として残り、 出したタブへの知らせに載ります。 断られた決めは、 添えた文を残しません。
   全部を 1 つの transaction で書き、 1 つでも規則が断れば何も書かずに、 断られた項目全部の断りを 1 つにして返します。 `400 deck_refused` の `params.codes` は語だけ (画面はこれで言葉を引きます)、 `params.rows` は語ごとの `["<帳面>#<行の番号> 項目 <項目の番号>", ...]` で、 `message` は語の後ろにその行と項目をカッコで付けます) と
   `POST /deck/operator/proposals/{book}/{proposal}/entries/{entry}/confirm` (項目を 1 つだけ決める)。 答えは `{ok, settled, left, told}` で、 `left` は束にまだ決める項目がいくつ残るかです。
   親の付け替えは、 承認された提案だけが行います (行に親を直す書きの口は無い)

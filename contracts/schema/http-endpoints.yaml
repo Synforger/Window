@@ -4032,6 +4032,30 @@ endpoints:
     caller: agent
     invariants:
       - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a note with a text that holds nothing or a value that is none of its kind is 400 deck_change_notice_invalid"
+      - "kept and told only after the sending machine says it knows exactly this note (GET /agent-messages/deck/change-notices/<note_id>: 403 deck_change_notice_unverified when it does not, and nothing is kept)"
+    implementation: backend/routes/deck_peer.py
+
+  - method: GET
+    path: /agent-messages/deck/change-notices/{note_id}
+    description: "the other machine asks back a note this machine told it, before it tells its own tabs: the note as this machine knows it (declared by its repo, put out by a tab of it, or told to it)"
+    response:
+      type: object
+      properties:
+        id:    { type: string }
+        title: { type: string }
+        what:  { type: string }
+        do:    { type: string }
+        when:  { type: string, enum: [now, next_start] }
+        to:    { type: array, items: { type: string } }
+        until: { type: string, nullable: true }
+        at:    { type: string, nullable: true }
+        issued_by: { type: string, enum: [declaration, command] }
+      required: [id, title, what, do, when, to, until, at, issued_by]
+    response_kind: json
+    auth: peer
+    caller: agent
+    invariants:
+      - "answered only to the configured other machine's address (403 agent_message_unknown_peer); a note this machine does not know is 404 deck_change_notice_unknown"
     implementation: backend/routes/deck_peer.py
 
   - method: POST
@@ -5189,6 +5213,7 @@ endpoints:
     invariants:
       - "under /deck/operator/, closed to the tabs by the guard; the record says a human wrote every line, and the operator may take back a proposal whichever tab put it forward"
       - "a proposal that is not there is 404 deck_not_found"
+      - "a request with no JSON body is 422 and settles nothing (a form of another site can send none): a decision with no sentence is sent as `{}`"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -5237,6 +5262,7 @@ endpoints:
       - "an entry that the rules refuse (a row that still lacks a field its level must hold, a date over a deadline above it) makes the whole decision a refusal (409/400 deck_refused with the code) and nothing is written"
       - "a refusal that names entries is kept as a line of the record of each refused row and told to the tab that put the proposal forward, once for the same refusal until it is mended; the error then holds `params.told_tab`"
       - "a proposal that does not exist is 404 deck_not_found"
+      - "a request with no JSON body is 422 and settles nothing (a form of another site can send none): a decision with no sentence is sent as `{}`"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
@@ -5261,6 +5287,7 @@ endpoints:
       - "under /deck/operator/, closed to the tabs by the guard"
       - "an entry that is not in the proposal is 404 deck_not_found"
       - "a refused entry is kept and told as a refused whole decision is (`params.told_tab`)"
+      - "a request with no JSON body is 422 and settles nothing (a form of another site can send none): a decision with no sentence is sent as `{}`"
     implementation: backend/routes/deck_operator.py
 
   - method: POST
