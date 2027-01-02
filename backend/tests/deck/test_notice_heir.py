@@ -115,7 +115,7 @@ def test_what_became_of_a_proposal_reaches_the_tier_of_the_closed_tab(deck_env, 
         "done_condition": "it works", "estimate_hours": 1, "estimate_head_pct": 0.1, "estimate_children_pct": 0.1}})
     assert put.status_code == 200, put.text
     del deck_env.tabs[ASKER]
-    pressed = deck_env.screen.post(f"/deck/operator/proposals/personal/{put.json()['proposal']}/{press}")
+    pressed = deck_env.screen.post(f"/deck/operator/proposals/personal/{put.json()['proposal']}/{press}", json={})
     assert pressed.status_code == 200, pressed.text
     _settle(deck_env)
     assert _told(deck_env, kind) == ["ses_deck"] and _owed() == []
