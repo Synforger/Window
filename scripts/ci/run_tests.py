@@ -64,9 +64,9 @@ SHARED_PLAN_VALUE = "true"
 PLAN_INPUT_VARIABLES = (FORCE_VARIABLE, TEST_BASE_VARIABLE, BASE_VARIABLE)
 ROW_FIELDS = 3
 # A file without measured seconds weighs its size over this. The value is the total bytes of the files in the seconds
-# file over their total seconds (10 300 for the full run it was last written from), so a file without seconds weighs
+# file over their total seconds (4 500 for the full run it was last written from), so a file without seconds weighs
 # what a measured one of its size does; work it out again whenever that file is written from a new full run.
-BYTES_PER_WEIGHT = 10_000
+BYTES_PER_WEIGHT = 4_500
 # The backend's pytest runs on every CPU of the runner only where GitHub Actions sets this (to this value). On the
 # operator's Mac it stays one process: the machine also carries the production backend and many tabs, and a pytest on
 # every core would starve them.
