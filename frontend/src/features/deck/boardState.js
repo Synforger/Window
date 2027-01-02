@@ -7,6 +7,7 @@ import { createStore } from '../../state/_store.js'
 import { applyOrder, rowKey } from './boardData.js'
 import { agentNamesAsAnswer, resetAgentNames, takeAgentNames } from './agentNames.js'
 import { kindsOf, peersOf } from './yourTurnData.js'
+import { forgetHeldItems } from './heldItems.js'
 
 const INITIAL = {
   loaded: false,        // there are rows to show: a read has come back, or the last picture was taken from the device
@@ -14,6 +15,7 @@ const INITIAL = {
   waitingFor: [],       // the other machines whose rows are still to come since the screen was opened, this machine's being there already
   today: null,          // the day on the machine of the backend, YYYY-MM-DD
   books: [],            // [{ name, items, links, health_advice }] as the backend gives them
+  picture: null,        // the backend's mark of the rows of `books`, null when they are not all as the answer of that mark gave them
   outlook: null,        // { accounts, today } or null before the read (and when only the outlook could not be read)
   readFailure: null,    // the code of the failure of the last read of the rows, null after one that went through
   outlookFailed: false, // the outlook could not be read though the rows could
@@ -77,6 +79,9 @@ const machinesOf = (items) => (Array.isArray(items.machines) ? items.machines : 
     books: block.books.filter(isBook).map((book) => ({ ...book, links: book.links || [], health_advice: book.health_advice || {} })),
   }))
 
+/** The mark of the rows of an answer, null for an answer that has none (one that asked the other machines too). */
+const markOf = (items) => (typeof items.picture === 'string' ? items.picture : null)
+
 const booksOf = (items) => (Array.isArray(items.books) ? items.books : []).filter(isBook)
   .map((book) => ({ ...book, links: book.links || [], health_advice: book.health_advice || {} }))
 
@@ -87,16 +92,20 @@ const booksOf = (items) => (Array.isArray(items.books) ? items.books : []).filte
 export function applyBoardHere(items, elsewhere, read) {
   shownRead = read - 1   // the reads before are no news; the rest of this one is
   takeAgentNames(items)
-  store.setState((prev) => ({
-    ...prev,
-    loaded: true,
-    stale: false,
-    waitingFor: !prev.loaded || prev.stale || prev.waitingFor.length > 0 ? elsewhere.machines : [],
-    today: typeof items.today === 'string' ? items.today : prev.today,
-    books: [...booksOf(items), ...prev.books.filter((book) => elsewhere.books.includes(book.name))],
-    kinds: kindsOf(items, prev.kinds),
-    readFailure: null,
-  }))
+  store.setState((prev) => {
+    const stayed = prev.books.filter((book) => elsewhere.books.includes(book.name))
+    return {
+      ...prev,
+      loaded: true,
+      stale: false,
+      waitingFor: !prev.loaded || prev.stale || prev.waitingFor.length > 0 ? elsewhere.machines : [],
+      today: typeof items.today === 'string' ? items.today : prev.today,
+      books: [...booksOf(items), ...stayed],
+      picture: stayed.length === 0 ? markOf(items) : null,
+      kinds: kindsOf(items, prev.kinds),
+      readFailure: null,
+    }
+  })
 }
 
 /**
@@ -113,6 +122,7 @@ export function applyBoardRead({ items, outlook }, read = shownRead) {
     waitingFor: [],
     today: typeof items.today === 'string' ? items.today : prev.today,
     books: booksOf(items),
+    picture: markOf(items),
     outlook: outlook ?? null,
     outlookFailed: outlook === undefined,
     machines: machinesOf(items),
@@ -132,6 +142,7 @@ export function applyReordered(book, reordered) {
   store.setState((prev) => ({
     ...prev,
     books: prev.books.map((entry) => (entry.name === book ? { ...entry, items: applyOrder(entry.items, reordered) } : entry)),
+    picture: null,
   }))
 }
 
@@ -147,7 +158,7 @@ function changeRows(change) {
   })
   if (!changed.some((book, place) => book !== books[place])) return
   shownRead = askedRead
-  store.setState((prev) => ({ ...prev, books: changed }))
+  store.setState((prev) => ({ ...prev, books: changed, picture: null }))
 }
 
 /**
@@ -178,7 +189,7 @@ export function markBoardStale() {
   store.setState((prev) => (prev.loaded && !prev.stale ? { ...prev, stale: true } : prev))
 }
 
-const KEPT = ['today', 'books', 'outlook', 'machines', 'peers', 'kinds']
+const KEPT = ['today', 'books', 'picture', 'outlook', 'machines', 'peers', 'kinds']
 
 /** What of the picture is kept on the device, with the names its tier ids are written by. */
 export function keptBoard(picture) {
@@ -200,5 +211,6 @@ export function resetBoard() {
   shownRead = askedRead
   sharedRead = null
   resetAgentNames()
+  forgetHeldItems()
   store.setState(INITIAL)
 }

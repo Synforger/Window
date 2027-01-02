@@ -3,7 +3,7 @@
 // newer one.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-import { forgetHeldItems, readHereItems } from '../../../src/features/deck/heldItems.js'
+import { KEPT_WAIT_MS, forgetHeldItems, holdKeptItems, readHereItems } from '../../../src/features/deck/heldItems.js'
 
 const row = (id, title = 'a') => ({ id, title })
 const whole = (picture, ...items) => ({ ok: true, picture, books: [{ name: 'personal', links: [], items }] })
@@ -79,5 +79,53 @@ describe('reading the rows of this machine', () => {
     await readHereItems(fetcher)
     await readHereItems(fetcher)
     expect(fetcher.mock.calls[1][2]).toEqual({ here: true })
+  })
+})
+
+describe('the first read of a page that was just loaded', () => {
+  const kept = (picture, ...items) => ({ picture, books: whole(picture, ...items).books })
+
+  it('waits for what the device kept and asks for what differs from it', async () => {
+    let found
+    holdKeptItems(new Promise((resolve) => { found = resolve }))
+    const fetcher = vi.fn().mockResolvedValue(difference('p1', 'p2', [row(2)]))
+    const read = readHereItems(fetcher)
+    await Promise.resolve()
+    expect(fetcher).not.toHaveBeenCalled()
+    found(kept('p1', row(1)))
+    expect(await read).toEqual(whole('p2', row(1), row(2)))
+    expect(fetcher.mock.calls[0][2]).toEqual({ here: true, since: 'p1' })
+  })
+
+  it.each([
+    ['nothing', null],
+    ['rows with no mark', { books: [] }],
+    ['rows whose mark was given up', { picture: null, books: [] }],
+  ])('asks for every row when the device kept %s', async (_what, found) => {
+    holdKeptItems(Promise.resolve(found))
+    const fetcher = vi.fn().mockResolvedValue(whole('p2', row(1)))
+    await readHereItems(fetcher)
+    expect(fetcher.mock.calls[0][2]).toEqual({ here: true })
+  })
+
+  it('asks for every row when the device takes too long to answer', async () => {
+    vi.useFakeTimers()
+    holdKeptItems(new Promise(() => {}))
+    const fetcher = vi.fn().mockResolvedValue(whole('p2', row(1)))
+    const read = readHereItems(fetcher)
+    await vi.advanceTimersByTimeAsync(KEPT_WAIT_MS - 1)
+    expect(fetcher).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await read
+    expect(fetcher.mock.calls[0][2]).toEqual({ here: true })
+    vi.useRealTimers()
+  })
+
+  it('keeps what the page has read over what the device kept', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(whole('p5', row(5))).mockResolvedValueOnce(difference('p5', 'p5', []))
+    await readHereItems(fetcher)
+    holdKeptItems(Promise.resolve(kept('p1', row(1))))
+    await readHereItems(fetcher)
+    expect(fetcher.mock.calls[1][2]).toEqual({ here: true, since: 'p5' })
   })
 })

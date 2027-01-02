@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { isOtherBoard, keptBoard, markBoardStale, restoreBoard, getSnapshot as getBoard, subscribe as subscribeBoard } from './boardState.js'
 import { isOtherDeck, keptDeck, markDeckStale, restoreDeck, getSnapshot as getDeck, subscribe as subscribeDeck } from './deckState.js'
+import { holdKeptItems } from './heldItems.js'
 import { loadKept, saveKept } from './keptStore.js'
 
 // A write is followed by several changes of the picture; they are kept in one save.
@@ -31,13 +32,18 @@ function keepSoon({ part, read, kept, isOther }) {
 }
 
 export function useKeptPicture() {
-  // before the reads of the views below are asked for
-  useLayoutEffect(() => { markDeckStale(); markBoardStale() }, [])
+  // before the reads of the views below are asked for, so that the first read of the rows can name what the device kept
+  useLayoutEffect(() => {
+    markDeckStale()
+    markBoardStale()
+    const loads = Object.fromEntries(PARTS.map(({ part, restore }) => [part, loadKept(part).then((kept) => {
+      if (kept) restore(kept)
+      return kept
+    })]))
+    holdKeptItems(loads.board)
+  }, [])
   useEffect(() => {
-    const stops = PARTS.map((part) => {
-      loadKept(part.part).then((kept) => { if (kept) part.restore(kept) })
-      return part.subscribe(() => keepSoon(part))
-    })
+    const stops = PARTS.map((part) => part.subscribe(() => keepSoon(part)))
     return () => stops.forEach((stop) => stop())
   }, [])
 }
