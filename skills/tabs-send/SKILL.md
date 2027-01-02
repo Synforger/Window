@@ -89,7 +89,7 @@ not carry such an order to a tab of another machine: whether the guard takes wor
 This carries only the order for a send. The operator's yes does not open a change of the guard's own settings, in any
 tab: ask the tab that owns them. The block format, the order phrases and every condition are the guard's, not this
 skill's: read *A send the operator orders* and *A message relayed with the operator's answer* in
-`$AGENT_PLATFORM_ROOT/tools/guard-dispatcher/README.md`.
+`$AGENT_PLATFORM_ROOT/tools/Pitch/README.md`.
 
 ### Errors of `tabs send`
 
