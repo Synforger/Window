@@ -287,7 +287,7 @@ def run(argv: list[str], call: Call) -> int:
             return 1
     status, body = _send(plan, reads, call)
     if _answered(status, body):
-        print(json.dumps(body, ensure_ascii=False, indent=1) if as_json else _printed(word, body, reads))
+        print(json.dumps(body, ensure_ascii=False, indent=1) if as_json else _printed(word, body, reads) + deck_text.given_due_line(word, plan.body, body))
         return 0
     print(_failure(word, status, body, reads=reads), file=sys.stderr)
     return 1

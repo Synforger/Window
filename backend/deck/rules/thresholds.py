@@ -16,6 +16,10 @@ SOMEDAY_STALE_DAYS = 14
 # Two answers of a conversation more than this many minutes apart are not one stretch of work: the hours of a row counted from
 # its conversation (`rules/actual_span.py`) take at most this much for the time between two answers.
 ACTIVE_GAP_MAX_MINUTES = 10
+# A due day is at most this many days after the work can begin: one day for each working day of the estimate, and never less than one. Measured on
+# the closed tasks estimated at a working day or less: 8 of 10 were closed within 22 hours of being taken up.
+DUE_REACH_HOURS_PER_DAY = 8.0
+DUE_REACH_DAYS_MIN = 1
 # The sizes given as a guide: a task is half a day to two days of work, a project a few days to two weeks, a goal
 # two weeks to three months. A row outside its guide is marked so that its content is looked at again (it is not cut).
 WORK_HOURS_PER_DAY = 8.0

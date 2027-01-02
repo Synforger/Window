@@ -181,6 +181,13 @@ def _no_guard_order(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(row_line_guard, "GUARD_ORDER", tmp_path_factory.mktemp("no_guard") / "order.py")
 
 
+@pytest.fixture(autouse=True)
+def _due_line_not_drawn(monkeypatch):
+    """The tests of Deck name due days for what they are about, far past the line of `deck/rules/due_reach.py`, so no row is held to it here;
+    `deck/test_due_reach.py` draws it (it replaces this fixture by name)."""
+    monkeypatch.setattr("backend.deck.rules.due_reach.is_held_to_reach", lambda item: False)
+
+
 @pytest.fixture
 def guard_reads_rows(_no_guard_order):
     """A guard that reads the line that names a row: the words of a row's screen are typed bare."""

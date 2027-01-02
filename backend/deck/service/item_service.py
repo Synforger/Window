@@ -37,7 +37,7 @@ from backend.deck.rules.theme_links import makes_theme_cycle
 from backend.deck.rules.wait_rules import wait_problems
 from backend.deck.rules.wait_until import Until
 from backend.deck.rules.why_end_rules import done_problems, write_problems
-from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
+from backend.deck.service import due_reach_service, hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
 from backend.deck.service.change_result import ChangeResult
 from backend.deck.service.estimate_hours_service import for_write as hours_for_write
 from backend.deck.service.estimate_rollup_service import roll_up_from
@@ -81,16 +81,17 @@ def item_from_fields(fields: Mapping[str, Any]) -> Item:
     return Item(**_coerce_values(fields))
 
 
-def create_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | None = None) -> Item:
+def create_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | None = None, held_to_reach: bool = True) -> Item:
     """Add a row at the end of its siblings. `item` carries the level, the parent and the fields; the id, the position and
     the times are set here (`at` names the time the record keeps, the time now when left out). A tab may make a row in any
-    open state; a standing row is not made here."""
-    return make_item(database, writer, item, at=at).item
+    open state; a standing row is not made here. `held_to_reach=False` makes a row as one that was there before the line of
+    `rules/due_reach.py` (the sample books)."""
+    return make_item(database, writer, item, at=at, held_to_reach=held_to_reach).item
 
 
 def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | None = None,
               proposal: str | None = None, words: ProposalWords | None = None, labels: Sequence[str] = (),
-              wait: WaitAsk = WaitAsk(), depends: Sequence[int] = (), needed_by: int | None = None) -> ChangeResult:
+              wait: WaitAsk = WaitAsk(), depends: Sequence[int] = (), needed_by: int | None = None, held_to_reach: bool = True) -> ChangeResult:
     """`create_item` that also gives back the tab to tell: the tier the row was given to (not the operator, not the writer's own).
     A provisional row a tab makes is put into a proposal in the same transaction: the one named `proposal`, else the tab's of the
     day, with the texts of `words` when they are given. A `proposal` with a row that is not provisional is refused, and so is one that
@@ -106,8 +107,11 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
             raise Refused(["proposal_row_not_provisional"])
         if is_blank(item.counterpart_tab) and (tab := tab_put_on_operator(None, item, writer)):
             item = item.with_changes(counterpart_tab=tab)
+        named_due = item.due
         if needed_by is not None:
             item = _beside(connection, item, needed_by)
+        if held_to_reach:
+            item = due_reach_service.with_reach_due(connection, now, writer, item, named_due=named_due, depends=depends, needed_by=needed_by)
         problems = [*([] if writer.is_human else new_task_problems(item, depends)), *_declared_with_lines(item, depends)]
         problems += _do_story_problems(writer, None, item)
         made = checked_insert(connection, now, writer, item, also=problems, made_for=needed_by)
@@ -127,6 +131,8 @@ def make_item(database: DeckDatabase, writer: Writer, item: Item, *, at: str | N
         if needed_by is not None:
             origin, _ = _load(connection, needed_by)
             hold_reason_service.check_within(connection, writer, origin, origin, None, now=now, lines_before=needed_before, asks_for_lines=False)
+        if held_to_reach:
+            due_reach_service.check_within(connection, now, writer, None, made)
         return _inserted(made, writer)
 
 
@@ -148,6 +154,7 @@ def update_item(database: DeckDatabase, writer: Writer, item_id: int, changes: M
             result = ChangeResult(_load(connection, item_id)[0], result.notices)
         wait_line_service.check_within(connection, now, writer, before, result.item, wait)
         hold_reason_service.check_within(connection, writer, before, result.item, changes.get("hold_reason"), now=now, lines_before=lines_before)
+        due_reach_service.check_within(connection, now, writer, before, result.item)
         return result
 
 
@@ -218,6 +225,7 @@ def move_state(database: DeckDatabase, writer: Writer, item_id: int, to_state: S
             moved = _move(connection, now, writer, item_id, State(to_state), reason, evidence, session_id, due)
         wait_line_service.check_within(connection, now, writer, before, moved.item, wait)
         hold_reason_service.check_within(connection, writer, before, moved.item, (changes or {}).get("hold_reason"), now=now, lines_before=lines_before)
+        due_reach_service.check_within(connection, now, writer, before, moved.item)
         if changed is None:
             return moved
         return ChangeResult(moved.item, (*changed.notices, *moved.notices), left_run=changed.left_run or moved.left_run)

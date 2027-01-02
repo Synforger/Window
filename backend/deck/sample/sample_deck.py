@@ -65,7 +65,7 @@ def build_sample(database: DeckDatabase) -> SampleRows:
     """Fill an empty file with the sample. → the ids of its rows."""
     def make(writer: Writer, **fields: object) -> int:
         item = Item(**{"no_depends": fields["level"] is Level.TASK, **with_estimates(writer, fields)})  # type: ignore[arg-type]
-        return item_service.create_item(database, writer, item).id or 0
+        return item_service.create_item(database, writer, item, held_to_reach=False).id or 0
 
     goal = make(OPERATOR_WRITER, level=Level.GOAL, title="Ship Deck", owner=OPERATOR, deadline="2026-12-31", deadline_with="the operator",
                 due="2026-12-28", done_condition="Deck runs on the real machine and the tabs use it")

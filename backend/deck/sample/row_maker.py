@@ -39,6 +39,6 @@ def row_maker(database: DeckDatabase, today: date | None = None) -> Callable[...
         if asks_start and not fields.get("start_planned"):
             fields = {**fields, "start_planned": start_under(fields.get("parent_id"))}
         fields = {"no_depends": fields.get("level") in (Level.TASK, Level.TASK.value), **with_estimates(writer, fields)}
-        return item_service.create_item(database, writer, Item(**fields)).id or 0
+        return item_service.create_item(database, writer, Item(**fields), held_to_reach=False).id or 0
 
     return make

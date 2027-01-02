@@ -15,6 +15,8 @@ from backend._common import config as _config
 from backend.deck.item import Item
 from backend.deck.proposal import EntryKind, Proposal
 from backend.deck.rules.confirm_rules import confirm_problems
+from backend.deck.rules.dates import parse_time
+from backend.deck.rules.due_reach import DUE_BEYOND_CODE, day_beyond_reach, followed_of, rows_needed
 from backend.deck.rules.labels_wanted import labels_wanted
 from backend.deck.rules.milestone_question import REACH_EVIDENCE_UNWRITTEN, is_reach_unwritten
 from backend.deck.rules.operator_do import do_story_problems
@@ -49,6 +51,8 @@ class OffRule:
     to: str
     tier: str
     where: str = ""
+    #: Whether the due day is past the line also when the rows finished early are counted: only that is sent.
+    late_by_itself: bool = False
 
     @property
     def line(self) -> str:
@@ -106,6 +110,7 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
         entries = proposal_rows.all_entries(connection)
         backed = proposal_rows.live_back_marks(connection)
         links = link_rows.list_all(connection)
+        now, depended = parse_time(database.now()), rows_needed(links, items)
         with_lines = rows_with_lines(links)
         every_item, label_names = list(items.values()), label_rows.names_by_item(connection)
         labelled = label_names.keys()
@@ -135,13 +140,17 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
                                         *([NOT_ON_THIS_ROW] if stands_with_nothing_asked(
                                             item, needed=needed.get(item.id or 0, []),
                                             asked_together=not set(label_names.get(item.id or 0, ())).isdisjoint(_config.DECK_SHARED_QUESTION_LABELS)) else [])]))
+            followed, late_by_itself = followed_of(item, items), False
+            if now and (latest := day_beyond_reach(item, depended.get(item.id or 0, []), now, followed=followed)):
+                codes.append(f"{DUE_BEYOND_CODE}:{latest.isoformat()}")
+                late_by_itself = day_beyond_reach(item, depended.get(item.id or 0, []), now, followed=followed, count_closed=True) is not None
             if not codes:
                 continue
             bundle = said_by.get(item.id) if item.state is State.PROVISIONAL else None
             holder = _holder_to_tell(item, items)
             to = bundle.tab if bundle is not None else holder
             if to:
-                found.append(OffRule(item, tuple(codes), to, bundle.tier if bundle is not None and bundle.tier else holder))
+                found.append(OffRule(item, tuple(codes), to, bundle.tier if bundle is not None and bundle.tier else holder, late_by_itself=late_by_itself))
         for entry in entries:
             item, bundle = items.get(entry.item_id), bundles.get(entry.proposal_id)
             if entry.kind is EntryKind.ADD or item is None or bundle is None or not entry_is_live(entry, item):
@@ -152,8 +161,21 @@ def rows_off_the_rules(database: DeckDatabase) -> list[OffRule]:
 
 
 def rows_to_tell(off: Sequence[OffRule]) -> list[OffRule]:
-    """The rows of `off` with the codes a notice carries (`LISTED_ONLY_CODES` left out); a row with none of those is not told."""
-    return [replace(found, codes=codes) for found in off if (codes := tuple(code for code in found.codes if code not in LISTED_ONLY_CODES))]
+    """The rows of `off` with the codes a notice carries (`LISTED_ONLY_CODES` left out); a row with none of those is not told. A due day past the line
+    is told without its day, which moves with the time, so that it is told once; one that is past it only because the rows before it were finished
+    early is not told."""
+    return [replace(found, codes=codes) for found in off if (codes := _codes_to_tell(found))]
+
+
+def _codes_to_tell(found: OffRule) -> tuple[str, ...]:
+    codes: list[str] = []
+    for code in found.codes:
+        if code.partition(":")[0] == DUE_BEYOND_CODE:
+            if found.late_by_itself:
+                codes.append(DUE_BEYOND_CODE)
+        elif code not in LISTED_ONLY_CODES:
+            codes.append(code)
+    return tuple(codes)
 
 
 def _made_by_a_tab(connection, item: Item) -> bool:

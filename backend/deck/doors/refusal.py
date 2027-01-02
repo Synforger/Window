@@ -50,7 +50,7 @@ def raise_refused(error: Refused) -> NoReturn:
     if len(codes) == 1 and codes[0] in _NOT_FOUND:
         raise_error(404, _NOT_FOUND[codes[0]], "その行はありません" if codes[0] == "not_found" else "その帳面はありません", codes=codes)
     raise_error(status_of(codes), "deck_refused",
-                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_work_words(codes)}{_guest_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}{_question_place_words(codes)}{_check_words(codes)}",
+                f"Deck が書きを断りました: {', '.join(error.said())}{_rows_words(rows)}{_not_filled_words(codes)}{_no_words_hint(codes)}{_approval_words(codes)}{_move_words(codes)}{_proposal_words(codes)}{_unreadable_words(codes)}{_entry_words(codes)}{_assignee_words(codes)}{_estimate_words(codes)}{_span_words(codes)}{_due_reach_words(codes)}{_work_words(codes)}{_guest_words(codes)}{_task_parent_words(codes)}{kind_words(codes)}{_label_words(codes)}{_required_words(codes)}{_why_end_words(codes)}{_depends_words(codes)}{_hold_words(codes)}{_question_place_words(codes)}{_check_words(codes)}",
                 codes=codes, **({"rows": rows} if rows else {}))
     raise AssertionError("raise_error always raises")
 
@@ -262,6 +262,16 @@ def _span_words(codes: list[str]) -> str:
     """` (…)` that says what the row must hold to sit inside the span of the rows above it, for the codes that ask for it."""
     words = [_SPAN_WORDS[code] for code in dict.fromkeys(codes) if code in _SPAN_WORDS]
     return f" ({'。 '.join(words)})" if words else ""
+
+
+def _due_reach_words(codes: list[str]) -> str:
+    """` (…)` that says, for a due day past the line, the latest day that may be given and the four ways to put one later."""
+    latest = next((code.partition(":")[2] for code in codes if code.startswith("due_beyond_work:")), None)
+    if latest is None:
+        return ""
+    return (f" (置ける期日は {latest} までです: 今か先に要る行の期日の終わりから、 見積もり 8 時間ごとに 1 日。 先に置くなら、 何を待つかを行に書きます: "
+            "先に要る行へ線を引く (`--depends <番号>`)・決まった予定に合わせる (`--due-follows event:<id>`)・時刻まで待つ (`tabs deck wait <番号> --until <時刻>`)・"
+            "今はやらない (`tabs deck someday <番号>`))")
 
 
 def _assignee_words(codes: list[str]) -> str:
