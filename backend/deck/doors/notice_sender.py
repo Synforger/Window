@@ -27,6 +27,7 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 from fastapi import HTTPException
 
 from backend._common import config as _config
+from backend._common.main_tab import main_tab_of
 from backend._common.state import sessions_meta
 from backend._internal.stop_signal import BackendStopping
 from backend.deck.doors import closed_words_door, deck_wake, logged_door
@@ -316,9 +317,11 @@ def is_remote_tab(text: str) -> bool:
 
 
 def tab_for(to: str) -> str | None:
-    """The tab a notice goes to (a tier written with the other machine's name is read as this machine's tier, for when that machine has no tab of it): `to` when it is a tab's id of this machine or a tab of the other machine (`is_remote_tab`), else the tab of the tier `to` names (a tier tab before any other;
+    """The tab a notice goes to (a tier written with the other machine's name is read as this machine's tier, for when that machine has no tab of it): `to` when it is a tab's id of this machine (the main tab for a fork, also one that was closed: `_common/main_tab.py`) or a tab of the other machine (`is_remote_tab`), else the tab of the tier `to` names (a tier tab before any other;
     a child tab or a fork is not the tier's tab). None when no tab works there."""
-    if to in sessions_meta or is_remote_tab(to):
+    if (main := main_tab_of(to)) in sessions_meta:
+        return main
+    if is_remote_tab(to):
         return to
     if (named := notice_route.remote_tier_of(to, _config.AGENT_MESSAGE_PEERS)) is not None:
         to = named[1]
@@ -387,7 +390,7 @@ def _has_no_place_here(database: DeckDatabase, notice: Notice) -> bool:
     """Whether a notice of a book with a boundary has neither a tab nor a tier on this machine to go to. Such a book is never carried to the other
     machine, so nothing would ever take the notice."""
     to = notice.to
-    if not database.is_company or to in sessions_meta:
+    if not database.is_company or main_tab_of(to) in sessions_meta:
         return False
     if is_remote_tab(to):
         return True

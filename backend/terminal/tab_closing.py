@@ -9,6 +9,7 @@ import asyncio
 import logging
 
 import backend.jsonl.jsonl_watcher as jsonl_watcher
+from backend._common.main_tab import note_closing
 from backend._common.state import release_forks_of, session_tmp_files, unregister_session
 from backend.terminal import input_ready
 from backend.terminal.child_folder import clear_child_folder
@@ -38,5 +39,6 @@ async def close_tab(session_id: str, *, clear_child_memo: bool) -> None:
             path.unlink(missing_ok=True)
         except OSError:
             logger.debug("tmp file unlink failed: %s", path, exc_info=True)
+    note_closing(session_id)    # a message for a closed fork still finds the tab it was made from
     release_forks_of(session_id)    # its forks go up to its parent, and a tier tab's mark with them
     unregister_session(session_id)

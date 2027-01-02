@@ -579,6 +579,8 @@ def send(to: str, file: Path, operator_said: bool = False, hands_work: bool = Tr
             print(f"列に入りました: {body.get('to')} ({said}。 宛先は起動の途中か返事の始めで、 その返事が終わったら読みます)")
         else:
             print(f"届きました: {body.get('to')} ({said})")
+        if body.get("fork"):
+            print(f"宛先 {body['fork']} はフォークなので、 元のタブが受けました。 次からは {body.get('to')} へ送ってください")
         if body.get("stopped"):
             print(f"宛先は止まっています ({STOPPED_WORDS.get(body['stopped'], body['stopped'])})。 原因が直っていなければ、 "
                   "この連絡は処理されません。 返事が無ければ、 直った後に送り直してください")

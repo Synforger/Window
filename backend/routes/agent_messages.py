@@ -89,6 +89,7 @@ from backend.jsonl.jsonl_predicates import (
 from backend import api_tabs
 from backend.cli.claude_sessions import running_claudes, status_of
 from backend._common.errors import raise_error
+from backend._common.main_tab import main_tab_of
 from backend.child_watch.child_work import hand_work
 from backend._common.state import sessions_meta
 from backend.message_guards.sender_gate import refuse_unlisted_sender
@@ -1009,13 +1010,32 @@ class RelaySource:
     operator_said_bad: bool = False       # the message carried something as the operator's words that is no usable text
 
 
+def _receiver_of(to: str, sender: str | None) -> str:
+    """The tab that takes a message for `to`: the tab it names, or for a fork, open or closed, the tab the fork was made from
+    (`_common/main_tab.py`). A child tab's message to the open fork that opened it stays with the fork, which has the work in hand."""
+    to = to.strip()
+    asked = resolve_receiver(to if to in sessions_meta else main_tab_of(to))
+    mine = sessions_meta.get(sender) if sender is not None else None
+    if mine is not None and mine.child and mine.parent_id == asked:
+        return asked
+    return main_tab_of(asked)
+
+
+def _fork_answer(to: str, receiver_id: str) -> dict:
+    """The part of an answer that says the id the sender wrote is a fork's, whose main tab took the message."""
+    to = to.strip()
+    return {"fork": to} if to != receiver_id and main_tab_of(to) == receiver_id else {}
+
+
 def _guard_receiver(to: str, sender: str | None, relay: RelaySource | None) -> str:
-    """The id of the tab `to` names, once the tab may be written to by this sender: a tab of this machine that is not the
-    receiver itself and has not shut the sender out, or, for a relayed message, a tab the peer may talk to."""
-    receiver_id = resolve_receiver(to)
+    """The id of the tab that takes a message for `to`, once the tab may be written to by this sender: a tab of this machine that
+    is not the receiver itself and has not shut the sender out, or, for a relayed message, a tab the peer may talk to. A message
+    for a fork goes to its main tab (`_receiver_of`)."""
+    receiver_id = _receiver_of(to, sender)
     if relay is None:
         if receiver_id == sender:
-            raise_error(400, "agent_message_to_self", "自分のタブへは送れません")
+            raise_error(400, "agent_message_to_self",
+                        "自分のタブへは送れません (= フォーク宛ての連絡は元のタブが受けるので、 元のタブから自分のフォークへも送れません)")
         refuse_unlisted_sender(receiver_id, sender)
         return receiver_id
     if not allowed_for_peer(relay.peer, receiver_id):
@@ -1071,7 +1091,7 @@ async def deliver_agent_message(to: str, text: str, *, message_id: str | None, s
     count_wake(sender if relay is None else f"{relay.peer_name}:{relay.session}", receiver_id, result)
     if relay is None and hands_work:
         await hand_over_work(sender, receiver_id)
-    return {**result, "to": receiver_id, **stopped, **_words_answer(said is not None, left_out)}
+    return {**result, "to": receiver_id, **_fork_answer(to, receiver_id), **stopped, **_words_answer(said is not None, left_out)}
 
 
 def _stopped_answer(receiver_id: str) -> dict:

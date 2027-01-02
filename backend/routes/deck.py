@@ -144,7 +144,7 @@ def _tell(caller: Caller, book: BookDeclaration, database: DeckDatabase, result:
 
 
 def _is_to_the_writer(caller: Caller, database: DeckDatabase, notice: Notice) -> bool:
-    return (notice_sender.tab_for(notice.to) or notice_heir.tab_in_hand(database, notice)) == caller.tab_id
+    return notice.to == caller.tab_id or (notice_sender.tab_for(notice.to) or notice_heir.tab_in_hand(database, notice)) == caller.tab_id
 
 
 # --- reading ---

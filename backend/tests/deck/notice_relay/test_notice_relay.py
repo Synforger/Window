@@ -123,6 +123,13 @@ def _end_the_wait(env, blocker: int):
     return env.client.post(f"/deck/items/personal/{blocker}/state", json={"tab": "ses_deck", "to": "done", "evidence": "x https://example.test/proof"})
 
 
+def test_a_notice_owed_to_a_fork_of_the_company_machine_is_typed_into_the_tab_it_was_made_from(machines):
+    task, _ = _question_of_the_company_tab(machines)
+    machines.tabs["ses_deck"].parent_id = "ses_client"
+    assert _answer(machines, task).status_code == 200
+    assert wait_for(lambda: machines.typed) and [tab for tab, _ in machines.typed] == ["ses_client"]
+
+
 def test_a_notice_owed_to_a_tier_goes_to_the_machine_of_the_tab_that_wrote_the_row_last_and_the_company_picks_the_tab(machines):
     waiting, blocker = _row_waiting_written_by_the_company_tab(machines)
     done = _end_the_wait(machines, blocker)

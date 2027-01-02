@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from backend._common.config import default_account_id
 from backend._common.errors import raise_error
+from backend._common.main_tab import main_tab_of
 from backend._common.state import sessions_meta
 from backend.deck.doors import notice_sender
 from backend.deck.doors.notice_relay.notice_carry import PEER_NOTICE_SENT_PATH
@@ -90,7 +91,8 @@ async def _tab_of(notice: dict[str, Any], peer: dict) -> str:
     """The id of the tab of this machine that is to be told: the tab named, or the tab this machine has for the tier (one is placed for what the operator
     settled). 404 `deck_notice_no_tab` when there is none."""
     named = notice["tab"] or notice["tier"]
-    tab_id = notice["tab"] if notice["tab"] in sessions_meta else notice_sender.tab_for(notice["tier"]) if notice["tier"] else None
+    main = main_tab_of(notice["tab"]) if notice["tab"] else None     # the main tab for a fork of this machine
+    tab_id = main if main in sessions_meta else notice_sender.tab_for(notice["tier"]) if notice["tier"] else None
     if tab_id is None and notice["tier"] and notice["kind"] in RESULT_KINDS:
         tab_id = await _placed(notice["book"], notice["tier"], peer)
     if tab_id is None:
