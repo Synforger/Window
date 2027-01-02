@@ -3,6 +3,7 @@ the day has turned, and for what is not the book's to say (which tabs are there 
 at the same time compose it once, and what a read hands out is its own."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -198,6 +199,21 @@ def test_what_a_caller_writes_into_the_rows_it_was_given_is_not_seen_by_the_next
         row["labels"].append("written over")
         row["why"]["from_above"].append("written over")
     assert _one(database, ids["task"]) == first
+    assert composed == ["personal"]
+
+
+def test_rows_that_share_their_values_say_the_same_and_take_their_own_fields(book: tuple[DeckDatabase, dict[str, int]],
+                                                                            composed: list[str]) -> None:
+    database, ids = book
+    copied = book_pictures.book_picture(BOOK, database)
+    shared = book_pictures.book_picture(BOOK, database, shares_values=True)
+    assert shared == copied and json.dumps(shared) == json.dumps(copied), "the same fields in the same order"
+    for row in shared["items"]:
+        row["title"] = "written over"
+        row["account_use"] = "written over"
+    assert book_pictures.book_picture(BOOK, database, shares_values=True) == copied
+    again = book_pictures.book_picture(BOOK, database, shares_values=True)["items"]
+    assert all(one["labels"] is other["labels"] for one, other in zip(again, shared["items"])), "no value is made again"
     assert composed == ["personal"]
 
 

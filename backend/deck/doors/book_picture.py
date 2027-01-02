@@ -22,13 +22,13 @@ def _is_working_child(session_id: str) -> bool:
     return tab is not None and tab.child and is_busy(session_id)
 
 
-def book_picture(book: BookDeclaration, database: DeckDatabase) -> dict[str, Any]:
+def book_picture(book: BookDeclaration, database: DeckDatabase, *, shares_values: bool = False) -> dict[str, Any]:
     """The picture of the book. What the book alone says is kept while it does not change (`doors/kept_picture.py`; its rows are
     those of `book_reader.kept_rows`, the same ones a read of one row takes); the amounts by account and the child tabs working are
-    put in each time."""
+    put in each time. `shares_values` is that of `kept_rows`: for a caller that only reads what the fields of a row hold."""
     kept = kept_picture(book.name, database, f"list:{database.is_company}", lambda: _of_the_book(book, database))
     return {**kept, "name": book.name, "kind": book.kind,
-            "items": book_reader.kept_rows(database, book.name),
+            "items": book_reader.kept_rows(database, book.name, shares_values=shares_values),
             "accounts_read_at": account_tables.accounts_read_at(database),
             "working_children": {str(item_id): count for item_id, count
                                  in read_service.working_children_of_tasks(database, _is_working_child, {tab_id: tab.deck_rows for tab_id, tab in list(sessions_meta.items())}).items()}}
