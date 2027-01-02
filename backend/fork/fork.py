@@ -153,20 +153,39 @@ def _without_limit_stops(source_lines: list[str]) -> list[str]:
     return kept
 
 
+def _tool_ids(row: dict, block_type: str, key: str) -> set[str]:
+    """The ids (`key`) of the blocks of `block_type` in the message of `row`."""
+    content = (row.get("message") or {}).get("content")
+    if not isinstance(content, list):
+        return set()
+    return {b[key] for b in content if isinstance(b, dict) and b.get("type") == block_type and b.get(key)}
+
+
 def latest_cut_through_tool_results(source_lines: list[str]) -> str | None:
-    """The uuid of the last message of the conversation once the rows a usage limit wrote are left out, so that the
-    tool results of the turn it stopped stay. A conversation that then ends in a tool call with no result cannot be
-    cut there: the latest clean point is taken, as for any cut. None when there is no row to cut at."""
-    kept = _without_limit_stops(source_lines)
-    parsed = _parse_lines(kept)
+    """The uuid of the last message that can end the conversation once the rows a usage limit wrote are left out, so that
+    every tool result the unfinished turn already has stays.
+
+    A call that still waits for its result cannot be carried. The message that made it is left out whole, with the results
+    of the calls made beside it, and the cut is the row before: only that one step is lost, not the turn. None when there
+    is no row to cut at."""
+    parsed = _parse_lines(_without_limit_stops(source_lines))
+    answered = {call for row in parsed for call in _tool_ids(row, "tool_result", "tool_use_id")}
+    message_of: dict[str, str] = {}          # tool call -> the message that made it
+    waiting: set[str] = set()                # the messages with a call that has no result
+    for row in parsed:
+        message = (row.get("message") or {}).get("id") or row.get("uuid")
+        for call in _tool_ids(row, "tool_use", "id"):
+            message_of[call] = message
+            if call not in answered:
+                waiting.add(message)
     for row in reversed(parsed):
         if row.get("type") not in ("user", "assistant") or not row.get("uuid") or row.get("isSidechain") or row.get("isMeta"):
             continue
-        if row.get("type") == "assistant":
-            message_id = (row.get("message") or {}).get("id")
-            group = [d for d in parsed if (d.get("message") or {}).get("id") == message_id] if message_id else [row]
-            if any("tool_use" in _content_block_types(d) for d in group):
-                return latest_clean_fork_point(kept)
+        if row["type"] == "assistant":
+            if ((row.get("message") or {}).get("id") or row["uuid"]) in waiting or _tool_ids(row, "tool_use", "id"):
+                continue
+        elif any(message_of.get(call) in waiting for call in _tool_ids(row, "tool_result", "tool_use_id")):
+            continue
         return row["uuid"]
     return None
 
@@ -216,6 +235,34 @@ def _index_lines(by_uuid: dict[str, dict], lines: list[str]) -> None:
             continue
         if d.get("type") in _LINEAGE_TYPES and d.get("uuid"):
             by_uuid.setdefault(d["uuid"], d)
+
+
+def _with_results_beside(chain: list[dict], by_uuid: dict[str, dict]) -> list[dict]:
+    """`chain` with the results of calls that were made side by side.
+
+    Each call of one message is a row of its own and its result hangs from that row, so the line of parents goes through
+    one result only and the others stand beside it. They are put after the last row of the message that made the calls, with
+    their parents as they were, which is the shape Claude Code wrote."""
+    in_chain = {row["uuid"] for row in chain}
+    result_of: dict[str, dict] = {}
+    for row in by_uuid.values():
+        if row.get("type") == "user" and not row.get("isSidechain"):
+            for call in _tool_ids(row, "tool_result", "tool_use_id"):
+                result_of.setdefault(call, row)
+    last_of_message = {(row.get("message") or {}).get("id") or row["uuid"]: index
+                       for index, row in enumerate(chain) if row.get("type") == "assistant"}
+    beside: dict[int, list[dict]] = {}
+    for row in chain:
+        if row.get("type") != "assistant":
+            continue
+        index = last_of_message[(row.get("message") or {}).get("id") or row["uuid"]]
+        for call in _tool_ids(row, "tool_use", "id"):
+            result = result_of.get(call)
+            # a chain that ends in this message ends in its own row: nothing is put after the cut
+            if result is not None and result["uuid"] not in in_chain and index < len(chain) - 1:
+                in_chain.add(result["uuid"])
+                beside.setdefault(index, []).append(result)
+    return [row for index, own in enumerate(chain) for row in (own, *beside.get(index, ()))]
 
 
 def build_forked_lineage_lazy(
@@ -269,7 +316,7 @@ def build_forked_lineage_lazy(
     chain.reverse()
 
     out: list[str] = []
-    for d in chain:
+    for d in _with_results_beside(chain, by_uuid):
         line = dict(d)
         line["sessionId"] = new_session_id
         out.append(json.dumps(line, ensure_ascii=False))
