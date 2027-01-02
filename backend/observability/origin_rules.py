@@ -10,14 +10,17 @@ come in, and the names of the rows come out.
 - C: a WebSocket has one of the listener's own origins, or none
 - D: a GET that changes state is held to B, and is no navigation
 
-While this machine's names are unread, a Host of the tailnet is taken as one of its own with the origin of that same
-Host, and such a request is `unread`, which is never refused. Anything else is held to the rows as usual.
+A Host that is not among the names read but that only this machine can answer to (a loopback name, or one of the
+tailnet) is taken as its own, with the origin of that same Host. Such a request is only logged, as `unread` while the
+names have not been read and as `unlisted` after, so a wrong list never shuts the operator out of their own page. A page
+of another site cannot send such a Host from an origin of the same name. Anything else is held to the rows as usual.
 
 A request with neither an Origin nor fetch metadata is a program or the app's native part; the table does not tell who
 that is, and is no authentication.
 """
 from __future__ import annotations
 
+import re
 from typing import NamedTuple
 
 from starlette.routing import compile_path
@@ -35,8 +38,11 @@ LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
 TAILNET_SUFFIX = ".ts.net"
 # The router's own patterns: the table is asked before routing, and must take the paths the router takes.
 _STATE_CHANGING_PATHS = tuple((template, compile_path(template)[0]) for template in sorted(STATE_CHANGING_GETS))
-# The one row of a request that cannot be told apart, because this machine's names have not been read.
+# The one row of a request under a name of this machine's kind: before its names were read, and when they lack it.
 UNREAD = "unread"
+UNLISTED = "unlisted"
+_ONLY_LOGGED = frozenset({UNREAD, UNLISTED})
+_PORT_RE = re.compile(r":[0-9]+$")
 
 
 class RequestFacts(NamedTuple):
@@ -94,15 +100,21 @@ def table_template(route_path: str) -> str:
 
 def would_refuse(rows: tuple[str, ...]) -> bool:
     """Whether a request outside `rows` is refused where the table refuses."""
-    return any(row != UNREAD for row in rows)
+    return any(row not in _ONLY_LOGGED for row in rows)
 
 
 def rows_outside(facts: RequestFacts, known: KnownNames) -> tuple[str, ...]:
     """The rows `facts` is outside of, all of them; empty when it is inside the table."""
     rows = _rows(facts, known)
-    if rows and not known.is_read and facts.host.partition(":")[0].endswith(TAILNET_SUFFIX):
-        return _rows(facts, _taken_as_own(known, facts.host)) or (UNREAD,)
+    if "A" in rows and _is_own_kind(facts.host):
+        return _rows(facts, _taken_as_own(known, facts.host)) or ((UNLISTED if known.is_read else UNREAD),)
     return rows
+
+
+def _is_own_kind(host: str) -> bool:
+    """Whether `host` is a name no other site can have: a loopback name or one of the tailnet, on any port."""
+    name = _PORT_RE.sub("", host)
+    return name in LOOPBACK_NAMES or name.endswith(TAILNET_SUFFIX)
 
 
 def _taken_as_own(known: KnownNames, host: str) -> KnownNames:

@@ -351,8 +351,9 @@ bring the existing tabs in line. Details: [`account-fallback.md`](account-fallba
   - この client の物 = `localhost` (= `127.0.0.1`・`[::1]` も) の待ち受けの port と、 `tailscale serve` がその port へ流している
     tailnet の名前。 `cors_allow_origins` の Origin も backend の port では数える (= `*` は数えない。 Origin をそのまま書く)
   - **ほかの名前 (= LAN の住所・別の reverse proxy) で開いている時は、 有効にすると開けなくなる**。 有効にする前に、 普段の使い方で
-    `request origin rules:` の行が出ない事を log で確かめる。 開けなくなったら、 この鍵を消して backend を再起動する
-  - tailnet の名前が読めていない間は、 `.ts.net` で終わる名前を断らない (= log に `outside=unread`)
+    `outside=` が A〜D の `request origin rules:` の行が出ない事を log で確かめる。 開けなくなったら、 この鍵を消して backend を再起動する
+  - `localhost` と `.ts.net` で終わる名前で開いた自分の画面は、 名前の一覧に無くても断らない (= log に残すだけ。 一覧を読む前は
+    `outside=unread`、 読んだ後は `outside=unlisted`)。 一覧が誤っていても、 画面から締め出されないため
   - 送り元の header を見るだけで、 誰が送ったかの認証ではない
 
 ### 口の台帳の `caller` と、資格の無い呼びの記録
