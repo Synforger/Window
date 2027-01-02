@@ -27,3 +27,21 @@ def test_the_script_does_not_see_the_conversation_id_of_a_tab_and_sees_the_rest(
     monkeypatch.setenv("KEPT_FOR_THE_TEST", "kept")
     answer = asyncio.run(guard_door.archive("agents/a/tiers/X", "operator-door", dry_run=True))
     assert (answer.source, answer.destination, answer.refused) == ("none", "kept", None)
+
+
+def test_the_script_is_found_at_the_entry_to_the_guard_wherever_the_guard_s_folder_is(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(guard_door, "PLATFORM_ROOT", tmp_path / "platform")
+    assert guard_door.script_path() is None
+    for name in ("OldName", "NewName"):
+        folder = tmp_path / "platform" / "tools" / name / "scripts"
+        folder.mkdir(parents=True)
+        (folder / "tier-archive.sh").write_text(SCRIPT)
+        entry = tmp_path / ".git-hooks" / "scripts"
+        entry.parent.mkdir(exist_ok=True)
+        entry.unlink(missing_ok=True)
+        entry.symlink_to(folder)
+        found = guard_door.script_path()
+        assert found is not None and found.resolve() == (folder / "tier-archive.sh").resolve()
+    monkeypatch.setattr(guard_door, "PLATFORM_ROOT", None)
+    assert guard_door.script_path() is None

@@ -10,7 +10,8 @@ runs, `{text_file}` is the file holding the text):
   prints is a name, a tab and the folder the name stands for), with which the tiers are written in a book that has a boundary
   (`doors/book_parties.py`); exit 0 answers, anything else leaves the tiers as they are
 
-A key left out takes the guard's own `peers.py` under the platform's tools when that file is there. With no such file and no
+A key left out takes the guard's own `peers.py` at the machine's entry to the guard (`~/.git-hooks`, whose links the guard makes, so
+that the name of its folder is written nowhere here) when that file is there. With no such file and no
 key, a machine whose messages the guard judges (`agent_message_check`) refuses what the command guards
 (`deck_check_missing`), as the tickets do; any other machine has no judgement. Used by `doors/write_check.py` and
 `doors/book_access.py`.
@@ -22,7 +23,7 @@ from pathlib import Path
 from backend._common import config as _config
 from backend._common.errors import raise_error
 
-PEERS_SCRIPT = Path("~/agent-platform/tools/guard-dispatcher/agent-hooks/claude-code/peers.py")
+PEERS_SCRIPT = Path("~/.git-hooks/agent-hooks/claude-code/peers.py")
 WRITE_KEY = "deck_write_check"
 COVERS_KEY = "deck_covers_check"
 ROLES_KEY = "deck_roles_check"

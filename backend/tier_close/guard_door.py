@@ -5,8 +5,9 @@ The script decides whether the folder may move (uncommitted or unpushed work, a 
 is no tier, a claude running under it) and answers with one line of JSON, `{"from", "to", "refused", "lines_naming_old_path",
 "stops_first"}`, for a real run and for `--dry-run` alike (the look counts the running claudes in `stops_first` and does not
 refuse for them; the real run does, so the tabs are stopped first). This file only runs it and reads that line; it judges nothing. The script
-is looked for under the platform root (`tools/guard-dispatcher/scripts/tier-archive.sh`); a machine without it
-answers `tier_close_unavailable`, and nothing runs.
+is looked for at the machine's entry to the guard (`~/.git-hooks/scripts/tier-archive.sh`, a link the guard makes, so that the
+name of its folder is written nowhere here); a machine without it, or with no platform root, answers
+`tier_close_unavailable`, and nothing runs.
 
 The script reads a `CLAUDE_CODE_SESSION_ID` in its environment as a call from a Claude Code tool, and then asks for a
 message the operator typed in that conversation. The backend calls it for the operator's own door, so the variable is left
@@ -26,7 +27,7 @@ from backend._common.paths import PLATFORM_ROOT
 
 logger = logging.getLogger(__name__)
 
-SCRIPT_RELATIVE = Path("tools") / "guard-dispatcher" / "scripts" / "tier-archive.sh"
+TIER_ARCHIVE_SCRIPT = Path("~/.git-hooks/scripts/tier-archive.sh")
 #: How long the script gets: it moves a folder and counts the lines that name it, and a folder with a long history is slow to look at
 RUN_TIMEOUT_SEC = 120.0
 #: Left out of the script's environment: with it, the script would take the backend for a Claude Code tool call
@@ -50,7 +51,7 @@ def script_path() -> Path | None:
     """The guard's script on this machine, None when there is no platform root or no such file."""
     if PLATFORM_ROOT is None:
         return None
-    path = PLATFORM_ROOT / SCRIPT_RELATIVE
+    path = TIER_ARCHIVE_SCRIPT.expanduser()
     return path if path.is_file() else None
 
 
