@@ -64,13 +64,23 @@ async def get_peer_items(request: Request) -> dict:
 @router.post(change_notice.PEER_PATH)
 async def post_peer_change_notice(request: Request, body: dict = Body(...)) -> dict:
     """The other machine tells a note (`id`, `title`, `what`, `do`, and when, to whom and until when it is told): it is kept, and one told `now` goes to the tabs of this
-    machine whose claude is running; the others read it when they start (`tabs deck mine`). The same note is not told twice (its `id`)."""
-    machine, _ = require_peer(request)
+    machine whose claude is running; the others read it when they start (`tabs deck mine`). The same note is not told twice (its `id`). The machine is asked back first."""
+    machine, peer = require_peer(request)
     try:
-        told = await change_notice.receive(body, sender=machine)
+        told = await change_notice.take(machine, peer, body)
     except ValueError as error:
         raise_error(400, "deck_change_notice_invalid", str(error))
     return {"ok": True, "machine": _config.MACHINE_NAME, "told": told}
+
+
+@router.get(change_notice.PEER_PATH + "/{note_id}")
+async def get_peer_change_notice(request: Request, note_id: str) -> dict:
+    """The note `note_id` as this machine knows it, for the calling machine to ask back before it tells its tabs a note that came from here."""
+    require_peer(request)
+    note = await asyncio.to_thread(change_notice.answer_for, note_id)
+    if note is None:
+        raise_error(404, "deck_change_notice_unknown", "その知らせは出していません")
+    return note
 
 
 @router.post(PEER_DECIDE_PATH)

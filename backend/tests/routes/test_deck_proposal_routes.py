@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
 from backend.tests.deck.deck_env import DECK_TIER_ID, add_child_tab, deck_env, made_before_the_rule, made_unreadable, make_tree  # noqa: F401
 from backend.tests.deck.builders import ESTIMATES
 
@@ -89,23 +91,34 @@ def test_a_change_is_shown_with_what_it_would_write_and_is_written_by_the_operat
     assert entry["changes"]["deadline"] == {"from": None, "to": "2026-12-20"} and entry["cancel"] is None
     bare = deck_env.client.post("/deck/proposals/personal/changes", json={"tab": "ses_deck", "item_id": ids["task"], "changes": {"deadline": "2026-12-21"}})
     assert bare.status_code == 400 and "deadline_with_required" in bare.text
-    decided = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
+    decided = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide", json={})
     assert decided.status_code == 200 and (decided.json()["settled"], decided.json()["left"]) == (1, 0)
     assert deck_env.client.get(f"/deck/items/personal/{ids['task']}", params={"tab": "ses_deck"}).json()["item"]["title"] == "Renamed"
     assert _proposals(deck_env) == []
+
+
+@pytest.mark.parametrize("sent", [{}, {"data": {"note": "x"}}, {"content": '{"note": "x"}', "headers": {"Content-Type": "text/plain"}}],
+                         ids=["no body", "a form", "JSON sent as text"])
+def test_what_a_form_of_another_site_can_send_settles_no_proposal(deck_env, sent):
+    _row(deck_env, make_tree(deck_env), "Put forward")
+    (bundle,) = _proposals(deck_env)
+    door = f"/deck/operator/proposals/personal/{bundle['id']}"
+    for path in (f"{door}/decide", f"{door}/entries/{bundle['entries'][0]['id']}/confirm", f"{door}/withdraw"):
+        assert deck_env.screen.post(path, **sent).status_code == 422
+    assert [entry["item"]["state"] for (left,) in [_proposals(deck_env)] for entry in left["entries"]] == ["provisional"]
 
 
 def test_the_operator_decides_a_whole_bundle_or_one_entry_at_a_time(deck_env):
     ids = make_tree(deck_env)
     first, second = _row(deck_env, ids, "First").json(), _row(deck_env, ids, "Second").json()
     (bundle,) = _proposals(deck_env)
-    one = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/entries/{bundle['entries'][0]['id']}/confirm")
+    one = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/entries/{bundle['entries'][0]['id']}/confirm", json={})
     assert one.status_code == 200 and (one.json()["settled"], one.json()["left"]) == (1, 1)
     states = {row["title"]: row["state"] for row in deck_env.client.get("/deck/items", params={"tab": "ses_deck", "state": "all"}).json()["items"]}
     assert (states["First"], states["Second"]) == ("todo", "provisional")
-    rest = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
+    rest = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide", json={})
     assert (rest.json()["settled"], rest.json()["left"]) == (1, 0) and _proposals(deck_env) == []
-    missing = deck_env.screen.post("/deck/operator/proposals/personal/9999/decide")
+    missing = deck_env.screen.post("/deck/operator/proposals/personal/9999/decide", json={})
     assert _error(missing) == (400, "deck_refused") or missing.status_code == 404
     assert first["item"]["id"] != second["item"]["id"]
 
@@ -116,7 +129,7 @@ def test_a_decision_that_the_rules_refuse_writes_nothing_and_says_which_field_is
     assert _row(deck_env, ids, "Bare").status_code == 200
     made_unreadable(deck_env, "Bare")
     (bundle,) = _proposals(deck_env)
-    refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
+    refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide", json={})
     assert refused.status_code == 400 and any(code.startswith("invalid_date") for code in _codes(refused))
     assert [entry["item"]["state"] for entry in _proposals(deck_env)[0]["entries"]] == ["provisional", "provisional"]
 
@@ -129,7 +142,7 @@ def test_a_refused_decision_says_every_refused_row_and_entry_in_one_answer_and_l
         made_unreadable(deck_env, title)
     (bundle,) = _proposals(deck_env)
     bare = {entry["item"]["title"]: entry for entry in bundle["entries"] if entry["item"]["title"].startswith("Bare")}
-    refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide")
+    refused = deck_env.screen.post(f"/deck/operator/proposals/personal/{bundle['id']}/decide", json={})
     detail = refused.json()["detail"]
     code = next(code for code in detail["params"]["codes"] if code.startswith("invalid_date"))
     assert code in detail["params"]["codes"] and " (" not in code

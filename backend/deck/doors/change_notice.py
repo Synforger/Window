@@ -18,9 +18,11 @@ import threading
 from datetime import date
 from pathlib import Path
 from typing import Any, Awaitable, Callable
+from urllib.parse import quote
 
 from backend._common import config as _config
 from backend._common import paths
+from backend._common.errors import raise_error
 from backend._common.state import sessions_meta
 from backend.deck.doors.caller import tier_id_of_tab
 from backend.deck.doors.tier_id import tiers_above
@@ -33,7 +35,7 @@ logger = logging.getLogger(__name__)
 REPO_DECLARATION_PATH = Path(__file__).resolve().parents[1] / "changes" / "deck_changes.json"
 # Where the declaration is read from (a test points it elsewhere).
 DECLARATION_PATH = REPO_DECLARATION_PATH
-# The door the other machine tells its tabs by (accepted only from a configured machine's address).
+# The door the other machine tells its tabs by (accepted only from a configured machine's address). The same path with the id of a note answers that machine's ask-back.
 PEER_PATH = "/agent-messages/deck/change-notices"
 PEER_TIMEOUT_SEC = 20.0
 STATE_NAME = "deck_change_notices.json"
@@ -199,6 +201,30 @@ async def announce(*, running: Running | None = None, deliver: Delivery | None =
         if not note.is_expired(today):
             told += await spread(note, running=running, deliver=deliver, peers=peers, call=call)
     return told
+
+
+def answer_for(note_id: str) -> dict[str, Any] | None:
+    """The note `note_id` as this machine knows it, for the machine it was told to to ask back (None: this machine knows no such note)."""
+    return next((note.as_json() for note in _known(_read_state()) if note.id == note_id), None)
+
+
+async def _asked_back(machine: str, peer: dict, note: ChangeNote, call: Callable[..., Awaitable]) -> bool:
+    """Whether the machine says it knows exactly this note: the address of a call does not tell its backend from another program there."""
+    reply = await call(machine, peer, f"{PEER_PATH}/{quote(note.id, safe='')}", timeout=PEER_TIMEOUT_SEC)
+    if not reply.answered or reply.status != 200:
+        return False
+    try:
+        return note_of(reply.body) == note
+    except ValueError:
+        return False
+
+
+async def take(machine: str, peer: dict, found: dict, *, call: Callable[..., Awaitable] | None = None) -> int:
+    """`receive` for a note that came through the door from `machine`, once that machine says it told it (403 `deck_change_notice_unverified` otherwise: it hands the
+    note over again at its next start). `ValueError` for what is no note. → how many tabs were told."""
+    if not await _asked_back(machine, peer, note_of(found), call or call_peer):
+        raise_error(403, "deck_change_notice_unverified", f"{machine} の機械が、 この知らせを出したと認めませんでした", machine=machine)
+    return await receive(found, sender=machine)
 
 
 async def receive(found: dict, *, sender: str | None = None, running: Running | None = None, deliver: Delivery | None = None) -> int:

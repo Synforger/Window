@@ -2,7 +2,8 @@
 the outlook, the calendar), and the operator writes as a human: answers a row that waits for them, confirms a provisional row,
 makes, changes, moves and orders rows. The guard closes this whole prefix (`/deck/operator`) to the tabs, so nothing here
 asks which tab is calling, and nothing the operator writes into a book of this machine is judged (the words of a talk that cross to another machine or are kept from the chat are). The screen reaches them through `tailscale serve`,
-so they answer this machine and the tailnet's devices. What they answer keeps only the accounts the screen may show (`doors/screen_route.py`). The doors of the tabs are `routes/deck.py`.
+so they answer this machine and the tailnet's devices. The doors that settle a proposal
+require a JSON body even when it holds no sentence: a form of another site can send a request with no body to them, and none with a JSON body. What they answer keeps only the accounts the screen may show (`doors/screen_route.py`). The doors of the tabs are `routes/deck.py`.
 """
 from __future__ import annotations
 
@@ -392,13 +393,13 @@ async def post_open_proposal_conversation(request: Request, book: str, proposal:
 
 
 @router.post("/deck/operator/proposals/{book}/{proposal}/withdraw")
-async def post_withdraw_proposal(request: Request, book: str, proposal: int, body: PostDeckOperatorProposalsBookProposalWithdrawRequest | None = None) -> dict:
+async def post_withdraw_proposal(request: Request, book: str, proposal: int, body: PostDeckOperatorProposalsBookProposalWithdrawRequest) -> dict:
     """The operator takes a proposal back (the button in the head of its card): its provisional rows are cancelled and its recorded changes
     dropped, by the service a tab's `tabs deck withdraw` uses, written as the operator. The tab that put it forward is told, with the sentence
     the operator wrote with it (a line of the record of each row it took back)."""
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, book)
-    return await decision_door.withdraw(declaration, database, _writer(request), proposal, body.note if body else None)
+    return await decision_door.withdraw(declaration, database, _writer(request), proposal, body.note)
 
 
 @router.get("/deck/operator/outlook")
@@ -495,21 +496,21 @@ async def post_confirm(request: Request, body: PostDeckOperatorConfirmRequest) -
 
 
 @router.post("/deck/operator/proposals/{book}/{proposal}/decide")
-async def post_decide_proposal(request: Request, book: str, proposal: int, body: PostDeckOperatorProposalsBookProposalDecideRequest | None = None) -> dict:
+async def post_decide_proposal(request: Request, book: str, proposal: int, body: PostDeckOperatorProposalsBookProposalDecideRequest) -> dict:
     """The operator decides a whole proposal by what it recommends: its rows are confirmed and its changes written, or none is. The sentence the
     operator wrote with it is kept in the record of each row it settled and told to the tab that put the proposal forward."""
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, book)
-    return await decision_door.decide(declaration, database, _writer(request), proposal, body.note if body else None)
+    return await decision_door.decide(declaration, database, _writer(request), proposal, body.note)
 
 
 @router.post("/deck/operator/proposals/{book}/{proposal}/entries/{entry}/confirm")
 async def post_confirm_entry(request: Request, book: str, proposal: int, entry: int,
-                             body: PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest | None = None) -> dict:
+                             body: PostDeckOperatorProposalsBookProposalEntriesEntryConfirmRequest) -> dict:
     """The operator decides one entry of a proposal (with the sentence they wrote, when they wrote one)."""
     _from_the_operators_screen(request)
     declaration, database = await asyncio.to_thread(_written_book, book)
-    return await decision_door.decide_entry(declaration, database, _writer(request), proposal, entry, body.note if body else None)
+    return await decision_door.decide_entry(declaration, database, _writer(request), proposal, entry, body.note)
 
 
 @router.post("/deck/operator/peers/{machine}/decide")

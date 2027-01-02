@@ -60,7 +60,7 @@ def test_a_decision_with_no_sentence_or_an_empty_one_is_as_it_was(deck_env):
     assert wait_for(lambda: len(deck_env.typed) == 1)
     assert "を操作者が決めました" in deck_env.typed[0][1] and "を通した:" not in deck_env.typed[0][1]
     other, _ = _forward(deck_env)
-    assert deck_env.screen.post(f"/deck/operator/proposals/personal/{other}/decide").status_code == 200
+    assert deck_env.screen.post(f"/deck/operator/proposals/personal/{other}/decide", json={}).status_code == 200
 
 
 def test_a_refused_decision_keeps_no_sentence(deck_env):
@@ -92,7 +92,7 @@ def test_the_operator_takes_a_proposal_of_a_live_tab_back_with_a_sentence_and_th
 
 def test_the_operator_takes_a_proposal_back_with_no_sentence_and_the_tab_is_told_it_was(deck_env):
     proposal, rows = _forward(deck_env)
-    assert deck_env.screen.post(f"/deck/operator/proposals/personal/{proposal}/withdraw").json()["told"] == ["ses_deck"]
+    assert deck_env.screen.post(f"/deck/operator/proposals/personal/{proposal}/withdraw", json={}).json()["told"] == ["ses_deck"]
     assert [_noted(deck_env, row) for row in rows] == [[], []]
     assert wait_for(lambda: len(deck_env.typed) == 1)
     assert f"あなたが出した提案 {SUMMARY} (帳面 personal) を操作者が取り下げました" in deck_env.typed[0][1]

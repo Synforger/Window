@@ -40,7 +40,7 @@ def _open(deck_env, proposal: int, book: str = "personal"):
 
 
 def _withdraw(deck_env, proposal: int, book: str = "personal"):
-    return deck_env.screen.post(f"/deck/operator/proposals/{book}/{proposal}/withdraw")
+    return deck_env.screen.post(f"/deck/operator/proposals/{book}/{proposal}/withdraw", json={})
 
 
 def _shown(deck_env) -> list[dict]:
@@ -122,4 +122,4 @@ def test_the_operator_takes_a_proposal_whose_tab_is_gone_back_as_the_operator(de
 
 def test_a_proposal_that_is_not_there_cannot_be_taken_back_and_the_door_is_closed_to_the_tabs(deck_env):
     assert _withdraw(deck_env, 9999).json()["detail"]["code"] == "deck_not_found"
-    assert deck_env.public.post("/deck/operator/proposals/personal/1/withdraw").status_code == 403
+    assert deck_env.public.post("/deck/operator/proposals/personal/1/withdraw", json={}).status_code == 403

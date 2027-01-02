@@ -112,6 +112,7 @@ main /tickets/held
 main /tickets/relocate-stays
 main /tickets/{ticket}
 main /tickets/{ticket}/answer
+main /agent-messages/deck/change-notices/{note_id}
 main /agent-messages/deck/decided/{decision_id}
 main /agent-messages/deck/relayed/{relay_id}
 main /agent-messages/deck/notice-sent/{book}/{notice_id}

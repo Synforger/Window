@@ -1791,6 +1791,20 @@ class PostAgentMessagesDeckChangeNoticesResponse(BaseModel):
     told: int  # how many running tabs were told now
 
 
+class GetAgentMessagesDeckChangeNoticesNoteIdResponse(BaseModel):
+    """GET /agent-messages/deck/change-notices/{note_id} response"""
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    title: str
+    what: str
+    do: str
+    when: Literal["now", "next_start"]
+    to: list[str]
+    until: Optional[str] = None
+    at: Optional[str] = None
+    issued_by: Literal["declaration", "command"]
+
+
 class PostAgentMessagesDeckDecideRequest(BaseModel):
     """POST /agent-messages/deck/decide request body"""
     model_config = ConfigDict(extra="forbid")
@@ -2966,6 +2980,7 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/agent-messages/deck/export/{book}"): "operator",
     ("main", "GET", "/deck/merge-map"): "agent",
     ("main", "POST", "/agent-messages/deck/change-notices"): "agent",
+    ("main", "GET", "/agent-messages/deck/change-notices/{note_id}"): "agent",
     ("main", "POST", "/agent-messages/deck/decide"): "operator",
     ("main", "GET", "/agent-messages/deck/decided/{decision_id}"): "operator",
     ("main", "GET", "/agent-messages/deck/accounts"): "agent",

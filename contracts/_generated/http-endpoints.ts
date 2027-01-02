@@ -6451,6 +6451,19 @@ export interface PostAgentMessagesDeckChangeNoticesResponse {
   told: number
 }
 
+/** GET /agent-messages/deck/change-notices/{note_id} response */
+export interface GetAgentMessagesDeckChangeNoticesNoteIdResponse {
+  id: string
+  title: string
+  what: string
+  do: string
+  when: "now" | "next_start"
+  to: string[]
+  until?: string | null
+  at?: string | null
+  issued_by: "declaration" | "command"
+}
+
 /** POST /agent-messages/deck/decide request body */
 export interface PostAgentMessagesDeckDecideRequest {
   /** the id the sending machine wrote the decision down under (uuid4 hex), which this machine asks back */
