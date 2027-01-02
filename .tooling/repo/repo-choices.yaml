@@ -1,9 +1,10 @@
 # This repository's choices that the template's workflow (.github/workflows/ci.yml) reads.
 #
 # ci_shards: the count of jobs the gates run as. Each job keeps its share (TEST_SHARD=k/N) of the tests a change needs
-# (scripts/ci/run_tests.py). A pull request or a push selects few tests, which a few jobs would hold; six jobs hold the
-# run of every test that a night or a change to a shared file starts, in about a minute and a half.
-ci_shards: 6
+# (scripts/ci/run_tests.py). A pull request or a push selects few tests, which a few jobs would hold; the count is set by
+# the run of every test, which one pull request in six starts (a change to a shared file). Ten, since GitHub runs twenty
+# jobs of one owner at a time and two pull requests are often open together.
+ci_shards: 10
 #
 # ci_push_select: diff runs, after a push to the base branch, the tests the push's own changes need (TEST_BASE=<the commit
 # before the push>), as a pull request does; every test runs each night and before a release (docs/internals/verification.md).

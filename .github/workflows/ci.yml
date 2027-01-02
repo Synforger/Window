@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/6","2/6","3/6","4/6","5/6","6/6"]   # choice: ci_shards
+        shard: ["1/10","2/10","3/10","4/10","5/10","6/10","7/10","8/10","9/10","10/10"]   # choice: ci_shards
     # The job's environment, not one step's, so that every step reads the same selection: the setup action of a
     # repository may skip what no selected check needs without a copy of these expressions.
     env:
