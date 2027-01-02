@@ -10,7 +10,8 @@ itself; what each filled value is made of by account and day goes with it (`spen
 add up. When a value cannot be counted (no record, no price table, no yardstick for the account, an answer with no price, a record in the stretch whose parent is
 not known, a machine that does not answer) nothing is written for it and the reason is a code (`actuals_not_filled:<reason>`) that is added to the refusal that
 follows; a tab whose own record is not found has its children left uncounted too. A count reads a record, the notes of the tabs and the yardstick once
-(`Reads`), and a caller that counts many rows hands the same reads, and the same lines of the book (`BookLines`), to each. Reads the conversation records and the price table; called by
+(`Reads`), and a caller that counts many rows hands the same reads, and the same lines of the book (`BookLines`), to each;
+what a record was found to hold is kept for the next count (`kept_records.py`). Reads the conversation records and the price table; called by
 `routes/deck.py` and `routes/deck_operator.py`, `count_here` by `routes/deck_peer.py`, and the count by machine by
 `doors/running_count.py` and `doors/past_split.py`.
 """
@@ -27,6 +28,7 @@ from typing import Callable, Iterable, Mapping, NamedTuple, Sequence
 
 from backend._common import config as _config
 from backend.deck.doors import actual_peer, spent_count
+from backend.deck.doors.kept_records import KeptRecords, Record
 from backend.deck.doors.yardstick import Yardstick
 from backend.deck.item import ACTUAL_FIELDS
 from backend.deck.refused import Refused
@@ -55,6 +57,9 @@ PCT_DECIMALS = 4
 HOURS_DECIMALS = 4
 #: Before every record there is: what a child tab opened for a row uses is the row's from its first answer on
 EVER = datetime.min.replace(tzinfo=timezone.utc)
+
+#: What the counts of this process read of the conversation records, for the next count
+_records = KeptRecords()
 
 
 @dataclass
@@ -100,14 +105,6 @@ class BookLines(NamedTuple):
     done: dict[int, list[datetime]]
 
 
-class _Record(NamedTuple):
-    """What a count takes from one record: the answers with their cost, and of every answer that has a time its message id,
-    the session that made it and the time."""
-
-    costed: record_cost.Answers
-    timed: tuple[tuple[object, str, datetime], ...]
-
-
 class _Timeline(NamedTuple):
     """The answers of the records of a tab (`_answers`) and their times in order."""
 
@@ -123,7 +120,7 @@ class Reads(NamedTuple):
     tabs: Callable[[], list[tab_records.Held]]
     noted: Callable[[str], list[Path]]
     head: Callable[[str], list[Path]]
-    record: Callable[[Path], _Record]
+    record: Callable[[Path], Record]
     first_time: Callable[[Path], datetime | None]
     timeline: Callable[[tuple[Path, ...]], _Timeline]
     yardstick: Callable[[], Yardstick]
@@ -134,7 +131,7 @@ def reads_once() -> Reads:
     prices = functools.cache(lambda: record_cost.load_prices(_config.MODEL_PRICES_PATH))
     tabs = functools.cache(tab_records.held_records)
     noted = functools.cache(lambda tab: [held.path for held in tabs() if held.tab == tab])
-    record = functools.cache(lambda path: _read_record(path, prices()))
+    record = functools.cache(lambda path: _records.load(path, prices()))
     return Reads(prices, tabs, noted, functools.cache(lambda tab: head_records(tab, noted(tab))), record,
                  functools.cache(_first_time), functools.cache(lambda paths: _timeline(paths, record)),
                  functools.cache(Yardstick.read))
@@ -446,31 +443,16 @@ def _first_time(record: Path) -> datetime | None:
     return None
 
 
-def _read_record(record: Path, prices: dict) -> _Record:
-    costed: list[record_cost.Answer] = []
-    timed: list[tuple[object, str, datetime]] = []
-    for row in record_cost.assistant_rows(record):
-        if (answer := record_cost.answer_of_row(row, prices)) is not None:
-            costed.append(answer)
-        message = row.get("message")
-        if row.get("type") != "assistant" or not isinstance(message, dict):
-            continue
-        moment = parse_time(row.get("timestamp") if isinstance(row.get("timestamp"), str) else None)
-        if moment is not None:
-            timed.append((message.get("id"), str(row.get("session_id") or ""), moment))
-    return _Record(record_cost.by_time(costed), tuple(timed))
-
-
 def _answers_within(records: list[Path], spans: list[tuple[datetime, datetime]], prices: dict, reads: Reads) -> list[record_cost.Read]:
     return record_cost.answers_within(records, spans, prices, read=lambda record: reads.record(record).costed)
 
 
-def _timeline(records: tuple[Path, ...], read: Callable[[Path], _Record]) -> _Timeline:
+def _timeline(records: tuple[Path, ...], read: Callable[[Path], Record]) -> _Timeline:
     answered = _answers(records, read)
     return _Timeline(answered, actual_span.in_time_order([answer.at for answer in answered]))
 
 
-def _answers(records: Iterable[Path], read: Callable[[Path], _Record]) -> list[_Answered]:
+def _answers(records: Iterable[Path], read: Callable[[Path], Record]) -> list[_Answered]:
     """The answers the records hold that have a time, each once (a resumed conversation copies lines)."""
     seen: set[object] = set()
     found: list[_Answered] = []

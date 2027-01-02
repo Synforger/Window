@@ -23,6 +23,7 @@ from backend.tests.deck.builders import tab
 from backend.tests.deck.test_spent_by_account import (  # noqa: F401 (the fixture `machine`)
     ALPHA, DOLLAR, done, iso, machine, parts, started,
 )
+from backend.usage import record_cost
 
 
 @pytest.fixture
@@ -173,16 +174,17 @@ def test_one_look_reads_the_record_of_the_book_once_and_writes_the_book_at_most_
     assert len(reads) == 1 and writes == []
 
 
-def test_one_look_opens_a_record_and_the_notes_of_the_tabs_once(machine, book, monkeypatch) -> None:  # noqa: F811
+def test_one_look_reads_an_answer_of_a_record_and_the_notes_of_the_tabs_once_and_the_next_only_what_was_added(machine, book, monkeypatch) -> None:  # noqa: F811
     started(book)
     started(book)
     machine.record("personal", "sess-a", [(5, DOLLAR)])
     opened = calls_of(monkeypatch, Path, "open")
+    answers = calls_of(monkeypatch, record_cost, "answer_of_row")
     assert running_count.count_book(book, at=iso(50)) == (2, 2)
-    names = [args[0].name for args in opened]
-    assert (names.count("sess-a.jsonl"), names.count("tab_records.jsonl")) == (1, 1)
+    assert (len(answers), [args[0].name for args in opened].count("tab_records.jsonl")) == (1, 1)
     machine.record("personal", "sess-a", [(5, DOLLAR), (15, DOLLAR)])
-    assert running_count.count_book(book, at=iso(50)) == (2, 2)  # nothing read in one look is kept for the next
+    assert running_count.count_book(book, at=iso(50)) == (2, 2)
+    assert len(answers) == 2
 
 
 def test_one_look_reads_the_table_of_accounts_once(machine, book, monkeypatch) -> None:  # noqa: F811
