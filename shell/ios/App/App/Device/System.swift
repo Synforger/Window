@@ -23,12 +23,13 @@ enum System {
             }
         },
         DeviceOp(DeviceSpec(name: "app.open", kind: .act,
-                            summary: "open a URL on the iPhone: a web page, another app (maps://, tel:, sms:, shortcuts://, ...)",
-                            params: [.string("url", "the URL", required: true)], foreground: true)) { args in
+                            summary: "open a URL on the iPhone, once the person presses to open it: a web page, another app (maps://, tel:, sms:, shortcuts://, ...)",
+                            params: [.string("url", "the URL", required: true)],
+                            timeout: ConfirmedOpen.callerWait, foreground: true)) { args in
             try requireForeground("Opening a URL")
-            guard let url = URL(string: try args.required("url")) else { throw DeviceError("not a URL") }
-            guard await UIApplication.shared.open(url) else { throw DeviceError("nothing on the iPhone opens \(url)") }
-            return DeviceOutput(["opened": url.absoluteString])
+            guard let request = ConfirmedOpen.link(try args.required("url")) else { throw DeviceError("not a URL") }
+            try await openWhenConfirmed(request)
+            return DeviceOutput(["opened": request.url.absoluteString])
         },
         DeviceOp(DeviceSpec(name: "message.compose", kind: .act,
                             summary: "show a text message ready to send (the person presses send)",

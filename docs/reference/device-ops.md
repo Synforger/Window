@@ -59,8 +59,8 @@ cpc device screenshot               # 今の画面を、 この Mac が撮る (=
 | alarm | `at` `timer` `list` `cancel` | アラームとタイマー (= iOS 26 以降) |
 | translate | `text` | iPhone の中で訳す (= iOS 26 以降) |
 | clipboard | `read` `write` | クリップボードの文字 (= 読むのは前に出す) |
-| shortcuts | `run` | ショートカット app のショートカットを動かす (= 前に出す) |
-| app | `open` | URL や他の app を開く (= `tel:` `sms:` `maps://` など。 前に出す) |
+| shortcuts | `run` | ショートカット app のショートカットを動かす (= 前に出す。 動かす前に、 iPhone で人が「動かす」 を押す) |
+| app | `open` | URL や他の app を開く (= `tel:` `sms:` `maps://` など。 前に出す。 開く前に、 iPhone で人が「開く」 を押す) |
 | message / mail | `compose` | SMS とメールの下書きの画面を出す (= 送るのは人。 前に出す) |
 | auth | `check` | Face ID (= か、 パスコード) で本人か確かめる (= 前に出す) |
 | notify | `post` | iPhone に通知を出す (= app が画面に出ている時もバナーで出る。 答えに、 その時の通知の設定が載る) |
@@ -77,6 +77,9 @@ cpc device screenshot               # 今の画面を、 この Mac が撮る (=
 - 写っている物 (= `photos.labels` / `photos.find`) の名前は、 iPhone の画像分類の名前で英語です (= 例 `dog` `receipt` `beach`)。
   探す前に `photos.labels` で 1 枚の名前を見ると、 何で探せるかが分かります。 どこから「写っている」 と見なすかは
   `--min` (= 0〜1、 既定 0.3) で頼むたびに変えられます
+- `app.open` と `shortcuts.run` は、 iPhone の画面に毎回確かめが出ます。 開く URL の全文か、 ショートカットの名前と渡す文が
+  載り、 人が押した時だけ開きます。 「やめる」 を押した時、 90 秒押されなかった時、 前の確かめがまだ出ている時は、 何も開かずに
+  命令が終わりの番号 `6` と理由を返します
 - `photos.delete` は、 消す前に iPhone の画面に毎回確かめが出ます (= iOS の決まりで、 app からは飛ばせない)。 消した写真は
   「最近削除した項目」 に入ります。 アルバムに分けるといった整理は、 iCloud で同期した Mac の写真で行います
 

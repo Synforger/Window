@@ -16,18 +16,16 @@ enum Phone {
             UIPasteboard.general.string = try args.required("text")
             return DeviceOutput(["ok": true])
         },
-        DeviceOp(DeviceSpec(name: "shortcuts.run", kind: .act, summary: "run a shortcut from the Shortcuts app",
+        DeviceOp(DeviceSpec(name: "shortcuts.run", kind: .act,
+                            summary: "run a shortcut from the Shortcuts app, once the person presses to run it",
                             params: [.string("name", "the shortcut's name", required: true),
-                                     .string("input", "text handed to the shortcut")], foreground: true)) { args in
+                                     .string("input", "text handed to the shortcut")],
+                            timeout: ConfirmedOpen.callerWait, foreground: true)) { args in
             try requireForeground("Running a shortcut")
-            var link = URLComponents(string: "shortcuts://run-shortcut")!
-            link.queryItems = [URLQueryItem(name: "name", value: try args.required("name"))]
-            if let input = args.string("input") {
-                link.queryItems! += [URLQueryItem(name: "input", value: "text"), URLQueryItem(name: "text", value: input)]
+            guard let request = ConfirmedOpen.shortcut(name: try args.required("name"), input: args.string("input")) else {
+                throw DeviceError("not a shortcut's name")
             }
-            guard let url = link.url, await UIApplication.shared.open(url) else {
-                throw DeviceError("the Shortcuts app did not open")
-            }
+            try await openWhenConfirmed(request)
             return DeviceOutput(["opened": true])
         },
         DeviceOp(DeviceSpec(name: "notify.post", kind: .act, summary: "show a notification on the iPhone",
