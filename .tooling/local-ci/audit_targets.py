@@ -6,7 +6,7 @@
 
 One line per target, tab separated: `<kind> <folder from the root, "." for the root> <what to say when nothing runs>`
 
-  uv         a folder with `pyproject.toml` and `uv.lock`            -> pip-audit inside uv's environment
+  uv         a folder with `pyproject.toml` and `uv.lock`            -> pip-audit on everything the lock holds
   pip        the root has `pyproject.toml` and no `uv.lock`          -> pip-audit on the active environment
   pnpm       a folder with `package.json` and `pnpm-lock.yaml`       -> pnpm audit
   npm        a folder with `package.json` and `package-lock.json`    -> npm audit (production dependencies)

@@ -22,8 +22,9 @@ machine: then it is what the CPUs leave after the counts the other running runne
 (`state/platform/load-line.json`) is `narrow`, and 1 while it is `stop`.
 With the variable set a run claims its count there, also with `--jobs`, and removes the claim when it ends.
 The selection's line is printed with the count: `test-select: ... files=<n> parallel=<count>`.
-A test that ran past the limit while the machine was busy runs again: by itself in a split file, its whole file in a
-file that ran whole or where its name cannot pick it; only a test that runs past the limit again is red.
+A test that ran past the limit while the machine was busy runs again, also one that passed as the limit came when its
+bats is red: by itself in a split file, its whole file in a file that ran whole or where its name cannot pick it; only
+a test that runs past the limit again is red.
 Every run prints the kind of the selection, the files run and not run, the seconds and the slowest tests (in pytest's
 `--durations` form).
 With a shard `k/N` the files (after the selection) are split into N shards of about the same weight, and only the k-th
@@ -185,16 +186,16 @@ def run_again(result: bats_file.FileResult, names: list[str], environment: dict[
     """Run again what ran past the limit in a file, and give the file's result with the new runs.
 
     `names` are the names a split file's tests were picked by, in the order of the results, and each test past the
-    limit runs by itself. The whole file runs again instead when they are not one for each result (a file that ran
-    whole has none), or when a name picks another test than the one that ran past the limit. The output of the result
-    returned is that of the new runs only.
+    limit, stopped or passed, runs by itself. The whole file runs again instead when they are not one for each result
+    (a file that ran whole has none), or when a name picks another test than the one that ran past the limit. The
+    output of the result returned is that of the new runs only.
     """
     if len(names) == len(result.tests):
         cases = list(result.tests)
         parts: list[tuple[str, bats_file.FileResult]] = []
         seconds = result.seconds
         for position, case in enumerate(result.tests):
-            if case.passed:
+            if not case.past_limit:
                 continue
             again = run_tests(result.path, [names[position]], environment, bats_options)
             if [found.name for found in again.tests] != [case.name]:
@@ -251,9 +252,9 @@ def run_all(files: list[str], declaration: select_rules.Declaration, seconds: di
     for path, names, parts in zip(together + by_themselves, picked, runs, strict=True):
         result = parts[0] if len(parts) == 1 else join_results(path, [(path, part) for part in parts])
         # A red process that failed in any other way than by the limit keeps the file from running again.
-        if result.exit_code != 0 and all(part.exit_code == 0 or part.only_timed_out() for part in parts):
+        if result.exit_code != 0 and all(part.exit_code == 0 or part.is_red_by_limit() for part in parts):
             rerun_count += 1
-            late = ", ".join(case.name for case in result.failed_tests())
+            late = ", ".join(case.name for case in result.tests_past_limit())
             print(f"===== {path}: past the limit beside other files ({late}); again by itself =====", flush=True)
             result = run_again(result, names, environment, bats_options)
             print_file(result, is_again=True)
@@ -332,7 +333,7 @@ def run_selection(arguments: argparse.Namespace, selection: select_rules.Selecti
         if missing:
             print(f"run_bats: {missing}", file=sys.stderr)
             return EXIT_ENVIRONMENT
-        environment = {**os.environ, "BATS_TEST_TIMEOUT": str(arguments.limit)}
+        environment = {**os.environ, bats_file.LIMIT_VARIABLE: str(arguments.limit)}
         try:
             seconds = (repo_inputs.read_seconds(arguments.root / repo_inputs.SECONDS_FILE, repo_inputs.SECONDS_FILE)
                        if arguments.split_over else {})

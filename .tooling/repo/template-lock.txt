@@ -1,4 +1,4 @@
-# template: d291546f775f85cf571ac4b16a1e3cfa3e65f279
+# template: 47eab7b38ea2dd93792b5cb3533e469ac76cf9b7
 100755 487570ef6a849d02c8b97d0494933cbecb9b28c7 .githooks/pre-commit
 100644 4591efe3e6694d3771b84c6679d23e7deb5acf4a .github/workflows/README.md
 100644 4c6b45aa79308897f4ca8eac7563783eec3edbc8 .github/workflows/ci.yml
@@ -6,8 +6,8 @@
 100644 1d462a3b13dcd05d1b2b82124b9122dce91cccc9 .tooling/generate/gen_third_party_notices.py
 100755 868c315d3d7a31f4e3e9b1164b794af6d135b36e .tooling/github/post-init-github-settings.sh
 100755 4d13c74bd52d855b425038a3d47153189acc857f .tooling/github/setup-branch-protection.sh
-100755 6cb9e90939f53397ba53e7d9f9ccb0a7b74b46fe .tooling/local-ci/audit.sh
-100644 156e8e79a6b56cbe1664accc639deec8c9bebac0 .tooling/local-ci/audit_targets.py
+100755 f510a448cdd25049386ed1a386febaa38ac90b72 .tooling/local-ci/audit.sh
+100644 969f207aac09970e8d3d1a10d65efffdb2be69e5 .tooling/local-ci/audit_targets.py
 100644 31eb99d389041d9c77cb28d86dd56ba857824e3f .tooling/local-ci/check_test_contracts.py
 100755 25868c96e4b03e80cc1e9b382ffaf1721a7e4faa .tooling/local-ci/clean.sh
 100644 fca5a65922782a45a836d249662610631167a1cd .tooling/local-ci/commit_gate_checks.py
@@ -19,7 +19,7 @@
 100755 88a29cf712849e6e9c23025aff77682ef7cdeb30 .tooling/local-ci/release-cut.sh
 100644 43776a326bbb97a0c95a59b9970df19740ab8a47 .tooling/local-ci/setup-lib.sh
 100755 04fdd5e7148362b1eff635a0e7f0189a2a49c4d3 .tooling/local-ci/version-bump.sh
-100644 374cd1687b7ce059bb29cf6a059c21c2b2f35ced .tooling/runners/bats_file.py
+100644 25cd6a32376c11fcf0370185e6df6654d5f210be .tooling/runners/bats_file.py
 100644 982f65c71f42ec45e55141fceeecb2f35ea67c02 .tooling/runners/change_source.py
 100644 262d91c9cdd492116c221138d1fffa4d29e70106 .tooling/runners/ci_seconds.py
 100644 ac8743de82fdd7dbd99afa26283a2f8e1704eef8 .tooling/runners/heavy_admission.py
@@ -31,7 +31,7 @@
 100644 1d492c5b45242f0fc9f9e25f68b1a6bdba451c18 .tooling/runners/parallel_rules.py
 100644 80cfbe8fbaa83f3a33545530948121e43af115c4 .tooling/runners/remote_run.py
 100644 8676a59811b479c0fea6bd5fc4052b077df6f1de .tooling/runners/repo_inputs.py
-100644 662656ed982b2a15948a5a81655f0f2e9c3163eb .tooling/runners/run_bats.py
+100644 607f3d9c33aad2af5007cada6d32ae5ddadd2aeb .tooling/runners/run_bats.py
 100644 ea5e61b72c34c26db69c120e5dfb83a638528e88 .tooling/runners/run_scripts.py
 100644 74f0a8880cea6f49635ca1d22ca926f71a14944c .tooling/runners/run_selected.py
 100644 df5c94c2d5070e83f5681566ea4876fdec1cbe86 .tooling/runners/running_scripts.py
