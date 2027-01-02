@@ -14,12 +14,14 @@ MARK_WORDS = {
     "deadline_soon": "締切が 3 日以内", "due_after_deadline": "due が deadline より後", "due_after_parent_due": "due が親の due より後", "due_slipping": "due が延び続け",
     "too_many_goals": "開いているテーマが 7 つを超えた", "open_too_long": "開いて 3 日を超えた", "size_off_guide": "大きさが目安の外",
     "wait_has_condition": "待ちの条件が書いてある", "waits_on_operator": "待っている相手が操作者の答え待ち", "next_check_passed": "次に当てる日を過ぎた", "wait_stale": "待ちが 5 日動いていない", "someday_stale": "「いつか」が 14 日動いていない",
-    "depends_unwritten": "依存 未記入",
+    "depends_unwritten": "依存 未記入", "due_beyond_work": "due が作業の時間より先",
 }
 # What is done about a code of a row off the rules whose name does not say it, said under its line of `mine`.
 OFF_RULE_HANDS = {
     "reach_evidence_unwritten": ("下の PJ とタスクは全部閉じ、 届いた根拠がありません。 届いたなら根拠を書く (`tabs deck set <番号> --done-evidence <届いた根拠>`)。 "
                                  "足りないなら要る仕事を PJ かタスクにして結ぶ"),
+    "due_beyond_work": ("置ける期日は {rest} までです。 期日を手前へ直すか、 先に置く理由を行に書く (先に要る行は `--depends <番号>`、 決まった予定は `--due-follows event:<id>`、 "
+                        "時刻まで待つなら `wait --until`、 今やらないなら `someday`)"),
 }
 HOLDING_WORDS = {"assignee": "担当", "owner": "持ち主"}
 STATE_WORDS = {"provisional": "仮", "todo": "未着手", "doing": "進行中", "waiting": "待ち", "someday": "いつか", "done": "済", "cancelled": "取りやめ"}
@@ -102,7 +104,8 @@ def _note_heading(note: dict[str, Any]) -> str:
 def _off_rule_line(found: dict[str, Any]) -> str:
     """One row of `mine` that the rules would refuse now: its book and number, where it stands when it is an entry of a proposal, and the codes."""
     where = f" ({found['where']})" if found.get("where") else ""
-    hands = "".join(f"\n    {OFF_RULE_HANDS[code]}" for code in found["codes"] if code in OFF_RULE_HANDS)
+    said = (code.partition(":") for code in found["codes"])
+    hands = "".join(f"\n    {OFF_RULE_HANDS[head].format(rest=rest)}" for head, _, rest in said if head in OFF_RULE_HANDS)
     return f"  {found['book']}#{found['id']}{where}: {', '.join(found['codes'])}{hands}"
 
 
@@ -409,6 +412,14 @@ def run_hint_line(body: dict[str, Any]) -> str:
             or ":" not in str(row.get("assignee"))):
         return ""
     return f"\n実行中には入っていません。 頼まれて始める時: tabs deck run {row['id']} --book {row['book']} --operator-quote \"<頼みの言葉>\""
+
+
+def given_due_line(word: str, sent: dict[str, Any] | None, body: dict[str, Any]) -> str:
+    """The line under an `add` of a task that named no due day and came back with one: Deck gave it; else nothing."""
+    row, fields = body.get("item") or {}, (sent or {}).get("fields") or {}
+    if word != "add" or (sent or {}).get("source") or fields.get("due") or row.get("level") != "task" or not row.get("due"):
+        return ""
+    return f"\n期日を書いていないので Deck が入れました: due {row['due']}"
 
 
 def wrote_text(body: dict[str, Any], verb: str) -> str:

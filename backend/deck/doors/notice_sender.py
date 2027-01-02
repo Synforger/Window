@@ -160,6 +160,8 @@ def _off_rule_text(notice: Notice, book: str) -> str:
             f"直し方: `tabs deck show <番号> --book {book}` で読み、 `missing_field:<欄>` は `tabs deck set <番号> --<欄> <値>` で欄を埋めてください。 "
             "`missing_field:depends` は、 先に要る行があれば `--depends <番号>`、 無ければ `--no-depends` です (同じ `set` で見積もりの 3 つも書いてください)。 "
             "`parent_must_be:*` と `parent_closed:*` は付け先の親が合いません: 本物の親を決め直すか、 その項目を取り下げて出し直してください。 "
+            "`due_beyond_work` は、 期日が残りの作業と先に要る行の終わりから出る日より先です: `tabs deck mine` に出る置ける日まで `--due` を手前へ直すか、 何を待つかを行に書いてください "
+            "(先に要る行は `--depends <番号>`、 決まった予定は `--due-follows event:<id>`、 今やらないなら `tabs deck someday <番号>`)。 "
             "行の後ろが (問い) の行は、 操作者を待っている問いが今の形でない物です。 `missing_field:since_last|now_state|outcomes|conclusion` は欄が無く、 "
             "`unreadable_words:<欄>:<語>` は行の番号・commit の hash・棚卸しの番号・票の名前が入っています。 番号を使わない普通の文で、 `tabs deck ask <問い> --under <番号> --rewrite "
             "--since-last <その後の流れ> --now <今どうなっているか> --outcome \"<候補>: <選ぶと起きる事>\" (候補の数だけ) --recommendation <推奨> --conclusion <理由> --candidates <a,b> --due <日>` で書き直します。 "

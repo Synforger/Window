@@ -1204,6 +1204,8 @@
   "deck.mark_someday_stale_hint": "Someday and not moved for 14 days",
   "deck.mark_depends_unwritten": "Dependencies not written",
   "deck.mark_depends_unwritten_hint": "Neither the rows it needs first nor \"nothing is needed first\" is written",
+  "deck.mark_due_beyond_work": "Due later than the work",
+  "deck.mark_due_beyond_work_hint": "The due day is later than the remaining work and the rows needed first reach",
   "deck.account_personal": "Personal",
   "deck.account_company": "Company",
   "deck.account_work": "Work",

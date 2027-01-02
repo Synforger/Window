@@ -1204,6 +1204,8 @@
   "deck.mark_someday_stale_hint": "いつかのまま 14 日動いていません",
   "deck.mark_depends_unwritten": "依存 未記入",
   "deck.mark_depends_unwritten_hint": "先に要る行も「先に要る物は無い」も書かれていません",
+  "deck.mark_due_beyond_work": "期日が作業より先",
+  "deck.mark_due_beyond_work_hint": "残りの作業の時間と先に要る行の終わりから出る日より後の期日です",
   "deck.account_personal": "個人",
   "deck.account_company": "会社",
   "deck.account_work": "会社",

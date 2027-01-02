@@ -98,7 +98,7 @@ def _tab(tier: str) -> Writer:
 
 def _make(database: DeckDatabase, writer: Writer, **fields: object) -> int:
     item = Item(**{"no_depends": fields["level"] is Level.TASK, **with_estimates(writer, fields)})  # type: ignore[arg-type]
-    return item_service.create_item(database, writer, item).id or 0
+    return item_service.create_item(database, writer, item, held_to_reach=False).id or 0
 
 
 def _build(database: DeckDatabase, agent: str, tiers: tuple[tuple[str, str], ...], *, with_goals: bool) -> RealShapeRows:

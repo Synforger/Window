@@ -113,6 +113,7 @@ class Mark(StrEnum):
     NEXT_CHECK_PASSED = "next_check_passed"
     WAITS_ON_OPERATOR = "waits_on_operator"
     DEPENDS_UNWRITTEN = "depends_unwritten"
+    DUE_BEYOND_WORK = "due_beyond_work"
 
 
 class Holding(StrEnum):
