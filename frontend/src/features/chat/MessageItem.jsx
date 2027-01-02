@@ -623,6 +623,9 @@ const MessageItem = memo(function MessageItem({ msg, onOpenFile, onFork, isLast,
       {msg.role === 'user' && msg.heldByWindow && !msg.uuid && !msg.sendFailed && (
         <div className="held-by-window-note" role="status">{t('chat.held_by_window')}</div>
       )}
+      {msg.role === 'user' && msg.waitsForServer && !msg.uuid && !msg.sendFailed && (
+        <div className="held-by-window-note" role="status">{t('chat.waits_for_server')}</div>
+      )}
       {/* `sendError` = why a send to a peer tab did not come through. Without `sendFailed` it may have arrived (no
           answer came), so it goes once the text is seen in the record. */}
       {msg.role === 'user' && (msg.sendFailed || (msg.sendError && !msg.uuid)) && (

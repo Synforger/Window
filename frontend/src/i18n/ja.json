@@ -601,6 +601,7 @@
   "permission_window.no_input": "(入力なし)",
   "permission_window.send_failed": "答えを送れませんでした。 もう一度押してください",
   "permission_window.answer_in_terminal": "この窓は端末で答えてください",
+  "chat.waits_for_server": "預かり中 (つながったら届きます)",
   "chat.held_by_window": "預かり中 (窓が閉じたら届きます)",
   "chat.not_delivered": "届きませんでした。文は入力欄に戻しました",
   "chat.links_more": "ほか {n} 件",

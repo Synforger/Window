@@ -10,6 +10,7 @@ import { holdUserBubble } from './holdUserBubble.js'
 import { failUserBubble } from './failUserBubble.js'
 import { logSendFailed } from './sendFailedLog.js'
 import { NOT_THROUGH_STATUSES, postSend } from './postSend.js'
+import { dropUnsentText, keepUnsentText, KEEP_TRYING_MS, readUnsentTexts } from './unsentTexts.js'
 import { currentDraft } from './draftSource.js'
 import { markDraftVoice } from '../../state/draftVoice.js'
 import { holdPendingSend } from '../../state/pendingSends.js'
@@ -49,6 +50,13 @@ function withTextPutBack(input, sid, text, byVoice) {
   const draft = currentDraft()
   if (byVoice && !input[sid] && !(draft?.sid === sid && draft.text)) markDraftVoice(sid)
   return { ...input, [sid]: input[sid] || text }
+}
+
+// `{ code, peer }` when the machine of a peer tab says why it refused, else null.
+function peerSendErrorOf(sid, detail) {
+  const peer = peerOfTab(sid)
+  const code = peer === null ? null : peerErrorCode(detail)
+  return code === null ? null : { code, peer }
 }
 
 // W2 Phase F-4 (= 2026-06-29): ChatPanel.jsx 内 useChatStream の戻り値 (= endSession /
@@ -418,6 +426,113 @@ export function useChatStream({
   // made meanwhile does not send them again.
   const carriedFilesRef = useRef({})
 
+  // Per tab: the sends with no answer yet (`send_id`), and whether the backend is known to be away for the first of them.
+  // Their bubbles then say that they go once the machine is back, and no turn is awaited.
+  const unansweredRef = useRef({})
+  const isAwayForRef = useRef({})
+  const markWaiting = useCallback((to) => {
+    setMessages(prev => {
+      let next = prev[to] || []
+      for (const sendId of unansweredRef.current[to] || []) {
+        next = holdUserBubble(next, m => m.send_id === sendId && !m.waitsForServer, { waitsForServer: true }) || next
+      }
+      return next === prev[to] ? prev : { ...prev, [to]: next }
+    })
+    setLoading(prev => ({ ...prev, [to]: false }))
+    optimisticRef.current[to] = null
+  }, [setMessages, setLoading])
+  const noteAway = useCallback((to) => { isAwayForRef.current[to] = true; markWaiting(to) }, [markWaiting])
+  const noteAnswered = useCallback((to, sendId) => {
+    isAwayForRef.current[to] = false
+    unansweredRef.current[to]?.delete(sendId)
+    setMessages(prev => {
+      const messages = prev[to] || []
+      if (!messages.some(m => m.send_id === sendId && m.waitsForServer)) return prev
+      return { ...prev, [to]: messages.map(m => (m.send_id === sendId ? { ...m, waitsForServer: undefined } : m)) }
+    })
+  }, [setMessages])
+
+  // What a send that ended does to its bubble. `voice`: see `sendMessage`.
+  const bubbleOf = useCallback((to, { send_id, text, voice, files = 0 }) => {
+    const startedAt = Date.now()
+    return {
+      // why = what the send answered (path, HTTP status or error, backend reason); written with the time it took.
+      // sendError = `{ code, peer }` when a peer tab's machine says why
+      fail: (why, sendError = null) => {
+        logSendFailed(to, { ...why, send_id, textLen: text.length, files, elapsedMs: Date.now() - startedAt })
+        setMessages(prev => {
+          const failed = failUserBubble(prev[to] || [], m => m.send_id === send_id, sendError)
+          return failed ? { ...prev, [to]: failed.next } : prev
+        })
+        setLoading(prev => ({ ...prev, [to]: false }))
+        optimisticRef.current[to] = null
+        setInput(prev => withTextPutBack(prev, to, text, voice === 'input'))
+        try { onSendFailed?.(to, text) } catch { /* ignore consumer error */ }
+      },
+      // The backend keeps the text until the window of the tab closes, or a peer tab's machine gave no answer: the bubble
+      // says so, and no turn is awaited.
+      hold: (mark) => {
+        setMessages(prev => {
+          const held = holdUserBubble(prev[to] || [], m => m.send_id === send_id, mark)
+          return held ? { ...prev, [to]: held } : prev
+        })
+        setLoading(prev => ({ ...prev, [to]: false }))
+        optimisticRef.current[to] = null
+      },
+    }
+  }, [setMessages, setLoading, setInput, onSendFailed])
+
+  // Posts one text (`entry`: `unsentTexts.js`) and settles its bubble. With `isKept` it is posted until the backend
+  // answers, for `KEEP_TRYING_MS` from the press. 送信本文 (text + Enter): backend が JSONL に user 行が +1 されるかを
+  // 見て ok/ng を返す。 ng (= claude TUI に届かなかった) 時は input に text を戻し、 bubble に「届かなかった」 マークを付ける。
+  const postText = useCallback(async (entry, isKept) => {
+    const { to, text, send_id, body, at } = entry
+    const bubble = bubbleOf(to, entry)
+    let result
+    let status = null
+    let error = null
+    let tries = 0
+    try {
+      const r = await postSend(`/pty/${encodeURIComponent(to)}/send`, {
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': send_id },
+        body,
+      }, { onTry: n => { tries = n }, ...(isKept ? { keepUntil: at + KEEP_TRYING_MS, onAway: () => noteAway(to) } : {}) })
+      status = r ? r.status : null
+      result = r ? await r.json().catch(() => ({ ok: false })) : { ok: false }
+    } catch (e) {
+      error = `${e?.name || 'Error'}: ${e?.message || String(e)}`
+      result = { ok: false }
+    }
+    dropUnsentText(send_id)
+    noteAnswered(to, send_id)
+    const sendError = peerSendErrorOf(to, result.detail)
+    if (sendError?.code === PEER_UNCONFIRMED_CODE) {
+      // it may have arrived: nothing is put back to be sent again, and the bubble says to look
+      logSendFailed(to, { path: 'text', status, reason: sendError.code, send_id, tries })
+      bubble.hold({ sendError })
+    } else if (!result.ok) {
+      bubble.fail({ path: 'text', status, error, reason: sendError?.code || result.reason || null, tries }, sendError)
+    } else if (result.held) {
+      bubble.hold()
+    } else {
+      recordChatTalk(to, text)
+    }
+  }, [bubbleOf, noteAway, noteAnswered])
+
+  // The texts a page closed while the machine was away left behind go out again, each tab's in their order and before
+  // anything sent from this page. Their bubbles come back with the saved messages (`useChatStorage.js`).
+  const postTextRef = useRef(postText)
+  useLayoutEffect(() => { postTextRef.current = postText }, [postText])
+  useEffect(() => {
+    for (const entry of readUnsentTexts()) {
+      const { to, send_id } = entry
+      ;(unansweredRef.current[to] ||= new Set()).add(send_id)
+      const endPending = holdPendingSend()
+      const earlier = sendChainRef.current[to] || Promise.resolve()
+      sendChainRef.current[to] = earlier.then(() => postTextRef.current(entry, true)).finally(endPending)
+    }
+  }, [])
+
   // targetSid = 送り先のタブ (= 省くと今見ているタブ)。 声の会話は、 見ているタブが変わっても 🔊 のタブへ送る
   // (= features/voice/voice.js の setVoiceSender)。
   // `answersChoice`: the text is the person's answer to a question on the tab's screen, which the backend lets through
@@ -524,44 +639,34 @@ export function useChatStream({
       scrollToBottom()
     }
     // 配信成功判定は backend `/pty/{sid}/send` の自前 JSONL 監視 (= terminal/confirm.py
-    // `_confirm_after_send`) に一本化。 ok:False (= HTTP / 添付失敗) 時のみ failBubble を発火し、
+    // `_confirm_after_send`) に一本化。 ok:False (= HTTP / 添付失敗) 時のみ bubble.fail を発火し、
     // ok:True なら SSE 経由の reconcile を信じる (= 旧 SEND_TIMEOUT 15s timer は backend 確認と
     // 二重で session-end 直後の SSE publish race を踏むと誤発火する false positive 経路だった、
     // 2026-06-30 撤去)。
-    const startedAt = Date.now()
-    // why = what the send answered (path, HTTP status or error, backend reason); written with the time it took.
-    // sendError = `{ code, peer }` when a peer tab's machine says why
-    const failBubble = (extraInput, why, sendError = null) => {
-      logSendFailed(to, { ...why, send_id, textLen: text.length, files: files.length, elapsedMs: Date.now() - startedAt })
-      setMessages(prev => {
-        const failed = failUserBubble(prev[to] || [], m => m.id === optimisticUserId, sendError)
-        return failed ? { ...prev, [to]: failed.next } : prev
-      })
-      setLoading(prev => ({ ...prev, [to]: false }))
-      optimisticRef.current[to] = null
-      if (extraInput) setInput(prev => withTextPutBack(prev, to, text, voice === 'input'))
-      try { onSendFailed?.(to, text) } catch { /* ignore consumer error */ }
-    }
-    // The backend keeps the text until the window of the tab closes, or a peer tab's machine gave no answer: the bubble
-    // says so, and no turn is awaited.
-    const holdBubble = (mark) => {
-      setMessages(prev => {
-        const held = holdUserBubble(prev[to] || [], m => m.id === optimisticUserId, mark)
-        return held ? { ...prev, [to]: held } : prev
-      })
-      setLoading(prev => ({ ...prev, [to]: false }))
-      optimisticRef.current[to] = null
-    }
-    await earlier
+    const bubble = bubbleOf(to, { send_id, text, voice, files: files.length })
+    // An answer to a question and a spoken turn are for the moment they were given at: they go back into the input when
+    // the backend stays away, as a later delivery could answer another question or stop another turn.
+    const isKept = !answersChoice && voice !== 'conversation'
     // A tab of another machine has no window of VS Code to name, and its refusals carry a sentence of their own
     const peer = peerOfTab(to)
-    const peerSendError = (detail) => {
-      const code = peer === null ? null : peerErrorCode(detail)
-      return code === null ? null : { code, peer }
-    }
     // A message sent from the side panel of VS Code names its window. An answer to a question does not: the backend
     // leaves the window of the tab as it was for an answer.
     const ideWindowId = peer === null ? ideWindow()?.id : undefined
+    const entry = {
+      send_id, to, text, voice, at: Date.now(),
+      body: JSON.stringify({
+        text,
+        enter: true,
+        ...(answersChoice ? { answers_choice: true } : ideWindowId ? { ide_window: ideWindowId } : {}),
+        ...(voice ? { voice } : {}),
+      }),
+    }
+    if (isKept) {
+      ;(unansweredRef.current[to] ||= new Set()).add(send_id)
+      if (files.length === 0) keepUnsentText(entry)
+      if (isAwayForRef.current[to]) markWaiting(to)
+    }
+    await earlier
     if (files.length > 0) {
       // multipart: backend がファイルを uploads/tmp に保存して path を本文に追記して
       // tmux に送る (= claude が Read tool で読む)。
@@ -581,13 +686,13 @@ export function useChatStream({
         const r = await postSend(`/pty/${encodeURIComponent(to)}/send-with-files`, {
           headers: { 'Idempotency-Key': send_id },
           body: form,
-        }, { onTry: n => { tries = n } })
+        }, { onTry: n => { tries = n }, ...(isKept ? { keepUntil: entry.at + KEEP_TRYING_MS, onAway: () => noteAway(to) } : {}) })
         if (!r || !r.ok) {
           uploadOk = false
           uploadErrDetail = `HTTP ${r?.status ?? '???'}`
           try {
             const detail = (await r.json())?.detail
-            sendError = peerSendError(detail)
+            sendError = peerSendErrorOf(to, detail)
             uploadErrDetail = sendError
               ? peerErrorText(sendError.code, sendError.peer)
               : translateHttpErrorDetail(detail, uploadErrDetail)
@@ -602,7 +707,7 @@ export function useChatStream({
               { code: body.reason }, body.reason || '',
             )
           } else if (body?.held) {
-            holdBubble()
+            bubble.hold()
           } else {
             recordChatTalk(to, text)
           }
@@ -611,60 +716,24 @@ export function useChatStream({
         uploadOk = false
         uploadErrDetail = e?.message || String(e)
       }
+      noteAnswered(to, send_id)
       if (uploadOk) {
         clearAttachments(to)
       } else if (sendError?.code === PEER_UNCONFIRMED_CODE) {
         // it may have arrived: nothing is put back to be sent again, and the bubble says to look
         logSendFailed(to, { path: 'files', reason: sendError.code, send_id, tries })
-        holdBubble({ sendError })
+        bubble.hold({ sendError })
         clearAttachments(to)
       } else {
         // 添付送信失敗時の UI 復旧 (= 2026-06-22 lifecycle sweep + 2026-06-24 共通化):
         // 旧実装は alert だけで楽観 user bubble + 空 streaming agent bubble + loading=true が
         // 残ったまま → 「…」 永続表示 + 送信ボタン無効化 stuck で reload しないと回復不能だった。
-        // 共通 failBubble へ集約 (= 2026-06-24)。
-        failBubble(true, { path: 'files', reason: uploadErrDetail, tries }, sendError)
+        // 共通の bubble.fail へ集約 (= 2026-06-24)。
+        bubble.fail({ path: 'files', reason: uploadErrDetail, tries }, sendError)
         alert(tRaw('alert.attach_failed', { detail: uploadErrDetail }))
       }
     } else {
-      // 送信本文 (text + Enter): backend が JSONL に user 行が +1 されるかを最大 2s 監視 →
-      // なければ 1 回自動再送 → さらに 1.5s 待つ → ok/ng を返す。 ng (= claude TUI に届かなかった)
-      // 時は input に text を戻して再送可能にし、 楽観 user bubble に「届かなかった」 マークを付ける。
-      let result
-      let status = null
-      let error = null
-      let tries = 0
-      try {
-        const r = await postSend(`/pty/${encodeURIComponent(to)}/send`, {
-          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': send_id },
-          body: JSON.stringify({
-            text,
-            enter: true,
-            ...(answersChoice ? { answers_choice: true } : ideWindowId ? { ide_window: ideWindowId } : {}),
-            ...(voice ? { voice } : {}),
-          }),
-        }, { onTry: n => { tries = n } })
-        status = r ? r.status : null
-        result = r ? await r.json().catch(() => ({ ok: false })) : { ok: false }
-      } catch (e) {
-        error = `${e?.name || 'Error'}: ${e?.message || String(e)}`
-        result = { ok: false }
-      }
-      const sendError = peerSendError(result.detail)
-      if (sendError?.code === PEER_UNCONFIRMED_CODE) {
-        // it may have arrived: nothing is put back to be sent again, and the bubble says to look
-        logSendFailed(to, { path: 'text', status, reason: sendError.code, send_id, tries })
-        holdBubble({ sendError })
-      } else if (!result.ok) {
-        // HTTP 即時 fail = 共通 failBubble へ集約 (= 2026-06-24)。
-        // 旧来の setInput 経路は failBubble 内に内包済 (= F-36 ChatInput.localText の onSendFailed
-        // callback も同関数内で呼ぶ)。
-        failBubble(true, { path: 'text', status, error, reason: sendError?.code || result.reason || null, tries }, sendError)
-      } else if (result.held) {
-        holdBubble()
-      } else {
-        recordChatTalk(to, text)
-      }
+      await postText(entry, isKept)
     }
     } finally {
       if (carrying.length > 0) {
@@ -673,7 +742,7 @@ export function useChatStream({
       release()
       endPending?.()
     }
-  }, [sid, input, attachments, setInput, setMessages, clearAttachments, scrollToBottom, isAtBottomRef, setLoading, onSendFailed])
+  }, [sid, input, attachments, setInput, setMessages, clearAttachments, scrollToBottom, isAtBottomRef, setLoading, bubbleOf, postText, markWaiting, noteAway, noteAnswered])
 
   // 停止は 2 つを届ける: (a) PTY への Esc (= claude の中断そのもの)、 (b) 停止の意思 (= backend が busy を false にし、
   // 全部の画面が「停止」 を見る。 Esc は打たない)。 接続が切れている間に押した時は、 (b) は Esc が取られた後にだけ送る

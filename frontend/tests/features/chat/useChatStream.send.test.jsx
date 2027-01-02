@@ -183,7 +183,7 @@ describe('a send marked "Not delivered" leaves a line in the record', () => {
       return Promise.resolve({ ok: true, json: async () => ({}) })
     })
     const { view } = mountTab()
-    await act(async () => { await view.result.current.sendMessage('届いた?') })
+    await act(async () => { await view.result.current.sendMessage('届いた?', SID, { answersChoice: true }) })  // typed words wait instead (useChatStream.away.test.jsx)
     expect(view.result.current.messages.find(m => m.role === 'user').sendFailed).toBe(true)
     const [line] = logged()
     expect(line).toMatchObject({ stage: 'send:failed', sid: SID, path: 'text', status: null, error: 'AbortError: signal is aborted', textLen: 4, tries: 3 })
