@@ -83,7 +83,7 @@ def question(tmp_path) -> Path:
 def _run(question: Path, backend: _StreamingBackend) -> int:
     for released in backend.released:                                   # these tests do not step the lines
         released.set()
-    return ask.run(["Talemate の頭", str(question), "--stream", "--fresh"], lambda *a, **k: (0, {}), backend.url)
+    return ask.run(["Story の頭", str(question), "--stream", "--fresh"], lambda *a, **k: (0, {}), backend.url)
 
 
 def test_every_line_goes_to_stdout_as_it_is_and_an_answer_at_the_end_is_success(question, capsys):
@@ -95,7 +95,7 @@ def test_every_line_goes_to_stdout_as_it_is_and_an_answer_at_the_end_is_success(
     captured = capsys.readouterr()
     assert [json.loads(line) for line in captured.out.splitlines()] == [PARTIAL, FINAL] and "港" in captured.out
     assert captured.err == ""
-    assert backend.asked == [("/sessions/Talemate%20%E3%81%AE%E9%A0%AD/ask",
+    assert backend.asked == [("/sessions/Story%20%E3%81%AE%E9%A0%AD/ask",
                               {"text": "Describe the tavern.", "fresh": "true", "timeout_sec": "180.0", "stream": "true"})]
 
 

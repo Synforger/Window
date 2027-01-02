@@ -62,10 +62,10 @@ def test_the_answer_goes_to_stdout_and_the_call_waits_beyond_the_turn(tmp_path, 
     def call(path, form, method=None, timeout=0.0):
         calls.append((path, form, timeout))
         return 200, {"ok": True, "id": "ses_head", "answer": "The tavern is quiet."}
-    assert ask.run(["Talemate の頭", str(question), "--fresh", "--timeout", "60"], call, BASE_URL) == 0
+    assert ask.run(["Story の頭", str(question), "--fresh", "--timeout", "60"], call, BASE_URL) == 0
     assert capsys.readouterr().out == "The tavern is quiet.\n"
     path, form, timeout = calls[0]
-    assert path == "/sessions/Talemate%20%E3%81%AE%E9%A0%AD/ask"
+    assert path == "/sessions/Story%20%E3%81%AE%E9%A0%AD/ask"
     assert form == {"text": "Describe the tavern.", "fresh": "true", "timeout_sec": "60.0"}
     assert timeout == 60 + ask.WAKE_MARGIN_SEC
 

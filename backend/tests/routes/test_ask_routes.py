@@ -23,9 +23,9 @@ def asked(monkeypatch):
 
 def test_the_form_reaches_the_ask_with_its_defaults(asked):
     client, calls = asked
-    r = client.post("/sessions/Talemate の頭/ask", data={"text": "Describe the tavern."})
+    r = client.post("/sessions/Story の頭/ask", data={"text": "Describe the tavern."})
     assert r.json() == {"ok": True, "id": "ses_head", "answer": "the answer"}
-    assert calls == [("Talemate の頭", "Describe the tavern.", False, 180.0)]
+    assert calls == [("Story の頭", "Describe the tavern.", False, 180.0)]
 
 
 def test_fresh_and_the_wait_are_read_from_the_form(asked):

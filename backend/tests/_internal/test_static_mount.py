@@ -61,6 +61,12 @@ def test_entry_page_is_never_stored(client):
     assert client.get("/").headers["cache-control"] == "no-store"
 
 
+@pytest.mark.parametrize("path", ["/", "/index.html", "/?session=ses_1"])
+def test_entry_page_is_framed_by_the_client_and_the_editor_panel_only(client, path):
+    """Another site's page cannot frame the client; the panel's webview and the workbench around it can."""
+    assert client.get(path).headers["content-security-policy"] == "frame-ancestors 'self' vscode-webview: vscode-file:"
+
+
 def test_manifest_is_revalidated(client):
     """manifest.json is revalidated on every use."""
     assert client.get("/manifest.json").headers["cache-control"] == "no-cache"
