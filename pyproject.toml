@@ -39,3 +39,6 @@ dev = [
 # backend は install せず、 実行した場所の code をそのまま読む (= 環境を複数の worktree で分け合っても、 どの worktree の
 # code を読むかが環境に固定されない)。
 package = false
+# pipecat-ai 1.12.0 は Pillow を 13 未満に縛るが、 12.3.0 の弱点が直るのは 13.0.0 から。 声の会話は絵を扱わない。
+# pipecat-ai を、 Pillow 13 を許す版 (= `Pillow<14`) に上げたら消す。
+override-dependencies = ["pillow>=13.0.0"]
