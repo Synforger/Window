@@ -6,6 +6,7 @@ those mouths.
 from __future__ import annotations
 
 import logging
+import stat
 from pathlib import Path
 
 from backend.deck.book_declaration import BookDeclaration
@@ -41,12 +42,19 @@ def open_declared(declaration: BookDeclaration, *, clock: Clock = utc_now, scale
 
 
 def _keep_private(database_file: Path) -> None:
-    """Take the reading of the book and of its copies from everyone but the owner. A mode that cannot be changed is a warning: the book opens all the same."""
+    """Take the reading of the book and of its copies from everyone but the owner. A mode that is right already is not
+    written again: writing it moves the folder's change time, which the guard reads as files brought in from elsewhere and reads all the copies again.
+    A mode that cannot be changed is a warning: the book opens all the same."""
     files = [database_file, *(database_file.with_name(f"{database_file.name}{suffix}") for suffix in SQLITE_SIDE_SUFFIXES)]
     try:
-        (database_file.parent / BACKUP_FOLDER).chmod(PRIVATE_FOLDER_MODE)
+        _set_mode(database_file.parent / BACKUP_FOLDER, PRIVATE_FOLDER_MODE)
         for file in files:
             if file.is_file():
-                file.chmod(PRIVATE_FILE_MODE)
+                _set_mode(file, PRIVATE_FILE_MODE)
     except OSError as error:
         logger.warning("deck: the mode of a book's files could not be changed (file=%s, error=%s)", database_file, type(error).__name__)
+
+
+def _set_mode(path: Path, mode: int) -> None:
+    if stat.S_IMODE(path.stat().st_mode) != mode:
+        path.chmod(mode)
