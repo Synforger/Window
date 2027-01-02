@@ -208,7 +208,7 @@ class _Exchange:
 OUTSIDE = [
     (facts(host="other.example:8765"), "A"),
     (facts(host="(none)"), "A"),
-    (facts(host=f"{NAME}:8443"), "A"),
+    (facts(host="pc.example.ts.net.other.example"), "A"),
     (facts("OPTIONS", host="other.example"), "A"),
     (facts("POST", origin=OTHER), "B"),
     (facts("POST", origin="null"), "B"),
@@ -302,8 +302,32 @@ def test_while_the_names_are_unread_only_the_tailnet_s_names_are_let_by(status, 
     assert _Exchange(seen, status=status).is_refused is is_refused
 
 
-def test_once_read_another_name_of_the_tailnet_is_refused():
-    assert _Exchange(facts(host="another.example.ts.net")).is_refused
+OWN_KIND = ["another.example.ts.net", f"{NAME}:8443", "localhost:9999", "localhost", "127.0.0.1:9999", "[::1]:9999", "[::1]"]
+
+
+@pytest.mark.parametrize("host", OWN_KIND)
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_the_operator_s_own_page_is_never_refused_under_a_name_the_list_lacks(host, scheme, caplog):
+    caplog.set_level(logging.INFO)
+    own = f"{scheme}://{host}"
+    for seen in (facts(host=host, site="none", mode="navigate"), facts(host=host, site="same-origin"),
+                 facts("POST", host=host, origin=own, site="same-origin"), facts("WS", host=host, origin=own),
+                 facts(host=host, template="/stream/unified", site="same-origin", mode="cors")):
+        assert not _Exchange(seen).is_refused
+    assert [text for text in caplog.messages if "outside=unlisted" in text]
+
+
+@pytest.mark.parametrize("host", OWN_KIND)
+def test_another_site_is_refused_under_a_name_the_list_lacks(host):
+    for seen in (facts("POST", host=host, origin=OTHER), facts("WS", host=host, origin=OTHER),
+                 facts("POST", host=host, origin="null"), facts("POST", host=host, site="cross-site"),
+                 facts(host=host, template="/stream/unified", site="cross-site")):
+        assert _Exchange(seen).is_refused
+
+
+def test_a_name_that_is_listed_by_a_path_only_is_still_no_origin():
+    seen = facts("POST", host=f"{NAME}:8444", origin=f"https://{NAME}:8444")
+    assert _Exchange(seen).is_refused
 
 
 def test_a_failure_of_the_judgement_lets_requests_by_with_one_warning(caplog):
