@@ -164,6 +164,7 @@ from backend.cli import peer_update as peer_update_command  # noqa: E402
 from backend.cli import rename as rename_command  # noqa: E402
 from backend.cli import tab_status as tab_status_command  # noqa: E402
 from backend.cli import child_open  # noqa: E402
+from backend.cli import closed_reader  # noqa: E402
 from backend.cli import child_start  # noqa: E402
 from backend.cli import deck as deck_command  # noqa: E402
 from backend.cli import ticket as ticket_command  # noqa: E402
@@ -1188,4 +1189,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(closed_reader.run(main, sys.argv[1:]))
