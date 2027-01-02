@@ -18,7 +18,7 @@ from backend.deck.rules.operator_refusals import stops
 from backend.deck.rules.required_fields import (entry_value_problems, given_owner_problems, given_parent_problems, item_problems,
                                                 new_estimate_problems, operator_due_problems)
 from backend.deck.rules.why_end_rules import write_problems
-from backend.deck.service import estimate_hours_service
+from backend.deck.service import estimate_read_service
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
 from backend.deck.service.spent_service import follow_amounts
@@ -42,7 +42,7 @@ def checked_insert(connection: sqlite3.Connection, now: str, writer: Writer, ite
     one with no parent asks none. Raises `Refused`. → the row as kept
     (with its id)."""
     if not from_outside_list and not standing:
-        item = estimate_hours_service.for_new_row(connection, now, writer, item)
+        item = estimate_read_service.for_new_row(connection, now, writer, item)
     above = item_rows.ancestors_of(connection, item.parent_id)
     parent = above[0] if above else None
     problems = [*item_problems(item, parent), *([] if beside and item.parent_id is None else given_parent_problems(item, parent)), *given_owner_problems(item), *entry_value_problems(item), *deadline_problems(None, item, writer),

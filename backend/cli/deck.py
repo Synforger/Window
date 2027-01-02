@@ -81,9 +81,9 @@
                                              to this tab). Without them a tab is refused what waits for the operator (a deadline, the title, condition
                                              or cancel of a row the operator asked for or made, a goal or a project made, a goal's words, the order of goals); the
                                              other words and cancels it writes and the operator is told: put the first kind forward with `ask`
-    tabs deck start <id> [--session S] [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H] [--estimate-why "why the hours stand"]
-                                             (the hours you give are kept as your read and the row takes them corrected by how far the done tasks like it
-                                             were off; with --estimate-why, on `add` and `set` too, they stand as given)
+    tabs deck start <id> [--session S] [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H] [--estimate-why "why the numbers stand"]
+                                             (the three numbers you give are kept as your read and the row takes each corrected by how far the done tasks like
+                                             it were off; with --estimate-why, on `add` and `set` too, they stand as given)
                                              take a row up (this conversation is written in the record). A task is taken
                                              up only with its three estimates: written before with `set`, or given here
                                              (a task you make holds them from `add`, a proposal too: `missing_field:estimate_*`)
@@ -236,8 +236,8 @@ READING = {"books", "mine", "order", "review", "proposals", "marks", "list", "mi
 JSON_SWITCH = "--json"
 #: The words whose answer says how to put the row into 実行中 when it holds the operator's words and is not there
 HINTS_AT_RUN = frozenset({"add", "start"})
-#: The words whose answer says where the row's hours came from
-SAYS_HOURS = frozenset({"add", "start", "set"})
+#: The words whose answer says where the row's estimates came from
+SAYS_ESTIMATE = frozenset({"add", "start", "set"})
 #: What a write says it did, by word
 WROTE = {"run": "実行中に入れました", "add": "書きました", "milestone": "マイルストーンを書きました", "set": "直しました", "start": "着手しました", "done": "済にしました", "wait": "待ちにしました",
          "todo": "未着手にしました", "someday": "いつかにしました", "cancel": "取りやめにしました", "withdraw": "提案を取り下げました", "provisional": "仮へ戻しました", "decide": "提案を決めました", "answer": deck_text.ANSWER_VERB,
@@ -326,8 +326,8 @@ def _printed(word: str, body: dict[str, Any], reads: bool) -> str:
     if word == "notice":
         return deck_notices.added_text(body)
     hint = deck_text.run_hint_line(body) if word in HINTS_AT_RUN else ""
-    hours = deck_text.hours_line(body.get("item") or {}) if word in SAYS_HOURS else None
-    return deck_text.wrote_text(body, WROTE.get(word, "書きました")) + (f"\n{hours}" if hours else "") + hint
+    said = deck_text.estimate_line(body.get("item") or {}) if word in SAYS_ESTIMATE else None
+    return deck_text.wrote_text(body, WROTE.get(word, "書きました")) + (f"\n{said}" if said else "") + hint
 
 
 #: The code of the refusal that says a book is kept on a machine that does not answer (`backend/deck/relay/relay_send.py`).

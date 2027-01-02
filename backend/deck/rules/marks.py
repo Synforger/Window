@@ -138,7 +138,7 @@ def _is_off_guide(item: Item, start: date | None, due: date | None, deadline: da
     the days from their planned start to their end date. A row without those numbers is not off."""
     if item.level is Level.TASK:
         # the size of a task is what its tab read it at, where that is kept: a corrected value is an average of others
-        hours = item.estimate_hours if item.estimate_read is None else json.loads(item.estimate_read).get("hours")
+        hours = json.loads(item.estimate_read or "{}").get("hours", item.estimate_hours)
         return hours is not None and not TASK_HOURS_MIN <= hours <= TASK_HOURS_MAX
     if item.level not in (Level.PROJECT, Level.GOAL):
         return False

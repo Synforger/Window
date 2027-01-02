@@ -210,23 +210,36 @@ class DoneTaskRow:
     children_estimate: float | None
     head_estimate: float | None
     head_actual: float | None
-    actual_hours: float
+    actual_hours: float | None
     created_at: str
     done_at: str
     wrote: str | None
+    shares_wrote: str | None
+    head_cost: float | None
+    head_account: str | None
+    children_cost: float | None
+    children_account: str | None
+    parts_json: str
 
 
-# Not a standing row, not a row of an outside list, not the operator's, with the hours it took.
+# Who wrote a share of the estimate last: the row's making, or a line that changed one of the two.
+SHARES_WRITTEN = """kind = 'created' OR (kind = 'estimate_changed' AND (json_extract(payload, '$.estimate_head_pct') IS NOT NULL
+                   OR json_extract(payload, '$.estimate_children_pct') IS NOT NULL))"""
+# Not a standing row, not a row of an outside list, not the operator's, with the hours or the head's share it took.
 _DONE_TASKS = f"""
 SELECT task.id, task.estimate_read, task.estimate_hours, task.estimate_source, task.estimate_children_pct, task.estimate_head_pct,
        task.actual_head_pct, task.actual_hours, task.created_at,
        COALESCE((SELECT at FROM events WHERE events.item_id = task.id AND kind = 'state_changed'
                  AND json_extract(payload, '$.to') = '{State.DONE.value}' ORDER BY id DESC LIMIT 1), task.updated_at) AS done_at,
        CASE WHEN task.estimate_source IS NULL THEN (SELECT writer_kind FROM events WHERE events.item_id = task.id
-                 AND kind IN ('estimate_changed', 'created') ORDER BY id DESC LIMIT 1) END AS wrote
+                 AND kind IN ('estimate_changed', 'created') ORDER BY id DESC LIMIT 1) END AS wrote,
+       (SELECT writer_kind FROM events WHERE events.item_id = task.id AND ({SHARES_WRITTEN}) ORDER BY id DESC LIMIT 1) AS shares_wrote,
+       task.estimate_head_cost_per_pct, task.estimate_head_account, task.estimate_children_cost_per_pct, task.estimate_children_account,
+       (SELECT json_group_array(json_array(side, account, pct, cost_per_pct)) FROM spent_parts
+        WHERE spent_parts.item_id = task.id AND pct IS NOT NULL) AS parts
 FROM items AS task
 WHERE task.level = '{Level.TASK.value}' AND task.state = '{State.DONE.value}' AND task.permanent_key IS NULL AND task.source_name IS NULL
-      AND task.assignee IS NOT '{OPERATOR}' AND task.actual_hours IS NOT NULL
+      AND task.assignee IS NOT '{OPERATOR}' AND (task.actual_hours IS NOT NULL OR task.actual_head_pct IS NOT NULL)
 """
 # The last line of the record, as it is: a write that is rolled back gives its numbers to the next one, which then reads differently.
 _LAST_LINE = "SELECT id, item_id, at, kind, payload FROM events ORDER BY id DESC LIMIT 1"

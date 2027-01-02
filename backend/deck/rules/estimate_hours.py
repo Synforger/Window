@@ -1,7 +1,7 @@
 """The hours a task is likely to take, from the hours its tab reads it at and how far the readings of done tasks were off: the read times
 (3 × read + the actuals) ÷ (3 × read + the reads) of the newest done tasks like it. Like it: handed to a child tab or not, and a read
 of about the same size. A task that has been open for a while is held only against tasks that stayed open at least as long, since one
-that stays is a larger one. Pure. Used by `service/estimate_hours_service.py`.
+that stays is a larger one. Pure. Used by `service/estimate_read_service.py` and `service/estimate_sample_service.py`.
 """
 from __future__ import annotations
 
