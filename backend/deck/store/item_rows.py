@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Sequence
+import weakref
+from dataclasses import dataclass
+from typing import Any, Collection, Sequence
 
 from backend.deck.item import FIELD_NAMES, Item
 from backend.deck.question import Question
 from backend.deck.rules.party_form import IDENTITY, PartyForm
 from backend.deck.rules.question_of_item import QUESTION_FIELDS, shown_in_row
 from backend.deck.store import question_rows
-from backend.deck.store.deck_database import kept_of, made_of, parties_of
-from backend.deck.vocabulary import CLOSED_STATES, Health, Level, State
+from backend.deck.store.deck_database import BookConnection, kept_of, made_of, parties_of
+from backend.deck.vocabulary import CLOSED_STATES, OPERATOR, Health, Level, State, WriterKind
 
 _COLUMNS = ", ".join(FIELD_NAMES)
 _WRITTEN = [name for name in FIELD_NAMES if name != "id"]
@@ -194,3 +196,79 @@ def replace(connection: sqlite3.Connection, item: Item, *, answered_by: str | No
     assignments = ", ".join(f"{name} = :{name}" for name in _WRITTEN)
     connection.execute(f"UPDATE items SET {assignments} WHERE id = :id", _parameters(item, parties_of(connection)))
     question_rows.save_item_question(connection, item, answered_by=answered_by)
+
+
+@dataclass(frozen=True, slots=True)
+class DoneTaskRow:
+    """One done task as it says itself: `read_json` the hours its tab read (none before that was kept), `wrote` who wrote the estimate
+    of a row from before the source was kept."""
+
+    item_id: int
+    read_json: str | None
+    estimate_hours: float | None
+    source: str | None
+    children_estimate: float | None
+    head_estimate: float | None
+    head_actual: float | None
+    actual_hours: float
+    created_at: str
+    done_at: str
+    wrote: str | None
+
+
+# Not a standing row, not a row of an outside list, not the operator's, with the hours it took.
+_DONE_TASKS = f"""
+SELECT task.id, task.estimate_read, task.estimate_hours, task.estimate_source, task.estimate_children_pct, task.estimate_head_pct,
+       task.actual_head_pct, task.actual_hours, task.created_at,
+       COALESCE((SELECT at FROM events WHERE events.item_id = task.id AND kind = 'state_changed'
+                 AND json_extract(payload, '$.to') = '{State.DONE.value}' ORDER BY id DESC LIMIT 1), task.updated_at) AS done_at,
+       CASE WHEN task.estimate_source IS NULL THEN (SELECT writer_kind FROM events WHERE events.item_id = task.id
+                 AND kind IN ('estimate_changed', 'created') ORDER BY id DESC LIMIT 1) END AS wrote
+FROM items AS task
+WHERE task.level = '{Level.TASK.value}' AND task.state = '{State.DONE.value}' AND task.permanent_key IS NULL AND task.source_name IS NULL
+      AND task.assignee IS NOT '{OPERATOR}' AND task.actual_hours IS NOT NULL
+"""
+# The last line of the record, as it is: a write that is rolled back gives its numbers to the next one, which then reads differently.
+_LAST_LINE = "SELECT id, item_id, at, kind, payload FROM events ORDER BY id DESC LIMIT 1"
+_LINE = "SELECT id, item_id, at, kind, payload FROM events WHERE id = ?"
+# The done tasks of each open book as far as they were read: (the last line of the record then, by row id).
+_done_read: weakref.WeakKeyDictionary[BookConnection, tuple[tuple | None, dict[int, DoneTaskRow]]] = weakref.WeakKeyDictionary()
+
+
+def done_tasks(connection: sqlite3.Connection) -> Collection[DoneTaskRow]:
+    """Every done task that has hours to learn from. A book holds thousands of them and each write that asks changes none or a few, so
+    they are kept and only the rows the record has a new line for are read again."""
+    row = connection.execute(_LAST_LINE).fetchone()
+    last = None if row is None else tuple(row)
+    kept = _done_read.get(connection) if isinstance(connection, BookConnection) else None
+    if kept is not None and kept[0] is not None:
+        seen, found = kept
+        still = connection.execute(_LINE, (seen[0],)).fetchone()
+        if still is None or tuple(still) != seen:
+            kept = None
+        elif last != seen:
+            changed = [line[0] for line in connection.execute("SELECT DISTINCT item_id FROM events WHERE id > ?", (seen[0],))]
+            for item_id in changed:
+                found.pop(item_id, None)
+            query = f"{_DONE_TASKS} AND task.id IN (SELECT value FROM json_each(?))"
+            found.update({task.item_id: task for task in _read_done(connection, query, (json.dumps(changed),))})
+    if kept is None or kept[0] is None:
+        found = {task.item_id: task for task in _read_done(connection, _DONE_TASKS)}
+    if isinstance(connection, BookConnection):
+        _done_read[connection] = (last, found)
+    return found.values()
+
+
+def _read_done(connection: sqlite3.Connection, query: str, parameters: Sequence[Any] = ()) -> list[DoneTaskRow]:
+    return [DoneTaskRow(*row) for row in connection.execute(query, parameters)]
+
+
+def estimates_refreshed_on(connection: sqlite3.Connection) -> str | None:
+    """The day (`YYYY-MM-DD`) the rows not taken up last took the record; None for a book where they never did. It is the one thing kept
+    in the file's `user_version` (as `YYYYMMDD`), which is this machine's own and is not carried with the tables."""
+    number = connection.execute("PRAGMA user_version").fetchone()[0]
+    return None if not number else f"{number // 10000:04d}-{number // 100 % 100:02d}-{number % 100:02d}"
+
+
+def note_estimates_refreshed(connection: sqlite3.Connection, day: str) -> None:
+    connection.execute(f"PRAGMA user_version = {int(day.replace('-', ''))}")

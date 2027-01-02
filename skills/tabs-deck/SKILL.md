@@ -29,7 +29,7 @@ tabs deck add <goal|project|task> <title> --parent N --assignee me --done-condit
                                        a theme is `goal` here: `tabs deck add goal <title> --overview "<what is in it and what it aims at>" --done-condition "<the state it aims at>"`;
                                        `tabs deck set <theme id> --overview "..."` mends the overview (a theme takes no `--due` or `--deadline`; `--summary` is a proposal's sentence, not the theme's overview)
 tabs deck set <id> --<field> <value> ... [--see "<title>: <path or URL>" ...] [--depends N[,N] | --no-depends]
-tabs deck start <id> [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H]
+tabs deck start <id> [--estimate-head-pct %] [--estimate-children-pct %] [--estimate-hours H] [--estimate-why "..."]
                                        take it up: it becomes `doing` and this conversation is written down (the actuals are counted from here)
 tabs deck run <id>... [--operator-said | --operator-quote <words>]
                                        put work asked for in a conversation into 実行中, the list the operator's screen shows (below)
@@ -207,6 +207,9 @@ tabs deck calendar add <title> <start> <end> [--all-day] [--book B]
   move is asked, not a row that is already there: other fields of a row in `doing` may be mended. Give them in the same command
   (written first; if they are refused the state does not move) or write them before with `set` / `actual`. A missing one is refused as
   `missing_field:<name>`; 0 is a value. A provisional row, a task of the operator's and a standing row are not asked.
+- **Write the hours as you read them; Deck corrects them** by how far the readings of done tasks like it were off (handed to a child or not, a read of
+  about the same size), keeps your number as the read and says both in one line. Do not lower your own read to make up for it. Give
+  `--estimate-why "<why>"` only when your number should stand as it is. The head's and the children's % are kept as you write them.
 - **A task you make holds its three estimates**, in any state (a provisional row and a proposal too): `add task` with `--estimate-head-pct`, `--estimate-children-pct` and `--estimate-hours`, else `missing_field:estimate_*`. A task of the operator's and a row of an outside list (`--source`) are not asked.
 - **The operator's screen is not asked what you are.** Their hand moves a row between any states, closes a task with no proof or actuals, cancels with no reason and leaves fields empty; what a row then lacks is listed to you in `mine` (決まりに合わない行) and you fill it in. Do not take off a value they put in (a due day on a row put away, a day outside the span above): your write of something else is not stopped by it.
 - **An estimate above is the sum of the estimates below.** When a row under a project or a task holds an estimate, Deck writes the sum of them into the three estimate fields of the rows above it (the value that went stays in the record, marked `auto: children_sum`), and while one holds one, writing an estimate on the row above is refused as `estimate_from_children` (`set`, `start --estimate-*`). Put the estimate on the lowest row; the rows above follow. Where nothing below holds an estimate, the row's own estimate is yours to write.

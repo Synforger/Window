@@ -6,6 +6,7 @@ from the last line of the row's record. Used by `service/read_service.py`.
 """
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 from typing import Mapping, Sequence
 
@@ -130,7 +131,9 @@ def _is_off_guide(item: Item, start: date | None, due: date | None, deadline: da
     """Whether the size of `item` is outside the guide of its level: a task by its estimate of hours, a project and a goal by
     the days from their planned start to their end date. A row without those numbers is not off."""
     if item.level is Level.TASK:
-        return item.estimate_hours is not None and not TASK_HOURS_MIN <= item.estimate_hours <= TASK_HOURS_MAX
+        # the size of a task is what its tab read it at, where that is kept: a corrected value is an average of others
+        hours = item.estimate_hours if item.estimate_read is None else json.loads(item.estimate_read).get("hours")
+        return hours is not None and not TASK_HOURS_MIN <= hours <= TASK_HOURS_MAX
     if item.level not in (Level.PROJECT, Level.GOAL):
         return False
     end = (due or deadline) if item.level is Level.PROJECT else (deadline or due)

@@ -3,7 +3,7 @@ them. That is the day's copy of each book file (`store/daily_backup.py`), checke
 yet, and the patrol that sends again the notices still owed to tabs (`doors/notice_sender.py`), once soon after the start and
 then every few minutes, the reading of the calendars of each book that has a key file (`calendar_loop.py`) and the writing of Deck's own
 events to the CalDAV calendar of each book that has a CalDAV key file (`caldav_loop.py`) and the push to the operator's device of what is new
-in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about; the same timer receives the other machines' tables of accounts, counts what the rows at work have used, looks for the words of a row's request in the conversation it came out of and watches for a stall (`doors/slip_watch_door.py`)), the look over the answers the talks of rows still wait for (`doors/talk_replies.py`), the one look after the start that tells the tabs what a deploy changed (`after_deploy`), and the one split by account of the past done rows (`doors/past_split.py`). The backend
+in "your turn" or done (`push_loop.py`), and the look at the requests made for the operator (`check_loop.py`: those whose `done_check` holds are closed, those open the day after their due are asked about; the same timer receives the other machines' tables of accounts, counts what the rows at work have used, looks for the words of a row's request in the conversation it came out of and watches for a stall (`doors/slip_watch_door.py`), and brings the hours of the open tasks to the latest record once a day (`doors/estimate_refresh_door.py`)), the look over the answers the talks of rows still wait for (`doors/talk_replies.py`), the one look after the start that tells the tabs what a deploy changed (`after_deploy`), and the one split by account of the past done rows (`doors/past_split.py`). The backend
 calls `start_loops()` once at start (`main.py` holds that one line). No new resident is added: the tasks run in the backend's
 own loop.
 """
@@ -140,6 +140,12 @@ async def watch_for_slips() -> int:
     return await slip_watch_door.look_in_books()
 
 
+async def look_at_estimates() -> int:
+    """The day's refresh of the estimates in every book, on the first look of a day (the mouth is loaded here, when first needed). → how many rows it wrote."""
+    from backend.deck.doors import estimate_refresh_door  # noqa: PLC0415
+    return await estimate_refresh_door.look_in_books()
+
+
 async def split_past_rows() -> int:
     """Split the past done rows of every book by account (the mouth is loaded here, when first needed). → how many."""
     from backend.deck.doors import past_split  # noqa: PLC0415
@@ -199,15 +205,17 @@ def start_loops(book_files: BookFiles = declared_book_files, resend: ResendNotic
                 accounts: check_loop.LookInBooks = receive_accounts, running: check_loop.LookInBooks = count_rows_at_work,
                 split: Callable[[], Awaitable[int]] = split_past_rows,
                 requests: check_loop.LookInBooks = look_for_request_words,
-                slips: check_loop.LookInBooks = watch_for_slips) -> list[asyncio.Task]:
+                slips: check_loop.LookInBooks = watch_for_slips,
+                estimates: check_loop.LookInBooks = look_at_estimates) -> list[asyncio.Task]:
     """Start Deck's timers in the running event loop. → their tasks, for the backend to cancel at stop. `book_files` lists
     the files to copy (every declared book's by default); `resend` sends the owed notices again; `calendar_books` lists the
-    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator, `runs` the look at the rows of the operator's run, `accounts` the receipt of the other machines' tables, `running` the count of the rows at work, `requests` the look for the words of requests and `slips` the watch for a stall, on the same timer; `split` is the one split of the past rows."""
+    books whose calendars are read; `caldav_books` lists the books whose CalDAV calendar is written; `push_look` tells the operator's device what is new; `follow` is what a deploy owes the tabs (once after the start); `check` is the look at the requests made for the operator, `runs` the look at the rows of the operator's run, `accounts` the receipt of the other machines' tables, `running` the count of the rows at work, `requests` the look for the words of requests, `slips` the watch for a stall and `estimates` the day's refresh of the estimates, on the same timer; `split` is the one split of the past rows."""
     commit_probe.keep_started_commit()
     return [asyncio.create_task(backup_loop(book_files)), asyncio.create_task(notice_loop(resend)),
             asyncio.create_task(calendar_loop.calendar_loop(calendar_books, open_book=_open_with_yardstick)),
             asyncio.create_task(caldav_loop.caldav_loop(caldav_books, open_book=_open_with_yardstick)),
             asyncio.create_task(push_loop.push_loop(push_look)),
-            asyncio.create_task(check_loop.check_loop(check, runs=runs, accounts=accounts, running=running, requests=requests, slips=slips)),
+            asyncio.create_task(check_loop.check_loop(check, runs=runs, accounts=accounts, running=running, requests=requests, slips=slips,
+                                                      estimates=estimates)),
             asyncio.create_task(past_split_pass(split)),
             asyncio.create_task(deploy_pass(follow)), asyncio.create_task(talk_replies.sweep_loop())]

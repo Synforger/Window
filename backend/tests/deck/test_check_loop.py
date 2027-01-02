@@ -52,3 +52,30 @@ def test_each_pass_also_looks_at_the_run_even_after_a_look_that_failed() -> None
 
 def test_the_interval_is_ten_minutes() -> None:
     assert check_loop.CHECK_PATROL_INTERVAL_SEC == 600.0
+
+
+def test_each_pass_also_brings_the_estimates_up_to_the_record_after_the_other_machines_tables() -> None:
+    order: list[str] = []
+
+    async def look() -> int:
+        order.append("requests")
+        return 0
+
+    async def accounts() -> int:
+        order.append("accounts")
+        return 0
+
+    async def estimates() -> int:
+        order.append("estimates")
+        return 1
+
+    async def run() -> None:
+        task = asyncio.create_task(check_loop.check_loop(look, accounts=accounts, estimates=estimates, first_look_sec=0.01, interval_sec=0.01))
+        while len(order) < 3:
+            await asyncio.sleep(0.005)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(asyncio.wait_for(run(), 5))
+    assert order[:3] == ["accounts", "estimates", "requests"]
