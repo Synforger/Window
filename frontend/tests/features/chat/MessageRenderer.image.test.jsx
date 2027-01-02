@@ -195,7 +195,7 @@ describe('an image path written in the three ways an agent writes a path', () =>
   })
 
   it('draws a path a Japanese word follows without a blank, and not one a longer ASCII name goes on from', async () => {
-    const { container } = await drawnPaths('絵は~/out/箱庭/a.pngを見て、~/out/b.pngx は別', 1)
+    const { container } = await drawnPaths('絵は~/out/写真/a.pngを見て、~/out/b.pngx は別', 1)
     expect(alts(container)).toEqual(['a.png'])
   })
 
