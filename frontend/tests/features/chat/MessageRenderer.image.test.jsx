@@ -24,6 +24,13 @@ const shownImage = async (container) => {
 
 const raw = (path) => apiUrl(`/file/raw?path=${encodeURIComponent(path)}`)
 
+// A web image shows once its line is pressed. Returns the picture.
+function pressWebImage(container) {
+  const line = container.querySelector('.md-image-closed')
+  if (line) fireEvent.click(line)
+  return container.querySelector('.md-web-image > img.md-image')
+}
+
 describe('imageSource — where an image is read from', () => {
   it('reads a path on the Mac through the image endpoint', () => {
     expect(imageSource('/srv/shared/shot.png')).toBe(raw('/srv/shared/shot.png'))
@@ -58,24 +65,46 @@ describe('images in a message', () => {
     expect(onOpenFile).toHaveBeenCalledWith('/srv/shared/chart.png')
   })
 
-  it('shows a web image and opens it in a new tab when tapped', () => {
+  it('reads no web image before its line is pressed, then shows it and opens it in a new tab when tapped', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     const { container } = render(<MessageRenderer text="![logo](https://example.com/logo.png)" onOpenFile={() => {}} />)
-    const img = container.querySelector('img.md-image')
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('.md-image-closed').textContent).toContain('example.com')
+    expect(container.querySelector('.md-image-closed').textContent).toContain('logo')
+    const img = pressWebImage(container)
     expect(img.getAttribute('src')).toBe('https://example.com/logo.png')
+    expect(img.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(open).not.toHaveBeenCalled()
     fireEvent.click(img)
     expect(open).toHaveBeenCalledWith('https://example.com/logo.png', '_blank', 'noreferrer')
     open.mockRestore()
   })
 
-  it('reads a web image without telling its site the address of the screen', () => {
-    const { container } = render(<MessageRenderer text="![logo](https://example.com/logo.png)" onOpenFile={() => {}} />)
-    expect(container.querySelector('img.md-image').getAttribute('referrerpolicy')).toBe('no-referrer')
+  it('reads none of the other ways to write one either: by name, in a link, in a note', () => {
+    const text = '![a][r] [![b](https://closed.example.com/b.png)](https://closed.example.com/page)\n\n[r]: http://closed.example.com/a.png'
+    for (const asWritten of [false, true]) {
+      const { container } = render(<MessageRenderer text={text} onOpenFile={() => {}} asWritten={asWritten} />)
+      expect(container.querySelectorAll('.md-image-closed')).toHaveLength(2)
+      expect(container.querySelector('img')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('shows an image inside a link without opening the link, and keeps it shown when drawn again', () => {
+    const text = '[![b](https://inlink.example.com/b.png)](https://inlink.example.com/page)'
+    const first = render(<MessageRenderer text={text} onOpenFile={() => {}} />)
+    // false: the press was kept from the link
+    expect(fireEvent.click(first.container.querySelector('.md-image-closed'))).toBe(false)
+    expect(first.container.querySelector('img.md-image')).not.toBeNull()
+    cleanup()
+    const again = render(<MessageRenderer text={text} onOpenFile={() => {}} />)
+    expect(again.container.querySelector('img.md-image')).not.toBeNull()
   })
 
   it('names the host of a web image on it', () => {
     const text = '![a harbour](https://m.example.com:8443/photos/harbour.png?size=large)'
     const { container } = render(<MessageRenderer text={text} onOpenFile={() => {}} />)
+    pressWebImage(container)
     expect(container.querySelector('.md-image-domain').textContent).toBe('m.example.com')
     expect(container.querySelector('.md-image-domain').parentElement.querySelector('img.md-image')).not.toBeNull()
   })
@@ -92,7 +121,7 @@ describe('images in a message', () => {
 
   it('leaves no host name where a web image cannot be read', () => {
     const { container } = render(<MessageRenderer text="![gone](https://example.com/gone.png)" onOpenFile={() => {}} />)
-    fireEvent.error(container.querySelector('img.md-image'))
+    fireEvent.error(pressWebImage(container))
     expect(container.querySelector('.md-image-domain')).toBeNull()
     expect(container.querySelector('.md-image-missing').textContent).toBe('🖼 gone')
   })
@@ -302,6 +331,7 @@ describe('the path of an image, from what is written to what is asked of the bac
     const fake = anyImage()
     const text = '![w](https://example.com/a%20b.png)\n\n![a][r] and [the file][r]\n\n[r]: /srv/shots/r.png'
     const { container } = render(<MessageRenderer text={text} onOpenFile={() => {}} />)
+    pressWebImage(container)
     await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(2))
     expect(container.querySelector('img').getAttribute('src')).toBe('https://example.com/a%20b.png')
     expect(fake.asked).toEqual(['/srv/shots/r.png'])
@@ -369,7 +399,7 @@ describe('why an image on the Mac is not shown', () => {
     setLang('ja')
     const fake = installFakePictures({})
     const { container } = render(<MessageRenderer text="![gone](https://example.com/gone.png)" onOpenFile={() => {}} />)
-    fireEvent.error(container.querySelector('img.md-image'))
+    fireEvent.error(pressWebImage(container))
     expect(markOf(container).textContent).toBe('🖼 gone')
     expect(fake.asked).toEqual([])
   })

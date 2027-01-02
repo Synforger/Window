@@ -11,6 +11,7 @@ import { fileQuery, peerTabId } from '../../_common/peerTab.js'
 import WebLink from './WebLink.jsx'
 import CodeBlock from './code/CodeBlock.jsx'
 import ReplyImage from './images/ReplyImage.jsx'
+import WebImage from './images/WebImage.jsx'
 import RelativeFileLink from './RelativeFileLink.jsx'
 import { RELATIVE_PATH_SOURCE, RELATIVE_PATH_WHOLE, ReplyTabContext } from './writtenPath.js'
 import { HOME_PATH_START } from '../../_common/homeFolder.js'
@@ -412,11 +413,6 @@ function localPathOf(src) {
   return src.startsWith(raw) ? decodeURIComponent(src.slice(raw.length)) : null
 }
 
-// The host name in the address of a web image, empty when the address cannot be read.
-function hostOf(url) {
-  try { return new URL(url).hostname } catch { return '' }
-}
-
 // url sanitizer は全 render 共通の純関数 (= identity 安定、 memo を壊さない)。
 function urlTransform(url, key) {
   // 画像の出どころは imageSource で決める (= Mac の path も読めるようにする)。
@@ -458,8 +454,7 @@ function MissingImage({ alt, local, tabId }) {
 
 // 返事の中の画像。 読めない時は説明の文字を出す。 押すと、 Mac の画像は file のプレビューで、 外の画像は外のブラウザで開く。
 // With `shrink` (the conversation's screen) an image on the host shows by its smaller picture, and the original is read
-// by the preview only. A web image is shown as it is (the screen may not read its bytes) with the name of its host on
-// it, taken from the address as written: nothing more is asked for it.
+// by the preview only. A web image is not read before it is pressed (images/WebImage.jsx).
 function MarkdownImage({ src, alt, onOpenFile, shrink }) {
   const [failed, setFailed] = useState(false)
   // In a peer tab's reply a path names a file of that tab's machine
@@ -467,26 +462,12 @@ function MarkdownImage({ src, alt, onOpenFile, shrink }) {
   const local = src ? localPathOf(src) : null
   const missing = <MissingImage alt={alt} local={local} tabId={tabId} />
   if (!src || failed) return missing
-  const open = () => {
-    if (local != null) onOpenFile(local)
-    else openInBrowser(src)
-  }
-  if (local != null && shrink) {
-    return <ReplyImage path={local} tabId={tabId} alt={alt || ''} onOpen={open} missing={missing} />
-  }
-  // The site of a web image is not told the address of the screen.
-  const picture = (
-    <img className="md-image" src={local != null && tabId ? apiUrl(`/file/raw?${fileQuery(local, tabId)}`) : src}
-      alt={alt || ''} loading="lazy" referrerPolicy="no-referrer"
-      onError={() => setFailed(true)} onClick={open} />
-  )
-  const host = local == null ? hostOf(src) : ''
-  if (!host) return picture
+  if (local == null) return <WebImage key={src} src={src} alt={alt || ''} missing={missing} onOpen={() => openInBrowser(src)} />
+  const open = () => onOpenFile(local)
+  if (shrink) return <ReplyImage path={local} tabId={tabId} alt={alt || ''} onOpen={open} missing={missing} />
   return (
-    <span className="md-web-image">
-      {picture}
-      <span className="md-image-domain">{host}</span>
-    </span>
+    <img className="md-image" src={tabId ? apiUrl(`/file/raw?${fileQuery(local, tabId)}`) : src}
+      alt={alt || ''} loading="lazy" onError={() => setFailed(true)} onClick={open} />
   )
 }
 

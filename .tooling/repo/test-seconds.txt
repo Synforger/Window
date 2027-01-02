@@ -252,9 +252,6 @@ backend/tests/jsonl/test_session_history.py 0.1
 backend/tests/jsonl/test_tab_records.py 0.1
 backend/tests/limit_resume/test_resume_judgement.py 0.1
 backend/tests/limit_resume/test_resume_patrol.py 0.4
-backend/tests/link_preview/test_address_rules.py 0.6
-backend/tests/link_preview/test_link_preview_reader.py 0.2
-backend/tests/link_preview/test_page_fetcher.py 2.4
 backend/tests/machine_load/test_blocked_store.py 0.5
 backend/tests/machine_load/test_bundle_mask.py 0.1
 backend/tests/machine_load/test_bundles.py 0.2
@@ -370,7 +367,6 @@ backend/tests/routes/test_ide_pick.py 0.9
 backend/tests/routes/test_ide_queries.py 1.1
 backend/tests/routes/test_ide_routes.py 0.5
 backend/tests/routes/test_ide_send.py 0.4
-backend/tests/routes/test_link_preview.py 0.1
 backend/tests/routes/test_machine_load_routes.py 0.2
 backend/tests/routes/test_notes_routes.py 0.4
 backend/tests/routes/test_overview_usage.py 0.0

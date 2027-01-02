@@ -1,6 +1,6 @@
 // Regression: the screen's address (a name on the tailnet) is not handed to a site outside. A reply holds a picture and
 // a link to a stand-in site (helpers/outside-site.js), which keeps the Referer header of what it is asked: by the
-// picture in the reply, by the link in the text, by the card under the bubble, by the tap that opens the picture
+// picture in the reply once its line is pressed, by the link in the text, by the card under the bubble, by the tap that opens the picture
 // outside, and by a picture the page asks for with no rule of its own.
 //
 // Each run prints one line per way out (`referer by …`) and writes a picture of the reply at the size of an iPhone into
@@ -75,8 +75,14 @@ test.describe('regression: a site outside is not told the address of the screen'
     }
 
     const referers = {}
-    referers.picture = await refererOf(PICTURE, () => openClient(page, { sid: SID }))
+    await openClient(page, { sid: SID })
     const reply = page.locator('[data-testid=message-bubble-agent]')
+    const closed = reply.locator('[data-testid=web-image-closed]')
+    await expect(closed).toBeVisible({ timeout: 15_000 })
+    await page.screenshot({ path: testInfo.outputPath('outside-image-closed.png') })
+    // the reply is on the screen, and its site was asked nothing
+    expect(site.requests).toEqual([])
+    referers.picture = await refererOf(PICTURE, () => closed.click())
     const picture = reply.locator('img.md-image')
     await expect.poll(() => picture.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0)
     await page.screenshot({ path: testInfo.outputPath('outside-image.png') })

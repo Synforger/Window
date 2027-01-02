@@ -11389,20 +11389,6 @@ export interface GetCalendarEventsResponse {
   unread_calendars: number
 }
 
-/** POST /link-preview request body */
-export interface PostLinkPreviewRequest {
-  /** an http or https URL of the open internet, 2048 characters at most (in the body, so that no log writes it) */
-  url: string
-}
-
-/** POST /link-preview response */
-export interface PostLinkPreviewResponse {
-  /** og:title, else <title>; null when the page is not read or names neither */
-  title?: string | null
-  /** og:image, else twitter:image, as an absolute URL that passed the same address rules; null otherwise */
-  image?: string | null
-}
-
 /** POST /tiers/close request body */
 export interface PostTiersCloseRequest {
   /** the id or title of the tab placed for the tier */

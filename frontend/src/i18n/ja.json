@@ -264,6 +264,7 @@
   "markdown.image_missing": "画像",
   "markdown.image_forbidden": "この場所の絵は出せません",
   "markdown.image_file_gone": "絵の file がありません",
+  "markdown.image_press": "{host} · 押すと表示",
   "file_preview.image_error": "画像を読み込めませんでした (png / jpg / gif / webp、 10MB まで)。",
   "file_preview.save_error": "保存エラー: {detail}",
   "file_preview.overwrite_confirm": "このファイルを上書き保存しますか?\n{path}",
