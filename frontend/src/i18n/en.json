@@ -601,6 +601,7 @@
   "permission_window.no_input": "(no input)",
   "permission_window.send_failed": "The answer could not be sent. Press again",
   "permission_window.answer_in_terminal": "Answer this window in the terminal",
+  "chat.waits_for_server": "Kept until the connection is back",
   "chat.held_by_window": "Kept until the window closes",
   "chat.not_delivered": "Not delivered to claude — text restored in the input box",
   "chat.links_more": "{n} more",
