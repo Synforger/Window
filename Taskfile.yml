@@ -354,6 +354,11 @@ tasks:
     cmds:
       - bash shell/ios/tools/servers-test/run.sh
 
+  ios:confirm-test:
+    desc: Test on the Mac that what an agent asks the iPhone app to open opens only on the person's yes, without Xcode
+    cmds:
+      - bash shell/ios/tools/confirm-test/run.sh
+
   lint:ios-privacy:
     desc: Every feature the iPhone app uses (camera, microphone, …) has its usage description in Info.plist
     deps: [install:backend]
