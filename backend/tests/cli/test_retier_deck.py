@@ -1,6 +1,7 @@
 """`cpc retier` and the Deck books: the owner and the assignee of the agent's rows and the address of the notices owed move
 with the tiers, the standing rows follow the new tab names (the key and the text they are made from), a pair of standing rows
-the new tier made first is folded into with the old pair, and `--deck-only` changes the books alone."""
+the new tier made first is folded into with the old pair, the folder a row writes in, the paths the operator opens from it and the
+bundles of proposals move with the tier, and `--deck-only` changes the books alone."""
 from __future__ import annotations
 
 import json
@@ -12,15 +13,17 @@ import pytest
 
 from backend._common import paths
 from backend.cli import retier_changes
+from backend.deck.doors import tier_folders, work_door
 from backend.deck.doors.tier_id import make_tier_id, standing_name
 from backend.deck.item import Item
 from backend.deck.sample.legacy_standing import TAB_PROJECT_DELIVERABLE, TAB_PROJECT_TITLE
-from backend.deck.service import item_service, label_service, link_service
+from backend.deck.service import item_service, label_service, link_service, read_service
 from backend.deck.sample import legacy_standing
+from backend.deck.store.book_declarations import read_declarations
 from backend.deck.store.deck_database import DeckDatabase
 from backend.deck.vocabulary import OPERATOR, LinkKind
 from backend.tests.cli import retier_sample
-from backend.tests.cli.retier_sample import NEW_SUB, NEW_TOP, OLD_BOUND, OLD_SUB, OLD_TOP, Sample
+from backend.tests.cli.retier_sample import NEW_BOUND, NEW_SUB, NEW_TOP, OLD_BOUND, OLD_SUB, OLD_TOP, Sample
 from backend.tests.deck.builders import DO_STORY, ESTIMATES, HUMAN, estimated, goal, operator_task, project, step, tab, task
 
 BOOK = "personal"
@@ -182,6 +185,83 @@ def test_a_write_that_fails_halfway_leaves_the_book_as_it_was(book):
     with pytest.raises(sqlite3.Error):
         retier_changes.apply([change])
     assert rows_of(book) == before
+
+
+# --- the folder a row writes in, what the operator opens from it, and the bundles of proposals ------------------------
+
+def write_columns(file: Path, item_id: int, **columns: str) -> None:
+    with closing(sqlite3.connect(file)) as connection, connection:
+        for column, value in columns.items():
+            connection.execute(f"UPDATE items SET {column} = ? WHERE id = ?", (value, item_id))
+
+
+def test_the_folder_of_a_row_moves_with_its_tier_and_its_log_is_read_and_written_there(sample, book, monkeypatch, capsys):
+    ids = make_rows(book)
+    paths_before = {"owned": f"{OLD_SUB}/work/1-owned/", "moved": f"{OLD_TOP}/work/2-moved/", "normal": f"{OLD_BOUND}/work/3-in-a-tier-of-another/",
+                    "step": "work/4-in-no-tier/", "other_agent": f"{OLD_TOP}/work/5-of-another-agent/", "person": f"{OLD_TOP}/work/6-of-a-person/"}
+    for name, work_path in paths_before.items():
+        write_columns(book, ids[name], work_path=work_path)
+    log_file = sample.agent / paths_before["moved"] / "log.md"
+    log_file.parent.mkdir(parents=True)
+    log_file.write_text("## 2026-12-01 10:00\n- 起きた事: before the move\n", encoding="utf-8")
+    sample.move_folders()
+
+    assert sample.run("--dry-run") == 0
+    assert "Deck の行の作業の folder (work_path): 3 件" in capsys.readouterr().out
+    assert rows_of(book)[ids["moved"]]["work_path"] == paths_before["moved"]
+    assert sample.run("--stopped") == 0
+    after = {name: rows_of(book)[ids[name]]["work_path"] for name in paths_before}
+    assert after == {**paths_before, "owned": f"{NEW_SUB}/work/1-owned/", "moved": f"{NEW_TOP}/work/2-moved/",
+                     "normal": f"{NEW_BOUND}/work/3-in-a-tier-of-another/"}
+
+    monkeypatch.setattr(tier_folders, "tier_agents", lambda: {"main": {"cwd": str(sample.agent)}})
+    [declaration] = read_declarations(sample.root / "deck-books").books
+    with DeckDatabase.open(book) as database:
+        work_door.add_log(database, declaration, tab(tier_id(NEW_TOP)), ids["moved"], what="after the move")
+        entries = work_door.read_log(declaration, read_service.get_item(database, ids["moved"]))
+    assert sorted(entry.what for entry in entries) == ["after the move", "before the move"]
+    assert not (sample.agent / OLD_TOP).exists()
+
+
+def test_what_the_operator_opens_from_a_row_moves_whoever_holds_the_row(sample, book, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(sample.root))
+    ids = make_rows(book)
+    kept = [f"web: https://host.example/{OLD_TOP}/a.html", f"another agent: {sample.other}/{OLD_TOP}/a.md", "elsewhere: ~/notes/a.md"]
+    write_columns(book, ids["person"], look_at=json.dumps(
+        [f"表: ~/agents/main/{OLD_SUB}/work/a.md", *kept, f"the folder: {sample.agent}/{OLD_TOP}/work/"], ensure_ascii=False))
+    write_columns(book, ids["normal"], look_at=json.dumps(kept))
+    before = rows_of(book)
+    sample.move_folders()
+    assert sample.run("--stopped") == 0
+    after = rows_of(book)
+    assert json.loads(after[ids["person"]]["look_at"]) == [
+        f"表: ~/agents/main/{NEW_SUB}/work/a.md", *kept, f"the folder: {sample.agent}/{NEW_TOP}/work/"]
+    assert "表" in after[ids["person"]]["look_at"]
+    assert after[ids["normal"]] == before[ids["normal"]]
+    assert "Deck の行の見る物 (look_at): 1 件" in capsys.readouterr().out
+
+
+def test_a_bundle_of_proposals_moves_to_the_new_tier(sample, book, capsys):
+    with closing(sqlite3.connect(book)) as connection, connection:
+        connection.executemany("INSERT INTO proposals (name, tab, created_at, tier) VALUES (?, ?, '2026-12-01T00:00:00Z', ?)", [
+            ("a", "ses_a", tier_id(OLD_SUB)), ("b", "ses_o", tier_id(OLD_TOP, "other")), ("c", "ses_a", tier_id("normal")), ("d", "ses_a", "")])
+    sample.move_folders()
+    assert sample.run("--stopped") == 0
+    with closing(sqlite3.connect(book)) as connection:
+        tiers = [row[0] for row in connection.execute("SELECT tier FROM proposals ORDER BY name")]
+    assert tiers == [tier_id(NEW_SUB), tier_id(OLD_TOP, "other"), tier_id("normal"), ""]
+    assert "Deck の提案の束の段: 1 件" in capsys.readouterr().out
+
+
+def test_a_book_from_before_the_paths_and_the_proposals_were_kept_still_moves(sample, book):
+    ids = make_rows(book)
+    with closing(sqlite3.connect(book)) as connection, connection:
+        connection.execute("ALTER TABLE items DROP COLUMN work_path")
+        connection.execute("ALTER TABLE items DROP COLUMN look_at")
+        connection.execute("DROP TABLE proposals")
+    sample.move_folders()
+    assert sample.run("--stopped") == 0
+    assert rows_of(book)[ids["moved"]]["assignee"] == tier_id(NEW_TOP)
 
 
 # --- the standing rows -----------------------------------------------------------------------------------------------

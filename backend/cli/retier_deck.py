@@ -5,8 +5,11 @@ tier ids (`<agent id>:<tier>`, `deck/doors/tier_id.py`):
 
 - `items.owner`, `items.assignee` and `items.reviewer`: the rows of the agent whose tier moves
 - `pending_notices.to_party`: the notices owed and not yet delivered or given up (= a tier id, or a tab id that stays)
+- `proposals.tier`: the bundles of proposals, which a tier finds by its id
 - the key of the standing rows, which is made from the tab name of the tier
   (`retier_deck_standing.py`: also where an old pair of standing rows is folded into the pair the new tier made)
+
+Two fields of a row hold paths below the folders that move (`retier_deck_paths.py`): `items.work_path` and `items.look_at`.
 
 The record (`events`) is only ever added to, and a row's words (title, description, the text of a request, an answer) are
 the people's; both stay as they were written (a standing row's title does not hold the tab name, so only its key moves). A row
@@ -24,14 +27,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from backend.cli.retier_changes import FileChange
+from backend.cli.retier_deck_paths import moved_look_at, moved_work_path
 from backend.cli.retier_deck_standing import StandingRow, standing_changes
 from backend.cli.retier_map import RetierMap
 from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors.tier_id import make_tier_id, split_tier_id, standing_name
 from backend.deck.store.book_declarations import default_declaration_folder, read_declarations
+from backend.deck.vocabulary import Level
 
 #: The columns of `items` that hold a tier id
 TIER_COLUMNS = ("owner", "assignee", "reviewer")
+#: The columns of `items` that hold paths below the agent's folder
+PATH_COLUMNS = ("work_path", "look_at")
 #: How long the read of a book waits for a lock another process holds
 BUSY_TIMEOUT_SEC = 5.0
 
@@ -39,12 +46,30 @@ BUSY_TIMEOUT_SEC = 5.0
 @dataclass
 class DeckPlan:
     """What the Deck books need: the changes (one for each book), how many rows get a new owner, assignee or key, how many
-    owed notices get a new address, and the standing rows folded, one line each (`<book> #<old id> → #<id it went into>`)."""
+    get a new `work_path` and a new `look_at`, how many owed notices get a new address and bundles of proposals a new tier,
+    and the standing rows folded, one line each (`<book> #<old id> → #<id it went into>`)."""
 
     changes: list[FileChange] = field(default_factory=list)
     row_count: int = 0
+    work_path_count: int = 0
+    look_at_count: int = 0
     notice_count: int = 0
+    proposal_count: int = 0
     folds: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _BookMoves:
+    """The updates one book needs, and how many of its rows, paths, owed notices and bundles they change. `folds` are the
+    standing rows folded (old id, the id it went into)."""
+
+    statements: list[tuple[str, tuple[object, ...]]]
+    folds: list[tuple[int, int]]
+    row_count: int = 0
+    work_path_count: int = 0
+    look_at_count: int = 0
+    notice_count: int = 0
+    proposal_count: int = 0
 
 
 def declared_books(settings: dict) -> list[BookDeclaration]:
@@ -59,9 +84,10 @@ def declared_books(settings: dict) -> list[BookDeclaration]:
     return list(read_declarations(folder).books)
 
 
-def plan(retier_map: RetierMap, agents: set[str], declared: list[BookDeclaration], tiers: Iterable[str]) -> DeckPlan:
-    """The plan for the `declared` books that exist, one change for each file. `tiers` are the tiers the state names, from
-    which the old tab names of the standing rows are made (the old heads of the map are added)."""
+def plan(agent_folder: Path, retier_map: RetierMap, agents: set[str], declared: list[BookDeclaration], tiers: Iterable[str]) -> DeckPlan:
+    """The plan for the `declared` books that exist, one change for each file. `agents` are those of `agent_folder`. `tiers`
+    are the tiers the state names, from which the old tab names of the standing rows are made (the old heads of the map are
+    added)."""
     result = DeckPlan()
     renames = standing_renames(retier_map, agents, {*tiers, *retier_map.old_heads})
     seen: set[Path] = set()
@@ -70,12 +96,15 @@ def plan(retier_map: RetierMap, agents: set[str], declared: list[BookDeclaration
         if not file.is_file() or file.resolve() in seen:
             continue
         seen.add(file.resolve())
-        statements, rows, notices, folds = _statements(file, retier_map, agents, renames)
-        if statements:
-            result.changes.append(FileChange(file, f"deck/{book.name}.sqlite", statements=tuple(statements)))
-            result.row_count += rows
-            result.notice_count += notices
-            result.folds += [f"{book.name} #{old} → #{new}" for old, new in folds]
+        moves = _moves_of(file, agent_folder, retier_map, agents, renames)
+        if moves.statements:
+            result.changes.append(FileChange(file, f"deck/{book.name}.sqlite", statements=tuple(moves.statements)))
+            result.row_count += moves.row_count
+            result.work_path_count += moves.work_path_count
+            result.look_at_count += moves.look_at_count
+            result.notice_count += moves.notice_count
+            result.proposal_count += moves.proposal_count
+            result.folds += [f"{book.name} #{old} → #{new}" for old, new in moves.folds]
     return result
 
 
@@ -102,34 +131,55 @@ def standing_renames(retier_map: RetierMap, agents: set[str], tiers: Iterable[st
     return renames
 
 
-def _statements(file: Path, retier_map: RetierMap, agents: set[str], renames: dict[str, str]
-                ) -> tuple[list[tuple[str, tuple[object, ...]]], int, int, list[tuple[int, int]]]:
-    """The updates one book needs, how many of its rows and owed notices change, and its folds. Raises `sqlite3.Error` when
-    it cannot be read."""
+def _moves_of(file: Path, agent_folder: Path, retier_map: RetierMap, agents: set[str], renames: dict[str, str]) -> _BookMoves:
+    """What one book needs. Raises `sqlite3.Error` when it cannot be read."""
     with closing(sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_SEC)) as connection:
-        present = {column[1] for column in connection.execute("PRAGMA table_info(items)")}
-        # a book no backend has opened since a column was added does not hold it yet
-        tier_columns = [column for column in TIER_COLUMNS if column in present]
-        item_rows = connection.execute(
-            f"SELECT id, parent_id, position, permanent_key, {', '.join(tier_columns)} FROM items").fetchall()
+        connection.row_factory = sqlite3.Row
+        item_rows = [dict(row) for row in connection.execute(
+            f"SELECT id, parent_id, position, permanent_key, level, {', '.join(_present(connection, 'items', TIER_COLUMNS + PATH_COLUMNS))} FROM items")]
         notice_rows = connection.execute(
             "SELECT id, to_party FROM pending_notices WHERE delivered_at IS NULL AND gave_up_at IS NULL").fetchall()
-    standing = standing_changes([StandingRow(*row[:4]) for row in item_rows], renames)
-    statements = list(standing.statements)
+        proposal_rows = connection.execute("SELECT id, tier FROM proposals").fetchall() if _present(connection, "proposals", ("tier",)) else []
+    standing = standing_changes([StandingRow(row["id"], row["parent_id"], row["position"], row["permanent_key"]) for row in item_rows], renames)
+    moves = _BookMoves(list(standing.statements), standing.folds)
     moved_rows = set(standing.rekeyed)
     for row in item_rows:
-        row_id = row[0]
-        if row_id in standing.removed:
+        if row["id"] in standing.removed:
             continue
-        for column, value in zip(tier_columns, row[4:]):
-            moved = moved_party(value, retier_map, agents) if isinstance(value, str) else None
+        for column in TIER_COLUMNS:
+            moved = _moved_value(row.get(column), retier_map, agents)
             if moved is not None:
-                statements.append((f"UPDATE items SET {column} = ? WHERE id = ?", (moved, row_id)))
-                moved_rows.add(row_id)
-    notice_count = 0
-    for notice_id, address in notice_rows:
-        moved = moved_party(address, retier_map, agents) if isinstance(address, str) else None
+                moves.statements.append((f"UPDATE items SET {column} = ? WHERE id = ?", (moved, row["id"])))
+                moved_rows.add(row["id"])
+        holder = row.get("assignee") if row["level"] == Level.TASK else row.get("owner")
+        work_path = moved_work_path(row.get("work_path"), holder, retier_map, agents)
+        if work_path is not None:
+            moves.statements.append(("UPDATE items SET work_path = ? WHERE id = ?", (work_path, row["id"])))
+            moves.work_path_count += 1
+        look_at = moved_look_at(row.get("look_at"), retier_map, agent_folder)
+        if look_at is not None:
+            moves.statements.append(("UPDATE items SET look_at = ? WHERE id = ?", (look_at, row["id"])))
+            moves.look_at_count += 1
+    moves.row_count = len(moved_rows)
+    for notice in notice_rows:
+        moved = _moved_value(notice["to_party"], retier_map, agents)
         if moved is not None:
-            statements.append(("UPDATE pending_notices SET to_party = ? WHERE id = ?", (moved, notice_id)))
-            notice_count += 1
-    return statements, len(moved_rows), notice_count, standing.folds
+            moves.statements.append(("UPDATE pending_notices SET to_party = ? WHERE id = ?", (moved, notice["id"])))
+            moves.notice_count += 1
+    for proposal in proposal_rows:
+        moved = _moved_value(proposal["tier"], retier_map, agents)
+        if moved is not None:
+            moves.statements.append(("UPDATE proposals SET tier = ? WHERE id = ?", (moved, proposal["id"])))
+            moves.proposal_count += 1
+    return moves
+
+
+def _present(connection: sqlite3.Connection, table: str, columns: Iterable[str]) -> list[str]:
+    """Those of `columns` the table has: a book no backend has opened since a column (or the table) was added does not hold it yet."""
+    found = {column[1] for column in connection.execute(f"PRAGMA table_info({table})")}
+    return [column for column in columns if column in found]
+
+
+def _moved_value(value: object, retier_map: RetierMap, agents: set[str]) -> str | None:
+    """`moved_party` of a value of a column, which may hold nothing."""
+    return moved_party(value, retier_map, agents) if isinstance(value, str) else None

@@ -121,7 +121,7 @@ cpc retier --agent-dir <エージェントの folder> --map <対応の file> -- 
 | `--agent-dir` | エージェントの folder (= 設定の `agents.<id>.cwd`)。 同じ folder を使う子のエージェントも一緒に移ります |
 | `--map` | 対応の file |
 | `--dry-run` | 変わる物の数を出すだけです。 backend を止めず、 移す命令も流さず、 何も書きません |
-| `--deck-only` | Deck の帳面だけを書き換えます。 folder を改名し終えた後に、 Deck の持ち主・担当・常設の行だけを直す時に使います (= ほかの置き場には触らず、 `--` の移す命令とは一緒に使えません)。 backend を止める決まりは同じです |
+| `--deck-only` | Deck の帳面だけを書き換えます。 folder を改名し終えた後に、 Deck の欄 (= 下の「書き換える物」の Deck の行) だけを直す時に使います (= ほかの置き場には触らず、 `--` の移す命令とは一緒に使えません)。 backend を止める決まりは同じです |
 | `--stopped` | 呼び手が backend を止めている時。 止めることも起こすこともしません。 backend の port が答えると、 何も書かずに断ります |
 | `--label` | backend の LaunchAgent の名前。 既定は、 `~/Library/LaunchAgents/` のうち、 この checkout を `WorkingDirectory` にして `backend.main:app` を起こす 1 本です。 0 本か 2 本以上なら、 この引数を求めて断ります |
 | `-- <命令>` | folder を移す命令。 backend を止めた後、 状態を書き換える前に流します。 失敗したら状態は書きません |
@@ -158,7 +158,7 @@ backend は状態を持っていて書き戻すので、 書き換える間は�
 |---|---|
 | 状態の `session_meta.json` | そのエージェントのタブの `tier` と `tier_tab` |
 | 状態の `tier_tabs.json` | そのエージェントがタブを置いたことのある階層 |
-| Deck の帳面 (= 宣言の file が指す SQLite) | `items` の `owner` と `assignee` (= `<エージェントの id>:<階層>` の形で、 そのエージェントの行で階層が移る物だけ)。 まだ配っていない知らせの宛先 (`pending_notices.to_party`) も同じ形で移ります。 常設の行 (= 単発の用事と判断待ちの project と判断待ちの task) は、 鍵 (`permanent_key`、 鍵の元のタブの名前でできています) を、 新しい階層のタブの名前へ付け替えます (= 題と成果物はタブの名前を含まないので動かしません)。 行の本文・頼みの原文と、 追記だけの記録 (`events`) は変えません |
+| Deck の帳面 (= 宣言の file が指す SQLite) | `items` の `owner` と `assignee` (= `<エージェントの id>:<階層>` の形で、 そのエージェントの行で階層が移る物だけ)。 まだ配っていない知らせの宛先 (`pending_notices.to_party`) と提案の束の段 (`proposals.tier`) も同じ形で移ります。 行の作業の folder (`items.work_path`) は、 持ち主がそのエージェントの階層の行で、 path が移る物を付け替えます。 行の見る物 (`items.look_at`) は、 持ち主によらず、 エージェントの folder の下を指す path だけを付け替えます (= web の住所は変えません)。 常設の行 (= 単発の用事と判断待ちの project と判断待ちの task) は、 鍵 (`permanent_key`、 鍵の元のタブの名前でできています) を、 新しい階層のタブの名前へ付け替えます (= 題と成果物はタブの名前を含まないので動かしません)。 行の本文・頼みの原文と、 追記だけの記録 (`events`) は変えません |
 | `tickets/<id>.jsonl` (境界の外と、 エージェントの folder の下の境界の `tickets/`) | 各行の `tier`。 そのエージェントのタブの行と、 この機械が知らないタブ (= 閉じたタブ・別の機械のタブ) の行 |
 | 票の置き場の `index.json` | 移った境界の `tickets/` の置き場の鍵 (`place_key`。 folder の path の hash) |
 | `page-store/<hash>.json` | 移ったページの保存箱の file 名 (= ページの path の hash) |
@@ -203,7 +203,7 @@ Claude の会話の記録 (= `.jsonl`) は書き換えません。 改名の前�
 
 ### 出力と控え
 
-出力は置き場ごとの件数だけです (= Deck は、 行の数と知らせの数)。 path・階層の名前・印は出しません。
+出力は置き場ごとの件数だけです (= Deck は、 持ち主などが移る行・作業の folder・見る物・知らせ・提案の束の、 それぞれの数)。 path・階層の名前・印は出しません。
 
 控えは状態の置き場の `backups/retier-<年月日-時分秒>/` に、 `data/`・`tickets/`・`page-store/`・`config/` (= 設定と
 お気に入り) の形で置きます。 境界の票の file の控えは境界の外に出さず、 その `tickets/_backups/retier-<年月日-時分秒>/` に
