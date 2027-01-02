@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({ fetchItems: vi.fn(), fetchOutlook: vi.fn(), fetc
 vi.mock('../../../src/features/deck/deckApi.js', async (importOriginal) => ({ ...(await importOriginal()), ...api }))
 
 import DeckScreen from '../../../src/features/deck/DeckScreen.jsx'
-import { resetBoard } from '../../../src/features/deck/boardState.js'
+import { applyReordered, applyResultsSeen, applyWrittenRows, getSnapshot as getBoard, resetBoard } from '../../../src/features/deck/boardState.js'
 import { applyAnswered, applyDeckFrame, resetDeck } from '../../../src/features/deck/deckState.js'
 import { resetSeats } from '../../../src/features/deck/seatState.js'
 import { loadKept, saveKept } from '../../../src/features/deck/keptStore.js'
@@ -84,6 +84,66 @@ describe('a screen opened with a picture kept on the device', () => {
     await passTime(KEEP_DELAY_MS)
     const kept = await loadKept('turn')
     expect(kept.turn.open.map((entry) => entry.item.id)).not.toContain(QUESTION.item.id)
+  })
+})
+
+describe('the rows kept on the device with their mark', () => {
+  const MARKED = { ...ITEMS_RESPONSE, picture: 'p1' }
+  const first = ITEMS_RESPONSE.books[0]
+  const asked = (call) => api.fetchItems.mock.calls[call][2]
+  /** The difference that changes the title of the first row. */
+  const DIFFERENCE = {
+    ...MARKED,
+    since: 'p1',
+    picture: 'p2',
+    books: ITEMS_RESPONSE.books.map((book) => ({ ...book, gone: [], items: book === first ? [{ ...first.items[0], title: 'Renamed' }] : [] })),
+  }
+
+  beforeEach(() => api.fetchItems.mockResolvedValue(MARKED))
+
+  it('are on the screen as they were kept until the difference from them comes back, and are kept once', async () => {
+    await openOnce()
+    const before = getBoard().books
+    const kept = await loadKept('board')
+    expect(Object.keys(kept).sort()).toEqual(['books', 'kinds', 'machines', 'names', 'outlook', 'peers', 'picture', 'today'])
+    reloadPage()
+    let answer
+    api.fetchItems.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    render(<DeckScreen />)
+    await settle()
+    expect(asked(1)).toEqual({ here: true, since: 'p1' })
+    expect(getBoard()).toMatchObject({ books: before, stale: true, picture: 'p1' })
+    await act(async () => answer(DIFFERENCE))
+    await settle()
+    const [renamed, ...others] = getBoard().books[0].items
+    expect(renamed.title).toBe('Renamed')
+    expect(others).toEqual(before[0].items.slice(1))
+    expect(getBoard()).toMatchObject({ stale: false, picture: 'p2' })
+  })
+
+  it.each([
+    ['a write put its row in place', () => applyWrittenRows([{ ...first.items[0], book: first.name, title: 'Written' }])],
+    ['the rows were put in a new order', () => applyReordered(first.name, [{ ...first.items[0], position: 99 }])],
+    ['a result was looked at', () => applyResultsSeen([{ book: first.name, eventId: 7 }])],
+  ])('have no mark once %s, and the next opening reads every row', async (_why, change) => {
+    const inRun = { ...first.items[0], book: first.name, run: { done_event_id: 7, seen: false } }
+    api.fetchItems.mockResolvedValue({ ...MARKED, books: [{ ...first, items: [inRun, ...first.items.slice(1)] }, ...ITEMS_RESPONSE.books.slice(1)] })
+    await openOnce()
+    act(() => { change() })
+    await passTime(KEEP_DELAY_MS)
+    expect((await loadKept('board')).picture).toBeNull()
+    reloadPage()
+    await openOnce()
+    expect(asked(1)).toEqual({ here: true })
+  })
+
+  it('are read as before when they were kept with no mark', async () => {
+    api.fetchItems.mockResolvedValue(ITEMS_RESPONSE)
+    await openOnce()
+    reloadPage()
+    await openOnce()
+    expect(asked(1)).toEqual({ here: true })
+    expect(getBoard().books.map((book) => book.name)).toEqual(ITEMS_RESPONSE.books.map((book) => book.name))
   })
 })
 

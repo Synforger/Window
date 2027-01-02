@@ -1,8 +1,13 @@
 // The list of this machine's books as it was last read, so that the next read brings only what changed (`since`,
 // `backend/deck/doors/list_pictures.py`). What comes back is laid over the picture that was named, so the caller of `readHereItems`
-// always has the whole answer and knows nothing of the difference. Used by `boardReader.js`.
+// always has the whole answer and knows nothing of the difference. A page that was just loaded holds what the device kept of the
+// last read (`holdKeptItems`). Used by `boardReader.js`, `useKeptPicture.js` and `boardState.js`.
 
-let held = null   // the whole answer of the latest read that carried a `picture`
+/** How long the first read of a page waits for the list kept on the device before it asks for every row. */
+export const KEPT_WAIT_MS = 1_000
+
+let held = null      // the `picture` and `books` of the latest read that carried a mark
+let looking = null   // settles once the device has been looked at, or `KEPT_WAIT_MS` later; null when no read has to wait
 let askedRead = 0
 let heldRead = 0
 
@@ -14,6 +19,7 @@ let heldRead = 0
  */
 export async function readHereItems(fetcher, signal) {
   const read = ++askedRead
+  if (looking) await looking
   const base = held   // the difference is from this one, whatever other reads hold by the time it comes
   let answer = await fetcher(null, signal, base ? { here: true, since: base.picture } : { here: true })
   if (answer?.since !== undefined) {
@@ -26,9 +32,25 @@ export async function readHereItems(fetcher, signal) {
   return answer
 }
 
+/**
+ * `kept` is the board being read back from the device. When nothing is held yet, its rows are held from then on, if the mark of
+ * them was kept with them, and the reads asked for meanwhile wait for it, no longer than `KEPT_WAIT_MS`.
+ * @param {Promise<{ picture?: string | null, books?: object[] } | null>} kept
+ */
+export function holdKeptItems(kept) {
+  if (held) return
+  const taken = kept.then((found) => {
+    if (!held && typeof found?.picture === 'string' && Array.isArray(found.books)) held = { picture: found.picture, books: found.books }
+  })
+  const waited = Promise.race([taken, new Promise((resolve) => setTimeout(resolve, KEPT_WAIT_MS))])
+    .then(() => { if (looking === waited) looking = null })
+  looking = waited
+}
+
 /** Forget the picture held (a test starts from the same place). */
 export function forgetHeldItems() {
   held = null
+  looking = null
   heldRead = askedRead
 }
 
