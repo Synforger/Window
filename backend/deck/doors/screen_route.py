@@ -6,7 +6,11 @@ A row some shares left names in `hidden_pct` the % fields that hold a number of 
 nothing the screen works out from them moves, and the screen does not draw them. In the record of a row the lines of those fields are
 left out, a tab of another machine is an empty writer (the screen says "tab"; the record keeps no tier to name it by), its operator is
 the operator, and a holder's name loses its machine. Only the answer changes, never the book; a call the other machine carried here is
-answered whole, since its screen shows both. Used by `routes/deck_operator.py`.
+answered whole, since its screen shows both.
+
+An answer is read again from its JSON here, but for the one a door makes with `answer_for_screen` (the list of this machine's books,
+several megabytes): there the accounts are taken out before the JSON is written, so that it is written once. Used by
+`routes/deck_operator.py`.
 """
 from __future__ import annotations
 
@@ -37,6 +41,12 @@ HIDDEN_PCT = "hidden_pct"
 _WHO_FIELDS = frozenset({"assignee", "owner", "waiting_on", "counterpart_tab"})
 #: (the head of a % field's name, the list of `account_use` that says what its number is made of)
 _PCT_FIELDS = (("estimate", "estimate"), ("actual", "spent"))
+#: The values of an answer that hold other values.
+_HOLDERS = (dict, list, tuple)
+
+
+class ShownAnswer(JSONResponse):
+    """An answer its door already made into what the screen may show: the route does not read it again."""
 
 
 class ScreenRoute(RelayRoute):
@@ -47,7 +57,7 @@ class ScreenRoute(RelayRoute):
 
         async def handler(request: Request) -> Response:
             answer = await door(request)
-            if _config.DECK_SHOW_OTHER_MACHINES or relayed_caller_of(request) is not None:
+            if isinstance(answer, ShownAnswer) or _is_answered_whole(request):
                 return answer
             raw = getattr(answer, "body", b"")
             if not any(mark in raw for mark in _MARKS_TO_READ):
@@ -56,6 +66,27 @@ class ScreenRoute(RelayRoute):
             return await asyncio.to_thread(_shown, raw, answer.status_code, headers)
 
         return handler
+
+
+def answer_for_screen(request: Request, answer: dict[str, Any]) -> ShownAnswer:
+    """`answer` of a door as the response the screen gets. `answer` is not changed: parts of it are kept between reads."""
+    if not _is_answered_whole(request):
+        answer = _taken_out(answer, set(HolderAccounts.read().names()))
+    return ShownAnswer(answer)
+
+
+def _is_answered_whole(request: Request) -> bool:
+    """Whether the answer keeps every account: this screen shows the other machine, or that machine carried the call here."""
+    return _config.DECK_SHOW_OTHER_MACHINES or relayed_caller_of(request) is not None
+
+
+def _taken_out(value: Any, own: Collection[str]) -> Any:
+    """A copy of `value` with what `_without_others` takes out gone from every object, the inner ones first, as the parser of
+    `without_other_accounts` closes them."""
+    if isinstance(value, dict):
+        return _without_others({name: _taken_out(part, own) if isinstance(part, _HOLDERS) else part
+                                for name, part in value.items()}, own)
+    return [_taken_out(part, own) if isinstance(part, _HOLDERS) else part for part in value]
 
 
 def _shown(raw: bytes, status_code: int, headers: dict[str, str]) -> JSONResponse:
