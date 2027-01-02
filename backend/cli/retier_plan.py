@@ -81,11 +81,14 @@ def build_plan(agent_folder: Path, retier_map: RetierMap, *, deck_only: bool = F
     favorite_changes, favorite_count = retier_stores.favorites(agent_folder, retier_map)
     inside = [folder.relative_to(agent_folder).as_posix() for folder in folders]
     tiers = _known_tiers(settings, agent_folder, retier_map, agents, rows, record, inside)
-    deck = retier_deck.plan(retier_map, agents, retier_deck.declared_books(settings), tiers.moving)
+    deck = retier_deck.plan(agent_folder, retier_map, agents, retier_deck.declared_books(settings), tiers.moving)
     deck_counts = {
         "Deck の行の持ち主・担当・常設の鍵": deck.row_count,
+        "Deck の行の作業の folder (work_path)": deck.work_path_count,
+        "Deck の行の見る物 (look_at)": deck.look_at_count,
         "Deck の畳む常設の行": len(deck.folds),
         "Deck の保留の知らせの宛先": deck.notice_count,
+        "Deck の提案の束の段": deck.proposal_count,
     }
     if deck_only:
         return Plan(len(agents), deck.changes, deck_counts, 0, 0, 0, 0, tuple(deck.folds))
