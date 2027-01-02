@@ -4476,11 +4476,14 @@ endpoints:
     request_query:
       book: { type: string, nullable: true, description: "book names separated by commas; left out, every book" }
       here: { type: boolean, nullable: true, description: "read this machine's own books alone: no other machine is asked, and `elsewhere` says which would be. The screen reads this first, then the whole, so another machine that is slow to answer holds nothing back" }
+      since: { type: string, nullable: true, description: "only with `here`: the `picture` of an earlier answer the caller holds. While the backend keeps that picture, and it is of the same books, the answer brings what differs from it; else it is whole" }
     response:
       type: object
       properties:
         unreachable_books: *unreachable_books
         elsewhere: { type: object, description: "only with `here`: what the whole read would add", properties: { machines: { type: array, items: { type: string }, description: "the other machines the whole read would ask (none: this answer is the whole)" }, books: { type: array, items: { type: string }, description: "the books of this read that are kept on one of them" } }, required: [machines, books] }
+        picture: { type: string, description: "only with `here`: an opaque mark of the rows as this answer leaves the caller holding them, to name in `since` of a later read" }
+        since: { type: string, description: "only when the answer is a difference: the `since` asked with. `books[].items` then holds only the rows that changed or were added, and `gone` and `order` say the rest; every other field is whole" }
         ok:    { type: boolean }
         today: { type: string, description: "the day on this machine, YYYY-MM-DD" }
         books:
@@ -4502,6 +4505,8 @@ endpoints:
                     other_id:    { type: integer, nullable: true }
                     external_db: { type: string, nullable: true }
                   required: [id, kind, item_id]
+              gone:  { type: array, items: { type: integer }, description: "only in a difference: the ids of the rows of the picture that are no longer rows of the book" }
+              order: { type: array, items: { type: integer }, description: "only in a difference, when the rows held, without `gone`, with the changed ones in their places and the added ones after them, are not in the order of the book: the ids of all its rows in that order" }
               health_advice: { type: object, additionalProperties: { type: string }, description: "by row id: the health Deck advises for a goal or project where it differs from what the owner set" }
               obstacles: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "by row id of a goal or project that has late tasks (open, past their due) under it: their titles, by the ids of the tasks" }
               working_children: { type: object, additionalProperties: { type: integer }, description: "by row id of an open task: how many child tabs that took it up (a `started` line of its record) are working now; a task with none is left out" }

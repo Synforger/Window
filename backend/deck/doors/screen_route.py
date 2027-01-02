@@ -45,8 +45,10 @@ _PCT_FIELDS = (("estimate", "estimate"), ("actual", "spent"))
 _HOLDERS = (dict, list, tuple)
 
 
-class ShownAnswer(JSONResponse):
+class ShownAnswer(Response):
     """An answer its door already made into what the screen may show: the route does not read it again."""
+
+    media_type = "application/json"
 
 
 class ScreenRoute(RelayRoute):
@@ -68,11 +70,12 @@ class ScreenRoute(RelayRoute):
         return handler
 
 
-def answer_for_screen(request: Request, answer: dict[str, Any]) -> ShownAnswer:
-    """`answer` of a door as the response the screen gets. `answer` is not changed: parts of it are kept between reads."""
+def answer_for_screen(request: Request, answer: dict[str, Any], written: Callable[[dict[str, Any]], bytes]) -> ShownAnswer:
+    """`answer` of a door as the response the screen gets, its JSON made by `written` of what the screen may show. `answer` is
+    not changed: parts of it are kept between reads."""
     if not _is_answered_whole(request):
         answer = _taken_out(answer, set(HolderAccounts.read().names()))
-    return ShownAnswer(answer)
+    return ShownAnswer(written(answer))
 
 
 def _is_answered_whole(request: Request) -> bool:

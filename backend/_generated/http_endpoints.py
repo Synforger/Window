@@ -1994,6 +1994,8 @@ class GetDeckOperatorItemsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unreachable_books: Optional[list[dict[str, Any]]] = None  # the books of the read that the machine keeping them did not answer for (asleep, its backend stopped, too slow, answering with an error, or a version with no door for it), each with the machine, why (`asleep`, `backend_stopped`, `slow`, `error`, `not_given`), when it was last seen and, for `error`, the HTTP `status`; the answer holds the books kept here only for them. Present only when the read names a book kept on the other machine (`peer:<machine>`)
     elsewhere: Optional[dict[str, Any]] = None  # only with `here`: what the whole read would add
+    picture: Optional[str] = None  # only with `here`: an opaque mark of the rows as this answer leaves the caller holding them, to name in `since` of a later read
+    since: Optional[str] = None  # only when the answer is a difference: the `since` asked with. `books[].items` then holds only the rows that changed or were added, and `gone` and `order` say the rest; every other field is whole
     ok: bool
     today: str  # the day on this machine, YYYY-MM-DD
     books: list[dict[str, Any]]
