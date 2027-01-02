@@ -50,6 +50,8 @@
 		10BF5871908E114F6D91CF4A /* Media.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42F84CA62FAF7BAD9C0A8E1F /* Media.swift */; };
 		68446B9F87AC501A95D705C8 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AEA9D68936DF7614E3C9E2B /* Motion.swift */; };
 		83CE1830F46433C94CF8EE65 /* NFC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905D077F6AD4479D32421D80 /* NFC.swift */; };
+		8047F0E5A7F88CCBB5CEFF5B /* ConfirmBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78FCC67AAE7D3D9B3A3DA1B7 /* ConfirmBox.swift */; };
+		8F58F0405C36E54047BC36C9 /* ConfirmedOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B03F8488E963FEC4125EC80 /* ConfirmedOpen.swift */; };
 		123109D880218616EE0D5591 /* Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F2266B3B888D3FDF94B30C6 /* Phone.swift */; };
 		60ED8575223DEC700AA5E89E /* PhotoText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7140C4EA6C57CD863B49EF2B /* PhotoText.swift */; };
 		7722CE8EF73F0541F05C35C3 /* AskAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4266F8BE7E657D6C47DAF9BD /* AskAgent.swift */; };
@@ -128,6 +130,8 @@
 		42F84CA62FAF7BAD9C0A8E1F /* Media.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media.swift; sourceTree = "<group>"; };
 		3AEA9D68936DF7614E3C9E2B /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		905D077F6AD4479D32421D80 /* NFC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NFC.swift; sourceTree = "<group>"; };
+		78FCC67AAE7D3D9B3A3DA1B7 /* ConfirmBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmBox.swift; sourceTree = "<group>"; };
+		6B03F8488E963FEC4125EC80 /* ConfirmedOpen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmedOpen.swift; sourceTree = "<group>"; };
 		8F2266B3B888D3FDF94B30C6 /* Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phone.swift; sourceTree = "<group>"; };
 		7140C4EA6C57CD863B49EF2B /* PhotoText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoText.swift; sourceTree = "<group>"; };
 		4266F8BE7E657D6C47DAF9BD /* AskAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskAgent.swift; sourceTree = "<group>"; };
@@ -267,6 +271,8 @@
 				36D585F0239E0B51A8BCF671 /* Sound.swift */,
 				63FA29D6A18EF680C045386B /* Progress.swift */,
 				7140C4EA6C57CD863B49EF2B /* PhotoText.swift */,
+				78FCC67AAE7D3D9B3A3DA1B7 /* ConfirmBox.swift */,
+				6B03F8488E963FEC4125EC80 /* ConfirmedOpen.swift */,
 				8F2266B3B888D3FDF94B30C6 /* Phone.swift */,
 				905D077F6AD4479D32421D80 /* NFC.swift */,
 				3AEA9D68936DF7614E3C9E2B /* Motion.swift */,
@@ -488,6 +494,8 @@
 				9F2B18F716381E19D2EBD15E /* Progress.swift in Sources */,
 				7722CE8EF73F0541F05C35C3 /* AskAgent.swift in Sources */,
 				60ED8575223DEC700AA5E89E /* PhotoText.swift in Sources */,
+				8047F0E5A7F88CCBB5CEFF5B /* ConfirmBox.swift in Sources */,
+				8F58F0405C36E54047BC36C9 /* ConfirmedOpen.swift in Sources */,
 				123109D880218616EE0D5591 /* Phone.swift in Sources */,
 				83CE1830F46433C94CF8EE65 /* NFC.swift in Sources */,
 				68446B9F87AC501A95D705C8 /* Motion.swift in Sources */,
