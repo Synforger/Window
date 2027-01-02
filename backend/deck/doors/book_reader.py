@@ -25,11 +25,14 @@ def read_rows(database: DeckDatabase, book: str, *, with_accounts: bool = True) 
     return BookRows(database, book, with_accounts=with_accounts)
 
 
-def kept_rows(database: DeckDatabase, book: str, item_ids: Collection[int] | None = None) -> list[dict[str, Any]]:
+def kept_rows(database: DeckDatabase, book: str, item_ids: Collection[int] | None = None, *,
+              shares_values: bool = False) -> list[dict[str, Any]]:
     """The rows `read_rows` gives, by id: every row, or those of `item_ids` that the book has. What the book and the time say of
     them is composed once while neither has moved, a row when it is first asked for; what is not the book's to say (the accounts
     of the tier that holds a row, the amounts by account) is put in each time. The rows are the caller's own: what it writes into
-    them stays with it."""
+    them stays with it. With `shares_values` a row is still the caller's own, so it may put a field in or replace one, but what a
+    field holds is the kept value itself, which the caller only reads: the list of the screen is several megabytes, and a copy
+    of every value, with what it leaves for the garbage collector, costs more than reading it."""
     kept = kept_picture(book, database, f"rows:{database.is_company}", lambda: read_rows(database, book, with_accounts=False))
     items = read_service.list_items(database)
     wanted = None
@@ -41,8 +44,12 @@ def kept_rows(database: DeckDatabase, book: str, item_ids: Collection[int] | Non
         composed = list(kept)
     used = account_uses(database, items, wanted)
     holders = HolderAccounts.read()
-    # a copy of every value through pickle: the same as `copy.deepcopy` for rows of plain values, many times faster
-    rows: list[dict[str, Any]] = pickle.loads(pickle.dumps(composed, pickle.HIGHEST_PROTOCOL))
+    rows: list[dict[str, Any]]
+    if shares_values:
+        rows = [dict(row) for row in composed]
+    else:
+        # a copy of every value through pickle: the same as `copy.deepcopy` for rows of plain values, many times faster
+        rows = pickle.loads(pickle.dumps(composed, pickle.HIGHEST_PROTOCOL))
     for row in rows:
         if "accounts" in row:
             row["accounts"] = accounts_json(row["assignee"], holders)

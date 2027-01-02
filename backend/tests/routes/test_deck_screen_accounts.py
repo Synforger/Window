@@ -4,15 +4,20 @@ machine is told of no account but its own; what the other machine carries here t
 from __future__ import annotations
 
 import json
+import runpy
 import sys
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import fastapi.routing
 import pytest
 
+from backend.accounts import tier_account_settings
 from backend.accounts.tier_account_settings import tier_mark
+from backend.deck.book_declaration import BookDeclaration
 from backend.deck.doors import screen_route
+from backend.deck.doors.caller import OPERATOR_WRITER
 from backend.deck.doors.open_books import database_of
 from backend.deck.doors.screen_route import without_other_accounts
 from backend.deck.relay.relay_door import run_door
@@ -21,9 +26,12 @@ from backend.deck.rules.peer_table import PeerTable
 from backend.deck.service import item_service
 from backend.deck.store import peer_account_tables
 from backend.deck.store.book_declarations import read_declarations
+from backend.deck.store.deck_database import DeckDatabase
 from backend.peers import peer_call, peer_health
+from backend.routes import deck_operator
 from backend.tests.deck.builders import tab
 from backend.tests.deck.deck_env import DECK_TIER, DECK_TIER_ID, deck_env, make_tree  # noqa: F401
+from backend.tests.deck.test_e2e_samples import ARGUMENTS, HELPERS
 
 FAR = tab(DECK_TIER_ID, "company:ses_far")
 RECEIVED_AT = "2026-12-13T00:00:00+00:00"
@@ -207,6 +215,91 @@ def test_a_difference_of_the_list_names_no_other_account_either(two_accounts) ->
     assert difference["since"] == picture and env.ids["far"] in rows
     assert all(_accounts_of(row) <= {"personal"} for row in rows.values())
     assert [book["accounts_read_at"] for book in difference["books"] if book["name"] == "personal"] == [None]
+
+
+#: Every field of a row of the list and every field inside one, each by the path of its names (`[]` an entry of a list).
+ROW_PATHS = frozenset("""
+account_use account_use.estimate account_use.estimate[] account_use.estimate[].account account_use.estimate[].pct
+account_use.estimate[].side account_use.left account_use.left[] account_use.left[].account account_use.left[].pct
+account_use.left[].side account_use.spent account_use.spent[] account_use.spent[].account account_use.spent[].assumed
+account_use.spent[].pct account_use.spent[].side accounts accounts.child accounts.head actual_children_pct
+actual_head_pct actual_hours answer asked_words assignee book cancel_reason candidates candidates[] conclusion
+counterpart_tab created_at deadline deadline_with deliverable derived_state description done_at done_check
+done_condition done_evidence due due_follow due_follow.kind due_follow.target due_follow.title due_follows due_kind
+estimate_children_pct estimate_head_pct estimate_hours for_whom health hold_reason id in_hand labels labels[] level
+look_at look_at[] marks marks[] milestone_ids milestone_ids[] needs_human next_check next_step no_depends now_line
+now_line.kind now_line.text now_state operator_waits operator_waits[] origin outcomes outcomes[] overview owner
+parent_id permanent_key position progress progress.actual_pct progress.doing progress.done progress.estimate_pct
+progress.projects progress.projects.done progress.projects.total progress.tasks progress.tasks.done progress.tasks.total
+progress.todo progress.total progress.waiting purpose question_due rank recommendation request_text run run.at
+run.blocker run.done_event_id run.seen run.stop run.stuck run_at since_last situation situation.level situation.why
+situation.why[] source_id source_name start_actual start_planned started_by started_by.at started_by.item_id
+started_by.kind started_by.title started_by.words state state_at theme_counts theme_counts.late theme_counts.open
+theme_ids theme_ids[] title turn_kind unseen_reply updated_at wait_condition wait_until waiting_on why why.for_whom
+why.for_whom_is_operator why.from_above why.from_above[] why.origin why.purpose work_path
+""".split())
+#: The names `screen_route._without_others` takes something from. The list is looked at only as deep as a row (`_list_shown`).
+RULED_NAMES = frozenset({"accounts_read_at", "account_use", "accounts"})
+
+
+def _paths(value, path: str = ""):
+    if isinstance(value, dict):
+        for name, part in value.items():
+            inner = f"{path}.{name}" if path else name
+            yield inner
+            yield from _paths(part, inner)
+    elif isinstance(value, list):
+        for part in value:
+            yield f"{path}[]"
+            yield from _paths(part, f"{path}[]")
+
+
+def _sample_books(name: str, folder: Path) -> list[dict]:
+    """The books of the list as the screen's door composes them from the sample notebook of the loader `name`."""
+    target = folder / f"{name}.sqlite3"
+    assert runpy.run_path(str(HELPERS / name))["main"]([str(target), *ARGUMENTS[name]]) == 0
+    with DeckDatabase.open(target) as database:
+        books = [(BookDeclaration("personal", target, folder, None), database)]
+        rows = deck_operator._book_pictures(books)[0]["items"]
+        if name == "load_deck_sample.py":       # no sample fits a due day to anything or says what to look at
+            dated = next(row["id"] for row in rows if row["level"] == "task" and row["due"] and row["state"] == "todo")
+            item_service.update_item(database, OPERATOR_WRITER, dated, {"due_follows": "operator", "look_at": ["Notes: ~/notes.md"]})
+        return json.loads(json.dumps(deck_operator._book_pictures(books)))
+
+
+def test_the_list_loses_the_same_as_a_walk_of_every_object_and_a_new_field_of_a_row_is_looked_at_here(
+        deck_env, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "path", list(sys.path))  # each loader puts the repository on the path for itself
+    monkeypatch.setattr(tier_account_settings.TierTable, "for_tier", lambda *_: SimpleNamespace(parent="work", child="other"))
+    paths: set[str] = set()
+    lost: set[str] = set()
+    for name in sorted(ARGUMENTS):
+        answer = {"ok": True, "books": _sample_books(name, tmp_path), "agents": {"agent_a": "A"}}
+        given = json.dumps(answer)
+        paths.update(path for book in answer["books"] for row in book["items"] for path in _paths(row))
+        for own in (set(), {"work"}):
+            shown = screen_route._list_shown(answer, own)
+            assert shown == without_other_accounts(given, own), (name, own)
+            assert json.dumps(answer) == given, "what was given is not changed"
+            lost.update(name for book in shown["books"] for row in book["items"] for name in row.get("hidden_pct", []))
+    assert lost, "the samples hold amounts of an account that is taken out"
+    assert paths == ROW_PATHS, (
+        "the fields of a row moved: a field that says something by account deeper than the row itself would not be taken out "
+        f"(`screen_route._list_shown`). new: {sorted(paths - ROW_PATHS)}  gone: {sorted(ROW_PATHS - paths)}")
+    assert not {path for path in paths if "." in path and path.rsplit(".", 1)[1] in RULED_NAMES}
+
+
+def test_a_row_that_loses_nothing_is_handed_on_as_it_is() -> None:
+    share = {"side": "head", "pct": 0.1}
+    plain = {"id": 1, "labels": ["a"], "account_use": {"estimate": [{**share, "account": "personal"}], "spent": [], "left": []},
+             "accounts": {"head": "personal", "child": "personal"}}
+    other = {"id": 2, "labels": ["b"], "account_use": {"estimate": [{**share, "account": "work"}], "spent": [], "left": []},
+             "accounts": {"head": "work", "child": "personal"}}
+    answer = {"books": [{"accounts_read_at": "2099-12-01", "items": [plain, other]}], "kinds": {"personal": "personal"}}
+    shown = screen_route._list_shown(answer, {"personal"})
+    items = shown["books"][0]["items"]
+    assert items[0] is plain and items[1] is not other and shown["kinds"] is answer["kinds"]
+    assert shown["books"][0]["accounts_read_at"] is None and answer["books"][0]["accounts_read_at"] == "2099-12-01"
 
 
 def test_the_accounts_of_a_row_lose_their_name_and_a_share_of_no_known_account_stays() -> None:

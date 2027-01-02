@@ -9,8 +9,9 @@ the operator, and a holder's name loses its machine. Only the answer changes, ne
 answered whole, since its screen shows both.
 
 An answer is read again from its JSON here, but for the one a door makes with `answer_for_screen` (the list of this machine's books,
-several megabytes): there the accounts are taken out before the JSON is written, so that it is written once. Used by
-`routes/deck_operator.py`.
+several megabytes): there the accounts are taken out before the JSON is written, so that it is written once, and only of the answer,
+its books and their rows, the places of that list that say anything by account (the tests pin every field a row has, so that a new one
+is looked at here). Used by `routes/deck_operator.py`.
 """
 from __future__ import annotations
 
@@ -41,8 +42,6 @@ HIDDEN_PCT = "hidden_pct"
 _WHO_FIELDS = frozenset({"assignee", "owner", "waiting_on", "counterpart_tab"})
 #: (the head of a % field's name, the list of `account_use` that says what its number is made of)
 _PCT_FIELDS = (("estimate", "estimate"), ("actual", "spent"))
-#: The values of an answer that hold other values.
-_HOLDERS = (dict, list, tuple)
 
 
 class ShownAnswer(Response):
@@ -71,10 +70,10 @@ class ScreenRoute(RelayRoute):
 
 
 def answer_for_screen(request: Request, answer: dict[str, Any], written: Callable[[dict[str, Any]], bytes]) -> ShownAnswer:
-    """`answer` of a door as the response the screen gets, its JSON made by `written` of what the screen may show. `answer` is
-    not changed: parts of it are kept between reads."""
+    """`answer`, the list of the screen (`books`, each with its rows in `items`), as the response the screen gets, its JSON made
+    by `written` of what the screen may show. `answer` is not changed: parts of it are kept between reads."""
     if not _is_answered_whole(request):
-        answer = _taken_out(answer, set(HolderAccounts.read().names()))
+        answer = _list_shown(answer, set(HolderAccounts.read().names()))
     return ShownAnswer(written(answer))
 
 
@@ -83,13 +82,18 @@ def _is_answered_whole(request: Request) -> bool:
     return _config.DECK_SHOW_OTHER_MACHINES or relayed_caller_of(request) is not None
 
 
-def _taken_out(value: Any, own: Collection[str]) -> Any:
-    """A copy of `value` with what `_without_others` takes out gone from every object, the inner ones first, as the parser of
-    `without_other_accounts` closes them."""
-    if isinstance(value, dict):
-        return _without_others({name: _taken_out(part, own) if isinstance(part, _HOLDERS) else part
-                                for name, part in value.items()}, own)
-    return [_taken_out(part, own) if isinstance(part, _HOLDERS) else part for part in value]
+def _list_shown(answer: dict[str, Any], own: Collection[str]) -> dict[str, Any]:
+    """The list `answer` with what `_without_others` takes out gone from each row, each book and the answer, the inner ones
+    first, as the parser of `without_other_accounts` closes them. What a row holds deeper is not looked into."""
+    books = [_part_shown({**book, "items": [_part_shown(row, own) for row in book["items"]]}, own) for book in answer["books"]]
+    return _part_shown({**answer, "books": books}, own)
+
+
+def _part_shown(part: dict[str, Any], own: Collection[str]) -> dict[str, Any]:
+    """`part` itself when `_without_others` takes nothing from it, else a changed copy: most rows lose nothing and are not
+    made a second time."""
+    shown = _without_others(dict(part), own)
+    return part if shown == part else shown
 
 
 def _shown(raw: bytes, status_code: int, headers: dict[str, str]) -> JSONResponse:

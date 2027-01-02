@@ -220,8 +220,9 @@ async def post_changes_seen(request: Request, body: PostDeckOperatorChangesSeenR
 
 
 def _book_pictures(books: list[tuple[BookDeclaration, DeckDatabase]]) -> list[dict[str, Any]]:
-    """The picture of each book, read in one go (the list of the screen)."""
-    pictures = [(database, book_picture(declaration, database)) for declaration, database in books]
+    """The picture of each book, read in one go (the list of the screen). The values of its rows are shared with the kept ones:
+    nothing on the way to the screen writes into one."""
+    pictures = [(database, book_picture(declaration, database, shares_values=True)) for declaration, database in books]
     return [{**picture, "items": run_door.with_runs(database, picture["items"])} for database, picture in pictures]
 
 

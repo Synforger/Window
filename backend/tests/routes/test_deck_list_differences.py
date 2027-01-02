@@ -2,10 +2,14 @@
 picture, is the whole list; a mark the backend does not know gets every row."""
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from backend.deck.doors import list_pictures
 from backend.deck.doors.list_pictures import PICTURES_KEPT, ListPictures
+from backend.deck.doors.open_books import database_of
+from backend.deck.store.book_declarations import read_declarations
 from backend.tests.deck.builders import ACTUALS, ESTIMATES
 from backend.tests.deck.deck_env import deck_env, make_tree  # noqa: F401
 
@@ -93,22 +97,33 @@ def test_the_read_of_the_other_machines_too_takes_no_mark_and_gives_none(deck_en
     assert "picture" not in whole and "since" not in whole and _rows_of(whole)
 
 
-def test_each_row_is_written_once(deck_env, monkeypatch) -> None:
+def test_the_list_is_written_to_json_once_and_a_difference_writes_the_changed_rows_alone(deck_env, monkeypatch) -> None:
     ids = make_tree(deck_env)
     first = _read(deck_env)
-    written: list[int] = []
+    written: list[dict] = []
     encoded = list_pictures._encoded
 
     def count(value):
-        if isinstance(value, dict) and "level" in value:
-            written.append(value["id"])
+        written.append(value)
         return encoded(value)
 
     monkeypatch.setattr(list_pictures, "_encoded", count)
-    for since in (None, first["picture"]):
-        written.clear()
-        _read(deck_env, since)
-        assert sorted(written) == sorted(ids.values())
+    whole = _read(deck_env)
+    assert len(written) == 1 and _rows_of(written[0]) == _rows_of(whole)
+    assert deck_env.screen.patch(f"{LIST}/personal/{ids['task']}", json={"changes": {"next_step": "look"}}).status_code == 200
+    written.clear()
+    _read(deck_env, first["picture"])
+    assert len(written) == 1 and [row["id"] for row in _rows_of(written[0])] == [ids["task"]]
+
+
+def test_rows_put_together_anew_with_the_same_content_are_not_sent(deck_env) -> None:
+    ids = make_tree(deck_env)
+    first = _read(deck_env)
+    database = database_of(read_declarations().find("personal"))
+    with database.transaction() as connection:      # a write of the book that changes no row: every row is read and composed again
+        connection.execute("UPDATE items SET position = position WHERE id = ?", (ids["task"],))
+    again = _read(deck_env, first["picture"])
+    assert again["since"] == again["picture"] == first["picture"] and _rows_of(again) == []
 
 
 def _answer(*numbers: int, said: str = "a") -> dict:
@@ -116,8 +131,38 @@ def _answer(*numbers: int, said: str = "a") -> dict:
 
 
 def _told(pictures: ListPictures, answer: dict, since: str | None = None) -> dict:
-    import json
     return json.loads(pictures.written(answer, since))
+
+
+class _Word(str):
+    """A `str` of its own, which `marshal` does not write."""
+
+
+def _row_saying(value) -> dict:
+    return {"ok": True, "books": [{"name": "personal", "items": [{"id": 1, "value": value}]}]}
+
+
+def test_a_value_of_another_type_that_compares_equal_is_a_changed_row() -> None:
+    pictures = ListPictures()
+    mark = _told(pictures, _row_saying(1))["picture"]
+    for value in (1.0, True, 1):
+        told = _told(pictures, _row_saying(value), mark)
+        assert told["books"][0]["items"] == ([] if value is not True and type(value) is int else [{"id": 1, "value": value}])
+
+
+def test_equal_rows_built_of_other_strings_are_the_same_row() -> None:
+    word = "".join(["own", "er"])
+    pictures = ListPictures()
+    mark = _told(pictures, _row_saying(["owner", "owner"]))["picture"]
+    told = _told(pictures, _row_saying([word, "".join(["own", "er"])]), mark)
+    assert told["picture"] == mark and told["books"][0]["items"] == []
+
+
+def test_a_value_marshal_does_not_write_is_compared_by_its_json() -> None:
+    pictures = ListPictures()
+    mark = _told(pictures, _row_saying(_Word("a")))["picture"]
+    assert _told(pictures, _row_saying(_Word("a")), mark)["books"][0]["items"] == []
+    assert _told(pictures, _row_saying(_Word("b")), mark)["books"][0]["items"] == [{"id": 1, "value": "b"}]
 
 
 def test_a_row_that_left_and_a_new_order_are_told() -> None:
