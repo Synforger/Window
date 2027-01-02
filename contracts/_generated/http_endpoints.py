@@ -2764,19 +2764,6 @@ class GetCalendarEventsResponse(BaseModel):
     unread_calendars: int  # how many calendars could not be read; their events are not in events
 
 
-class PostLinkPreviewRequest(BaseModel):
-    """POST /link-preview request body"""
-    model_config = ConfigDict(extra="forbid")
-    url: str  # an http or https URL of the open internet, 2048 characters at most (in the body, so that no log writes it)
-
-
-class PostLinkPreviewResponse(BaseModel):
-    """POST /link-preview response"""
-    model_config = ConfigDict(extra="forbid")
-    title: Optional[str] = None  # og:title, else <title>; null when the page is not read or names neither
-    image: Optional[str] = None  # og:image, else twitter:image, as an absolute URL that passed the same address rules; null otherwise
-
-
 class PostTiersCloseRequest(BaseModel):
     """POST /tiers/close request body"""
     model_config = ConfigDict(extra="forbid")
@@ -3057,7 +3044,6 @@ CALLER_BY_DOOR: dict[tuple[str, str, str], str] = {
     ("main", "GET", "/device/screen"): "agent",
     ("main", "GET", "/device/catalog"): "agent",
     ("main", "GET", "/calendar/events"): "operator",
-    ("main", "POST", "/link-preview"): "operator",
     ("main", "GET", "/healthz"): "operator",
     ("main", "GET", "/openapi.json"): "operator",
     ("main", "GET", "/docs"): "operator",

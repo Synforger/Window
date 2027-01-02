@@ -211,6 +211,38 @@
 .md-image-missing {
   opacity: 0.7;
 }
+/* A web image that was not asked for yet: one line, on the ground and in the frame of a link card */
+.md-image-closed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--accent);
+  background: var(--bg3);
+  border: 1px solid var(--border, #333);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.md-image-closed-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-image-closed-host {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-dim);
+}
 /* the place of an image whose smaller picture is being read (images/ReplyImage.jsx) */
 .md-image-waiting { display: block; height: 1px; }
 

@@ -40,15 +40,6 @@
   scroll-snap-align: start;
 }
 
-.link-card-image {
-  display: block;
-  flex: none;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-}
-
 .link-card-text {
   display: flex;
   flex-direction: column;
