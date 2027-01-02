@@ -31,7 +31,10 @@ class Item:
     `no_depends` is the writer's word that nothing is needed first (drawing a `depends` line takes it back); `run_at` is when the row was put into the run,
     written by the run of the operator's screen and by a tab's `run` or `start` (`service/run_service.py`). `hold_reason` is why a row the operator asked for
     is held back: a tab says it with the write that holds the row (`rules/hold_reason.py`). `look_at` is what the operator opens to see what the row is about,
-    each `<title>: <path or URL>` (`rules/look_at.py`)."""
+    each `<title>: <path or URL>` (`rules/look_at.py`).
+    `estimate_source` says where `estimate_hours` came from (`records`, `tab`, `operator`; none for a row written before that was kept), `estimate_why` why a tab's hours
+    stand as given, `estimate_read` what the tab read (JSON, `{"hours": 1.0}`) and `estimate_basis` how the read was corrected (JSON: factor, count, group, first)
+    (`rules/estimate_hours.py`)."""
 
     id: int | None = None
     level: Level = Level.TASK
@@ -90,6 +93,10 @@ class Item:
     run_at: str | None = None
     hold_reason: str | None = None
     look_at: tuple[str, ...] = ()
+    estimate_source: str | None = None
+    estimate_why: str | None = None
+    estimate_read: str | None = None
+    estimate_basis: str | None = None
 
     @property
     def is_operators_task(self) -> bool:
@@ -108,7 +115,7 @@ FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Item))
 EDITABLE_FIELDS: frozenset[str] = frozenset(FIELD_NAMES) - {
     "id", "level", "parent_id", "state", "cancel_reason", "position", "permanent_key", "source_name", "source_id",
     "created_at", "updated_at", "request_text", "work_path", "question_due", "since_last", "now_state", "outcomes",
-    "run_at", "wait_until",
+    "run_at", "wait_until", "estimate_source", "estimate_read", "estimate_basis",
 }
 ESTIMATE_FIELDS = ("estimate_head_pct", "estimate_children_pct", "estimate_hours")
 ACTUAL_FIELDS = ("actual_head_pct", "actual_children_pct", "actual_hours")

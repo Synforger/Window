@@ -116,7 +116,9 @@ def test_the_step_that_adds_the_time_a_waiting_row_starts_keeps_the_rows_of_a_fi
         with old.reading() as connection:
             before = [dict(row) for row in connection.execute("SELECT * FROM items")]
     with DeckDatabase.open(path) as new, new.reading() as connection:
-        assert [dict(row) for row in connection.execute("SELECT * FROM items")] == [{**before[0], "wait_until": None}]
+        # the columns of the later steps are there and empty
+        added = dict.fromkeys(("wait_until", "estimate_source", "estimate_why", "estimate_read", "estimate_basis"))
+        assert [dict(row) for row in connection.execute("SELECT * FROM items")] == [{**before[0], **added}]
 
 
 def test_a_file_made_by_a_newer_deck_is_refused_and_left_alone(tmp_path) -> None:

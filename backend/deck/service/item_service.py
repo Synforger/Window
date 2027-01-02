@@ -39,6 +39,7 @@ from backend.deck.rules.wait_until import Until
 from backend.deck.rules.why_end_rules import done_problems, write_problems
 from backend.deck.service import hold_reason_service, link_service, run_service, wait_line_service, wait_release_service
 from backend.deck.service.change_result import ChangeResult
+from backend.deck.service.estimate_hours_service import for_write as hours_for_write
 from backend.deck.service.estimate_rollup_service import roll_up_from
 from backend.deck.service.follow_targets import follow_target_problems
 from backend.deck.service.item_insert import MADE_FOR_KEY, checked_insert
@@ -61,7 +62,8 @@ KEPT_PROVISIONAL_KEY = "kept_provisional"
 # What a mouth may not set when it makes a row from the fields it received: the row's own bookkeeping and the keys the service
 # fills in (a standing row of an older book is not made here, an outside list's key through `upsert_by_source`).
 NOT_FROM_FIELDS = frozenset({"id", "position", "created_at", "updated_at", "permanent_key", "source_name", "source_id",
-                             "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at", "wait_until"})
+                             "work_path", "question_due", "since_last", "now_state", "outcomes", "run_at", "wait_until",
+                             "estimate_source", "estimate_read", "estimate_basis"})
 # The level a row made for another was recorded with before a request became a task beside it.
 REQUEST_RECORD_LEVEL = "subtask"
 # The fields a move may write besides the state, each a line of the record when it changes.
@@ -294,7 +296,8 @@ def upsert_by_source(database: DeckDatabase, writer: Writer, source_name: str, s
     day it was written there)."""
     if not source_name.strip() or not source_id.strip():
         raise Refused(["source_needs_name_and_id"])
-    unknown = [name for name in fields if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "run_at", "wait_until")]
+    unknown = [name for name in fields
+               if name not in FIELD_NAMES or name in ("id", "source_name", "source_id", "run_at", "wait_until", "estimate_source", "estimate_read", "estimate_basis")]
     if unknown:
         raise Refused([f"field_not_allowed:{name}" for name in unknown])
     now = database.stamp(at)
@@ -460,6 +463,8 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     is_theirs = before.is_operators_task or str(changes.get("assignee") or "").strip() == OPERATOR
     _refuse(unknown_or_fixed_fields(name for name in changes if not (is_theirs and name in DO_STORY_FIELDS)))
     values = _coerce_values(changes)
+    if not from_outside_list and auto is None:
+        values = hours_for_write(connection, now, writer, before, values, by_decision=by_decision)
     after = before.with_changes(**values)
     _refuse(_do_story_problems(writer, before, after))
     if "waiting_on" in values and "counterpart_tab" not in values and not from_outside_list and (tab := tab_put_on_operator(before, after, writer)):
@@ -486,7 +491,7 @@ def _update(connection: sqlite3.Connection, now: str, writer: Writer, item_id: i
     if after.state is not before.state:
         event_log.append(connection, item_id, now, writer, EventKind.STATE_CHANGED,
                          {"from": before.state.value, "to": after.state.value, **_wait_words(writer, after.state)})
-    for kind, details in change_events.field_events(before, after, frozenset(values) - {"state"}):
+    for kind, details in change_events.field_events(before, after, frozenset(values) - {"state", "estimate_source", "estimate_read", "estimate_basis"}):
         details = {**details, "auto": auto} if auto else details
         for name in (substituted or {}).keys() & details.keys():
             details = {**details, "substitute_prices": dict(substituted[name])}

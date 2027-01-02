@@ -3,6 +3,7 @@ enums as their words, dates as the text they are kept as. Pure. Used by every do
 """
 from __future__ import annotations
 
+import json
 from datetime import date
 from enum import Enum
 from typing import Any, Sequence
@@ -39,6 +40,8 @@ def row_json(book: str, item: Item, labels: Sequence[str] = (), marks: Sequence[
     values["candidates"] = list(item.candidates)
     values["outcomes"] = list(item.outcomes)
     values["look_at"] = list(item.look_at)
+    for name in ("estimate_read", "estimate_basis"):
+        values[name] = None if values[name] is None else json.loads(values[name])
     if is_answered(item):
         values.update(recommendation=None, conclusion=None, since_last=None, now_state=None, candidates=[], outcomes=[])
     if item.level is Level.TASK:

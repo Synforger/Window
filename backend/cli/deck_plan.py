@@ -389,15 +389,17 @@ def _removed(rest: list[str], tab: str, session: str | None) -> Plan:
 
 
 def _start(rest: list[str], tab: str, session: str | None) -> Plan:
-    plain, given, _ = _options(rest, {"--book", "--at", "--session", *ESTIMATE_OPTIONS})
+    plain, given, _ = _options(rest, {"--book", "--at", "--session", "--estimate-why", *ESTIMATE_OPTIONS})
     if len(plain) != 1:
         raise BadWords("使い方: tabs deck start <番号> [--book <名>] [--session <会話の id>] "
-                       "[--estimate-head-pct <%>] [--estimate-children-pct <%>] [--estimate-hours <時間>]")
+                       "[--estimate-head-pct <%>] [--estimate-children-pct <%>] [--estimate-hours <時間>] [--estimate-why <時間を直さずに残す理由>]")
     conversation = given.get("--session") or session
     if not conversation:
         raise BadWords("この会話の id (CLAUDE_CODE_SESSION_ID) が分かりません。 --session で渡してください")
     given, (item,) = _rows(given, plain[0])
     estimates = {name: _real(given[option], option) for option, name in ESTIMATE_OPTIONS.items() if option in given}
+    if "--estimate-why" in given:
+        estimates["estimate_why"] = given["--estimate-why"]
     first = Plan("PATCH", _item_path(item, given), {"tab": tab, "changes": estimates, **_given(given, at="--at")}) if estimates else None
     return Plan("POST", _item_path(item, given, "/start"),
                 {"tab": tab, "session_id": conversation, **_given(given, at="--at")}, first)

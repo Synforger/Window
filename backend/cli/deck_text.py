@@ -116,15 +116,41 @@ def _field_text(row: dict[str, Any], name: str, value: Any) -> str:
     return ", ".join(str(item) for item in value)
 
 
+def hours_line(row: dict[str, Any]) -> str | None:
+    """The one line that says a task's hours and where they came from; None for a row that does not say."""
+    source, hours = row.get("estimate_source"), row.get("estimate_hours")
+    if row.get("level") != "task" or source is None or hours is None:
+        return None
+    said = f"時間 {_hours_words(hours)}"
+    if source == "operator":
+        return f"{said} (操作者の値)"
+    if source == "tab":
+        return f"{said} (タブの値。 理由: {row.get('estimate_why')})"
+    read, basis = (row.get("estimate_read") or {}).get("hours"), row.get("estimate_basis") or {}
+    if not basis.get("count"):
+        return f"{said} (タブの読み {_hours_words(read)}。 済んだ行が足りないのでそのまま)"
+    return f"{said} (タブの読み {_hours_words(read)} × {basis['factor']:.2f}。 済んだ行 {basis['count']} 件から)"
+
+
+def _hours_words(value: float | None) -> str:
+    """Hours with at least one decimal (`1.0`, `0.4`, `0.01`)."""
+    if value is None:
+        return "-"
+    text = f"{value:.2f}".rstrip("0")
+    return f"{text}0" if text.endswith(".") else text
+
+
 def one_text(body: dict[str, Any]) -> str:
     """One row in full: the way from the goal, the fields it holds, its lines and its totals."""
     row = body["item"]
     way = " › ".join(step["title"] for step in body.get("path") or [])
     lines = [row_line(row), *([f"道筋: {way}"] if way else [])]
     for name, value in row.items():
-        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", "wait_until", *WHY_LABELS) or value in (None, "", [], False):
+        if name in ("id", "book", "level", "title", "marks", "labels", "rank", "created_at", "updated_at", "why", "state_at", "due_kind", "due_follow", "operator_waits", "started_by", "asked_words", "wait_until", "estimate_source", "estimate_why", "estimate_read", "estimate_basis", *WHY_LABELS) or value in (None, "", [], False):
             continue
         lines.append(f"  {REQUEST_TEXT_LABEL if name == 'request_text' else name}: {_field_text(row, name, value)}")
+    if said := hours_line(row):
+        lines.append(f"  {said}")
     lines += _origin_lines(row)
     lines += _why_lines(row.get("why") or {})
     lines += _day_lines(row)

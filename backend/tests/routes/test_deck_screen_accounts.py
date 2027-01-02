@@ -226,7 +226,9 @@ account_use.spent[].pct account_use.spent[].side accounts accounts.child account
 actual_head_pct actual_hours answer asked_words assignee book cancel_reason candidates candidates[] conclusion
 counterpart_tab created_at deadline deadline_with deliverable derived_state description done_at done_check
 done_condition done_evidence due due_follow due_follow.kind due_follow.target due_follow.title due_follows due_kind
-estimate_children_pct estimate_head_pct estimate_hours for_whom health hold_reason id in_hand labels labels[] level
+estimate_basis estimate_basis.count estimate_basis.factor estimate_basis.first estimate_basis.group
+estimate_children_pct estimate_head_pct estimate_hours estimate_read estimate_read.hours estimate_source estimate_why
+for_whom health hold_reason id in_hand labels labels[] level
 look_at look_at[] marks marks[] milestone_ids milestone_ids[] needs_human next_check next_step no_depends now_line
 now_line.kind now_line.text now_state operator_waits operator_waits[] origin outcomes outcomes[] overview owner
 parent_id permanent_key position progress progress.actual_pct progress.doing progress.done progress.estimate_pct
